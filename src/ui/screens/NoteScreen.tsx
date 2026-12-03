@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import { runawayNote } from '../../core/expedition';
+import { hideoutOf, runawayNote } from '../../core/expedition';
 import { petStatus, startSearch } from '../../core/expeditionOps';
-import type { CoopState, PetEntry } from '../../core/types';
+import type { CoopState, Pet, PetEntry } from '../../core/types';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { AwayPanel } from '../components/AwayPanel';
 import { NavBar } from '../components/NavBar';
@@ -14,12 +14,21 @@ import { runOp } from '../state';
 
 const SEARCH_FAILED = "Couldn't set out just now. Give it another go in a moment.";
 
+/** The note and hideout; a pet with content ids this build doesn't know (a restored or edited save) gets a plain line. */
+function safeNote(pet: Pet, ranAwayAt: number): { text: string; placeId: number } {
+  try {
+    return runawayNote(pet, ranAwayAt);
+  } catch {
+    return { text: `${pet.name} left a note.`, placeId: hideoutOf(pet, ranAwayAt) };
+  }
+}
+
 /** The paper note a runaway left, and the button that goes looking at the hideout it names. */
 function NoteCard({ entry, ranAwayAt }: { entry: PetEntry; ranAwayAt: number }) {
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const { pet } = entry;
-  const note = runawayNote(pet, ranAwayAt);
+  const note = safeNote(pet, ranAwayAt);
   const go = async (): Promise<void> => {
     if (busy) return;
     setBusy(true);

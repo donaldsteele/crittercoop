@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import saveV1 from '../../tests/fixtures/save.v1.json';
 import { BASIC_FOOD_ID, TUNING } from '../data';
 import { migrate } from '../store/save';
-import { carePet, coopCount, feedPet, makeShare, movePet, newCoop, renamePet, tick } from './coop';
+import { carePet, coopCount, feedPet, makeShare, movePet, newCoop, renamePet, restoredCoop, tick } from './coop';
 import type { CoopEvent } from './coop';
 import { testEnv } from './env';
 import { hideoutOf, resolveExpedition } from './expedition';
@@ -302,6 +302,29 @@ describe('returns', () => {
     expect(eggsWithRoom).toBeGreaterThan(0); // the same trips would have found eggs with room
   });
 
+  it('a full basket at return leaves the egg behind and says so in the report', () => {
+    let found: { env: Env; coop: CoopState; exp: Expedition; petId: PetId } | undefined;
+    for (let seed = 1; seed <= 40 && !found; seed++) {
+      const s = setup(seed);
+      const g = go(s.coop, s.env, s.petId, PEAKS);
+      if (g.exp.loot.eggSpeciesId !== undefined) found = { env: s.env, petId: s.petId, ...g };
+    }
+    if (!found) throw new Error('no seed gave an egg');
+    // Other pets brought eggs home while this one was away.
+    const full = { ...found.coop, eggs: Array.from({ length: TUNING.expEggCap }, (_, i) => basketEgg(i + 1)) };
+    const r = settleReturns(full, found.exp.endsAt, found.env);
+    expect(r.coop.eggs).toHaveLength(TUNING.expEggCap);
+    expect(r.coop.eggs.some((e) => e.id === found!.exp.id)).toBe(false);
+    const report = r.coop.reports!.find((x) => x.id === found!.exp.id)!;
+    expect(report.eggSkipped).toBe(true);
+    expect(report.loot.eggSpeciesId).toBeUndefined();
+    expect(typesOf(r.events)).toEqual(['returned']);
+    // With room, the egg is kept and nothing is flagged.
+    const roomy = settleReturns(found.coop, found.exp.endsAt, found.env);
+    expect(roomy.coop.eggs.some((e) => e.id === found!.exp.id)).toBe(true);
+    expect(roomy.coop.reports![0]!.eggSkipped).toBeUndefined();
+  });
+
   it('reports keep the last 20', () => {
     const s = setup();
     let coop = s.coop;
@@ -333,7 +356,31 @@ describe('returns', () => {
   });
 });
 
+describe('restoring a backup', () => {
+  it('a backup 10 days stale does not run every pet away on the next tick', () => {
+    const { coop, env, petId, hatchedAt } = setup();
+    const stale = patchLife(coop, petId, { lastCareAt: hatchedAt });
+    expect(stale.runawayArmedAt).toBe(hatchedAt);
+    to(env, hatchedAt + 10 * DAY);
+    // Without the helper the old clock stands and the pet is long overdue.
+    expect(typesOf(tick(stale, env).events)).toContain('ran-away');
+    const restored = restoredCoop(stale);
+    expect('runawayArmedAt' in restored).toBe(false);
+    const r = tick(restored, env);
+    expect(typesOf(r.events)).not.toContain('ran-away');
+    expect(r.coop.runawayArmedAt).toBe(env.now());
+    to(env, env.now() + RUN + MIN);
+    expect(typesOf(tick(r.coop, env).events)).toContain('ran-away');
+  });
+});
+
 describe('runaways', () => {
+  it('a runaway cannot be shared', () => {
+    const { coop, env, petId } = setup();
+    expect(() => makeShare(patchLife(coop, petId, { ranAwayAt: env.now() }), petId, 'copy', env)).toThrow(/ran away/);
+    expect(() => makeShare(coop, petId, 'copy', env)).not.toThrow();
+  });
+
   it('a pet runs away 72 h after its last care', () => {
     const { coop, env, petId, hatchedAt } = setup();
     expect(coop.runawayArmedAt).toBe(hatchedAt);

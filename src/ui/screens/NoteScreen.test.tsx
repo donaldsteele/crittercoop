@@ -106,3 +106,31 @@ describe('NoteScreen', () => {
     expect(screen.getByRole('link', { name: 'Back to the coop' }).getAttribute('href')).toBe('#/');
   });
 });
+
+describe('NoteScreen with unknown content', () => {
+  it('a pet carrying an unknown fear id gets a plain note instead of a crash', async () => {
+    const { env, id, name } = await hatched();
+    await runOp((c) => {
+      const e = c.pets[id]!;
+      return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, pet: { ...e.pet, genes: { ...e.pet.genes, fear: 250 } } } } } };
+    });
+    env.advance(TUNING.runawayAfterMs + 60_000);
+    await runTick();
+    navigate(`#/note/${id}`);
+    render(<App />);
+    expect(await screen.findByText(`${name} left a note.`)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Go looking in / })).toBeTruthy();
+  });
+});
+
+describe('ShareScreen for a runaway', () => {
+  it('refuses with "ran away"', async () => {
+    const { env, id, name } = await hatched();
+    env.advance(TUNING.runawayAfterMs + 60_000);
+    await runTick();
+    navigate(`#/share/${id}`);
+    render(<App />);
+    expect(await screen.findByText(`${name} ran away.`)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /copy/i })).toBeNull();
+  });
+});

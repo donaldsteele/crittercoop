@@ -4,7 +4,7 @@ import { clear } from 'idb-keyval';
 import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
 import { rollPet } from '../../core/generate';
-import type { Egg, PetEntry } from '../../core/types';
+import type { CoopState, Egg, OpResult, PetEntry } from '../../core/types';
 import { TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
@@ -72,6 +72,12 @@ async function setup({ eggs = 0 }: { eggs?: number } = {}) {
   return env;
 }
 
+/** An op that puts a pet to sleep. */
+const asleep = (id: string) => (c: CoopState): OpResult => {
+  const e = c.pets[id]!;
+  return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, sleeping: true, needs: { ...e.life.needs, energy: 50 } } } } } };
+};
+
 const partner = (name: string): HTMLButtonElement =>
   within(screen.getByRole('list', { name: 'Partners' })).getByRole('button', { name: new RegExp(`^${name}\\b`) });
 
@@ -85,16 +91,31 @@ describe('CombineScreen', () => {
     expect(screen.getByText('Pick a partner')).toBeTruthy();
     const names = within(screen.getByRole('list', { name: 'Partners' })).getAllByRole('button').map((b) => b.querySelector('strong')!.textContent);
     expect(names).toEqual(['Cinder', 'Bean', 'Dozy', 'Moss']); // Coop first, then the Meadow
-    expect(partner('Cinder').disabled).toBe(false);
+    expect(partner('Cinder').getAttribute('aria-disabled')).toBeNull();
     expect(partner('Cinder').textContent).toContain('Ready');
     expect(partner('Cinder').textContent).toContain('Phoenix');
-    expect(partner('Bean').disabled).toBe(true);
+    expect(partner('Bean').getAttribute('aria-disabled')).toBe('true');
     expect(partner('Bean').textContent).toContain('Bean is still a Baby');
-    expect(partner('Dozy').disabled).toBe(true);
+    expect(partner('Dozy').getAttribute('aria-disabled')).toBe('true');
     expect(partner('Dozy').textContent).toContain('Dozy is asleep');
-    expect(partner('Moss').disabled).toBe(true);
+    expect(partner('Moss').getAttribute('aria-disabled')).toBe('true');
     expect(partner('Moss').textContent).toContain('Moss is resting in the Meadow');
     expect(screen.queryByText(/No one is ready/)).toBeNull();
+  });
+
+  it('a refused partner stays focusable, and picking it does nothing', async () => {
+    await setup();
+    navigate('#/combine/a00000000001');
+    render(<App />);
+    const bean = partner('Bean');
+    expect(bean.disabled).toBe(false); // in the Tab order, so its reason can be read
+    bean.focus();
+    expect(document.activeElement).toBe(bean);
+    const play = vi.spyOn(sfx, 'play');
+    fireEvent.click(bean);
+    expect(screen.getByText('Pick a partner')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /^Combine Sorrel and/ })).toBeNull();
+    expect(play).not.toHaveBeenCalled();
   });
 
   it('with no ready partner, says so', async () => {
@@ -122,7 +143,11 @@ describe('CombineScreen', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Combine' }));
     });
-    expect(await screen.findByRole('heading', { name: 'Sorrel and Cinder made an egg!' })).toBeTruthy();
+    const head = await screen.findByRole('heading', { name: 'Sorrel and Cinder made an egg!', level: 3 });
+    await waitFor(() => expect(document.activeElement).toBe(head));
+    // Only the lines are a live region: the focused heading is read once, not twice.
+    expect(head.closest('[role="status"]')).toBeNull();
+    expect(screen.getByText("It's warming in the incubator.").closest('[role="status"]')).toBeTruthy();
     expect(screen.getByText('Secret recipe found! Something new is inside.')).toBeTruthy();
     expect(screen.getByText("It's warming in the incubator.")).toBeTruthy();
     expect(screen.getByText('Secret recipes found: 1 of 8')).toBeTruthy();
@@ -142,25 +167,47 @@ describe('CombineScreen', () => {
     expect(screen.getByText('The egg basket is full')).toBeTruthy();
   });
 
+  it('a partner who falls asleep while the confirm card is open disables Combine, with the reason', async () => {
+    await setup();
+    navigate('#/combine/a00000000001');
+    render(<App />);
+    fireEvent.click(partner('Cinder'));
+    await act(async () => {
+      await runOp(asleep('a00000000002'));
+    });
+    const combine = screen.getByRole<HTMLButtonElement>('button', { name: 'Combine' });
+    expect(combine.disabled).toBe(true);
+    expect(screen.getByText('Cinder is asleep').id).toBe('combine-partner-why');
+    expect(combine.getAttribute('aria-describedby')).toBe('combine-partner-why');
+  });
+
   it('a refused combine shows why, with the error sound', async () => {
     await setup();
     navigate('#/combine/a00000000001');
     render(<App />);
     fireEvent.click(partner('Cinder'));
-    // Cinder falls asleep before Combine is pressed.
-    await act(async () => {
-      await runOp((c) => {
-        const e = c.pets.a00000000002!;
-        return { ok: true, coop: { ...c, pets: { ...c.pets, a00000000002: { ...e, life: { ...e.life, sleeping: true, needs: { ...e.life.needs, energy: 50 } } } } } };
-      });
-    });
     const play = vi.spyOn(sfx, 'play');
+    // Cinder falls asleep in an op queued just before the combine: the card still offered Combine when it was pressed.
     await act(async () => {
+      void runOp(asleep('a00000000002'));
       fireEvent.click(screen.getByRole('button', { name: 'Combine' }));
     });
     expect((await screen.findByRole('alert')).textContent).toBe('Cinder is asleep');
     expect(play).toHaveBeenCalledWith('error');
     expect(coop.value!.eggs).toHaveLength(0);
+  });
+
+  it('a tick that blocks the starting pet mid-flow moves focus to the reason', async () => {
+    await setup();
+    navigate('#/combine/a00000000001');
+    render(<App />);
+    fireEvent.click(partner('Cinder'));
+    await act(async () => {
+      await runOp(asleep('a00000000001'));
+    });
+    const why = screen.getByText('Sorrel is asleep');
+    await waitFor(() => expect(document.activeElement).toBe(why));
+    expect(screen.getByRole('link', { name: 'Back to Sorrel' }).className).toContain('pixel-btn');
   });
 
   it('a baby cannot start a combine', async () => {
@@ -170,6 +217,8 @@ describe('CombineScreen', () => {
     expect(screen.getByText('Bean is still a Baby')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to Bean' }).getAttribute('href')).toBe('#/pet/a00000000003');
     expect(screen.queryByText('Pick a partner')).toBeNull();
+    // Blocked on arrival, the reason doesn't steal focus.
+    expect(document.activeElement).not.toBe(screen.getByText('Bean is still a Baby'));
   });
 
   it('an unknown pet shows Back to the coop', async () => {

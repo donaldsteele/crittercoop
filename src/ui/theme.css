@@ -82,6 +82,8 @@ a { color: var(--plum); }
 .pixel-btn:active:not(:disabled) { transform: translateY(2px); }
 .pixel-btn:disabled { background: var(--dusk); opacity: 0.6; cursor: default; }
 .pixel-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+/* A link styled as a button: centred text, no underline. */
+a.pixel-btn { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 
 .pixel-input {
   min-height: 44px;
@@ -467,10 +469,11 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
   background: var(--sand);
   cursor: pointer;
 }
-.partner:active:not(:disabled) { transform: translateY(2px); }
-.partner:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-.partner:disabled { cursor: default; background: var(--frost); }
-.partner:disabled .pixel-canvas { opacity: 0.6; }
+.partner:active:not([aria-disabled="true"]) { transform: translateY(2px); }
+/* Inside the row: the notch clip-path would cut off an outline drawn outside it. */
+.partner:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.partner[aria-disabled="true"] { cursor: default; background: var(--frost); }
+.partner[aria-disabled="true"] .pixel-canvas { opacity: 0.6; }
 /* The preview canvas at 1 CSS px per 2 canvas px: a list of small stills. */
 .pixel-canvas.partner-sprite { flex: none; width: 64px; height: 64px; background: var(--cream); }
 .partner-info { display: flex; flex-direction: column; gap: 0; min-width: 0; }
@@ -480,10 +483,10 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .partner-why { font-size: 15px; }
 .combine-confirm { align-items: stretch; text-align: center; background: var(--butter); color: var(--deep-plum); }
 .combine-pair { display: flex; justify-content: center; gap: 8px; }
-.pixel-canvas.combine-sprite { width: 128px; height: 128px; max-width: calc(50% - 4px); height: auto; background: var(--cream); }
+.pixel-canvas.combine-sprite { width: 128px; max-width: calc(50% - 4px); height: auto; background: var(--cream); }
 .combine-confirm h3 { font-size: 18px; }
-.combine-confirm h3:focus, .combine-result h2:focus { outline: none; }
+.combine-confirm h3:focus, .combine-result h3:focus, .combine-blocked:focus { outline: none; }
 .combine-result { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; background: var(--butter); color: var(--deep-plum); }
-.combine-result h2 { font-size: 22px; text-transform: uppercase; letter-spacing: 1px; }
+.combine-result h3 { font-size: 22px; }
 .combine-back { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
-.combine-back .pixel-btn { display: flex; align-items: center; justify-content: center; padding: 8px 6px; text-align: center; text-decoration: none; }
+.combine-back .pixel-btn { padding: 8px 6px; }

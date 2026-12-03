@@ -70,8 +70,10 @@ function PartnerList({ c, self, onPick, focusId }: { c: CoopState; self: PetEntr
                 ref={(el) => {
                   refs.current[entry.pet.id] = el;
                 }}
-                disabled={why !== null}
+                // Not `disabled`: a refused row stays in the Tab order, so its reason can be read.
+                aria-disabled={why !== null ? 'true' : undefined}
                 onClick={() => {
+                  if (why !== null) return;
                   sfx.play('tap');
                   onPick(entry.pet.id);
                 }}
@@ -92,11 +94,13 @@ function PartnerList({ c, self, onPick, focusId }: { c: CoopState; self: PetEntr
   );
 }
 
-/** "Combine <a> and <b>?" with both sprites, Combine and Back. */
+/** "Combine <a> and <b>?" with both sprites, Combine and Back. If the partner can't combine any more, says why. */
 function ConfirmCard({ c, a, b, busy, error, onCombine, onBack }: {
   c: CoopState; a: PetEntry; b: PetEntry; busy: boolean; error: string | null; onCombine(): void; onBack(): void;
 }) {
   const full = c.eggs.length >= TUNING.expEggCap;
+  const partnerWhy = whyNot(b, now());
+  const why = [partnerWhy && 'combine-partner-why', full && 'combine-full'].filter(Boolean).join(' ');
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => head.current?.focus(), []);
   return (
@@ -108,6 +112,11 @@ function ConfirmCard({ c, a, b, busy, error, onCombine, onBack }: {
       <h3 id="combine-confirm-head" ref={head} tabIndex={-1}>
         Combine {a.pet.name} and {b.pet.name}?
       </h3>
+      {partnerWhy && (
+        <p class="hint" id="combine-partner-why">
+          {partnerWhy}
+        </p>
+      )}
       {full && (
         <p class="hint" id="combine-full">
           {combineRefusalText(a.pet.name, 'basket-full')}
@@ -118,7 +127,7 @@ function ConfirmCard({ c, a, b, busy, error, onCombine, onBack }: {
         <PixelButton variant="plain" onClick={onBack}>
           Back
         </PixelButton>
-        <PixelButton disabled={full || busy} aria-describedby={full ? 'combine-full' : undefined} onClick={onCombine}>
+        <PixelButton disabled={full || busy || partnerWhy !== null} aria-describedby={why || undefined} onClick={onCombine}>
           Combine
         </PixelButton>
       </div>
@@ -143,11 +152,11 @@ function ResultCard({ c, a, partner, result, count }: { c: CoopState; a: PetEntr
           draw={(ctx) => drawEgg(ctx, egg, 0, 0, EGG_SCALE, now())}
         />
       )}
-      <div role="status" class="stack center">
-        <h2 id="combine-result-head" ref={head} tabIndex={-1}>
+      <div class="stack center">
+        <h3 id="combine-result-head" ref={head} tabIndex={-1}>
           {title}
-        </h2>
-        <ul class="game-lines">
+        </h3>
+        <ul class="game-lines" role="status">
           {lines.map((l) => (
             <li key={l}>{l}</li>
           ))}
@@ -166,6 +175,24 @@ function ResultCard({ c, a, partner, result, count }: { c: CoopState; a: PetEntr
   );
 }
 
+/** Why this pet can't start a combine. `focus`: it was open and a tick blocked it, so the reason takes focus to be read. */
+function Blocked({ reason, id, name, focus }: { reason: string; id: PetId; name: string; focus: boolean }) {
+  const why = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (focus) why.current?.focus();
+  }, []);
+  return (
+    <>
+      <p class="hint combine-blocked" ref={why} tabIndex={-1}>
+        {reason}
+      </p>
+      <a class="pixel-btn notch plain" href={`#/pet/${id}`}>
+        Back to {name}
+      </a>
+    </>
+  );
+}
+
 /** `#/combine/<id>`: pick a partner for this adult, confirm, and see the egg they made. */
 export function CombineScreen({ c, id }: { c: CoopState; id: PetId }) {
   const self = c.pets[id];
@@ -174,12 +201,16 @@ export function CombineScreen({ c, id }: { c: CoopState; id: PetId }) {
   const [busy, setBusy] = useState(false);
   // The partner last looked at: focus goes back to it when Back closes the confirm card.
   const [returnTo, setReturnTo] = useState<PetId | null>(null);
+  // Whether this pet has been free to combine on this screen: if it gets blocked after that, the reason takes focus.
+  const wasOpen = useRef(false);
 
   if (!self) {
     return (
       <main class="screen">
         <p>{combineRefusalText('', 'no-pet')}</p>
-        <a href="#/">Back to the coop</a>
+        <a class="pixel-btn notch plain" href="#/">
+          Back to the coop
+        </a>
         <NavBar current="combine" />
       </main>
     );
@@ -190,12 +221,18 @@ export function CombineScreen({ c, id }: { c: CoopState; id: PetId }) {
   const partner = phase.step === 'confirm' ? c.pets[phase.partnerId] : undefined;
   // After the combine, this pet is resting: the result stays up all the same.
   const blocked = phase.step !== 'result' ? whyNot(self, now()) : null;
+  const focusBlocked = wasOpen.current;
+  if (!blocked) wasOpen.current = true;
 
   const combine = async (bId: PetId): Promise<void> => {
     if (busy) return;
     setBusy(true);
-    const r = await runOp((s, env) => combinePets(s, id, bId, env));
-    setBusy(false);
+    let r;
+    try {
+      r = await runOp((s, env) => combinePets(s, id, bId, env));
+    } finally {
+      setBusy(false);
+    }
     if (!r.ok) {
       sfx.play('error');
       // Name whichever pet can't combine, checked in combinePets' order: this one first, then the partner.
@@ -212,12 +249,7 @@ export function CombineScreen({ c, id }: { c: CoopState; id: PetId }) {
 
   let body;
   if (blocked) {
-    body = (
-      <>
-        <p class="hint">{blocked}</p>
-        <a href={`#/pet/${id}`}>Back to {name}</a>
-      </>
-    );
+    body = <Blocked reason={blocked} id={id} name={name} focus={focusBlocked} />;
   } else if (phase.step === 'result') {
     body = <ResultCard c={c} a={self} partner={phase.partner} result={phase.result} count={count} />;
   } else if (phase.step === 'confirm' && partner) {
@@ -249,7 +281,9 @@ export function CombineScreen({ c, id }: { c: CoopState; id: PetId }) {
             setPhase({ step: 'confirm', partnerId: bId });
           }}
         />
-        <a href={`#/pet/${id}`}>Back to {name}</a>
+        <a class="pixel-btn notch plain" href={`#/pet/${id}`}>
+          Back to {name}
+        </a>
       </>
     );
   }

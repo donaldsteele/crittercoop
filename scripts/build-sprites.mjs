@@ -6,8 +6,9 @@
 //
 // - Pet sheets (every grid not listed in SPECIAL) and egg.txt are written in role key
 //   colours; the app recolours them per form at runtime.
-// - overlays.txt is written in fixed palette colours (OVERLAY_COLORS), because the app
-//   draws overlays straight from the PNG without recolouring.
+// - overlays.txt, spar.txt and arena.txt are written in fixed palette colours
+//   (OVERLAY_COLORS, SPAR_COLORS, ARENA_COLORS), because the app draws them straight
+//   from the PNG without recolouring.
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
 // If a PNG is later edited by hand in a pixel editor, delete its .txt so there is one source.
@@ -24,11 +25,16 @@ const PET_FRAMES = ['idle0', 'idle1', 'eat', 'sleep', 'happy', 'sad']; // FrameK
 const SPECIAL = {
   egg: { frames: ['egg0', 'egg1', 'crack'], size: 16 }, // EggFrameKey order
   overlays: { frames: ['heart', 'zzz', 'sparkle', 'note'], size: 8 }, // order in src/render/overlays.ts
+  spar: { frames: ['pounce', 'guard', 'trick', 'flinch', 'hit', 'crit', 'ribbon', 'shield'], size: 8 }, // SparIcon order (src/render/sparArt.ts)
+  arena: { frames: ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'], size: 16 }, // ArenaProp order
   icon: { frames: ['icon'], size: 16 },
 };
 
 // Palette index per role char for overlays (drawn as-is, never recoloured).
 const OVERLAY_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 6 /* pink */, 4: 7 /* gold */, 5: 8 /* butter */, 6: 2 /* cream */, 7: 13 /* lavender */, 8: 9 /* teal */ };
+// Spar icons share the overlay colours. Arena props need greys and water instead.
+const SPAR_COLORS = OVERLAY_COLORS;
+const ARENA_COLORS = { 1: 0 /* plum */, 2: 14 /* dusk */, 3: 15 /* frost */, 4: 7 /* gold */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 13 /* lavender */, 8: 4 /* orange */ };
 // Red fox (species.ts fox form 1) palette indices, in ROLE_ORDER.
 const ICON_COLORS = [0, 4, 2, 5, 1, 2, 3, 7];
 const ICON_BG = 2; // cream
@@ -105,7 +111,14 @@ for (const name of names) {
   write(SPRITES, `${name}.png`, sheetPng(parseGrid(name, PET_FRAMES, 16), 16, roleKey));
 }
 write(SPRITES, 'egg.png', sheetPng(parseGrid('egg', SPECIAL.egg.frames, 16), 16, roleKey));
-write(SPRITES, 'overlays.png', sheetPng(parseGrid('overlays', SPECIAL.overlays.frames, 8), 8, (ch) => hexRgb(PALETTE[OVERLAY_COLORS[ch]])));
+/** A fixed-colour sheet: role chars map to palette indices through `colors`. */
+const fixedSheet = (name, colors) => {
+  const { frames, size } = SPECIAL[name];
+  write(SPRITES, `${name}.png`, sheetPng(parseGrid(name, frames, size), size, (ch) => hexRgb(PALETTE[colors[ch]])));
+};
+fixedSheet('overlays', OVERLAY_COLORS);
+fixedSheet('spar', SPAR_COLORS);
+fixedSheet('arena', ARENA_COLORS);
 
 const [icon] = parseGrid('icon', SPECIAL.icon.frames, 16);
 write(ICONS, 'icon-192.png', iconPng(icon, 192, 11));

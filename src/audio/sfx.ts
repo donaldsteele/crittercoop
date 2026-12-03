@@ -1,4 +1,5 @@
-export type SfxName = 'tap' | 'feed' | 'love' | 'yuck' | 'hatch' | 'play' | 'sleep' | 'error';
+export type SfxName = 'tap' | 'feed' | 'love' | 'yuck' | 'hatch' | 'play' | 'sleep' | 'error'
+  | 'clash' | 'whoosh' | 'cheer';
 
 /** [frequency Hz, duration ms] notes, played one after another on a square wave. */
 type Note = readonly [number, number];
@@ -11,6 +12,9 @@ const TUNES: Record<SfxName, readonly Note[]> = {
   play: [[784, 50], [988, 50], [784, 50], [1175, 90]],
   sleep: [[659, 120], [523, 120], [392, 220]],
   error: [[196, 80], [165, 140]],
+  clash: [[392, 25], [147, 35], [110, 70]], // two pets meet
+  whoosh: [[1397, 25], [1047, 25], [784, 30], [587, 40]], // a quick move or dodge
+  cheer: [[523, 60], [659, 60], [784, 60], [659, 50], [784, 60], [1047, 160]], // the crowd, at the end
 };
 const VOLUME = 0.05;
 

@@ -54,16 +54,43 @@ describe('pet sprite sheets', () => {
   });
 });
 
+/** Every opaque pixel is fully opaque and a palette colour (so never black). */
+function expectPaletteOnly(png: PNG, name: string): void {
+  const palette = new Set(PALETTE.map((hex) => hex.slice(1)));
+  for (let i = 0; i < png.width * png.height; i++) {
+    const a = png.data[i * 4 + 3];
+    if (a === 0) continue;
+    const hex = Array.from(png.data.subarray(i * 4, i * 4 + 3), (v) => v.toString(16).padStart(2, '0')).join('');
+    const where = `${name}: #${hex} at ${i % png.width},${Math.floor(i / png.width)}`;
+    expect(a, where).toBe(255);
+    expect(palette.has(hex), where).toBe(true);
+  }
+}
+
+/** Number of opaque pixels in square cell `c` (side `size`) of a horizontal sheet. */
+function opaqueInCell(png: PNG, c: number, size: number): number {
+  let n = 0;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) if (png.data[(y * png.width + c * size + x) * 4 + 3] !== 0) n++;
+  }
+  return n;
+}
+
 describe('overlays and icons', () => {
   it('the overlay sheet is 32×8 and drawn in palette colours', () => {
     const png = readPng('sprites/overlays.png');
     expect([png.width, png.height]).toEqual([32, 8]);
-    const palette = new Set(PALETTE.map((hex) => hex.slice(1)));
-    for (let i = 0; i < png.width * png.height; i++) {
-      if (png.data[i * 4 + 3] === 0) continue;
-      const hex = Array.from(png.data.subarray(i * 4, i * 4 + 3), (v) => v.toString(16).padStart(2, '0')).join('');
-      expect(palette.has(hex), `#${hex} at ${i % png.width},${Math.floor(i / png.width)}`).toBe(true);
-    }
+    expectPaletteOnly(png, 'overlays');
+  });
+
+  it.each([
+    ['sprites/spar.png', 8, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
+    ['sprites/arena.png', 16, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
+  ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
+    const png = readPng(path);
+    expect([png.width, png.height]).toEqual([size * cells, size]);
+    expectPaletteOnly(png, path);
+    for (let c = 0; c < cells; c++) expect(opaqueInCell(png, c, size), `${path} cell ${c}`).toBeGreaterThan(0);
   });
 
   it.each([

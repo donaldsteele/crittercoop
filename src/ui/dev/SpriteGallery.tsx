@@ -8,6 +8,8 @@ import { paintFrame } from '../../render/recolor';
 import { drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import type { OverlayKey } from '../../render/habits';
+import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
+import type { ArenaProp } from '../../render/sparArt';
 
 // Dev-only page (#/dev/sprites): every species × form × pattern × frame, and every
 // size × habit animated, so the art can be checked at phone scale.
@@ -132,6 +134,66 @@ function OverlayStrip() {
   );
 }
 
+/** Spar figures drop the default side margin so the strips fit a 390 px phone. */
+const SPAR_FIGURE = { margin: '8px 0' };
+
+/** Spar icons at 4× (top row) and 3× (bottom row). */
+function SparIconStrip() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const cell = 8 * SCALE + 8;
+  useEffect(() => {
+    const ctx = setup(ref.current, SPAR_ICONS.length * cell, cell + 8 * 3 + 8);
+    if (!ctx) return;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    SPAR_ICONS.forEach((icon, i) => {
+      drawSparIcon(ctx, icon, i * cell + 4, 4, SCALE);
+      drawSparIcon(ctx, icon, i * cell + 8, cell + 4, 3);
+    });
+  }, []);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas ref={ref} />
+      <figcaption>Spar icons at 4× and 3×: {SPAR_ICONS.join(', ')}.</figcaption>
+    </figure>
+  );
+}
+
+const ARENA_W = 144;
+const ARENA_H = 84;
+
+/** The arena with one event prop (or none), animated, shown at 2×. */
+function ArenaView({ prop }: { prop: ArenaProp | null }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = setup(ref.current, ARENA_W, ARENA_H);
+    if (!ctx) return;
+    let raf = 0;
+    const frame = (t: number) => {
+      drawArena(ctx, ARENA_W, ARENA_H, prop, t, false);
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [prop]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas ref={ref} style={{ width: `${ARENA_W * 2}px`, imageRendering: 'pixelated' }} />
+      <figcaption>Arena: {prop ?? 'no event'}.</figcaption>
+    </figure>
+  );
+}
+
+function SparSection() {
+  return (
+    <section>
+      <h2>Spar</h2>
+      <SparIconStrip />
+      {[null, ...ARENA_PROPS].map((prop) => <ArenaView key={prop ?? 'none'} prop={prop} />)}
+    </section>
+  );
+}
+
 export function SpriteGallery() {
   const [sheets, setSheets] = useState<Map<string, IndexedSprite> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -139,9 +201,10 @@ export function SpriteGallery() {
   useEffect(() => {
     Promise.all([
       preloadSprites(),
+      preloadSparArt(),
       ...SPECIES.map(async (s) => [s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)] as const),
     ])
-      .then(([, ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
+      .then(([, , ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
       .catch((e: unknown) => setError(String(e)));
   }, []);
 
@@ -153,6 +216,7 @@ export function SpriteGallery() {
       {sheets && (
         <>
           <OverlayStrip />
+          <SparSection />
           {SPECIES.map((s) => (
             <section key={s.key}>
               <h2>{s.name}</h2>

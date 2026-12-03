@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sfx } from './sfx';
 import type { SfxName } from './sfx';
 
-const ALL: SfxName[] = ['tap', 'feed', 'love', 'yuck', 'hatch', 'play', 'sleep', 'error'];
+const ALL: SfxName[] = ['tap', 'feed', 'love', 'yuck', 'hatch', 'play', 'sleep', 'error', 'clash', 'whoosh', 'cheer'];
 
 function fakeAudio() {
   const node = () => ({
@@ -55,5 +55,18 @@ describe('sfx', () => {
     expect(ctor).toHaveBeenCalledTimes(1);
     expect(oscillators.length).toBeGreaterThan(1);
     expect(oscillators.every((o) => o.start.mock.calls.length === 1)).toBe(true);
+  });
+
+  it('every sound, the spar ones included, plays tones unmuted without throwing', async () => {
+    const { ctor, oscillators } = fakeAudio();
+    vi.stubGlobal('AudioContext', ctor);
+    vi.resetModules(); // a fresh module, so its lazy AudioContext is this test's fake
+    const { sfx: fresh } = await import('./sfx');
+    fresh.setMuted(false);
+    for (const name of ALL) {
+      const before = oscillators.length;
+      expect(() => fresh.play(name), name).not.toThrow();
+      expect(oscillators.length, name).toBeGreaterThan(before);
+    }
   });
 });

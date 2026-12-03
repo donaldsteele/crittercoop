@@ -11,8 +11,11 @@ import { loadSave, requestPersistence, writeSave } from '../store/save';
 import { announceSaved, onOtherTabSaved } from '../store/tabs';
 
 export const coop = signal<CoopState | null>(null);
-/** 'unavailable': nothing is written this session (storage blocked, or the stored save is unreadable and must be kept). */
-export const storage = signal<'ok' | 'unavailable' | 'newer'>('ok');
+/**
+ * Anything but 'ok' means nothing is written this session. 'unavailable': storage is blocked. 'corrupt': the stored
+ * save can't be read and must be kept as it is. 'newer': a newer version saved it.
+ */
+export const storage = signal<'ok' | 'unavailable' | 'corrupt' | 'newer'>('ok');
 export const lastEvents = signal<CoopEvent[]>([]);
 /** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
 export const onboarding = signal(true);
@@ -20,6 +23,8 @@ export const onboarding = signal(true);
 const TICK_MS = 15_000;
 /** A tick with no events is only saved if nothing was saved for this long, so idle tabs don't write and broadcast every tick. */
 const TICK_SAVE_MS = 60_000;
+/** Writes tried per save when other tabs keep saving first (each stale write reloads and re-applies the op). */
+const WRITE_ATTEMPTS = 3;
 
 let env: Env = browserEnv;
 /** Revision of the save this tab last loaded or wrote; the base for the next write. */
@@ -46,35 +51,41 @@ export function now(): number {
   return env.now();
 }
 
-/** Save `next`. On a stale write, reload the other tab's save, re-apply `redo` to it and save once more. */
+/**
+ * Save `next`. On a stale write, reload the other tab's save, re-apply `redo` to it and try again, up to
+ * WRITE_ATTEMPTS writes in all. If every attempt is stale, the change stays in memory for the next save.
+ */
 async function persist<T>(next: CoopState, result: OpResult<T>, redo: (c: CoopState) => OpResult<T>): Promise<OpResult<T>> {
-  if (storage.value !== 'ok') return result;
-  const first = await writeSave(next, revision, env.now());
-  if (first.ok) {
-    saved(first.revision);
-    return result;
+  let current = result;
+  let toWrite = next;
+  for (let attempt = 1; ; attempt++) {
+    if (storage.value !== 'ok') return current;
+    const w = await writeSave(toWrite, revision, env.now());
+    if (w.ok) {
+      saved(w.revision);
+      return current;
+    }
+    if (w.reason !== 'stale') {
+      storage.value = w.reason;
+      return current;
+    }
+    if (attempt >= WRITE_ATTEMPTS) return current;
+    const loaded = await loadSave();
+    if (loaded.status !== 'ok' && loaded.status !== 'empty') {
+      storage.value = loaded.status;
+      return current;
+    }
+    const base = loaded.status === 'ok' ? loaded.save.coop : null;
+    revision = loaded.status === 'ok' ? loaded.save.revision : 0;
+    const retry = base ? redo(base) : current;
+    if (!retry.ok) {
+      coop.value = base;
+      return retry;
+    }
+    coop.value = retry.coop;
+    current = retry;
+    toWrite = retry.coop;
   }
-  if (first.reason === 'unavailable') {
-    storage.value = 'unavailable';
-    return result;
-  }
-  const loaded = await loadSave();
-  if (loaded.status !== 'ok' && loaded.status !== 'empty') {
-    storage.value = loaded.status;
-    return result;
-  }
-  const base = loaded.status === 'ok' ? loaded.save.coop : null;
-  revision = loaded.status === 'ok' ? loaded.save.revision : 0;
-  const retry = base ? redo(base) : result;
-  if (!retry.ok) {
-    coop.value = base;
-    return retry;
-  }
-  coop.value = retry.coop;
-  const second = await writeSave(retry.coop, revision, env.now());
-  if (second.ok) saved(second.revision);
-  else if (second.reason === 'unavailable') storage.value = 'unavailable';
-  return retry;
 }
 
 function saved(rev: number): void {

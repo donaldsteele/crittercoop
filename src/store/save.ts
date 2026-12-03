@@ -1,4 +1,5 @@
 import { get, update } from 'idb-keyval';
+import { PET_NAME_MAX, sanitizeName } from '../core/names';
 import type { CoopState } from '../core/types';
 import { saveStore } from './db';
 
@@ -6,12 +7,15 @@ export const SAVE_SCHEMA = 1;
 const KEY = 'save';
 
 export interface SaveFile { schema: 1; revision: number; savedAt: number; coop: CoopState }
+/** 'unavailable': storage can't be opened. 'corrupt': a save is stored but fails validation; it must never be written over. */
 export type LoadResult =
   | { status: 'ok'; save: SaveFile }
   | { status: 'empty' }
   | { status: 'unavailable' }
+  | { status: 'corrupt' }
   | { status: 'newer' };
-export type WriteResult = { ok: true; revision: number } | { ok: false; reason: 'stale' | 'unavailable' };
+/** 'newer': the stored save has a schema above SAVE_SCHEMA, so it is left untouched. */
+export type WriteResult = { ok: true; revision: number } | { ok: false; reason: 'stale' | 'unavailable' | 'newer' };
 
 export class SaveError extends Error {
   constructor(readonly code: 'newer' | 'invalid') {
@@ -27,15 +31,63 @@ const isRival = (v: unknown): boolean =>
   isCount(v.speciesId) && isCount(v.w) && isCount(v.l) && typeof v.lastAt === 'number' && Number.isFinite(v.lastAt);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
+// Deep shape checks, so a hand-edited or damaged backup can never be restored and then crash a screen.
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isOptTime = (v: unknown): boolean => v === undefined || isTime(v);
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const isHex = (n: number) => (v: unknown): v is string => isString(v) && new RegExp(`^[0-9a-f]{${n}}$`).test(v);
+const isHex12 = isHex(12);
+const isId8 = (v: unknown): v is number => isCount(v) && v <= 255;
+const isPct = (v: unknown): boolean => isTime(v) && v >= 0 && v <= 100;
+const isPetName = (v: unknown): boolean => isString(v) && v !== '' && sanitizeName(v, PET_NAME_MAX) === v;
+const isArrayOf = (v: unknown, item: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(item);
+
+const isGenes = (g: unknown): boolean =>
+  isObject(g) &&
+  ['speciesId', 'formId', 'patternId', 'favFood', 'hatedFood', 'favGame', 'fear', 'habit', 'speech', 'quirk'].every((k) => isId8(g[k])) &&
+  ['small', 'normal', 'chonky'].includes(g.size as string) &&
+  Array.isArray(g.traits) && g.traits.length === 2 && g.traits.every(isId8);
+const isParentRef = (r: unknown): boolean => isObject(r) && isString(r.shortId) && isId8(r.speciesId) && isString(r.name);
+const isOrigin = (o: unknown): boolean =>
+  isObject(o) && isString(o.coopId) && isString(o.coopName) && ['hatched', 'copy', 'egg'].includes(o.how as string);
+const isStats = (st: unknown): boolean => isObject(st) && ['brawn', 'speed', 'wits', 'charm'].every((k) => isPct(st[k]));
+const isPet = (p: unknown): boolean =>
+  isObject(p) && isHex12(p.id) && isPetName(p.name) && isTime(p.seed) && isGenes(p.genes) && isStats(p.stats) &&
+  (p.stage === 'baby' || p.stage === 'adult') && isTime(p.bornAt) && isTime(p.coopAgeMs) && isTime(p.careScore) &&
+  isOrigin(p.origin) && isArrayOf(p.lineage, isParentRef);
+const isSparRecord = (r: unknown): boolean => r === undefined || (isObject(r) && isCount(r.w) && isCount(r.l) && isCount(r.ribbons));
+const isLife = (l: unknown): boolean =>
+  isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
+  (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
+  isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar);
+const isEgg = (e: unknown): boolean =>
+  isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
+  isOptTime(e.hatchAt) && isTime(e.arrivedAt) &&
+  isArrayOf(e.parents, (x) => isObject(x) && isGenes(x.genes) && isParentRef(x.ref));
+const isRegistryEntry = (r: unknown): boolean =>
+  isObject(r) && isString(r.shortId) && isString(r.name) && isId8(r.speciesId) && isArrayOf(r.parents, isString);
+
+/** Every field the app reads, checked deeply. Spar fields are filled in or filtered by `migrate` instead. */
+function isValidCoop(c: Record<string, unknown>): boolean {
+  const pets = c.pets;
+  const settings = c.settings;
+  return (
+    isString(c.coopId) && isString(c.coopName) && isTime(c.createdAt) && isTime(c.lastTreatDay) &&
+    isObject(pets) && Object.entries(pets).every(([id, e]) => isObject(e) && isPet(e.pet) && (e.pet as { id: string }).id === id && isLife(e.life)) &&
+    isArrayOf(c.eggs, isEgg) && isArrayOf(c.adoptedEggIds, isString) &&
+    isObject(c.registry) && Object.values(c.registry).every(isRegistryEntry) &&
+    isObject(c.inventory) && Object.values(c.inventory).every(isCount) &&
+    isObject(settings) && isBool(settings.muted) && isOptTime(settings.lastBackupAt)
+  );
+}
+
+/** Check and upgrade a stored or restored save. Throws SaveError 'newer' or 'invalid'; never returns a malformed save. */
 export function migrate(raw: unknown): SaveFile {
   if (!isObject(raw) || typeof raw.schema !== 'number') throw new SaveError('invalid');
   if (raw.schema > SAVE_SCHEMA) throw new SaveError('newer');
   if (raw.schema !== SAVE_SCHEMA) throw new SaveError('invalid');
   const coop = raw.coop;
-  if (
-    !isCount(raw.revision) || typeof raw.savedAt !== 'number' || !isObject(coop) ||
-    typeof coop.coopId !== 'string' || !isObject(coop.pets) || !Array.isArray(coop.eggs) || !isObject(coop.inventory)
-  ) throw new SaveError('invalid');
+  if (!isCount(raw.revision) || !isTime(raw.savedAt) || !isObject(coop) || !isValidCoop(coop)) throw new SaveError('invalid');
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = raw as unknown as SaveFile;
   const c = file.coop;
@@ -63,8 +115,13 @@ export async function loadSave(): Promise<LoadResult> {
     return { status: 'ok', save: migrate(raw) };
   } catch (e) {
     if (e instanceof SaveError && e.code === 'newer') return { status: 'newer' };
-    return { status: 'unavailable' };
+    return { status: 'corrupt' };
   }
+}
+
+/** The stored save exactly as IndexedDB holds it, unchecked: for "Download my save" when it can't be read. */
+export async function readRawSave(): Promise<unknown> {
+  return get(KEY, saveStore());
 }
 
 /** Compare-and-set on the revision, inside one readwrite transaction, so concurrent writers cannot both win. */
@@ -74,6 +131,10 @@ export async function writeSave(coop: CoopState, baseRevision: number, now: numb
     await update<unknown>(
       KEY,
       (stored) => {
+        if (isObject(stored) && typeof stored.schema === 'number' && stored.schema > SAVE_SCHEMA) {
+          result = { ok: false, reason: 'newer' };
+          return stored;
+        }
         const current = isObject(stored) && typeof stored.revision === 'number' ? stored.revision : 0;
         if (current !== baseRevision) {
           result = { ok: false, reason: 'stale' };

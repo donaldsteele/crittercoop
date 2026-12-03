@@ -5,7 +5,7 @@ import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import type { CoopState } from '../core/types';
 import { resetSaveStore, saveStore } from './db';
-import { loadSave, migrate, writeSave } from './save';
+import { loadSave, migrate, readRawSave, writeSave } from './save';
 import type { SaveFile } from './save';
 
 function makeCoop(): CoopState {
@@ -62,6 +62,29 @@ describe('save', () => {
     expect(() => migrate(null)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 
+  it('a stored save that fails validation loads as corrupt, not unavailable', async () => {
+    const { set } = await import('idb-keyval');
+    await set('save', { schema: 1, junk: true }, saveStore());
+    expect(await loadSave()).toEqual({ status: 'corrupt' });
+    await set('save', 'not an object', saveStore());
+    expect(await loadSave()).toEqual({ status: 'corrupt' });
+  });
+
+  it('writeSave refuses to write over a newer save', async () => {
+    const { set, get } = await import('idb-keyval');
+    const newer = { schema: 2, revision: 1, savedAt: 1, coop: makeCoop() };
+    await set('save', newer, saveStore());
+    expect(await writeSave(makeCoop(), 1, 5)).toEqual({ ok: false, reason: 'newer' });
+    expect(await get('save', saveStore())).toEqual(newer);
+  });
+
+  it('readRawSave returns the stored value as it is, without checking it', async () => {
+    const { set } = await import('idb-keyval');
+    expect(await readRawSave()).toBeUndefined();
+    await set('save', { schema: 1, junk: [1, 2] }, saveStore());
+    expect(await readRawSave()).toEqual({ schema: 1, junk: [1, 2] });
+  });
+
   it('a stored schema 2 save loads as newer', async () => {
     const { set } = await import('idb-keyval');
     await set('save', { schema: 2, revision: 1, savedAt: 1, coop: makeCoop() }, saveStore());
@@ -98,5 +121,71 @@ describe('save', () => {
     const { set } = await import('idb-keyval');
     await set('save', fixture, saveStore());
     expect(await loadSave()).toEqual({ status: 'ok', save: fixture });
+  });
+});
+
+describe('migrate validates every field', () => {
+  type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** A deep copy of the v1 fixture (pets, an incubating egg, registry) with `change` applied. */
+  const broken = (change: (s: Raw) => void): Raw => {
+    const s = JSON.parse(JSON.stringify(fixtureJson)) as Raw;
+    change(s);
+    return s;
+  };
+  const firstPet = (s: Raw): Raw => Object.values(s.coop.pets as Record<string, Raw>)[0]!;
+  const firstEgg = (s: Raw): Raw => (s.coop.eggs as Raw[])[0]!;
+
+  const cases: [string, (s: Raw) => void][] = [
+    ['pet id not hex12', (s) => { firstPet(s).pet.id = 'xyz'; }],
+    ['pet keyed under another id', (s) => { const e = firstPet(s); s.coop.pets['000000000000'] = e; }],
+    ['pet name empty', (s) => { firstPet(s).pet.name = ''; }],
+    ['pet name outside the charset', (s) => { firstPet(s).pet.name = 'Pip!'; }],
+    ['pet name too long', (s) => { firstPet(s).pet.name = 'Abcdefghijklm'; }],
+    ['gene id 256', (s) => { firstPet(s).pet.genes.favFood = 256; }],
+    ['gene id fractional', (s) => { firstPet(s).pet.genes.speciesId = 1.5; }],
+    ['gene id a string', (s) => { firstPet(s).pet.genes.habit = '3'; }],
+    ['traits not a pair', (s) => { firstPet(s).pet.genes.traits = [1]; }],
+    ['unknown size', (s) => { firstPet(s).pet.genes.size = 'huge'; }],
+    ['stat over 100', (s) => { firstPet(s).pet.stats.brawn = 101; }],
+    ['stat NaN (null in JSON)', (s) => { firstPet(s).pet.stats.wits = null; }],
+    ['unknown stage', (s) => { firstPet(s).pet.stage = 'elder'; }],
+    ['bornAt not a number', (s) => { firstPet(s).pet.bornAt = 'yesterday'; }],
+    ['origin missing', (s) => { delete firstPet(s).pet.origin; }],
+    ['lineage not an array', (s) => { firstPet(s).pet.lineage = {}; }],
+    ['lineage entry malformed', (s) => { firstPet(s).pet.lineage = [{ shortId: 5 }]; }],
+    ['needs not finite', (s) => { firstPet(s).life.needs.hunger = null; }],
+    ['unknown place', (s) => { firstPet(s).life.place = 'moon'; }],
+    ['updatedAt missing', (s) => { delete firstPet(s).life.updatedAt; }],
+    ['sleeping not boolean', (s) => { firstPet(s).life.sleeping = 'no'; }],
+    ['life.spar malformed', (s) => { firstPet(s).life.spar = { w: 1, l: -1, ribbons: 0 }; }],
+    ['pet entry null', (s) => { s.coop.pets[firstPet(s).pet.id] = null; }],
+    ['egg id not hex12', (s) => { firstEgg(s).id = 7; }],
+    ['egg hatchAt not finite', (s) => { firstEgg(s).hatchAt = 'soon'; }],
+    ['egg parents malformed', (s) => { firstEgg(s).parents = [{ genes: null }]; }],
+    ['egg incubating missing', (s) => { delete firstEgg(s).incubating; }],
+    ['egg null', (s) => { s.coop.eggs.push(null); }],
+    ['settings missing', (s) => { delete s.coop.settings; }],
+    ['muted not boolean', (s) => { s.coop.settings.muted = 'yes'; }],
+    ['lastBackupAt not finite', (s) => { s.coop.settings.lastBackupAt = 'never'; }],
+    ['inventory count negative', (s) => { s.coop.inventory[1] = -1; }],
+    ['inventory count fractional', (s) => { s.coop.inventory[1] = 0.5; }],
+    ['registry entry malformed', (s) => { s.coop.registry.abcdef12 = { shortId: 'abcdef12', name: 3 }; }],
+    ['adoptedEggIds not strings', (s) => { s.coop.adoptedEggIds = [1]; }],
+    ['coopName not a string', (s) => { s.coop.coopName = null; }],
+    ['savedAt not finite', (s) => { s.savedAt = null; }],
+  ];
+
+  it.each(cases)('%s is invalid', (_name, change) => {
+    expect(() => migrate(broken(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it('accepts optional fields that are present and well formed', () => {
+    const ok = broken((s) => {
+      const e = firstPet(s);
+      e.life.spar = { w: 2, l: 1, ribbons: 1 };
+      e.life.lastPatAt = 5;
+      s.coop.settings.lastBackupAt = 9;
+    });
+    expect(migrate(ok)).toEqual(ok);
   });
 });

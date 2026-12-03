@@ -4,7 +4,8 @@ import '@fontsource/pixelify-sans/latin-700.css';
 import './ui/theme.css';
 import { registerSW } from './platform/sw';
 import { App } from './ui/App';
-import { PixelButton } from './ui/components/PixelButton';
+import { ErrorBoundary } from './ui/components/ErrorBoundary';
+import { CrashScreen } from './ui/components/SaveRescue';
 import { boot } from './ui/state';
 
 declare const __APP_VERSION__: string;
@@ -14,20 +15,16 @@ registerSW();
 
 const root = document.getElementById('app')!;
 
-function BootFailed() {
-  return (
-    <main class="screen center">
-      <h1 class="title">Critter Coop</h1>
-      <p>Something went wrong. Reload to try again.</p>
-      <PixelButton onClick={() => location.reload()}>Reload</PixelButton>
-    </main>
-  );
-}
-
 boot().then(
-  () => render(<App />, root),
+  () =>
+    render(
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>,
+      root,
+    ),
   (err: unknown) => {
     console.error(err);
-    render(<BootFailed />, root);
+    render(<CrashScreen />, root);
   },
 );

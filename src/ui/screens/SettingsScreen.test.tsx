@@ -88,6 +88,27 @@ describe('SettingsScreen restore', () => {
     expect(coop.value).toBe(before);
   });
 
+  it('refuses malformed backups that would break the coop, and leaves the coop unchanged', async () => {
+    await setup();
+    const before = coop.value!;
+    navigate('#/settings');
+    render(<App />);
+    const [id, entry] = Object.entries(before.pets)[0]!;
+    const shapes: CoopState[] = [
+      { ...before, pets: { [id]: { ...entry, pet: { ...entry.pet, stats: { ...entry.pet.stats, brawn: 'x' as unknown as number } } } } },
+      { ...before, pets: { [id]: { ...entry, life: { ...entry.life, place: 'moon' as 'coop' } } } },
+      { ...before, eggs: [null as unknown as CoopState['eggs'][number]] },
+      { ...before, settings: undefined as unknown as CoopState['settings'] },
+      { ...before, inventory: { 1: -3 } },
+    ];
+    for (const shape of shapes) {
+      paste(backupText(shape));
+      expect(screen.getByText("That isn't a Critter Coop backup")).toBeTruthy();
+      expect(screen.queryByText(/This replaces your current coop/)).toBeNull();
+    }
+    expect(coop.value).toBe(before);
+  });
+
   it('restoring while storage is unavailable says it only worked for now', async () => {
     await setup();
     storage.value = 'unavailable';
@@ -178,6 +199,37 @@ describe('backup nudge', () => {
     await waitFor(() => expect(blob).toBeTruthy());
     const parsed = JSON.parse(await blob!.text());
     expect(parsed.coop.settings.lastBackupAt).toBe(env.now());
+  });
+
+  it('a failed Back up or Copy backup text leaves lastBackupAt alone', async () => {
+    await setup();
+    URL.createObjectURL = vi.fn(() => {
+      throw new Error('no blobs here');
+    });
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) } });
+    navigate('#/settings');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back up' }));
+    expect(await screen.findByText("Couldn't make the backup file. Try Copy backup text instead.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy backup text' }));
+    expect(await screen.findByText("Couldn't copy. Try Back up instead.")).toBeTruthy();
+    expect(coop.value!.settings.lastBackupAt).toBeUndefined();
+    const saved = await loadSave();
+    expect(saved.status === 'ok' && saved.save.coop.settings.lastBackupAt).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it('a copied backup carries and stamps lastBackupAt', async () => {
+    const env = await setup();
+    let copied = '';
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(async (t: string) => void (copied = t)) } });
+    navigate('#/settings');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy backup text' }));
+    expect(await screen.findByText('Backup text copied.')).toBeTruthy();
+    await waitFor(() => expect(coop.value!.settings.lastBackupAt).toBe(env.now()));
+    expect(JSON.parse(copied).coop.settings.lastBackupAt).toBe(env.now());
+    vi.unstubAllGlobals();
   });
 
   it('a missing lastBackupAt counts from when the coop was created', async () => {

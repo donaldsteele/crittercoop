@@ -6,6 +6,7 @@ import type { CoopState } from '../../core/types';
 import { installPrompt, isIosSafari, isStandalone } from '../../platform/install';
 import { backupFileName, exportBackup, parseBackup } from '../../store/backup';
 import type { SaveFile } from '../../store/save';
+import { downloadFile } from '../download';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { SoundToggle } from '../components/SoundToggle';
@@ -16,6 +17,7 @@ declare const __APP_VERSION__: string;
 const STORAGE_TEXT = {
   ok: 'Saved in this browser',
   unavailable: "Can't save in this browser",
+  corrupt: "Your saved coop couldn't be read",
   newer: 'Saved by a newer version',
 } as const;
 
@@ -50,41 +52,34 @@ function CoopName({ name }: { name: string }) {
   );
 }
 
-function download(save: SaveFile, at: number): void {
-  const url = URL.createObjectURL(new Blob([exportBackup(save)], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = backupFileName(at);
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 const stamp = (at: number) => (c: CoopState) => ({ ok: true as const, coop: { ...c, settings: { ...c.settings, lastBackupAt: at } } });
 
 function Backup({ c }: { c: CoopState }) {
   const [message, setMessage] = useState<string | null>(null);
-  /** Stamp lastBackupAt first, so the exported file carries it. */
-  const stampedSave = async (): Promise<SaveFile | null> => {
-    await runOp(stamp(now()));
-    return currentSave();
+  /** The save to export, already carrying the new lastBackupAt; the coop itself is stamped only once it worked. */
+  const stampedSave = (at: number): SaveFile | null => {
+    const save = currentSave();
+    return save && { ...save, coop: stamp(at)(save.coop).coop };
   };
   const back = async (): Promise<void> => {
-    const save = await stampedSave();
+    const at = now();
+    const save = stampedSave(at);
     if (!save) return;
     try {
-      download(save, now());
+      downloadFile(exportBackup(save), backupFileName(at));
     } catch {
       sfx.play('error');
       setMessage("Couldn't make the backup file. Try Copy backup text instead.");
       return;
     }
+    await runOp(stamp(at));
     sfx.play('tap');
     setMessage('Backup downloaded.');
   };
   const copy = async (): Promise<void> => {
-    const save = await stampedSave();
+    const at = now();
+    const save = stampedSave(at);
     if (!save) return;
     try {
       await navigator.clipboard.writeText(exportBackup(save));
@@ -93,6 +88,7 @@ function Backup({ c }: { c: CoopState }) {
       setMessage("Couldn't copy. Try Back up instead.");
       return;
     }
+    await runOp(stamp(at));
     sfx.play('tap');
     setMessage('Backup text copied.');
   };

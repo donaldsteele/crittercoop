@@ -83,10 +83,21 @@ describe('state', () => {
     const { set, get } = await import('idb-keyval');
     await set('save', { schema: 1, junk: true }, saveStore());
     await boot(testEnv(T0, 1));
-    expect(storage.value).toBe('unavailable');
+    expect(storage.value).toBe('corrupt');
     await createCoop('Moon barn');
     expect(coop.value?.coopName).toBe('Moon barn');
     expect(await get('save', saveStore())).toEqual({ schema: 1, junk: true });
+  });
+
+  it('a newer save written by another tab mid-session is not written over, and blocks', async () => {
+    const { set, get } = await import('idb-keyval');
+    await boot(testEnv(T0, 1));
+    await createCoop('Moon barn');
+    const newer = { schema: 2, revision: 1, savedAt: 1, coop: starterCoop() }; // same revision this tab holds
+    await set('save', newer, saveStore());
+    await runOp((c) => renameCoop(c, 'Sun barn'));
+    expect(storage.value).toBe('newer');
+    expect(await get('save', saveStore())).toEqual(newer);
   });
 
   it('a newer save blocks and is not written over', async () => {

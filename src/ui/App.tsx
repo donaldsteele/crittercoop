@@ -3,6 +3,7 @@ import type { ComponentType } from 'preact';
 import { sfx } from '../audio/sfx';
 import type { CoopState } from '../core/types';
 import { Banner } from './components/Banner';
+import { CorruptSaveBanner } from './components/SaveRescue';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useRoute } from './router';
 import type { Route } from './router';
@@ -58,6 +59,7 @@ export function App() {
     <>
       <UpdatePrompt />
       {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
+      {storage.value === 'corrupt' && <CorruptSaveBanner />}
       {route.name === 'adoptCode' ? (
         <AdoptLinkScreen key={route.code} code={route.code} c={c} />
       ) : route.name === 'sparCode' ? (

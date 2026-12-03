@@ -26,6 +26,13 @@ export const TUNING = {
   starterFoodEach: 2,
   adoptedNeeds: 80,
   backupNudgeMs: 1_209_600_000,
+  // Sparring
+  sparMinEnergy: 20,
+  sparFun: 15,
+  sparEnergy: 10,
+  sparRewardsPerDay: 3,
+  rivalsMax: 12,
+  sparSeenMax: 50,
   // M4 (unused in M1)
   babyToAdultMs: 259_200_000,
 } as const;

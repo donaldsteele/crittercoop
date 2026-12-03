@@ -68,6 +68,20 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'newer' });
   });
 
+  it('a schema 1 save without the spar fields gets the defaults', () => {
+    const old = JSON.parse(JSON.stringify(fixtureJson)) as { coop: Record<string, unknown> };
+    for (const k of ['rivals', 'sparSeen', 'sparDay', 'sparRewardsToday']) delete old.coop[k];
+    const { coop } = migrate(old);
+    expect(coop).toMatchObject({ rivals: [], sparSeen: [], sparDay: 0, sparRewardsToday: 0 });
+    for (const e of Object.values(coop.pets)) expect(e.life.spar).toBeUndefined();
+    expect('spar' in Object.values(coop.pets)[0]!.life).toBe(false);
+  });
+
+  it('migrate keeps spar data that is already there', () => {
+    const save: SaveFile = { schema: 1, revision: 1, savedAt: 1, coop: { ...makeCoop(), sparDay: 5, sparRewardsToday: 2, sparSeen: ['a:b'] } };
+    expect(migrate(JSON.parse(JSON.stringify(save)))).toEqual(save);
+  });
+
   it('the v1 save fixture loads unchanged', async () => {
     const fixture: unknown = JSON.parse(JSON.stringify(fixtureJson));
     expect(migrate(fixture)).toEqual(fixture);

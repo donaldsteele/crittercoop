@@ -76,6 +76,7 @@ export function newCoop(name: string, env: Env): OpResult {
     coop: {
       coopId, coopName, createdAt: now, pets: {}, eggs: [egg], adoptedEggIds: [], registry: {},
       inventory, lastTreatDay: dayIndex(now), settings: { muted: false },
+      rivals: [], sparSeen: [], sparDay: 0, sparRewardsToday: 0,
     },
   };
 }

@@ -189,6 +189,10 @@
     "lastTreatDay": 20523,
     "settings": {
       "muted": false
-    }
+    },
+    "rivals": [],
+    "sparSeen": [],
+    "sparDay": 0,
+    "sparRewardsToday": 0
   }
 }

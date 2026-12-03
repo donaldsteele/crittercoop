@@ -1,0 +1,157 @@
+import { FOODS, TUNING } from '../data';
+import { dayIndex } from './coop';
+import type { Env } from './env';
+import { hash32 } from './hash';
+import { advance } from './needs';
+import { createRng } from './rng';
+import { SPAR_SIM_VERSION, decodeAnyCode, encodeSparCode } from './sharecode';
+import type { Plan, SparPayload } from './sharecode';
+import { pickPlan, sideOf, simulateSpar } from './spar';
+import type { SparResult } from './spar';
+import type { CoopId, CoopState, OpResult, Pet, PetEntry, PetId, Rival } from './types';
+
+export type SparMode = 'friend' | 'practice' | 'rival';
+export type SparRefusal = 'no-pet' | 'in-meadow' | 'asleep' | 'tired';
+export type FriendCodeError = 'corrupt' | 'newer-version' | 'unknown-content' | 'not-spar' | 'own-code';
+
+const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
+const clamp = (n: number): number => Math.min(100, Math.max(0, n));
+
+export function canSpar(coop: CoopState, petId: PetId, now: number): { ok: true } | { ok: false; reason: SparRefusal } {
+  const entry = coop.pets[petId];
+  if (!entry) return { ok: false, reason: 'no-pet' };
+  if (entry.life.place === 'meadow') return { ok: false, reason: 'in-meadow' };
+  const { life } = advance(entry, now);
+  if (life.sleeping) return { ok: false, reason: 'asleep' };
+  if (life.needs.energy < TUNING.sparMinEnergy) return { ok: false, reason: 'tired' };
+  return { ok: true };
+}
+
+/** Round-trips through the spar code, so the payload holds exactly what a code can carry. */
+function normalised(p: SparPayload): SparPayload {
+  const d = decodeAnyCode(encodeSparCode(p));
+  if (!d.ok || d.kind !== 'spar') throw new Error('spar payload does not round-trip');
+  return d.payload;
+}
+
+/** A fresh snapshot of one of your pets with your plan and a fresh nonce. */
+export function makeSparPayload(coop: CoopState, petId: PetId, plan: Plan, env: Env): SparPayload {
+  const entry = coop.pets[petId];
+  if (!entry) throw new Error(`no pet ${petId}`);
+  const { pet } = advance(entry, env.now());
+  return normalised({
+    pet, senderCoopId: coop.coopId, senderCoopName: coop.coopName, plan, nonce: env.randomU32() >>> 0, simVersion: SPAR_SIM_VERSION,
+  });
+}
+
+/** A solo opponent: the pet snapshot with a personality-weighted plan, seeded by its own fresh nonce. */
+export function opponentPayload(src: { pet: Pet; senderCoopId: CoopId; senderCoopName: string }, env: Env): SparPayload {
+  const nonce = env.randomU32() >>> 0;
+  return normalised({
+    pet: src.pet, senderCoopId: src.senderCoopId, senderCoopName: src.senderCoopName,
+    plan: pickPlan(src.pet, createRng(nonce)), nonce, simVersion: SPAR_SIM_VERSION,
+  });
+}
+
+export function checkFriendCode(
+  coop: CoopState, code: string,
+): { ok: true; payload: SparPayload } | { ok: false; error: FriendCodeError } {
+  const d = decodeAnyCode(code);
+  if (!d.ok) return { ok: false, error: d.error };
+  if (d.kind !== 'spar') return { ok: false, error: 'not-spar' };
+  if (d.payload.senderCoopId === coop.coopId) return { ok: false, error: 'own-code' };
+  return { ok: true, payload: d.payload };
+}
+
+function withNeeds(entry: PetEntry, now: number, won: boolean, ribbon: boolean): PetEntry {
+  const adv = advance(entry, now);
+  const n = adv.life.needs;
+  const prev = adv.life.spar ?? { w: 0, l: 0, ribbons: 0 };
+  return {
+    pet: adv.pet,
+    life: {
+      ...adv.life,
+      needs: { ...n, fun: clamp(n.fun + TUNING.sparFun), energy: clamp(n.energy - TUNING.sparEnergy) },
+      spar: { w: prev.w + (won ? 1 : 0), l: prev.l + (won ? 0 : 1), ribbons: prev.ribbons + (ribbon ? 1 : 0) },
+    },
+  };
+}
+
+function upsertRival(
+  rivals: Rival[], mode: SparMode, theirs: SparPayload, code: string, won: boolean, now: number,
+): Rival[] {
+  if (mode === 'practice') return rivals;
+  const old = rivals.find((r) => r.petId === theirs.pet.id);
+  const base = old ?? { code, petId: theirs.pet.id, name: '', speciesId: 0, coopName: '', lastAt: now, w: 0, l: 0 };
+  const next: Rival = {
+    ...base,
+    // Friend mode refreshes the snapshot; rival mode keeps the stored code.
+    ...(mode === 'friend'
+      ? { code, name: theirs.pet.name, speciesId: theirs.pet.genes.speciesId, coopName: theirs.senderCoopName }
+      : {}),
+    lastAt: now,
+    // Your record against this rival.
+    w: base.w + (won ? 1 : 0),
+    l: base.l + (won ? 0 : 1),
+  };
+  if (mode === 'rival' && !old) return rivals;
+  const list = [...rivals.filter((r) => r.petId !== next.petId), next];
+  // Newest first by lastAt, then drop the oldest beyond the cap.
+  return list.sort((a, b) => b.lastAt - a.lastAt).slice(0, TUNING.rivalsMax);
+}
+
+export function applySpar(
+  coop: CoopState,
+  input: { mode: SparMode; mine: SparPayload; theirs: SparPayload; myOtherPetId?: PetId; theirCode?: string },
+  env: Env,
+): OpResult<{ result: SparResult; mySide: 'a' | 'b'; won: boolean; repeat: boolean; rewardFood?: number; ribbon: boolean }> {
+  const { mode, mine, theirs } = input;
+  const now = env.now();
+  const result = simulateSpar(mine, theirs);
+  const mySide = sideOf(result, mine);
+  const won = result.winner === mySide;
+
+  // A fight already applied replays the playback and changes nothing.
+  if ((coop.sparSeen ?? []).includes(result.key)) {
+    return { ok: true, coop, result, mySide, won, repeat: true, ribbon: false };
+  }
+
+  const myIds: PetId[] = [mine.pet.id];
+  if (mode === 'practice') {
+    const other = input.myOtherPetId ?? theirs.pet.id;
+    if (other === mine.pet.id) return { ok: false, error: 'no-pet' };
+    myIds.push(other);
+  }
+  for (const id of myIds) {
+    const c = canSpar(coop, id, now);
+    if (!c.ok) return { ok: false, error: c.reason };
+  }
+
+  const ribbon = mode !== 'practice' && won;
+  const pets = { ...coop.pets };
+  myIds.forEach((id, i) => {
+    // The second practice pet is the opponent: it won when mine lost, and never earns a ribbon.
+    pets[id] = withNeeds(pets[id]!, now, i === 0 ? won : !won, i === 0 && ribbon);
+  });
+
+  const today = dayIndex(now);
+  const used = coop.sparDay === today ? coop.sparRewardsToday ?? 0 : 0;
+  let inventory = coop.inventory;
+  let rewardFood: number | undefined;
+  if (used < TUNING.sparRewardsPerDay && SPECIAL_FOODS.length > 0) {
+    rewardFood = SPECIAL_FOODS[createRng(hash32(result.key)).int(SPECIAL_FOODS.length)]!.id;
+    inventory = { ...inventory, [rewardFood]: (inventory[rewardFood] ?? 0) + 1 };
+  }
+
+  const code = input.theirCode ?? encodeSparCode(theirs);
+  const next: CoopState = {
+    ...coop,
+    pets,
+    inventory,
+    sparDay: today,
+    sparRewardsToday: used + (rewardFood === undefined ? 0 : 1),
+    sparSeen: [...(coop.sparSeen ?? []), result.key].slice(-TUNING.sparSeenMax),
+    rivals: upsertRival(coop.rivals ?? [], mode, theirs, code, won, now),
+  };
+  return { ok: true, coop: next, result, mySide, won, repeat: false, ...(rewardFood === undefined ? {} : { rewardFood }), ribbon };
+}

@@ -32,7 +32,19 @@ export function migrate(raw: unknown): SaveFile {
     !isCount(raw.revision) || typeof raw.savedAt !== 'number' || !isObject(coop) ||
     typeof coop.coopId !== 'string' || !isObject(coop.pets) || !Array.isArray(coop.eggs) || !isObject(coop.inventory)
   ) throw new SaveError('invalid');
-  return raw as unknown as SaveFile;
+  // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
+  const file = raw as unknown as SaveFile;
+  const c = file.coop;
+  return {
+    ...file,
+    coop: {
+      ...c,
+      rivals: Array.isArray(c.rivals) ? c.rivals : [],
+      sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen : [],
+      sparDay: isCount(c.sparDay) ? c.sparDay : 0,
+      sparRewardsToday: isCount(c.sparRewardsToday) ? c.sparRewardsToday : 0,
+    },
+  };
 }
 
 export async function loadSave(): Promise<LoadResult> {

@@ -1,5 +1,5 @@
 import { TRAITS, TUNING } from '../data';
-import type { Egg, Needs, Pet, PetEntry } from './types';
+import type { ActivityRefusal, Egg, Needs, Pet, PetEntry } from './types';
 
 export type Mood = 'happy' | 'ok' | 'sad' | 'miserable';
 
@@ -56,19 +56,18 @@ function decayAwake(needs: Needs, rates: Needs, hours: number): { needs: Needs; 
   };
 }
 
-export function advance(entry: PetEntry, now: number): PetEntry {
+/**
+ * Needs, age and careScore from `updatedAt` to `now`, with every decay rate scaled by `factor`. An away pet is
+ * always awake, so `away` ignores sleep.
+ */
+function decay(entry: PetEntry, now: number, factor: number, away: boolean): PetEntry {
   const { pet, life } = entry;
   const elapsed = now - life.updatedAt;
-  if (elapsed <= 0) return entry;
-
-  if (life.place === 'meadow') {
-    return { pet, life: { ...life, updatedAt: now } };
-  }
-
-  const rates = needRates(pet);
+  const base = needRates(pet);
+  const rates: Needs = { hunger: base.hunger * factor, fun: base.fun * factor, energy: base.energy * factor };
   const hours = elapsed / H;
   let needs = life.needs;
-  let sleeping = life.sleeping;
+  let sleeping = away ? false : life.sleeping;
   let awakeHours = hours;
   let zero = 0;
 
@@ -93,10 +92,43 @@ export function advance(entry: PetEntry, now: number): PetEntry {
   }
 
   const careScore = Math.min(I16_MAX, Math.max(I16_MIN, pet.careScore - Math.floor(zero)));
-  const ranAway = TUNING.runawayEnabled && now - life.lastCareAt >= TUNING.runawayAfterMs;
-
   return {
     pet: { ...pet, coopAgeMs: pet.coopAgeMs + elapsed, careScore },
-    life: { ...life, needs, sleeping, updatedAt: now, ...(ranAway ? { ranAwayAt: now } : {}) },
+    life: { ...life, needs, sleeping, updatedAt: now },
   };
+}
+
+/** Bring a pet's needs up to `now`. Never decides a runaway: only `checkRunaways` does that. */
+export function advance(entry: PetEntry, now: number): PetEntry {
+  const { pet, life } = entry;
+  if (now - life.updatedAt <= 0) return entry;
+
+  // The Meadow and a runaway freeze needs, age and careScore: only the clock moves.
+  if (life.place === 'meadow' || life.ranAwayAt !== undefined) {
+    return { pet, life: { ...life, updatedAt: now } };
+  }
+
+  const away = life.away;
+  if (!away) return decay(entry, now, 1, false);
+  // The away rate holds only until the trip's fixed endsAt; an unsettled pet past it drains at the normal rate.
+  if (now <= away.endsAt) return decay(entry, now, TUNING.awayNeedsFactor, true);
+  const atEnd = life.updatedAt < away.endsAt ? decay(entry, away.endsAt, TUNING.awayNeedsFactor, true) : entry;
+  return decay(atEnd, now, 1, true);
+}
+
+/**
+ * Whether a pet can explore or spar at `now`. Checks run in a fixed order: no-pet, in-meadow, ran-away, away, then
+ * (after advancing) asleep and tired (energy below `minEnergy`).
+ */
+export function readiness(
+  entry: PetEntry | undefined, now: number, minEnergy: number,
+): { ok: true } | { ok: false; reason: ActivityRefusal } {
+  if (!entry) return { ok: false, reason: 'no-pet' };
+  if (entry.life.place === 'meadow') return { ok: false, reason: 'in-meadow' };
+  if (entry.life.ranAwayAt !== undefined) return { ok: false, reason: 'ran-away' };
+  if (entry.life.away) return { ok: false, reason: 'away' };
+  const { life } = advance(entry, now);
+  if (life.sleeping) return { ok: false, reason: 'asleep' };
+  if (life.needs.energy < minEnergy) return { ok: false, reason: 'tired' };
+  return { ok: true };
 }

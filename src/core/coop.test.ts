@@ -56,6 +56,13 @@ describe('newCoop', () => {
     expect(coop.lastTreatDay).toBe(dayIndex(T0));
   });
 
+  it('newCoop has no trinkets or reports, and leaves the runaway clock unarmed', () => {
+    const coop = ok(newCoop('Coop', testEnv(T0, 1)));
+    expect(coop.trinkets).toEqual({});
+    expect(coop.reports).toEqual([]);
+    expect(coop.runawayArmedAt).toBeUndefined();
+  });
+
   it("'🦊' is bad-name", () => {
     expect(newCoop('🦊', testEnv(T0, 1))).toEqual({ ok: false, error: 'bad-name' });
   });

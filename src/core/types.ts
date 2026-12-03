@@ -21,7 +21,7 @@ export interface Needs { hunger: number; fun: number; energy: number }
 export type Place = 'coop' | 'meadow';
 export interface PetLife {
   needs: Needs; place: Place; updatedAt: number; lastCareAt: number;
-  sleeping: boolean; lastPatAt?: number; ranAwayAt?: number; // ranAwayAt reserved for M2
+  sleeping: boolean; lastPatAt?: number; ranAwayAt?: number; // set only by checkRunaways (M2)
   /** Spar record; absent until the first spar. `ribbons` counts friend and rival wins only. */
   spar?: { w: number; l: number; ribbons: number };
   /** The trip this pet is on, if any (M2). */
@@ -58,4 +58,6 @@ export interface CoopState {
   /** Expedition fields (M2): optional in the type. */
   trinkets?: Record<number, number>; reports?: ExpeditionReport[]; runawayArmedAt?: number;
 }
+/** Why a pet can't explore or spar right now. Both share one check, in this order (see `readiness`). */
+export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';
 export type OpResult<T = {}> = ({ ok: true; coop: CoopState } & T) | { ok: false; error: string };

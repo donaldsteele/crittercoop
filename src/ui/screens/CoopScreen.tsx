@@ -18,6 +18,9 @@ let shownEvents: CoopEvent[] | null = null;
 function eventText(e: CoopEvent, c: CoopState): string {
   if (e.type === 'treat') return `A treat arrived: ${FOODS.find((f) => f.id === e.foodId)?.name ?? 'a snack'}!`;
   const name = c.pets[e.petId]?.pet.name ?? 'A pet';
+  // Placeholder copy for the M2 events; Task 8 writes the final lines.
+  if (e.type === 'returned') return e.kind === 'search' ? `${name} is home again!` : `${name} is back from a trip!`;
+  if (e.type === 'ran-away') return `${name} ran away!`;
   return e.place === 'meadow' ? `${name} hatched! The coop is full, so they're resting in the Meadow.` : `${name} hatched!`;
 }
 

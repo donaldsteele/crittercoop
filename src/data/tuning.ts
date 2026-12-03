@@ -14,7 +14,7 @@ export const TUNING = {
   incubatorSlots: 2,
   rareChance: 1 / 64,
   // Runaway
-  runawayEnabled: false,
+  runawayEnabled: true,
   runawayAfterMs: 259_200_000,
   awayNeedsFactor: 0.5,
   // Expeditions

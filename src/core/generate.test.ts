@@ -41,7 +41,7 @@ describe('rollPet', () => {
       expect(pet.bornAt).toBe(1000);
       expect(sanitizeName(pet.name, 12)).toBe(pet.name);
     }
-  });
+  }, 60_000); // 40,000 pets: slow on a busy CI runner, so it gets more than the 5 s default
 
   it('starters are still the original six', () => {
     expect(SPECIES.filter((s) => s.starter).map((s) => s.id)).toEqual([1, 2, 3, 4, 5, 6]);

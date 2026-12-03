@@ -299,3 +299,11 @@ These lock what the golden fixtures freeze. Where §11 differs from an earlier s
 - Food comes from `SPECIAL_FOODS` (the non-basic foods), picked by seed.
 - Baby pets can spar.
 - The e2e test uses Playwright `context.setOffline(true)`, which the existing harness supports.
+
+**Amendment (Task 17, 2026-12-02; locked by `spar.v1.json`)**
+- **Per-round draw order:** A doze, A trip, B doze, B trip, then A luck and B luck (same-move only). The literal "A then B" order was impossible, because whether A needs luck depends on B's trip.
+- **Tuning that meets the fairness bands:** `sameMoveLuck` 50 and `finaleLuck` 60. All other numbers are as in §4.
+- **Measured over 10 000 matchups:**
+  - Rounds won by each move: pounce 32.7%, guard 33.3%, trick 34.0%.
+  - Side A won 49.4% of fights.
+  - A pet with +30 on every stat won 80.9% of fights.

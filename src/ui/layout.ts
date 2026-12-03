@@ -19,12 +19,15 @@ export const PET_CANVASES: Record<PetCanvasKey, PetCanvas> = {
   // Twice M3's resolution (144 wide at base 2) in the same column width: babies are drawn as in M3 and zoomed
   // x2 (SCENE_ZOOM), and adult art, drawn unzoomed, can be 1.5x a baby with four side by side.
   scene: { w: 288, h: 200, ground: 156, base: 4 },
-  pet: { w: 120, h: 114, ground: 100, base: 3 },
-  meadow: { w: 72, h: 72, ground: 72, base: 3 },
-  // Feet 8 px above the bottom, so a peeking chonky baby's dip stays inside.
-  preview: { w: 96, h: 98, ground: 90, base: 3 },
+  // M3's width (shown at the column width, so babies look as they did), with headroom for a chonky adult (96 px)
+  // and its heart or zzz 24 px above it. Its sway and sparkles are kept to the canvas (canvasBounds).
+  pet: { w: 120, h: 128, ground: 114, base: 3 },
+  // The still and preview canvases are shown at 2 CSS px per canvas px, as in M3, and hold a chonky adult at base 3.
+  meadow: { w: 96, h: 96, ground: 96, base: 3 },
+  // Feet 8 px above the bottom, so a peeking chonky's dip stays inside; 16 px either side for sway and sparkles.
+  preview: { w: 128, h: 128, ground: 120, base: 3 },
   sparFight: { w: 144, h: 84, ground: 64, base: 2 },
-  sparResult: { w: 64, h: 64, ground: 64, base: 3 },
+  sparResult: { w: 96, h: 96, ground: 96, base: 3 },
 };
 
 /** The Scene draws babies at base / SCENE_ZOOM, zoomed, since sizeScale adds 1 for chonky and takes 1 for small. */
@@ -45,6 +48,11 @@ export function feetY(key: PetCanvasKey, row = 0): number {
 
 /** Canvases drawn with drawPet, whose hops, peeks and overlays reach outside the sprite. */
 const MOVES: Record<PetCanvasKey, boolean> = { scene: true, pet: true, meadow: false, preview: true, sparFight: false, sparResult: false };
+/**
+ * Moving canvases whose drawPet call is given bounds: the sprite's sway is kept to its room and the overlays to the
+ * canvas (sceneBounds in the Scene, canvasBounds on the pet page), so only the sprite itself must fit across.
+ */
+const CLAMPED: Record<PetCanvasKey, boolean> = { scene: true, pet: true, meadow: false, preview: false, sparFight: false, sparResult: false };
 
 /** The widest a fitted pet may be: in the Scene, the narrowest lane (a full coop), so every pet fits its lane. */
 function roomW(key: PetCanvasKey): number {
@@ -77,14 +85,14 @@ export function reach(pet: Pet, b: number): Reach {
 /**
  * True when the pet at base `b` fits the canvas: top to toe (with reach) inside, and no wider than its room.
  * On the centred canvases the room must also hold the sideways reach (sway, fidget and overlays) on both sides.
- * In the Scene the sprite alone must fit its lane: there drawPet clamps the sway·s to the lane and the overlays
- * to the canvas (sceneBounds), so a lane with no slack just sways less.
+ * In the Scene and on the pet page the sprite alone must fit across: there drawPet clamps the sway·s to the room
+ * and the overlays to the canvas (sceneBounds, canvasBounds), so a pet with no slack just sways less.
  */
 function fits(pet: Pet, key: PetCanvasKey, b: number, zoom = 1): boolean {
   const size = zoom * spriteSize(pet, b);
   const none: Reach = { up: 0, down: 0, left: 0, right: 0 };
   const r = MOVES[key] ? reach(pet, b) : none;
-  const side = key === 'scene' ? 0 : zoom * Math.max(r.left, r.right);
+  const side = CLAMPED[key] ? 0 : zoom * Math.max(r.left, r.right);
   const lastRow = key === 'scene' ? TUNING.coopSlots - 1 : 0;
   return size + 2 * side <= roomW(key)
     && feetY(key) - size - zoom * r.up >= 0
@@ -169,6 +177,12 @@ export interface Lane { x: number; w: number }
 /** drawPet bounds for a Scene pet, in a context zoomed by `zoom`: the sprite keeps to its lane, overlays to the canvas. */
 export function sceneBounds(lane: Lane, zoom: number): PetBounds {
   return { left: lane.x / zoom, right: (lane.x + lane.w) / zoom, overlayLeft: 0, overlayRight: PET_CANVASES.scene.w / zoom };
+}
+
+/** drawPet bounds for a pet alone on a canvas (the pet page): sprite and overlays both stay on the canvas. */
+export function canvasBounds(key: PetCanvasKey): PetBounds {
+  const { w } = PET_CANVASES[key];
+  return { left: 0, right: w, overlayLeft: 0, overlayRight: w };
 }
 
 /** Pet `i` of `count` in the Scene wanders only inside its own lane, an equal slice of the width (PF12b). */

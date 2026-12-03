@@ -15,7 +15,7 @@ vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
 const { ADULT_OVERLAY_SCALE, clampSpan, drawsAdultArt, preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
 const { OVERLAY_HOME, SPARKLE_SPOTS, SWAY } = await import('../render/habits');
-const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, sceneBounds, sceneLane, tapBox } = await import('./layout');
+const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, canvasBounds, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, sceneBounds, sceneLane, tapBox } = await import('./layout');
 type Key = keyof typeof PET_CANVASES;
 
 beforeAll(async () => { await preloadSprites(); });
@@ -35,6 +35,7 @@ const SIZES: Size[] = ['small', 'normal', 'chonky'];
 const KEYS = Object.keys(PET_CANVASES) as Key[];
 const MOVING: Key[] = ['scene', 'pet', 'preview']; // drawn with drawPet: hops, peeks and overlays
 const CENTRED: Key[] = ['pet', 'preview', 'meadow', 'sparResult'];
+const NOT_LANE_CAPPED: Key[] = ['pet', 'meadow', 'preview', 'sparResult'];
 const chonkyAdult = pet('adult', 'chonky');
 const normalBaby = pet('baby', 'normal');
 
@@ -68,7 +69,24 @@ describe('PET_CANVASES', () => {
             expect(feetY(key, row) - s - r.up, label).toBeGreaterThanOrEqual(0);
             expect(feetY(key, row) + r.down, label).toBeLessThanOrEqual(c.h);
           }
-          if (CENTRED.includes(key)) {
+          if (key === 'pet') {
+            // drawPet keeps the swaying sprite and every overlay spot (heart, zzz, each sparkle) on the canvas.
+            const { base } = petScale(p, key);
+            const unit = sizeScale(size, base);
+            const k = drawsAdultArt(p) ? ADULT_OVERLAY_SCALE : 1;
+            const b = canvasBounds(key);
+            const x = Math.round((c.w - s) / 2);
+            for (const dx of [-SWAY * unit, SWAY * unit]) {
+              const px = clampSpan(x + dx, s, b.left, b.right);
+              expect(px, `${label} dx ${dx}`).toBeGreaterThanOrEqual(0);
+              expect(px + s, `${label} dx ${dx}`).toBeLessThanOrEqual(c.w);
+            }
+            for (const ox of [OVERLAY_HOME.dx, ...SPARKLE_SPOTS.map(([dx]) => dx)].map((dx) => Math.round(dx * k) * unit)) {
+              const at = clampSpan(x + ox, 8 * unit, b.overlayLeft, b.overlayRight);
+              expect(at, `${label} overlay ${ox}`).toBeGreaterThanOrEqual(0);
+              expect(at + 8 * unit, `${label} overlay ${ox}`).toBeLessThanOrEqual(c.w);
+            }
+          } else if (CENTRED.includes(key)) {
             const x = Math.round((c.w - s) / 2);
             expect(x - r.left, label).toBeGreaterThanOrEqual(0);
             expect(x + s + r.right, label).toBeLessThanOrEqual(c.w);
@@ -148,12 +166,29 @@ describe('PET_CANVASES', () => {
     }
   });
 
-  it('growing up never looks like shrinking in the Coop', () => {
-    for (const size of SIZES) {
-      expect(drawnSize(pet('adult', size), 'scene'), size).toBeGreaterThanOrEqual(drawnSize(pet('baby', size), 'scene'));
+  it('growing up never looks like shrinking, on any canvas, for any size gene', () => {
+    for (const key of KEYS) {
+      for (const size of SIZES) {
+        expect(drawnSize(pet('adult', size), key), `${key} ${size}`).toBeGreaterThanOrEqual(drawnSize(pet('baby', size), key));
+      }
+      // A normal adult is bigger than a normal baby, not just as big.
+      expect(drawnSize(pet('adult', 'normal'), key), key).toBeGreaterThan(drawnSize(normalBaby, key));
     }
-    // A normal adult is bigger than a normal baby, not just as big.
-    expect(drawnSize(pet('adult', 'normal'), 'scene')).toBeGreaterThan(drawnSize(normalBaby, 'scene'));
+  });
+
+  it('the size gene carries through: a chonky adult draws larger than a normal one wherever no lane caps it', () => {
+    for (const key of NOT_LANE_CAPPED) {
+      expect(drawnSize(chonkyAdult, key), key).toBeGreaterThan(drawnSize(pet('adult', 'normal'), key));
+      expect(drawnSize(chonkyAdult, key), key).toBe(96); // 24 px art at base 3 + 1
+    }
+    // A full Coop's lanes cap every adult at 72 px.
+    expect(drawnSize(chonkyAdult, 'scene')).toBe(72);
+    expect(drawnSize(pet('adult', 'normal'), 'scene')).toBe(72);
+  });
+
+  it('the spar result card draws adults at 48, 72 and 96 px and babies at 32, 48 and 64', () => {
+    expect(SIZES.map((size) => drawnSize(pet('adult', size), 'sparResult'))).toEqual([48, 72, 96]);
+    expect(SIZES.map((size) => drawnSize(pet('baby', size), 'sparResult'))).toEqual([32, 48, 64]);
   });
 
   it('Coop tap targets are at least 44 CSS px and stay inside their lanes, so they never overlap', () => {
@@ -206,11 +241,14 @@ describe('PET_CANVASES', () => {
 describe('babies look the same as before', () => {
   it('babies look the same as before on the pet page', () => {
     expect(spriteSize(normalBaby, PET_CANVASES.pet.base)).toBe(48);
+    // The canvas is stretched to the column width, so keeping M3's width keeps babies the same size on screen.
+    expect(PET_CANVASES.pet.w).toBe(120);
   });
 
   it('babies keep their M3 size on every canvas (in the Coop, all but chonky)', () => {
-    // M3 bases. The Scene doubled its resolution in the same CSS width, and the Meadow and preview canvases
-    // are shown at the same CSS px per canvas px as in M3, so each is the M3 size on screen. PF1 is relaxed
+    // M3 bases. The Scene doubled its resolution in the same CSS width, the pet page keeps M3's width, and the
+    // Meadow, preview and spar result canvases are shown at the same CSS px per canvas px as in M3 (2), so each is
+    // the M3 size on screen. PF1 is relaxed
     // for the Coop only, where a chonky baby must fit its lane and stay no bigger than its adult self.
     const m3: Record<Key, { base: number; res: number }> = {
       scene: { base: 2, res: 2 }, pet: { base: 3, res: 1 }, meadow: { base: 3, res: 1 },

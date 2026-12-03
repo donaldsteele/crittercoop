@@ -37,6 +37,7 @@ export function SparResultCard({ result, mySide, outcome, onRematch, onDone, chi
           width={W}
           height={H}
           label={`${winner.name} with a ribbon`}
+          class="spar-winner-sprite"
           draw={(ctx) => {
             const base = petBase(winner, 'sparResult');
             const size = spriteSize(winner, base);

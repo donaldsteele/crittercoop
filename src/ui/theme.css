@@ -244,10 +244,10 @@ a { color: var(--plum); }
 .meadow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .meadow-pet { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
 .meadow-pet .pixel-btn { width: 100%; padding: 8px 4px; font-size: 14px; }
-/* The Meadow canvas at 2 CSS px per canvas px (72 → 144). */
-.meadow-sprite { width: 144px; max-width: 100%; height: auto; image-rendering: pixelated; }
-/* Two columns hold a 144 px sprite only from 378 px ((378 - 32 - 10) / 2 - 24 = 144); narrower, one column keeps every pet at full size. */
-@media (max-width: 377px) { .meadow-grid { grid-template-columns: 1fr; } }
+/* The Meadow canvas at 2 CSS px per canvas px (96 → 192), as in M3. */
+.meadow-sprite { width: 192px; max-width: 100%; height: auto; image-rendering: pixelated; }
+/* Two 192 px sprites need 2 × (192 + 24) + 10 + 32 = 474 px; narrower, one column keeps babies at their M3 size. */
+@media (max-width: 473px) { .meadow-grid { grid-template-columns: 1fr; } }
 .actions.two { grid-template-columns: 1fr 1fr; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 textarea.pixel-input { resize: vertical; font-size: 14px; }
@@ -280,7 +280,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .share-link { width: 100%; padding: 8px 10px; font-size: 13px; overflow-wrap: anywhere; user-select: all; background: var(--frost); }
 .scanner { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--deep-plum); }
 .preview-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
-.pixel-canvas.preview-sprite { width: 192px; height: auto; max-width: 100%; } /* 2 CSS px per canvas px, as in M3 */
+.pixel-canvas.preview-sprite { width: 256px; height: auto; max-width: 100%; } /* 2 CSS px per canvas px, as in M3 */
 .preview-name { text-transform: uppercase; letter-spacing: 1px; }
 .kind-label { position: absolute; top: 10px; right: 10px; padding: 2px 10px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--teal); }
 .steps { margin: 0; padding-left: 24px; }
@@ -343,6 +343,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .narration { min-height: 72px; padding: 10px 12px; font-size: 17px; font-weight: 700; color: var(--cream); background: var(--plum); }
 
 .spar-winner { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.pixel-canvas.spar-winner-sprite { width: 192px; height: auto; max-width: 100%; } /* 2 CSS px per canvas px, as in M3 */
 .spar-winner h2 { text-transform: uppercase; letter-spacing: 1px; }
 .spar-rounds { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .spar-rounds li { display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 8px; padding: 4px 8px; font-size: 15px; background: var(--sand); }

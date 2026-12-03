@@ -28,7 +28,7 @@ import { TraitCard } from '../components/TraitCard';
 import { REACTION_SOUNDS } from '../careSounds';
 import { useEventToast } from '../eventToast';
 import { growsUpText, stageName } from '../growthText';
-import { PET_CANVASES, feetY, petBase } from '../layout';
+import { PET_CANVASES, canvasBounds, feetY, petBase } from '../layout';
 import { exploreRefusalText } from '../questText';
 import { navigate } from '../router';
 import { refusalText } from '../sparText';
@@ -157,7 +157,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     const s = petStatus(e);
     if (s === 'ran-away') drawExpeditionIcon(ctx, 'note', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 3 - 16 * BASE, BASE);
     else if (s !== 'home') drawExpeditionIcon(ctx, 'signpost', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 2 - 16 * BASE, BASE);
-    else drawPet(ctx, e, Math.round((W - size) / 2), feetY('pet') - size, base, t, reduced);
+    else drawPet(ctx, e, Math.round((W - size) / 2), feetY('pet') - size, base, t, reduced, canvasBounds('pet'));
     // Which art was painted, for tests: an adult whose sheet failed to load is drawn as a baby.
     const art = s !== 'home' ? 'none' : drawsAdultArt(e.pet) ? 'adult' : 'baby';
     if (ctx.canvas.dataset.art !== art) ctx.canvas.dataset.art = art;

@@ -5,7 +5,7 @@ import type { Egg, PetEntry, Size, Stage } from '../../core/types';
 import { ADULT_FRAME_ORDER, ADULT_SIZE, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
 import type { IndexedSprite } from '../../render/sprites';
 import { paintFrame } from '../../render/recolor';
-import { drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
+import { ADULT_ART, drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import type { OverlayKey } from '../../render/habits';
 import { EXPEDITION_ICONS, drawExpeditionIcon, preloadExpeditionArt } from '../../render/expeditionArt';
@@ -318,9 +318,9 @@ export function SpriteGallery() {
     ])
       .then(([, , , , ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
       .catch((e: unknown) => setError(String(e)));
-    // A species without an adult sheet is simply left out of the Adults section.
-    Promise.all(SPECIES.map((s) => loadSpriteSheet(`/sprites/${s.key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
-      .then((a) => [s.key, a] as const, () => null)))
+    // Only species with adult art have a sheet to fetch; the rest are left out of the Adults section.
+    Promise.all(ADULT_ART.map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
+      .then((a) => [key, a] as const, () => null)))
       .then((loaded) => setAdults(new Map(loaded.filter((l) => l !== null))));
   }, []);
 

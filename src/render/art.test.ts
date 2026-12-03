@@ -130,8 +130,8 @@ describe('game sprites', () => {
 });
 
 // Species whose adult art is drawn (Tasks 6 and 7 extend this).
-const ADULT_DONE = ['fox', 'owl', 'axolotl', 'dragon'];
-const EYE = 5, SHINE = 6, PATTERN = 7;
+const ADULT_DONE = ['fox', 'owl', 'axolotl', 'dragon', 'slime', 'mossling', 'red-panda', 'hedgehog'];
+const OUTLINE = 1, EYE = 5, SHINE = 6, PATTERN = 7;
 
 describe('adult sprite sheets', () => {
   const adult = (key: string) => readPng(`sprites/${key}-adult.png`);
@@ -172,6 +172,27 @@ describe('adult sprite sheets', () => {
       expect(mask.some((v) => v !== 0), `${key} pattern${n} is empty`).toBe(true);
       mask.forEach((v, i) => {
         if (v !== 0) expect(idle0[i], `${key} pattern${n} at (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).not.toBe(0);
+      });
+    }
+  });
+
+  it.each(ADULT_DONE)('no mask covers an outline pixel of idle0: %s', (key) => {
+    const idle0 = frame(key, 'idle0');
+    for (const n of [1, 2, 3]) {
+      frame(key, `pattern${n}`).forEach((v, i) => {
+        if (v !== 0) expect(idle0[i], `${key} pattern${n} at (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).not.toBe(OUTLINE);
+      });
+    }
+  });
+
+  const socksOf = (key: string) => SPECIES.find((s) => s.key === key)!.patterns.find((p) => p.key === 'socks');
+  it.each(ADULT_DONE.filter((key) => socksOf(key)))('a socks mask covers no outline pixel in any frame, even when the body is raised: %s', (key) => {
+    const socks = socksOf(key)!;
+    const mask = frame(key, `pattern${socks.id}`);
+    for (const f of FRAME_ORDER) {
+      const pixels = frame(key, f);
+      mask.forEach((v, i) => {
+        if (v !== 0) expect(pixels[i], `${key} socks on ${f} at (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).not.toBe(OUTLINE);
       });
     }
   });

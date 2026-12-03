@@ -21,6 +21,8 @@ export const storage = signal<'ok' | 'unavailable' | 'corrupt' | 'newer'>('ok');
  * events; the Coop and pet pages toast them and clear the list, so an event is shown once, wherever the player is.
  */
 export const lastEvents = signal<CoopEvent[]>([]);
+/** Unseen events kept for the next Coop or pet page; older ones drop off so a long absence is one short toast. */
+const MAX_UNSEEN_EVENTS = 6;
 /** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
 export const onboarding = signal(true);
 
@@ -156,7 +158,7 @@ export async function runTick(): Promise<OpResult> {
       () => fresh.length > 0 || env.now() - lastSavedAt >= TICK_SAVE_MS,
     );
   } finally {
-    if (fresh.length > 0) lastEvents.value = [...lastEvents.value, ...fresh];
+    if (fresh.length > 0) lastEvents.value = [...lastEvents.value, ...fresh].slice(-MAX_UNSEEN_EVENTS);
   }
 }
 

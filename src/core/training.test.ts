@@ -50,9 +50,18 @@ describe('todayRecord', () => {
     expect(todayRecord(life, D10 + DAY)).toEqual({ day: 11, points: 0, charm: 0, last: 'a00000000001' });
   });
 
-  it('a backward clock keeps today\'s use', () => {
+  it('a backward clock keeps today\'s use, re-dated to today', () => {
     const rec: TrainRecord = { day: 10, points: 4, charm: 2 };
-    expect(todayRecord(entry({}, rec).life, D10 - DAY)).toEqual(rec);
+    expect(todayRecord(entry({}, rec).life, D10 - DAY)).toEqual({ ...rec, day: 9 });
+  });
+
+  it('a far-future record keeps today\'s use and refills at the next real midnight', () => {
+    const e = entry({}, { day: 310, points: 6, charm: 2, last: 'a00000000001' });
+    expect(trainingLeft(e, D10)).toBe(0);
+    expect(todayRecord(e.life, D10)).toEqual({ day: 10, points: 6, charm: 2, last: 'a00000000001' });
+    // The re-dated record is what any training op stores; the next real day refills it.
+    const stored = entry({}, todayRecord(e.life, D10));
+    expect(trainingLeft(stored, D10 + DAY)).toBe(TUNING.trainPointsPerDay);
   });
 
   it('a pet without a record gets a fresh one for today', () => {
@@ -82,10 +91,11 @@ describe('trainCharm', () => {
     const e = entry({ charm: 30 }, { day: 10, points: 3, charm: 2 });
     const r = trainCharm(e, D10 - DAY);
     expect(r.gained).toBe(0);
-    expect(r.entry).toEqual(e);
+    expect(r.entry.pet).toEqual(e.pet);
+    expect(r.entry.life.train).toEqual({ day: 9, points: 3, charm: 2 });
     const one = trainCharm(entry({ charm: 30 }, { day: 10, points: 3, charm: 1 }), D10 - DAY);
     expect(one.gained).toBe(1);
-    expect(one.entry.life.train).toEqual({ day: 10, points: 3, charm: 2 });
+    expect(one.entry.life.train).toEqual({ day: 9, points: 3, charm: 2 });
   });
 
   it('trainCharm stops at the cap, and never touches lastCareAt', () => {

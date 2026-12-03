@@ -157,7 +157,18 @@ describe('finishGame', () => {
     const coop = patchLife(c0, petId, { train: { day: today + 1, points: 6, charm: 0 } });
     const r = ok(finishGame(coop, petId, match(TIER2), env));
     expect(r.outcome).toMatchObject({ gained: 0, limit: 'day', trainingLeft: 0 });
-    expect(r.coop.pets[petId]!.life.train).toEqual({ day: today + 1, points: 6, charm: 0, last: sid(1) });
+    expect(r.coop.pets[petId]!.life.train).toEqual({ day: today, points: 6, charm: 0, last: sid(1) });
+  });
+
+  it('a far-future record does not lock training out past the next real midnight', () => {
+    const { coop: c0, env, petId, now } = setup();
+    const today = dayIndex(now);
+    const coop = patchLife(c0, petId, { train: { day: today + 300, points: 6, charm: 0 } });
+    const r = ok(finishGame(coop, petId, match(TIER2), env));
+    expect(r.outcome).toMatchObject({ gained: 0, limit: 'day', trainingLeft: 0 });
+    env.advance(24 * H);
+    const next = ok(finishGame(r.coop, petId, match(TIER2, 2), env));
+    expect(next.outcome).toMatchObject({ gained: 3, limit: 'none', trainingLeft: TUNING.trainPointsPerDay - 3 });
   });
 
   it('the stat cap: wits 74, then tier 2 → 75 with limit cap', () => {

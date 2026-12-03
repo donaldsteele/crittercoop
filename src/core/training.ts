@@ -4,13 +4,15 @@ import { dayIndex } from './day';
 import type { Pet, PetEntry, PetLife, TrainRecord } from './types';
 
 /**
- * Today's training record. A fresh one (keeping `last`) only when today is after the stored day, so a clock that
- * moves backwards keeps the day's use rather than refilling it.
+ * Today's training record. A fresh one (keeping `last`) only when today is after the stored day. A record dated in
+ * the future (the clock moved backwards) keeps the day's use but is re-dated to today, so it refills at the next
+ * real midnight rather than locking training out until that future day.
  */
 export function todayRecord(life: PetLife, now: number): TrainRecord {
   const today = dayIndex(now);
   const rec = life.train;
-  if (rec && today <= rec.day) return rec;
+  if (rec && today === rec.day) return rec;
+  if (rec && today < rec.day) return { ...rec, day: today };
   return { day: today, points: 0, charm: 0, ...(rec?.last !== undefined ? { last: rec.last } : {}) };
 }
 

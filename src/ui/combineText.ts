@@ -19,7 +19,7 @@ export function combineRefusalText(name: string, reason: CombineRefusal | string
     case 'cooldown':
       return `${name} needs a rest. ${cooldownText(leftMs)}`;
     case 'tired':
-      return `${name} is too tired`;
+      return `${name} is too tired to combine`;
     case 'asleep':
     case 'in-meadow':
     case 'away':
@@ -49,7 +49,7 @@ export function combineResultText(a: string, b: string, r: CombineResult): { tit
   return { title: `${a} and ${b} made an egg!`, lines };
 }
 
-/** The hatch toast for a hybrid. */
-export function hybridHatchText(name: string, speciesName: string): string {
-  return `${name} hatched! It's a brand-new ${speciesName}.`;
+/** The hatch toast for a hybrid: "brand-new" only for the first of its species the coop has known. */
+export function hybridHatchText(name: string, speciesName: string, first: boolean): string {
+  return first ? `${name} hatched! It's a brand-new ${speciesName}.` : `${name} hatched! It's a${/^[AEIOU]/.test(speciesName) ? 'n' : ''} ${speciesName}!`;
 }

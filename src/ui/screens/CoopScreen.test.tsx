@@ -223,12 +223,28 @@ describe('CoopScreen', () => {
     await boot(testEnv(T0, 3));
     await createCoop('Moon barn');
     const c = coop.value!;
-    const entry = { pet: { genes: { speciesId: 13 }, name: 'Blaze' } } as unknown as PetEntry;
-    const withPet = { ...c, pets: { p: entry } };
+    const entry = { pet: { id: 'b00000000001', genes: { speciesId: 13 }, name: 'Blaze' } } as unknown as PetEntry;
+    // The hatch registered Blaze already, so Blaze is still the first Emberfox.
+    const blaze = { shortId: 'b0000000', name: 'Blaze', speciesId: 13, parents: [] };
+    const withPet = { ...c, pets: { p: entry }, registry: { b0000000: blaze } };
     expect(eventText({ type: 'hatched', petId: 'p', place: 'meadow' }, withPet)).toBe(
       "Blaze hatched! It's a brand-new Emberfox. The coop is full, so they're resting in the Meadow.",
     );
     const plain = { ...withPet, pets: { p: { pet: { genes: { speciesId: 1 }, name: 'Pip' } } as unknown as PetEntry } };
     expect(eventText({ type: 'hatched', petId: 'p', place: 'coop' }, plain)).toBe('Pip hatched!');
+  });
+
+  it('a hybrid whose species the coop has known before is not brand-new', async () => {
+    await boot(testEnv(T0, 3));
+    await createCoop('Moon barn');
+    const c = coop.value!;
+    const entry = { pet: { id: 'b00000000001', genes: { speciesId: 13 }, name: 'Blaze' } } as unknown as PetEntry;
+    const registry = {
+      b0000000: { shortId: 'b0000000', name: 'Blaze', speciesId: 13, parents: [] },
+      c0000000: { shortId: 'c0000000', name: 'Ember', speciesId: 13, parents: [] }, // a friend's, or one who left
+    };
+    expect(eventText({ type: 'hatched', petId: 'p', place: 'coop' }, { ...c, pets: { p: entry }, registry })).toBe(
+      "Blaze hatched! It's an Emberfox!",
+    );
   });
 });

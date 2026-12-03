@@ -8,7 +8,7 @@ describe('combineRefusalText', () => {
   it('says why a pet cannot combine', () => {
     expect(combineRefusalText('Pip', 'baby')).toBe('Pip is still a Baby');
     expect(combineRefusalText('Pip', 'cooldown', 5 * HOUR)).toBe('Pip needs a rest. Ready again in about 5 hours.');
-    expect(combineRefusalText('Pip', 'tired')).toBe('Pip is too tired');
+    expect(combineRefusalText('Pip', 'tired')).toBe('Pip is too tired to combine');
     expect(combineRefusalText('Pip', 'asleep')).toBe('Pip is asleep');
     expect(combineRefusalText('Pip', 'in-meadow')).toBe('Pip is resting in the Meadow');
     expect(combineRefusalText('Pip', 'away')).toBe('Pip is away exploring');
@@ -62,7 +62,12 @@ describe('combineResultText', () => {
 });
 
 describe('hybridHatchText', () => {
-  it('names the new species', () => {
-    expect(hybridHatchText('Blaze', 'Emberfox')).toBe("Blaze hatched! It's a brand-new Emberfox.");
+  it('calls the first of a species brand-new', () => {
+    expect(hybridHatchText('Blaze', 'Emberfox', true)).toBe("Blaze hatched! It's a brand-new Emberfox.");
+  });
+
+  it('names the species plainly once the coop has known one', () => {
+    expect(hybridHatchText('Blaze', 'Emberfox', false)).toBe("Blaze hatched! It's an Emberfox!");
+    expect(hybridHatchText('Puddle', 'Puddleguin', false)).toBe("Puddle hatched! It's a Puddleguin!");
   });
 });

@@ -24,12 +24,26 @@ export interface PetLife {
   sleeping: boolean; lastPatAt?: number; ranAwayAt?: number; // ranAwayAt reserved for M2
   /** Spar record; absent until the first spar. `ribbons` counts friend and rival wins only. */
   spar?: { w: number; l: number; ribbons: number };
+  /** The trip this pet is on, if any (M2). */
+  away?: Expedition;
 }
-export interface PetEntry { pet: Pet; life: PetLife }
+export type ExpeditionKind = 'explore' | 'search';
+export type StepKind = 'encounter' | 'aside' | 'fear' | 'find' | 'home' | 'search' | 'win' | 'lose';
+/** `at` = ms after startedAt, 0 < at <= endsAt - startedAt. */
+export interface ExpeditionStep { at: number; kind: StepKind; text: string }
+export interface Loot { foods: Record<number, number>; eggSpeciesId?: number; trinketId?: number }
+export interface Expedition {
+  id: string; kind: ExpeditionKind; placeId: number; startedAt: number; endsAt: number; seed: number;
+  steps: ExpeditionStep[]; loot: Loot; fearHit: boolean;
+}
+export interface ExpeditionReport extends Expedition { petId: PetId; petName: string; seen: boolean }
+export interface PetEntry{ pet: Pet; life: PetLife }
 export interface EggParent { genes: Genes; ref: ParentRef }
 export interface Egg {
   id: EggId; speciesId: number; parents: EggParent[]; hatchSeed: number;
   origin: Origin; incubating: boolean; hatchAt?: number; arrivedAt: number;
+  /** Place id; expedition eggs only (M2). */
+  foundIn?: number;
 }
 export interface RegistryEntry { shortId: string; name: string; speciesId: number; parents: string[] }
 /** A friend's pet you have sparred; `code` is the last spar code received, kept for its pet snapshot. */
@@ -41,5 +55,7 @@ export interface CoopState {
   lastTreatDay: number; settings: { muted: boolean; lastBackupAt?: number };
   /** Spar fields: optional in the type, always filled in by `migrate`. */
   rivals?: Rival[]; sparSeen?: string[]; sparDay?: number; sparRewardsToday?: number;
+  /** Expedition fields (M2): optional in the type. */
+  trinkets?: Record<number, number>; reports?: ExpeditionReport[]; runawayArmedAt?: number;
 }
 export type OpResult<T = {}> = ({ ok: true; coop: CoopState } & T) | { ok: false; error: string };

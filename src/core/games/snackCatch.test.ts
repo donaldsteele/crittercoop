@@ -151,4 +151,30 @@ describe('stepSnack', () => {
     const again = stepSnack(end, 100, { dir: 1, targetX: null });
     expect(again).toEqual({ ...end, events: [] });
   });
+
+  it('a baby catches on the rules line; adult art (24 px) catches at its drawn head, 8 px higher and 4 px wider', () => {
+    const baby = newSnackCatch(1, null);
+    expect([baby.catchY, baby.catchRadius]).toEqual([R.catchY, R.catchRadius]);
+    const adult = newSnackCatch(1, null, 24);
+    expect([adult.catchY, adult.catchRadius]).toEqual([R.catchY - 8, R.catchRadius + 4]);
+    // Straight above the pet: the adult catches it sooner, at its higher head.
+    const above = { at: 0, x: 60, kind: 'snack' as const, face: 0, speed: 60 };
+    const caughtAt = (s: SnackState): number => {
+      let cur = s;
+      while (!cur.done) {
+        cur = stepSnack(cur, 20, IDLE);
+        if (cur.events.some((e) => e.type === 'catch')) return cur.t;
+      }
+      return -1;
+    };
+    const tBaby = caughtAt({ ...baby, schedule: [above] });
+    const tAdult = caughtAt({ ...adult, schedule: [above] });
+    expect(tBaby).toBeGreaterThan(0);
+    expect(tAdult).toBeGreaterThan(0);
+    expect(tBaby - tAdult).toBeGreaterThanOrEqual((8 / 60) * 1000 - 20);
+    // Just past a baby's reach but over an adult's wider head.
+    const side = { ...above, x: 60 + R.catchRadius + 3 };
+    expect(play({ ...baby, schedule: [side] }, 20, () => IDLE).caught).toBe(0);
+    expect(play({ ...adult, schedule: [side] }, 20, () => IDLE).caught).toBe(1);
+  });
 });

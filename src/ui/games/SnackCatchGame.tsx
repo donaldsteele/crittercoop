@@ -16,7 +16,7 @@ import { useGameKeys, useGameLoop } from './useGameLoop';
 const W = SNACK_RULES.fieldW;
 const H = SNACK_RULES.fieldH;
 const DURATION = GAME_TUNING['snack-catch'].durationMs;
-/** The pet stands on this line; its head is at catchY, where snacks are caught. */
+/** The pet stands on this line. A baby's head is near catchY; newSnackCatch lifts the catch line for a taller pet. */
 const GROUND_Y = SNACK_RULES.catchY + 10;
 /** sizeScale floors at 1, so base 0 draws every baby 16 px wide and every adult 24, centred on what catches. */
 const PET_BASE = 0;
@@ -40,7 +40,7 @@ const spriteOf = (f: FallingSnack): GameSprite => (f.kind === 'snack' ? faceSpri
 /** Snack Catch: move the pet along the ground to catch falling snacks (and stars), and dodge the pebbles. */
 export function SnackCatchGame({ entry, seed, giveUp, running, reducedMotion, onScore, onEnd }: GameViewProps) {
   const state = useRef<SnackState | null>(null);
-  if (state.current === null) state.current = newSnackCatch(seed, giveUp);
+  if (state.current === null) state.current = newSnackCatch(seed, giveUp, spriteSize(entry.pet, PET_BASE));
   const ended = useRef(false);
   /** Keys held now, and keys pressed since the last step (so a tap between two frames still moves the pet). */
   const held = useRef(new Set<string>());

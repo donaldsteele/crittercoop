@@ -161,4 +161,22 @@ describe('stepHop', () => {
     const again = stepHop(end, 100, true);
     expect(again).toEqual({ ...end, events: [] });
   });
+
+  it('the hit box is 12 of every 16 drawn px: 12 for a baby, 18 for adult art', () => {
+    expect(newHop(1, null).petW).toBe(R.petW);
+    expect(newHop(1, null, 24).petW).toBe(18);
+    // An adult's wider body meets the same rock sooner.
+    const firstBump = (s: HopState): number => {
+      let cur: HopState = { ...s, schedule: [rock(0)], resolved: [false] };
+      while (cur.t < 3000) {
+        cur = stepHop(cur, 20, false);
+        if (cur.events.some((e) => e.type === 'bump')) return cur.t;
+      }
+      return -1;
+    };
+    const baby = firstBump(newHop(1, null));
+    const adult = firstBump(newHop(1, null, 24));
+    expect(adult).toBeGreaterThan(0);
+    expect(baby - adult).toBeGreaterThanOrEqual((3 / 60) * 1000 - 20);
+  });
 });

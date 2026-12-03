@@ -15,7 +15,7 @@ const W = HOP_RULES.fieldW;
 const H = 96;
 const GROUND_Y = HOP_RULES.groundY;
 const DURATION = GAME_TUNING.hop.durationMs;
-/** sizeScale floors at 1, so base 0 draws every baby 16 px wide (adults 24), centred on its 12 px hit box. */
+/** sizeScale floors at 1, so base 0 draws every baby 16 px wide (adults 24), centred on its hit box (12 px, adults 18). */
 const PET_BASE = 0;
 const SPRITE = 16;
 /** Logs and rocks fill rows 3..12 of their cell: drawn this far above the ground, they stand on it. */
@@ -29,7 +29,7 @@ const bumpText = (n: number): string => (n === 0 ? 'Bump! No hearts left.' : `Bu
 /** Hop: the pet runs on the spot and hops the logs and rocks coming at it. Three bumps and it's over. */
 export function HopGame({ entry, seed, giveUp, running, reducedMotion, onScore, onEnd }: GameViewProps) {
   const state = useRef<HopState | null>(null);
-  if (state.current === null) state.current = newHop(seed, giveUp);
+  if (state.current === null) state.current = newHop(seed, giveUp, spriteSize(entry.pet, PET_BASE));
   const ended = useRef(false);
   /** A hop pressed since the last step. */
   const pressed = useRef(false);

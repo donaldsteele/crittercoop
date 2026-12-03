@@ -116,7 +116,7 @@ export const SNACK_RULES = {
 
 export const HOP_RULES = {
   fieldW: 120, groundY: 80, petX: 20, petW: 12, petH: 12, gravity: 450, jumpV: 160, jumpBufferMs: 120,
-  speedStart: 50, speedEnd: 90, firstAt: 1500, gapStart: [1300, 2000], gapEnd: [800, 1300],
+  speedStart: 60, speedEnd: 90, firstAt: 1500, gapStart: [1300, 2000], gapEnd: [800, 1300],
   log: { w: 10, h: 8 }, rock: { w: 8, h: 12 }, hearts: 3, invulnMs: 1000,
 } as const;
 

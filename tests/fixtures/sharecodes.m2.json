@@ -1,0 +1,625 @@
+[
+  {
+    "code": "AQCgAAAAcAHA_-4CAAcBAQAAAALDCQ8BCQIIBAQBDhETIgAAAAGNTQAAAAAEKiwiCErp_m2q5wAAtNo",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a00000007001",
+        "name": "Kiwi",
+        "seed": 707,
+        "genes": {
+          "speciesId": 7,
+          "formId": 1,
+          "patternId": 1,
+          "size": "small",
+          "traits": [
+            9,
+            15
+          ],
+          "favFood": 1,
+          "hatedFood": 9,
+          "favGame": 2,
+          "fear": 8,
+          "habit": 4,
+          "speech": 4,
+          "quirk": 1
+        },
+        "stats": {
+          "brawn": 14,
+          "speed": 17,
+          "wits": 19,
+          "charm": 34
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQGgAAAAcALA_-4CAaAAAABwAwcCAQEAAAMnCQEJAwEIBwEFEhIhDgAAAAGNTQAAAAAFEgg-7AhK6f5tqucAANgR",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "a00000007002",
+        "name": "Egg 7",
+        "seed": 807,
+        "genes": {
+          "speciesId": 7,
+          "formId": 2,
+          "patternId": 1,
+          "size": "normal",
+          "traits": [
+            9,
+            1
+          ],
+          "favFood": 9,
+          "hatedFood": 3,
+          "favGame": 1,
+          "fear": 8,
+          "habit": 7,
+          "speech": 1,
+          "quirk": 5
+        },
+        "stats": {
+          "brawn": 18,
+          "speed": 18,
+          "wits": 33,
+          "charm": 14
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "egg"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn",
+      "eggId": "a00000007003"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQCgAAAAgAHA_-4CAAgCAQEAAALEAhABCgIDBAIFIhkUGwAAAAGNTQAAAAAFZiggyAhK6f5tqucAAMPN",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a00000008001",
+        "name": "Ziggy",
+        "seed": 708,
+        "genes": {
+          "speciesId": 8,
+          "formId": 2,
+          "patternId": 1,
+          "size": "normal",
+          "traits": [
+            2,
+            16
+          ],
+          "favFood": 1,
+          "hatedFood": 10,
+          "favGame": 2,
+          "fear": 3,
+          "habit": 4,
+          "speech": 2,
+          "quirk": 5
+        },
+        "stats": {
+          "brawn": 34,
+          "speed": 25,
+          "wits": 20,
+          "charm": 27
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQGgAAAAgALA_-4CAaAAAACAAwgCAAEAAAMoAg4KAQIHCAUCJQ8YEAAAAAGNTQAAAAAFEgg-8AhK6f5tqucAALvV",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "a00000008002",
+        "name": "Egg 8",
+        "seed": 808,
+        "genes": {
+          "speciesId": 8,
+          "formId": 2,
+          "patternId": 0,
+          "size": "normal",
+          "traits": [
+            2,
+            14
+          ],
+          "favFood": 10,
+          "hatedFood": 1,
+          "favGame": 2,
+          "fear": 7,
+          "habit": 8,
+          "speech": 5,
+          "quirk": 2
+        },
+        "stats": {
+          "brawn": 37,
+          "speed": 15,
+          "wits": 24,
+          "charm": 16
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "egg"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn",
+      "eggId": "a00000008003"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQCgAAAAkAHA_-4CAAkBAQEAAALFFBEICgIDBQYFIh8PFAAAAAGNTQAAAAAETwigCErp_m2q5wAAeP0",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a00000009001",
+        "name": "Twig",
+        "seed": 709,
+        "genes": {
+          "speciesId": 9,
+          "formId": 1,
+          "patternId": 1,
+          "size": "normal",
+          "traits": [
+            20,
+            17
+          ],
+          "favFood": 8,
+          "hatedFood": 10,
+          "favGame": 2,
+          "fear": 3,
+          "habit": 5,
+          "speech": 6,
+          "quirk": 5
+        },
+        "stats": {
+          "brawn": 34,
+          "speed": 31,
+          "wits": 15,
+          "charm": 20
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQGgAAAAkALA_-4CAaAAAACQAwkBAAEAAAMpEQUGCgIFAQEFHRohCwAAAAGNTQAAAAAFEgg-9AhK6f5tqucAAKEZ",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "a00000009002",
+        "name": "Egg 9",
+        "seed": 809,
+        "genes": {
+          "speciesId": 9,
+          "formId": 1,
+          "patternId": 0,
+          "size": "normal",
+          "traits": [
+            17,
+            5
+          ],
+          "favFood": 6,
+          "hatedFood": 10,
+          "favGame": 2,
+          "fear": 5,
+          "habit": 1,
+          "speech": 1,
+          "quirk": 5
+        },
+        "stats": {
+          "brawn": 29,
+          "speed": 26,
+          "wits": 33,
+          "charm": 11
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "egg"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn",
+      "eggId": "a00000009003"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQCgAAAAoAHA_-4CAAoCAQEAAALGAQkEAQEHAgYFECUdDAAAAAGNTQAAAAAIHoneybeeCErp_m2q5wAAfLo",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a0000000a001",
+        "name": "Honeybee",
+        "seed": 710,
+        "genes": {
+          "speciesId": 10,
+          "formId": 2,
+          "patternId": 1,
+          "size": "normal",
+          "traits": [
+            1,
+            9
+          ],
+          "favFood": 4,
+          "hatedFood": 1,
+          "favGame": 1,
+          "fear": 7,
+          "habit": 2,
+          "speech": 6,
+          "quirk": 5
+        },
+        "stats": {
+          "brawn": 16,
+          "speed": 37,
+          "wits": 29,
+          "charm": 12
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQGgAAAAoALA_-4CAaAAAACgAwoBAAAAAAMqAxMDCgEFBwIDHyYoDgAAAAGNTQAAAAAGEgg-10AISun-barnAACm8Q",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "a0000000a002",
+        "name": "Egg 10",
+        "seed": 810,
+        "genes": {
+          "speciesId": 10,
+          "formId": 1,
+          "patternId": 0,
+          "size": "small",
+          "traits": [
+            3,
+            19
+          ],
+          "favFood": 3,
+          "hatedFood": 10,
+          "favGame": 1,
+          "fear": 5,
+          "habit": 7,
+          "speech": 2,
+          "quirk": 3
+        },
+        "stats": {
+          "brawn": 31,
+          "speed": 38,
+          "wits": 40,
+          "charm": 14
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "egg"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn",
+      "eggId": "a0000000a003"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQCgAAAAsAHA_-4CAAsBAgIAAALHExQHCQMHBgICGBUlDgAAAAGNTQAAAAAHCricketACErp_m2q5wAAES8",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a0000000b001",
+        "name": "Cricket",
+        "seed": 711,
+        "genes": {
+          "speciesId": 11,
+          "formId": 1,
+          "patternId": 2,
+          "size": "chonky",
+          "traits": [
+            19,
+            20
+          ],
+          "favFood": 7,
+          "hatedFood": 9,
+          "favGame": 3,
+          "fear": 7,
+          "habit": 6,
+          "speech": 2,
+          "quirk": 2
+        },
+        "stats": {
+          "brawn": 24,
+          "speed": 21,
+          "wits": 37,
+          "charm": 14
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQGgAAAAsALA_-4CAaAAAACwAwsEAgAAAAMrCgcKAQMEBAYFFBMPFwAAAAGNTQAAAAAGEgg-11AISun-barnAACO_Q",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "a0000000b002",
+        "name": "Egg 11",
+        "seed": 811,
+        "genes": {
+          "speciesId": 11,
+          "formId": 4,
+          "patternId": 2,
+          "size": "small",
+          "traits": [
+            10,
+            7
+          ],
+          "favFood": 10,
+          "hatedFood": 1,
+          "favGame": 3,
+          "fear": 4,
+          "habit": 4,
+          "speech": 6,
+          "quirk": 5
+        },
+        "stats": {
+          "brawn": 20,
+          "speed": 19,
+          "wits": 15,
+          "charm": 23
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "egg"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn",
+      "eggId": "a0000000b003"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQCgAAAAwAHA_-4CAAwCAwAAAALICBMHCQIEBwQHFRALDgAAAAGNTQAAAAAISir-HopsCErp_m2q5wAArfw",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a0000000c001",
+        "name": "Sir Hops",
+        "seed": 712,
+        "genes": {
+          "speciesId": 12,
+          "formId": 2,
+          "patternId": 3,
+          "size": "small",
+          "traits": [
+            8,
+            19
+          ],
+          "favFood": 7,
+          "hatedFood": 9,
+          "favGame": 2,
+          "fear": 4,
+          "habit": 7,
+          "speech": 4,
+          "quirk": 7
+        },
+        "stats": {
+          "brawn": 21,
+          "speed": 16,
+          "wits": 11,
+          "charm": 14
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQGgAAAAwALA_-4CAaAAAADAAwwEAwIAAAMsAwQGBwMCBQECCxcZHAAAAAGNTQAAAAAGEgg-12AISun-barnAABdTw",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "a0000000c002",
+        "name": "Egg 12",
+        "seed": 812,
+        "genes": {
+          "speciesId": 12,
+          "formId": 4,
+          "patternId": 3,
+          "size": "chonky",
+          "traits": [
+            3,
+            4
+          ],
+          "favFood": 6,
+          "hatedFood": 7,
+          "favGame": 3,
+          "fear": 2,
+          "habit": 5,
+          "speech": 1,
+          "quirk": 2
+        },
+        "stats": {
+          "brawn": 11,
+          "speed": 23,
+          "wits": 25,
+          "charm": 28
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "egg"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn",
+      "eggId": "a0000000c003"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQCxsbGxsbHA_-4CAgEBAwAAAABvCg8GBwMGAwQGGBoTDwAAAAGNTQAAAAAKHalf-HedgeAISun-barnuLi4uAgHBristleAAACeHQ",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "b1b1b1b1b1b1",
+        "name": "Half Hedge",
+        "seed": 111,
+        "genes": {
+          "speciesId": 1,
+          "formId": 1,
+          "patternId": 3,
+          "size": "small",
+          "traits": [
+            10,
+            15
+          ],
+          "favFood": 6,
+          "hatedFood": 7,
+          "favGame": 3,
+          "fear": 6,
+          "habit": 3,
+          "speech": 4,
+          "quirk": 6
+        },
+        "stats": {
+          "brawn": 24,
+          "speed": 26,
+          "wits": 19,
+          "charm": 15
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "copy"
+        },
+        "lineage": [
+          {
+            "shortId": "b8b8b8b8",
+            "speciesId": 8,
+            "name": "Bristle"
+          }
+        ]
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn"
+    },
+    "newSpecies": true
+  }
+]

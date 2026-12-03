@@ -3,7 +3,6 @@
 // Fixture files are committed and must not be regenerated once a format has shipped; add new
 // sections (and new files) below instead of changing existing ones.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { isDeepStrictEqual } from 'node:util';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FEARS, TRAITS, getSpecies } from '../src/data';
@@ -31,7 +30,21 @@ export function writeFixture(relPath: string, data: unknown): void {
   console.log(`wrote ${relPath}`);
 }
 
-export const hatchedIn = (coopId: string, coopName: string): Origin => ({ coopId, coopName, how: 'hatched' });
+/**
+ * Writes a fixture whose format has shipped. An existing file is never overwritten: identical content
+ * logs `kept`, different content logs `frozen, not rewritten` and leaves the file alone.
+ */
+export function writeFrozen(relPath: string, data: unknown): void {
+  const path = resolve(ROOT, relPath);
+  if (existsSync(path)) {
+    const same = readFileSync(path, 'utf8') === JSON.stringify(data, null, 2) + '\n';
+    console.log(same ? `kept ${relPath}` : `frozen, not rewritten: ${relPath}`);
+    return;
+  }
+  writeFixture(relPath, data);
+}
+
+export const hatchedIn= (coopId: string, coopName: string): Origin => ({ coopId, coopName, how: 'hatched' });
 
 /** First seed from `start` whose roll for `speciesId` has a rare form. */
 export function firstRareSeed(speciesId: number, start: number): number {
@@ -123,7 +136,7 @@ interface SparFixture { name: string; codes: [string, string]; result: Omit<Spar
 const traitIds = (a: string, b: string): [number, number] => [a, b].map((k) => TRAITS.find((t) => t.key === k)!.id) as [number, number];
 const fearIdOf = (k: string): number => FEARS.find((f) => f.key === k)!.id;
 
-function sparV1(): SparFixture[] {
+function sparKit() {
   const roll = (id: string, speciesId: number, seed: number, name: string, over: Partial<Pet> = {}, traits?: [string, string], fear?: string): Pet => {
     const pet = { ...rollPet({ id, speciesId, seed, now: FIXED_NOW - 72 * HOUR_MS, origin: hatchedIn('c0ffee01', 'Moon barn'), name }), ...over };
     if (traits) pet.genes = { ...pet.genes, traits: traitIds(...traits) };
@@ -156,6 +169,11 @@ function sparV1(): SparFixture[] {
   };
   const strip = (f: SparFixture & { full?: SparResult }): SparFixture => ({ name: f.name, codes: f.codes, result: f.result });
   const has = (r: SparResult, key: string): boolean => r.log.some((b) => b.key === key);
+  return { roll, spar, fight, search, strip, has };
+}
+
+function sparV1(): SparFixture[] {
+  const { roll, spar, fight, search, strip, has } = sparKit();
 
   const fox = roll('a1b2c3d4e5f6', 1, 101, 'Pom Pom');
   const owl = roll('0a0b0c0d0e0f', 2, 202, 'Starry-Eyes', { stage: 'adult', stats: { brawn: 35, speed: 70, wits: 88, charm: 60 } }, ['brave', 'sneaky'], 'thunder');
@@ -197,25 +215,64 @@ function sparV1(): SparFixture[] {
   ];
 }
 
-// ---- main -----------------------------------------------------------------------------------
+// ---- M2 content: species 7-12 ---------------------------------------------------------------
+// v0.1.0 does not know these species and must answer 'unknown-content' (tests/compat).
 
-writeFixture('tests/fixtures/sharecodes.v1.json', shareCodesV1());
-writeFixture('tests/fixtures/save.v1.json', saveV1());
-/**
- * The spar sim must never change: when spar.v1.json already exists, every fight keeps its exact result
- * (only the codes may change, e.g. when replyTo was added before the first deploy).
- */
-function sameSparResults(next: SparFixture[]): SparFixture[] {
-  const path = resolve(ROOT, 'tests/fixtures/spar.v1.json');
-  if (!existsSync(path)) return next;
-  const old = JSON.parse(readFileSync(path, 'utf8')) as SparFixture[];
-  if (old.length !== next.length) throw new Error(`spar.v1.json has ${old.length} fights, the new set ${next.length}`);
-  next.forEach((f, i) => {
-    const was = old[i]!;
-    if (was.name !== f.name || !isDeepStrictEqual(was.result, f.result)) throw new Error(`spar fixture result changed: ${f.name}`);
+const NEW_SPECIES = [7, 8, 9, 10, 11, 12] as const;
+
+function shareCodesM2(): { code: string; payload: SharePayload; newSpecies: boolean }[] {
+  const home = hatchedIn('c0ffee02', 'Sun barn');
+  const roll = (id: string, speciesId: number, seed: number, name?: string): Pet =>
+    rollPet({ id, speciesId, seed, now: FIXED_NOW - 48 * HOUR_MS, origin: home, ...(name ? { name } : {}) });
+  const hex = (sp: number, n: number): string => (0xa00000000000 + sp * 0x1000 + n).toString(16);
+  const entries: { payload: SharePayload; newSpecies: boolean }[] = [];
+  for (const sp of NEW_SPECIES) {
+    entries.push({
+      payload: { kind: 'copy', pet: roll(hex(sp, 1), sp, 700 + sp), senderCoopId: 'c0ffee02', senderCoopName: 'Sun barn' },
+      newSpecies: true,
+    });
+    entries.push({
+      payload: { kind: 'egg', pet: roll(hex(sp, 2), sp, 800 + sp, `Egg ${sp}`), senderCoopId: 'c0ffee02', senderCoopName: 'Sun barn', eggId: hex(sp, 3) },
+      newSpecies: true,
+    });
+  }
+  // An old-species pet whose lineage names a species-8 parent: v0.1.0 rejects it too.
+  const parent = roll('b8b8b8b8b8b8', 8, 888, 'Bristle');
+  const kit: Pet = { ...roll('b1b1b1b1b1b1', 1, 111, 'Half Hedge'), lineage: [refOf(parent)] };
+  entries.push({ payload: { kind: 'copy', pet: kit, senderCoopId: 'c0ffee02', senderCoopName: 'Sun barn' }, newSpecies: true });
+
+  return entries.map(({ payload, newSpecies }) => {
+    const code = encodeShareCode(payload);
+    const decoded = decodeShareCode(code);
+    if (!decoded.ok) throw new Error(`fixture failed to decode: ${decoded.error}`);
+    return { code, payload: decoded.payload, newSpecies };
   });
-  console.log(`spar.v1.json: all ${next.length} results unchanged`);
-  return next;
 }
 
-writeFixture('tests/fixtures/spar.v1.json', sameSparResults(sparV1()));
+/** Four fights between new-species pets, so every code is unreadable to v0.1.0. */
+function sparM2(): SparFixture[] {
+  const { roll, spar, fight, strip } = sparKit();
+  const redPanda = roll('a7a7a7a7a7a7', 7, 707, 'Rusty');
+  const hedgehog = roll('a8a8a8a8a8a8', 8, 808, 'Bristle', {}, ['grumpy', 'proud'], 'water');
+  const penguin = roll('a9a9a9a9a9a9', 9, 909, 'Waddle', { stats: { brawn: 30, speed: 60, wits: 70, charm: 40 } }, ['brave', 'clumsy']);
+  const phoenix = roll('aaaaaaaaaaa1', 10, 1010, 'Cinder', { stage: 'adult' }, ['dramatic', 'energetic'], 'thunder');
+  const jackalope = roll('aaaaaaaaaaa2', 11, 1111, 'Hopscotch', {}, ['sneaky', 'playful']);
+  const griffin = roll('aaaaaaaaaaa3', 12, 1212, 'Gale', {
+    stats: { brawn: 90, speed: 80, wits: 20, charm: 10 }, lineage: [refOf(redPanda), refOf(phoenix)],
+  }, ['proud', 'sleepy'], 'ghosts');
+  return [
+    strip(fight('red panda v hedgehog', spar(redPanda, 'c0ffee02', 'Sun barn', ['pounce', 'guard', 'trick'], 0x2001), spar(hedgehog, 'c0ffee03', 'Moss barn', ['guard', 'guard', 'pounce'], 0x2002, 0x2001))),
+    strip(fight('penguin v phoenix', spar(penguin, 'c0ffee04', 'Ice barn', ['trick', 'trick', 'guard'], 0x3001), spar(phoenix, 'c0ffee05', 'Ash barn', ['pounce', 'pounce', 'pounce'], 0x3002, 0x3001))),
+    strip(fight('jackalope v griffin', spar(jackalope, 'c0ffee06', 'Hill barn', ['guard', 'trick', 'pounce'], 0x4001), spar(griffin, 'c0ffee07', 'Peak barn', ['pounce', 'trick', 'guard'], 0x4002, 0x4001))),
+    strip(fight('equal nonces, new species', spar(griffin, 'c0ffee07', 'Peak barn', ['trick', 'guard', 'trick'], 0x5000), spar(redPanda, 'c0ffee02', 'Sun barn', ['guard', 'pounce', 'trick'], 0x5000))),
+  ];
+}
+
+// ---- main -----------------------------------------------------------------------------------
+
+// The v1 files are frozen: they are only ever created, never rewritten.
+writeFrozen('tests/fixtures/sharecodes.v1.json', shareCodesV1());
+writeFrozen('tests/fixtures/save.v1.json', saveV1());
+writeFrozen('tests/fixtures/spar.v1.json', sparV1());
+writeFixture('tests/fixtures/sharecodes.m2.json', shareCodesM2());
+writeFixture('tests/fixtures/spar.m2.json', sparM2());

@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # scripts/compat-v010.sh needs the v0.1.0 tag
       - uses: actions/setup-node@v7
         with:
           # Pinned to the major the app is built and tested with locally (node --version); bump on purpose.
@@ -21,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: bash scripts/compat-v010.sh
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e

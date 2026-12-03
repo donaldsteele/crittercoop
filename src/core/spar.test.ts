@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../tests/fixtures/spar.v1.json';
+import fixturesM2 from '../../tests/fixtures/spar.m2.json';
 import { FEARS, SPAR_EVENTS, SPAR_TRAIT_EFFECTS, SPAR_TUNING, TRAITS } from '../data';
 import { createRng } from './rng';
 import type { Rng } from './rng';
@@ -586,6 +587,44 @@ describe('spar.v1.json golden fixtures', () => {
     ]));
     for (const k of ['finale', 'moment.fear', 'moment.trip', 'moment.doze', 'score.critical', 'score.standoff']) {
       expect(keys.has(k), k).toBe(true);
+    }
+  });
+});
+
+describe('spar.m2.json golden fixtures', () => {
+  it('has 4 new-species fights that replay identically', () => {
+    const list = fixturesM2 as unknown as SparFixture[];
+    expect(list).toHaveLength(4);
+    for (const f of list) {
+      const [x, y] = f.codes.map((c) => {
+        const d = decodeAnyCode(c);
+        if (!d.ok || d.kind !== 'spar') throw new Error(`fixture code does not decode as spar: ${c}`);
+        return d.payload;
+      }) as [SparPayload, SparPayload];
+      expect(x.pet.genes.speciesId).toBeGreaterThanOrEqual(7);
+      expect(y.pet.genes.speciesId).toBeGreaterThanOrEqual(7);
+      const { a: _a, b: _b, ...rest } = simulateSpar(x, y);
+      expect(rest).toEqual(f.result);
+    }
+  });
+});
+
+describe('the sim ignores species', () => {
+  it('gives the same result when both pets get species 10, form 1, pattern 0', () => {
+    for (const f of fixtures as unknown as SparFixture[]) {
+      const [x, y] = f.codes.map((c) => {
+        const d = decodeAnyCode(c);
+        if (!d.ok || d.kind !== 'spar') throw new Error(`fixture code does not decode as spar: ${c}`);
+        return d.payload;
+      }) as [SparPayload, SparPayload];
+      const swap = (p: SparPayload): SparPayload => {
+        const swapped: SparPayload = { ...p, pet: { ...p.pet, genes: { ...p.pet.genes, speciesId: 10, formId: 1, patternId: 0 } } };
+        const d = decodeAnyCode(encodeSparCode(swapped));
+        if (!d.ok || d.kind !== 'spar') throw new Error('re-encoded spar code does not decode');
+        return d.payload;
+      };
+      const { a: _a, b: _b, ...rest } = simulateSpar(swap(x), swap(y));
+      expect(rest).toEqual(f.result);
     }
   });
 });

@@ -3,27 +3,27 @@ import { sfx } from '../../audio/sfx';
 import { coopCount, movePet } from '../../core/coop';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING, getSpecies } from '../../data';
-import { drawPetStill, sizeScale } from '../../render/petRenderer';
+import { drawPetStill, spriteSize } from '../../render/petRenderer';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { SoundToggle } from '../components/SoundToggle';
+import { PET_CANVASES, petBase } from '../layout';
 import { runOp } from '../state';
 
-const BASE = 3;
-const SPRITE = 16;
-const BOX = SPRITE * (BASE + 1);
+const { w: W, h: H, ground: GROUND_Y } = PET_CANVASES.meadow;
 
 function MeadowPet({ entry, full, onBring }: { entry: PetEntry; full: boolean; onBring: (id: string) => void }) {
   const { pet } = entry;
   const species = getSpecies(pet.genes.speciesId)?.name ?? 'Critter';
   const draw = (ctx: CanvasRenderingContext2D): void => {
-    const size = SPRITE * sizeScale(pet.genes.size, BASE);
-    drawPetStill(ctx, entry, Math.round((BOX - size) / 2), BOX - size, BASE);
+    const base = petBase(pet, 'meadow');
+    const size = spriteSize(pet, base);
+    drawPetStill(ctx, entry, Math.round((W - size) / 2), GROUND_Y - size, base);
   };
   return (
     <li class="meadow-pet panel notch">
-      <PixelCanvas width={BOX} height={BOX} label={`${pet.name}, resting`} class="meadow-sprite" draw={draw} />
+      <PixelCanvas width={W} height={H} label={`${pet.name}, resting`} class="meadow-sprite" draw={draw} />
       <strong>{pet.name}</strong>
       <span class="sub">{species}</span>
       <PixelButton variant="plain" disabled={full} aria-label={`Bring ${pet.name} to Coop`} onClick={() => onBring(pet.id)}>

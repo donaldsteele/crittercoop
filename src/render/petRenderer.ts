@@ -33,11 +33,15 @@ function artStage(pet: Pet, species: SpeciesDef): Stage {
   return pet.stage === 'adult' && hasAdultArt(species.key) ? 'adult' : 'baby';
 }
 
+/** True when the pet is drawn with its 24 px adult art (an adult whose sheet has loaded). */
+export function drawsAdultArt(pet: Pet): boolean {
+  const species = getSpecies(pet.genes.speciesId);
+  return species !== undefined && artStage(pet, species) === 'adult';
+}
+
 /** Drawn width and height in canvas px: (24 for adult art, else 16) × the size scale. */
 export function spriteSize(pet: Pet, base: number): number {
-  const species = getSpecies(pet.genes.speciesId);
-  const side = species && artStage(pet, species) === 'adult' ? ADULT_SIZE : 16;
-  return side * sizeScale(pet.genes.size, base);
+  return (drawsAdultArt(pet) ? ADULT_SIZE : 16) * sizeScale(pet.genes.size, base);
 }
 
 export function sizeScale(size: Size, base: number): number {

@@ -4,7 +4,7 @@ import { newHop, obstacleX, stepHop } from '../../core/games/hop';
 import type { HopState } from '../../core/games/hop';
 import { GAME_TUNING, HOP_RULES } from '../../data';
 import { drawGameSprite } from '../../render/gameArt';
-import { drawPet, drawPetStill } from '../../render/petRenderer';
+import { drawPet, drawPetStill, spriteSize } from '../../render/petRenderer';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { drawBackdrop } from '../components/Scene';
 import type { GameViewProps } from './GameShell';
@@ -15,7 +15,7 @@ const W = HOP_RULES.fieldW;
 const H = 96;
 const GROUND_Y = HOP_RULES.groundY;
 const DURATION = GAME_TUNING.hop.durationMs;
-/** sizeScale floors at 1, so base 0 draws every pet 16 px wide, close to its 12 px hit box. */
+/** sizeScale floors at 1, so base 0 draws every baby 16 px wide (adults 24), centred on its 12 px hit box. */
 const PET_BASE = 0;
 const SPRITE = 16;
 /** Logs and rocks fill rows 3..12 of their cell: drawn this far above the ground, they stand on it. */
@@ -82,8 +82,9 @@ export function HopGame({ entry, seed, giveUp, running, reducedMotion, onScore, 
       drawGameSprite(ctx, o.kind, Math.round(x + HOP_RULES[o.kind].w / 2 - SPRITE / 2), GROUND_Y - ART_BOTTOM, 1);
     }
     const invulnerable = s.t < s.invulnUntil;
-    const px = HOP_RULES.petX - SPRITE / 2;
-    const py = GROUND_Y - SPRITE - Math.round(s.y);
+    const size = spriteSize(entry.pet, PET_BASE);
+    const px = HOP_RULES.petX - size / 2;
+    const py = GROUND_Y - size - Math.round(s.y);
     if (reducedMotion) {
       if (invulnerable) ctx.globalAlpha = 0.5;
       drawPetStill(ctx, entry, px, py, PET_BASE);

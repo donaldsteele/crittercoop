@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import type { SparResult } from '../../core/spar';
 import { FOODS } from '../../data';
-import { drawPetStill, sizeScale } from '../../render/petRenderer';
+import { drawPetStill, spriteSize } from '../../render/petRenderer';
 import { drawSparIcon } from '../../render/sparArt';
+import { PET_CANVASES, petBase } from '../layout';
 import { PixelButton } from './PixelButton';
 import { PixelCanvas } from './PixelCanvas';
 import { displayEntry } from './SparFight';
@@ -19,7 +20,7 @@ interface Props {
   children?: ComponentChildren;
 }
 
-const SCALE = 3;
+const { w: W, h: H, ground: GROUND } = PET_CANVASES.sparResult;
 
 /** Who won, each round's points (yours first) and what it earned. */
 export function SparResultCard({ result, mySide, outcome, onRematch, onDone, children }: Props) {
@@ -28,19 +29,20 @@ export function SparResultCard({ result, mySide, outcome, onRematch, onDone, chi
   const entry = displayEntry(winner);
   const k = (s: 'a' | 'b'): 0 | 1 => (s === 'a' ? 0 : 1);
   const food = outcome.rewardFood === undefined ? undefined : FOODS.find((f) => f.id === outcome.rewardFood)?.name;
-  const size = 16 * sizeScale(winner.genes.size, SCALE);
   return (
     <section class="spar-result stack">
       {outcome.repeat && <p class="banner notch">You've already had this fight. Here's the replay.</p>}
       <div class="panel notch spar-winner">
         <PixelCanvas
-          width={64}
-          height={64}
+          width={W}
+          height={H}
           label={`${winner.name} with a ribbon`}
           draw={(ctx) => {
-            drawPetStill(ctx, entry, Math.round((64 - size) / 2), 64 - size, SCALE);
+            const base = petBase(winner, 'sparResult');
+            const size = spriteSize(winner, base);
+            drawPetStill(ctx, entry, Math.round((W - size) / 2), GROUND - size, base);
             // The ribbon sits just above the winner's head, whatever its size.
-            drawSparIcon(ctx, 'ribbon', Math.min(48, Math.round(32 + size / 2 - 4)), Math.max(0, 64 - size - 18), 2);
+            drawSparIcon(ctx, 'ribbon', Math.min(W - 16, Math.round(W / 2 + size / 2 - 4)), Math.max(0, GROUND - size - 18), 2);
           }}
         />
         <h2>{winner.name} wins!</h2>

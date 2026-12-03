@@ -12,7 +12,7 @@ import type { SpeechContext } from '../../core/speech';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING, getSpecies } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
-import { drawPet, sizeScale } from '../../render/petRenderer';
+import { drawPet, spriteSize } from '../../render/petRenderer';
 import { AwayPanel } from '../components/AwayPanel';
 import { FoodPicker } from '../components/FoodPicker';
 import { NavBar } from '../components/NavBar';
@@ -25,17 +25,14 @@ import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { TraitCard } from '../components/TraitCard';
 import { REACTION_SOUNDS } from '../careSounds';
+import { PET_CANVASES, feetY, petBase } from '../layout';
 import { exploreRefusalText } from '../questText';
 import { navigate } from '../router';
 import { refusalText } from '../sparText';
 import { now, runOp } from '../state';
 
 const SPEAK_EVERY_MS = 20_000;
-const W = 120;
-const H = 90;
-const GROUND_Y = 76;
-const BASE = 3;
-const SPRITE = 16;
+const { w: W, h: H, ground: GROUND_Y, base: BASE } = PET_CANVASES.pet;
 
 const SIZE_NAMES = { small: 'Small', normal: 'Normal', chonky: 'Chonky' } as const;
 
@@ -150,13 +147,14 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     const t = now();
     const reduced = prefersReducedMotion();
     const e = latest.current;
-    const size = SPRITE * sizeScale(e.pet.genes.size, BASE);
+    const base = petBase(e.pet, 'pet');
+    const size = spriteSize(e.pet, base);
     drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced);
     // An empty spot while the pet is out: the signpost for a trip, its note if it ran away.
     const s = petStatus(e);
     if (s === 'ran-away') drawExpeditionIcon(ctx, 'note', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 3 - 16 * BASE, BASE);
     else if (s !== 'home') drawExpeditionIcon(ctx, 'signpost', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 2 - 16 * BASE, BASE);
-    else drawPet(ctx, e, Math.round((W - size) / 2), GROUND_Y + BASE * 2 - size, BASE, t, reduced);
+    else drawPet(ctx, e, Math.round((W - size) / 2), feetY('pet') - size, base, t, reduced);
   };
 
   const coopFull = coopCount(c) >= TUNING.coopSlots;

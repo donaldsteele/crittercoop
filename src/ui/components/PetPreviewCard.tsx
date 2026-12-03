@@ -1,12 +1,12 @@
 import type { ShareKind } from '../../core/sharecode';
 import type { Pet, PetEntry } from '../../core/types';
 import { TRAITS, getSpecies } from '../../data';
-import { drawPet } from '../../render/petRenderer';
+import { drawPet, spriteSize } from '../../render/petRenderer';
+import { PET_CANVASES, feetY, petBase } from '../layout';
 import { now } from '../state';
 import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
 
-const SCALE = 4;
-const SPRITE = 16;
+const { w: W, h: H } = PET_CANVASES.preview;
 
 const KIND_LABELS = { copy: 'Copy', egg: 'Egg', spar: 'Spar' } as const;
 
@@ -18,14 +18,20 @@ export function PetPreviewCard({ pet, kind, fromCoop }: { pet: Pet; kind: ShareK
     pet,
     life: { needs: { hunger: 100, fun: 100, energy: 100 }, place: 'coop', updatedAt: t, lastCareAt: t, sleeping: false },
   };
+  const draw = (ctx: CanvasRenderingContext2D): void => {
+    const base = petBase(pet, 'preview');
+    const size = spriteSize(pet, base);
+    drawPet(ctx, entry, Math.round((W - size) / 2), feetY('preview') - size, base, now(), prefersReducedMotion());
+  };
   return (
     <section class="panel notch preview-card" aria-label={`${pet.name} from ${fromCoop}`}>
       <span class="kind-label notch">{KIND_LABELS[kind]}</span>
       <PixelCanvas
-        width={SPRITE * SCALE}
-        height={SPRITE * SCALE}
+        width={W}
+        height={H}
         label={`${pet.name} the ${species.toLowerCase()}`}
-        draw={(ctx) => drawPet(ctx, entry, 0, 0, SCALE - 1, now(), prefersReducedMotion())}
+        class="preview-sprite"
+        draw={draw}
       />
       <h2 class="preview-name">{pet.name}</h2>
       <p class="sub">{species}</p>

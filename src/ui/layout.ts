@@ -1,0 +1,145 @@
+import type { Pet } from '../core/types';
+import { TUNING } from '../data';
+import { HOP_RISE, OVERLAY_HOME, PEEK_DIP, SPARKLE_SPOTS, SWAY } from '../render/habits';
+import { ADULT_SIZE } from '../render/sprites';
+import { ADULT_OVERLAY_SCALE, drawsAdultArt, sizeScale, spriteSize } from '../render/petRenderer';
+
+/**
+ * One pet canvas, in canvas px: its size, the ground line and the base: canvas px per art pixel for a
+ * normal-sized baby (and for the backdrop). Babies always draw at their M3 size. With `fit`, adult art steps
+ * down to the largest base that fits (see `petScale`).
+ */
+export interface PetCanvas { w: number; h: number; ground: number; base: number; fit: boolean }
+
+export type PetCanvasKey = 'scene' | 'pet' | 'meadow' | 'preview' | 'sparFight' | 'sparResult';
+
+/** The single source of each pet canvas's geometry. */
+export const PET_CANVASES: Record<PetCanvasKey, PetCanvas> = {
+  // Twice M3's resolution (144 wide at base 2) in the same column width: babies are drawn as in M3 and zoomed
+  // x2 (SCENE_ZOOM), and adult art, drawn unzoomed, can be 1.5x a baby with four side by side.
+  scene: { w: 288, h: 200, ground: 156, base: 4, fit: true },
+  pet: { w: 120, h: 114, ground: 100, base: 3, fit: true },
+  meadow: { w: 72, h: 72, ground: 72, base: 3, fit: true },
+  // Feet 8 px above the bottom, so a peeking chonky baby's dip stays inside.
+  preview: { w: 96, h: 98, ground: 90, base: 3, fit: true },
+  sparFight: { w: 144, h: 84, ground: 64, base: 2, fit: true },
+  sparResult: { w: 64, h: 64, ground: 64, base: 3, fit: true },
+};
+
+/** The Scene draws babies at base / SCENE_ZOOM, zoomed, since sizeScale adds 1 for chonky and takes 1 for small. */
+export const SCENE_ZOOM = 2;
+/** Scene: the first pet's feet sit this far below the grass line, and each later pet stands a row nearer. */
+export const SCENE_FEET = 8;
+export const SCENE_ROW_STEP = 8;
+/** Spar fight: each fighter's outer edge stands this far in from its side of the arena. */
+export const SPAR_EDGE = 22;
+
+/** Where a pet's feet rest: in the Scene, `row` is the pet's place in the coop (later pets stand nearer). */
+export function feetY(key: PetCanvasKey, row = 0): number {
+  const c = PET_CANVASES[key];
+  if (key === 'scene') return c.ground + SCENE_FEET + row * SCENE_ROW_STEP;
+  if (key === 'pet') return c.ground + 2 * c.base;
+  return c.ground;
+}
+
+/** Canvases drawn with drawPet, whose hops, peeks and overlays reach outside the sprite. */
+const MOVES: Record<PetCanvasKey, boolean> = { scene: true, pet: true, meadow: false, preview: true, sparFight: false, sparResult: false };
+
+/** The widest an adult may be: a quarter of the Scene, so a full coop of adults stands side by side. */
+function roomW(key: PetCanvasKey): number {
+  const { w } = PET_CANVASES[key];
+  if (key === 'scene') return w / TUNING.coopSlots;
+  if (key === 'sparFight') return w / 2 - SPAR_EDGE;
+  return w;
+}
+
+export interface Reach { up: number; down: number; left: number; right: number }
+
+/**
+ * How far past its sprite box a moving pet reaches, in canvas px at base `b`: hop and peek, fidget and sway,
+ * and its overlays (hearts, zzz, sparkles), which sit ADULT_OVERLAY_SCALE further out for adult art.
+ */
+export function reach(pet: Pet, b: number): Reach {
+  const adult = drawsAdultArt(pet);
+  const k = adult ? ADULT_OVERLAY_SCALE : 1;
+  const side = adult ? ADULT_SIZE : 16;
+  const spots = [[OVERLAY_HOME.dx, OVERLAY_HOME.dy], ...SPARKLE_SPOTS].map(([dx, dy]) => [Math.round(dx! * k), Math.round(dy! * k)]);
+  const s = sizeScale(pet.genes.size, b);
+  return {
+    up: s * Math.max(HOP_RISE, ...spots.map(([, oy]) => -oy!)),
+    down: s * Math.max(PEEK_DIP, ...spots.map(([, oy]) => oy! + 8 - side)),
+    left: s * Math.max(SWAY, ...spots.map(([ox]) => -ox!)),
+    right: s * Math.max(SWAY, ...spots.map(([ox]) => ox! + 8 - side)),
+  };
+}
+
+/** True when the pet at base `b` fits the canvas: no wider than its room, and top to toe (with reach) inside. */
+function fits(pet: Pet, key: PetCanvasKey, b: number): boolean {
+  const size = spriteSize(pet, b);
+  const r = MOVES[key] ? reach(pet, b) : { up: 0, down: 0 };
+  const lastRow = key === 'scene' ? TUNING.coopSlots - 1 : 0;
+  return size <= roomW(key) && feetY(key) - size - r.up >= 0 && feetY(key, lastRow) + r.down <= PET_CANVASES[key].h;
+}
+
+/** The largest b in base..0 that passes `ok`, or 0. */
+function largest(base: number, ok: (b: number) => boolean): number {
+  for (let b = base; b > 0; b--) if (ok(b)) return b;
+  return 0;
+}
+
+/** The largest b ≤ base with spriteSize(pet, b) ≤ maxPx; 0 if none. */
+export function fitBase(pet: Pet, base: number, maxPx: number): number {
+  return largest(base, (b) => spriteSize(pet, b) <= maxPx);
+}
+
+/** How a pet is drawn on a canvas: drawPet at `base`, on a context scaled by `zoom`. */
+export interface PetScale { base: number; zoom: number }
+
+/**
+ * How a pet is drawn on a canvas. Babies (and adults still drawn with baby art) keep their M3 size. Adult art
+ * is drawn unzoomed at the largest base that fits a normal-sized adult, stepping down further if this one is
+ * still too big, so a small adult stays smaller than a normal one wherever it can.
+ */
+export function petScale(pet: Pet, key: PetCanvasKey): PetScale {
+  const c = PET_CANVASES[key];
+  const zoom = key === 'scene' ? SCENE_ZOOM : 1;
+  if (!c.fit || !drawsAdultArt(pet)) return { base: c.base / zoom, zoom };
+  const normal: Pet = { ...pet, genes: { ...pet.genes, size: 'normal' } };
+  return { base: largest(largest(c.base, (b) => fits(normal, key, b)), (b) => fits(pet, key, b)), zoom: 1 };
+}
+
+/** The base a pet is drawn at on an unzoomed canvas (every one but the Scene). */
+export function petBase(pet: Pet, key: Exclude<PetCanvasKey, 'scene'>): number {
+  return petScale(pet, key).base;
+}
+
+/** A pet's drawn width and height in canvas px. */
+export function drawnSize(pet: Pet, key: PetCanvasKey): number {
+  const { base, zoom } = petScale(pet, key);
+  return zoom * spriteSize(pet, base);
+}
+
+/** How far past its drawn box a pet reaches on a canvas, in canvas px (see `reach`). */
+export function drawnReach(pet: Pet, key: PetCanvasKey): Reach {
+  const { base, zoom } = petScale(pet, key);
+  const r = reach(pet, base);
+  return { up: r.up * zoom, down: r.down * zoom, left: r.left * zoom, right: r.right * zoom };
+}
+
+/**
+ * The narrowest the Scene is drawn, in CSS px: a 320 px screen less the app's 16 px and the panel's 8 px
+ * padding on each side. Scene tap targets are sized for it.
+ */
+export const NARROWEST_SCENE_CSS = 320 - 2 * 16 - 2 * 8;
+export const MIN_TAP_CSS = 44;
+/** The smallest Scene tap target in canvas px: 44 CSS px on the narrowest screen. */
+export const SCENE_MIN_TAP = Math.ceil((MIN_TAP_CSS * PET_CANVASES.scene.w) / NARROWEST_SCENE_CSS);
+
+export interface Box { x: number; y: number; w: number; h: number }
+
+/** A pet's tap target in the Scene: its sprite box, grown evenly about its centre to at least SCENE_MIN_TAP. */
+export function tapBox(x: number, y: number, size: number): Box {
+  const side = Math.max(size, SCENE_MIN_TAP);
+  const grow = (side - size) / 2;
+  return { x: x - grow, y: y - grow, w: side, h: side };
+}

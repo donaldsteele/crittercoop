@@ -1,0 +1,176 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { SPECIES, TUNING } from '../data';
+import type { Pet, Size, Stage } from '../core/types';
+import type { IndexedSprite } from '../render/sprites';
+
+// Every sheet loads as blank frames, so adults draw with their 24 px adult art.
+const blank = (size: number, frames: number): IndexedSprite => ({ w: size, h: size, frames: Array.from({ length: frames }, () => new Uint8Array(size * size)) });
+vi.mock('../render/sprites', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../render/sprites')>()),
+  loadSpriteSheet: async (url: string, w: number) => blank(w, url.endsWith('-adult.png') ? 9 : 6),
+}));
+vi.mock('../render/overlays', () => ({ preloadOverlays: async () => {}, drawOverlay: () => {} }));
+vi.mock('../render/expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
+vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
+
+const { preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
+const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, tapBox } = await import('./layout');
+type Key = keyof typeof PET_CANVASES;
+
+beforeAll(async () => { await preloadSprites(); });
+
+function pet(stage: Stage, size: Size, key = 'fox'): Pet {
+  const s = SPECIES.find((d) => d.key === key)!;
+  return {
+    id: `t-${key}-${stage}-${size}`, name: 'T', seed: 0, stage,
+    genes: { speciesId: s.id, formId: 1, patternId: 0, size, traits: [1, 2], favFood: 1, hatedFood: 2, favGame: 0, fear: 0, habit: 0, speech: 0, quirk: 0 },
+    stats: { brawn: 50, speed: 50, wits: 50, charm: 50 },
+    bornAt: 0, coopAgeMs: 0, careScore: 0, lineage: [],
+    origin: { coopId: 'test', coopName: 'Test', how: 'hatched' },
+  };
+}
+
+const SIZES: Size[] = ['small', 'normal', 'chonky'];
+const KEYS = Object.keys(PET_CANVASES) as Key[];
+const MOVING: Key[] = ['scene', 'pet', 'preview']; // drawn with drawPet: hops, peeks and overlays
+const CENTRED: Key[] = ['pet', 'preview', 'meadow', 'sparResult'];
+const chonkyAdult = pet('adult', 'chonky');
+const normalBaby = pet('baby', 'normal');
+
+describe('PET_CANVASES', () => {
+  it('a chonky adult fits every pet canvas', () => {
+    for (const key of KEYS) {
+      const c = PET_CANVASES[key];
+      const size = c.fit ? drawnSize(chonkyAdult, key) : spriteSize(chonkyAdult, c.base);
+      expect(size, key).toBeLessThanOrEqual(c.ground);
+      expect(c.ground, key).toBeLessThanOrEqual(c.h);
+      expect(size, key).toBeLessThanOrEqual(c.w);
+    }
+    // In the Scene, the 4th pet stands nearest: its sprite must stay inside the canvas too.
+    const baseline = feetY('scene', TUNING.coopSlots - 1);
+    expect(baseline).toBe(PET_CANVASES.scene.ground + 8 + 3 * 8);
+    expect(baseline - drawnSize(chonkyAdult, 'scene')).toBeGreaterThanOrEqual(0);
+    expect(baseline).toBeLessThanOrEqual(PET_CANVASES.scene.h);
+  });
+
+  it('hops, peeks, hearts, zzz and sparkles stay inside every moving canvas, for every pet', () => {
+    for (const key of MOVING) {
+      const c = PET_CANVASES[key];
+      const rows = key === 'scene' ? TUNING.coopSlots : 1;
+      for (const stage of ['baby', 'adult'] as const) {
+        for (const size of SIZES) {
+          const p = pet(stage, size);
+          const s = drawnSize(p, key);
+          const r = drawnReach(p, key);
+          const label = `${key} ${stage} ${size}`;
+          for (let row = 0; row < rows; row++) {
+            expect(feetY(key, row) - s - r.up, label).toBeGreaterThanOrEqual(0);
+            expect(feetY(key, row) + r.down, label).toBeLessThanOrEqual(c.h);
+          }
+          if (CENTRED.includes(key)) {
+            const x = Math.round((c.w - s) / 2);
+            expect(x - r.left, label).toBeGreaterThanOrEqual(0);
+            expect(x + s + r.right, label).toBeLessThanOrEqual(c.w);
+          }
+        }
+      }
+    }
+  });
+
+  it('a grown-up overlay reaches 1.5x as far as a baby one', () => {
+    // A normal baby at base 3: heart 4 sprite px up. A normal adult: 6.
+    expect(reach(normalBaby, 3).up).toBe(12);
+    expect(reach(pet('adult', 'normal'), 3).up).toBe(18);
+  });
+
+  it('every still canvas holds every pet', () => {
+    for (const key of KEYS.filter((k) => !MOVING.includes(k))) {
+      for (const stage of ['baby', 'adult'] as const) {
+        for (const size of SIZES) {
+          const p = pet(stage, size);
+          expect(drawnSize(p, key), `${key} ${stage} ${size}`).toBeLessThanOrEqual(PET_CANVASES[key].ground);
+        }
+      }
+    }
+  });
+
+  it('four adults of any size stand side by side in the Scene, each with a 44 CSS px tap target', () => {
+    const { w } = PET_CANVASES.scene;
+    expect((SCENE_MIN_TAP * NARROWEST_SCENE_CSS) / w).toBeGreaterThanOrEqual(MIN_TAP_CSS);
+    const widest = Math.max(...SIZES.map((size) => drawnSize(pet('adult', size), 'scene')));
+    const tapW = (size: Size) => tapBox(0, 0, drawnSize(pet('adult', size), 'scene')).w;
+    expect(widest * TUNING.coopSlots).toBeLessThanOrEqual(w);
+    for (const size of SIZES) {
+      expect(tapW(size), size).toBeGreaterThanOrEqual(SCENE_MIN_TAP);
+      expect(tapW(size) * TUNING.coopSlots, size).toBeLessThanOrEqual(w);
+    }
+  });
+
+  it('a tap target grows evenly about the sprite and never shrinks it', () => {
+    const grow = (SCENE_MIN_TAP - 32) / 2;
+    expect(tapBox(10, 20, 32)).toEqual({ x: 10 - grow, y: 20 - grow, w: SCENE_MIN_TAP, h: SCENE_MIN_TAP });
+    expect(tapBox(10, 20, 72)).toEqual({ x: 10, y: 20, w: 72, h: 72 });
+    const small = tapBox(100, 100, 16);
+    expect(small.x + small.w / 2).toBe(108);
+    expect(small.w).toBe(SCENE_MIN_TAP);
+  });
+
+  it('two adult fighters fit the arena without touching', () => {
+    const { w } = PET_CANVASES.sparFight;
+    for (const size of SIZES) {
+      const p = pet('adult', size);
+      expect(SPAR_EDGE + spriteSize(p, petBase(p, 'sparFight')), size).toBeLessThanOrEqual(w / 2);
+    }
+  });
+
+  it('a small adult stays smaller than a normal one where the canvas has room', () => {
+    const at = (size: Size, key: Key) => drawnSize(pet('adult', size), key);
+    for (const key of KEYS) expect(at('small', key), key).toBeLessThanOrEqual(at('normal', key));
+    expect(at('small', 'scene')).toBeLessThan(at('normal', 'scene'));
+    expect(at('small', 'pet')).toBeLessThan(at('normal', 'pet'));
+  });
+});
+
+describe('babies look the same as before', () => {
+  it('babies look the same as before on the pet page', () => {
+    expect(spriteSize(normalBaby, PET_CANVASES.pet.base)).toBe(48);
+  });
+
+  it('babies keep their M3 size on every canvas', () => {
+    // M3 bases. The Scene doubled its resolution in the same CSS width, and the Meadow and preview canvases
+    // are shown at the same CSS px per canvas px as in M3, so each is the M3 size on screen.
+    const m3: Record<Key, { base: number; res: number }> = {
+      scene: { base: 2, res: 2 }, pet: { base: 3, res: 1 }, meadow: { base: 3, res: 1 },
+      preview: { base: 3, res: 1 }, sparFight: { base: 2, res: 1 }, sparResult: { base: 3, res: 1 },
+    };
+    for (const key of KEYS) {
+      for (const size of SIZES) {
+        const baby = pet('baby', size);
+        expect(drawnSize(baby, key), `${key} ${size}`).toBe(m3[key].res * 16 * sizeScale(size, m3[key].base));
+      }
+    }
+    // Chonky stays 1.5x a normal baby in the Scene and small stays half: zooming keeps sizeScale's steps.
+    expect(petScale(normalBaby, 'scene')).toEqual({ base: 2, zoom: SCENE_ZOOM });
+    expect(drawnSize(pet('baby', 'chonky'), 'scene')).toBe(96);
+    expect(drawnSize(pet('baby', 'small'), 'scene')).toBe(32);
+  });
+
+  it('an adult still waiting for its art draws at baby size', () => {
+    // spriteSize falls back to 16 px when the sheet is missing; petBase then treats it as a baby.
+    const unknown = { ...pet('adult', 'normal'), genes: { ...pet('adult', 'normal').genes, speciesId: 999 } };
+    expect(petBase(unknown, 'pet')).toBe(PET_CANVASES.pet.base);
+    expect(petScale(unknown, 'scene').zoom).toBe(SCENE_ZOOM);
+  });
+});
+
+describe('fitBase', () => {
+  it('steps the base down until the sprite fits', () => {
+    expect(fitBase(chonkyAdult, 2, 64)).toBe(1);
+    expect(fitBase(normalBaby, 2, 64)).toBe(2);
+  });
+
+  it('anything with max 0 gets 0', () => {
+    expect(fitBase(chonkyAdult, 3, 0)).toBe(0);
+    expect(fitBase(normalBaby, 3, 0)).toBe(0);
+  });
+});

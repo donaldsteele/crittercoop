@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
-import { FOODS, GAMES, TUNING } from '../../data';
+import type { PetEntry } from '../../core/types';
+import { DRIFT_TRAITS, FOODS, GAMES, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
@@ -188,5 +189,48 @@ describe('PetScreen', () => {
     for (const name of ['Feed', 'Play', 'Rest', 'Spar', 'Quest', 'To Meadow']) {
       expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
     }
+  });
+
+  /** Change the stored pet entry while its page is open. */
+  async function edit(id: string, fn: (e: PetEntry) => PetEntry): Promise<void> {
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, pets: { ...c.pets, [id]: fn(c.pets[id]!) } } }));
+    });
+  }
+  const sub = (): string => document.querySelector('.pet-card .sub')!.textContent!;
+
+  it('a baby shows "Baby" and "Grows up in about 3 days."', async () => {
+    await openPet();
+    expect(sub()).toMatch(/ · Baby$/);
+    expect(screen.getByText('Grows up in about 3 days.')).toBeTruthy();
+  });
+
+  it('an adult shows "Adult" and no hint', async () => {
+    const { id } = await openPet();
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, stage: 'adult' } }));
+    await waitFor(() => expect(sub()).toMatch(/ · Adult$/));
+    expect(screen.queryByText(/Grows up in about/)).toBeNull();
+  });
+
+  it('a Meadow baby shows no hint', async () => {
+    const { id } = await openPet();
+    await edit(id, (e) => ({ ...e, life: { ...e.life, place: 'meadow' } }));
+    await waitFor(() => expect(screen.getByText(/is resting in the Meadow/)).toBeTruthy());
+    expect(sub()).toMatch(/ · Baby$/);
+    expect(screen.queryByText(/Grows up in about/)).toBeNull();
+  });
+
+  it('a baby past its growing time that has not ticked yet shows no hint', async () => {
+    const { id } = await openPet();
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, coopAgeMs: TUNING.babyToAdultMs } }));
+    await waitFor(() => expect(screen.queryByText(/Grows up in about/)).toBeNull());
+  });
+
+  it('an aloof chip is labelled "Aloof, shaped by care"', async () => {
+    const { id } = await openPet();
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, genes: { ...e.pet.genes, traits: [DRIFT_TRAITS.aloof.id, e.pet.genes.traits[1]!] } } }));
+    const chip = await screen.findByLabelText('Aloof, shaped by care');
+    expect(chip.className).toBe('chip drift');
+    expect(chip.textContent).toBe('Aloof');
   });
 });

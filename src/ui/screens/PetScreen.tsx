@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
 import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
+import { growsUpInMs } from '../../core/growth';
 import { hash32 } from '../../core/hash';
 import { PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import { advance } from '../../core/needs';
@@ -25,6 +26,7 @@ import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { TraitCard } from '../components/TraitCard';
 import { REACTION_SOUNDS } from '../careSounds';
+import { growsUpText, stageName } from '../growthText';
 import { PET_CANVASES, feetY, petBase } from '../layout';
 import { exploreRefusalText } from '../questText';
 import { navigate } from '../router';
@@ -85,7 +87,7 @@ function NameHeader({ entry }: { entry: PetEntry }) {
         {pet.name}
       </button>
       <p class="sub">
-        {species} · {SIZE_NAMES[pet.genes.size]}
+        {species} · {SIZE_NAMES[pet.genes.size]} · {stageName(pet)}
       </p>
     </div>
   );
@@ -168,6 +170,8 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const questWhy = questText !== sparWhy ? questText : null;
   const questDescribedBy = quest.ok ? undefined : questWhy ? 'quest-why' : 'spar-why';
   const report = unseenReports(c).find((r) => r.petId === id);
+  // Coop time left for a baby at home; 0 means it grows on the next tick, so there is nothing to count down.
+  const growsIn = life.place === 'coop' && !ranAway ? growsUpInMs(pet) : null;
   return (
     <>
       {report && <ReportCard key={report.id} report={report} />}
@@ -191,6 +195,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           !ranAway && <SpeechBubble name={pet.name} text={line.text} context={line.context} />
         )}
         <NeedsBars needs={life.needs} />
+        {growsIn ? <p class="hint">{growsUpText(growsIn)}</p> : null}
         {inMeadow && (
           <p class="hint" id="spar-why">
             {pet.name} is resting in the Meadow.

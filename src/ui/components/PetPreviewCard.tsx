@@ -1,3 +1,4 @@
+import { isGrownUp } from '../../core/growth';
 import type { ShareKind } from '../../core/sharecode';
 import type { Pet, PetEntry } from '../../core/types';
 import { TRAITS, getSpecies } from '../../data';
@@ -34,7 +35,7 @@ export function PetPreviewCard({ pet, kind, fromCoop }: { pet: Pet; kind: ShareK
         draw={draw}
       />
       <h2 class="preview-name">{pet.name}</h2>
-      <p class="sub">{species}</p>
+      <p class="sub">{isGrownUp(pet) ? `${species} · Adult` : species}</p>
       <div class="chips">
         {pet.genes.traits.map((id, i) => (
           <span key={i} class="chip">

@@ -11,6 +11,7 @@ import { NavBar } from '../components/NavBar';
 import { ReportCard } from '../components/ReportCard';
 import { Scene } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
+import { driftText } from '../growthText';
 import { placeName } from '../questText';
 import { navigate } from '../router';
 import { lastEvents, now, runTick } from '../state';
@@ -30,18 +31,25 @@ function eventText(e: CoopEvent, c: CoopState): string {
   }
   if (e.type === 'ran-away') return `${name} ran away and left a note.`;
   if (e.type === 'grew') return `${name} grew up!`;
-  if (e.type === 'drifted') return `${name} seems a little different lately.`;
-  return e.place === 'meadow' ? `${name} hatched! The coop is full, so they're resting in the Meadow.` : `${name} hatched!`;
+  if (e.type === 'drifted') return driftText(name, e.to);
+  if (e.type === 'hatched') {
+    return e.place === 'meadow' ? `${name} hatched! The coop is full, so they're resting in the Meadow.` : `${name} hatched!`;
+  }
+  return e satisfies never;
 }
 
+/** One sound for a batch of events: the most notable one wins. */
 function eventSound(events: CoopEvent[]): SfxName {
-  if (events.some((e) => e.type === 'hatched')) return 'hatch';
-  if (events.some((e) => e.type === 'ran-away')) return 'error';
-  if (events.some((e) => e.type === 'returned')) return 'return';
+  const has = (type: CoopEvent['type']): boolean => events.some((e) => e.type === type);
+  if (has('hatched')) return 'hatch';
+  if (has('grew')) return 'grow';
+  if (has('ran-away')) return 'error';
+  if (has('returned')) return 'return';
+  if (has('drifted')) return 'tap';
   return 'feed';
 }
 
-/** A short-lived message for new coop events (hatches, treats, returns and runaways), with a sound. */
+/** A short-lived message for new coop events (hatches, treats, returns, runaways, growing up and drift), with a sound. */
 function useToast(c: CoopState): string | null {
   const events = lastEvents.value;
   const [message, setMessage] = useState<string | null>(null);

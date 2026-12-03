@@ -225,6 +225,7 @@ a { color: var(--plum); }
 .rare { padding: 1px 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--lavender); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 2px 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--plum); }
+.chip.drift { border: 1px dashed var(--dusk); }
 .rows { display: grid; gap: 2px; margin: 0; }
 .rows > div { display: flex; gap: 8px; }
 .rows dt { width: 92px; flex: none; white-space: nowrap; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; line-height: 1.7; }

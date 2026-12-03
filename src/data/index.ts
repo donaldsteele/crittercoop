@@ -1,0 +1,42 @@
+import { FEARS } from './fears';
+import { FOODS } from './foods';
+import { GAMES } from './games';
+import { HABITS } from './habits';
+import { QUIRKS } from './quirks';
+import { SPECIES } from './species';
+import { SPEECH_STYLES } from './speech';
+import { TRAITS } from './traits';
+
+export { PALETTE } from './palette';
+export { ROLE_ORDER, ROLE_KEY_RGB } from './roles';
+export type { Role } from './roles';
+export { SPECIES, getSpecies } from './species';
+export type { FormDef, PatternDef, SpeciesDef } from './species';
+export { TRAITS } from './traits';
+export type { NeedKey, TraitDef } from './traits';
+export { FOODS, BASIC_FOOD_ID } from './foods';
+export type { FoodDef } from './foods';
+export { GAMES } from './games';
+export type { SimpleDef } from './games';
+export { FEARS } from './fears';
+export { QUIRKS } from './quirks';
+export { HABITS } from './habits';
+export type { HabitDef, HabitKey } from './habits';
+export { SPEECH_STYLES } from './speech';
+export type { SpeechKey, SpeechStyleDef } from './speech';
+export { NAME_SUGGESTIONS } from './names';
+export { TUNING } from './tuning';
+
+/** Every append-only table, keyed by table name. Forms and patterns are keyed per species. */
+export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }[]> = {
+  species: SPECIES,
+  traits: TRAITS,
+  foods: FOODS,
+  games: GAMES,
+  fears: FEARS,
+  habits: HABITS,
+  speechStyles: SPEECH_STYLES,
+  quirks: QUIRKS,
+  ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
+  ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
+};

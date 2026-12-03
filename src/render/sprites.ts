@@ -1,0 +1,57 @@
+import { ROLE_KEY_RGB, ROLE_ORDER } from '../data';
+
+export type FrameKey = 'idle0' | 'idle1' | 'eat' | 'sleep' | 'happy' | 'sad'; // pet sheet order, 16x16 each
+export type EggFrameKey = 'egg0' | 'egg1' | 'crack'; // egg sheet order
+export const FRAME_ORDER: readonly FrameKey[] = ['idle0', 'idle1', 'eat', 'sleep', 'happy', 'sad'];
+export const EGG_FRAME_ORDER: readonly EggFrameKey[] = ['egg0', 'egg1', 'crack'];
+
+/** Role index per pixel, 0 = transparent. */
+export interface IndexedSprite { w: number; h: number; frames: Uint8Array[] }
+
+const KEY_TO_INDEX = new Map<number, number>(
+  ROLE_ORDER.map((role, i) => {
+    const [r, g, b] = ROLE_KEY_RGB[role];
+    return [(r << 16) | (g << 8) | b, i + 1] as [number, number];
+  }),
+);
+
+export function indexFromRgba(rgba: Uint8ClampedArray, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    if (rgba[o + 3] === 0) continue;
+    const idx = KEY_TO_INDEX.get((rgba[o]! << 16) | (rgba[o + 1]! << 8) | rgba[o + 2]!);
+    if (idx === undefined) {
+      const hex = [rgba[o]!, rgba[o + 1]!, rgba[o + 2]!].map((v) => v.toString(16).padStart(2, '0')).join('');
+      throw new Error(`Unknown sprite colour #${hex} at (${i % w}, ${Math.floor(i / w)})`);
+    }
+    out[i] = idx;
+  }
+  return out;
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Failed to load sprite sheet ${url}`));
+    img.src = url;
+  });
+}
+
+/** Loads a horizontal strip of frames and converts each frame to role indices. */
+export async function loadSpriteSheet(url: string, frameW: number, frameH: number): Promise<IndexedSprite> {
+  const img = await loadImage(url);
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
+  const count = Math.floor(img.width / frameW);
+  const frames: Uint8Array[] = [];
+  for (let f = 0; f < count; f++) {
+    const data = ctx.getImageData(f * frameW, 0, frameW, frameH).data;
+    frames.push(indexFromRgba(data, frameW, frameH));
+  }
+  return { w: frameW, h: frameH, frames };
+}

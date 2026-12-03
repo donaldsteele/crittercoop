@@ -9,6 +9,10 @@ import { ADULT_ART } from './petRenderer';
 
 const root = new URL('../../public/', import.meta.url);
 
+/** Hybrids whose art has not landed yet: Tasks 5–8 remove keys, and Task 8 deletes the set. */
+const ART_PENDING = new Set(['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope', 'puddleguin', 'rustgriff', 'sunjelly', 'bogalotl']);
+const WITH_ART = SPECIES.filter((s) => !ART_PENDING.has(s.key));
+
 function readPng(path: string): PNG {
   return PNG.sync.read(readFileSync(new URL(path, root)));
 }
@@ -25,7 +29,7 @@ function frameIndices(png: PNG, f: number, size = 16): Uint8Array {
 
 describe('pet sprite sheets', () => {
   it('every species has a 96×16 sheet', () => {
-    for (const s of SPECIES) {
+    for (const s of WITH_ART) {
       const png = readPng(`sprites/${s.key}.png`);
       expect([s.key, png.width, png.height]).toEqual([s.key, 16 * FRAME_ORDER.length, 16]);
     }
@@ -37,14 +41,14 @@ describe('pet sprite sheets', () => {
   });
 
   it('every pixel is a role key colour or transparent', () => {
-    for (const key of [...SPECIES.map((s) => s.key), 'egg']) {
+    for (const key of [...WITH_ART.map((s) => s.key), 'egg']) {
       const png = readPng(`sprites/${key}.png`);
       expect(() => indexFromRgba(new Uint8ClampedArray(png.data), png.width, png.height), key).not.toThrow();
     }
   });
 
   it('pattern pixels land on non-transparent idle0 pixels', () => {
-    for (const s of SPECIES) {
+    for (const s of WITH_ART) {
       const idle0 = frameIndices(readPng(`sprites/${s.key}.png`), FRAME_ORDER.indexOf('idle0'));
       for (const p of s.patterns) {
         if (p.key !== 'none') expect(p.pixels.length, `${s.key}/${p.key}`).toBeGreaterThan(0);
@@ -129,8 +133,8 @@ describe('game sprites', () => {
   });
 });
 
-// Every species has adult art.
-const ADULT_DONE = SPECIES.map((s) => s.key);
+// Every species has adult art, apart from the pending hybrids.
+const ADULT_DONE = WITH_ART.map((s) => s.key);
 const OUTLINE = 1, EYE = 5, SHINE = 6, PATTERN = 7;
 
 describe('adult sprite sheets', () => {

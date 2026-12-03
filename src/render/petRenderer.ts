@@ -51,7 +51,9 @@ export function sizeScale(size: Size, base: number): number {
 
 export async function preloadSprites(): Promise<void> {
   await Promise.all([
-    ...SPECIES.map(async (s) => { sheets.set(s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)); }),
+    // A species whose Baby sheet is missing (a hybrid whose art has not landed yet) is skipped, not fatal.
+    ...SPECIES.map((s) => loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)
+      .then((b) => { sheets.set(s.key, b); }, () => undefined)),
     // A species whose adult sheet is missing or fails to load just keeps its baby art.
     ...ADULT_ART.map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
       .then((a) => { sheets.set(adultSheetKey(key), a); }, () => undefined)),

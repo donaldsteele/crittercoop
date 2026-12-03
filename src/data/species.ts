@@ -3,7 +3,7 @@ import type { Role } from './roles';
 export interface FormDef { id: number; key: string; name: string; rare: boolean; colors: Record<Role, number> }
 export interface PatternDef { id: number; key: string; name: string; pixels: readonly (readonly [number, number])[] }
 export interface SpeciesDef {
-  id: number; key: string; name: string; kind: 'real' | 'fantasy'; starter: boolean;
+  id: number; key: string; name: string; kind: 'real' | 'fantasy' | 'hybrid'; starter: boolean;
   forms: readonly FormDef[]; patterns: readonly PatternDef[];
 }
 
@@ -203,6 +203,134 @@ export const SPECIES: readonly SpeciesDef[] = [
       ['wing-bars', 'Wing Bars', [[1, 9], [2, 9], [1, 10], [2, 10], [13, 9], [14, 9], [13, 10], [14, 10]]],
       ['mane', 'Mane', [[1, 4], [2, 4], [13, 4], [14, 4], [1, 5], [2, 5], [13, 5], [14, 5]]],
       ['talons', 'Talons', [[3, 14], [4, 14], [5, 14], [10, 14], [11, 14], [12, 14]]],
+    ]),
+  },
+  {
+    // Normal forms mix fox red, arctic, shadow + phoenix flame, dawn, ash.
+    id: 13, key: 'emberfox', name: 'Emberfox', kind: 'hybrid', starter: false,
+    forms: [
+      form(1, 'cinder', 'Cinder', false, [0, 4, 2, 7, 1, 2, 3, 5]),
+      form(2, 'ashen', 'Ashen', false, [0, 15, 2, 7, 1, 2, 10, 4]),
+      form(3, 'dawnfire', 'Dawnfire', false, [1, 14, 15, 3, 7, 2, 0, 13]),
+      form(4, 'supernova', 'Supernova', true, [0, 13, 15, 7, 1, 2, 8, 5]),
+    ],
+    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
+    patterns: patterns([
+      ['flame-tail', 'Flame Tail', []],
+      ['blaze', 'Blaze', []],
+      ['ember-dots', 'Ember Dots', []],
+    ]),
+  },
+  {
+    // Normal forms mix axolotl pink, golden, wild + dragon ember, moss, storm.
+    id: 14, key: 'wyrmlotl', name: 'Wyrmlotl', kind: 'hybrid', starter: false,
+    forms: [
+      form(1, 'coral', 'Coral', false, [0, 6, 2, 7, 1, 2, 5, 4]),
+      form(2, 'lagoon', 'Lagoon', false, [0, 9, 8, 7, 1, 2, 11, 3]),
+      form(3, 'stormgill', 'Stormgill', false, [0, 11, 3, 13, 1, 2, 0, 9]),
+      form(4, 'abyssal', 'Abyssal', true, [0, 13, 15, 9, 1, 2, 14, 6]),
+    ],
+    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
+    patterns: patterns([
+      ['gill-frills', 'Gill Frills', []],
+      ['belly-bands', 'Belly Bands', []],
+      ['freckles', 'Freckles', []],
+    ]),
+  },
+  {
+    // Normal forms mix mossling meadow, fern, toadstool + hedgehog brown, cream, cinnamon.
+    id: 15, key: 'thistlehog', name: 'Thistlehog', kind: 'hybrid', starter: false,
+    forms: [
+      form(1, 'thistle', 'Thistle', false, [0, 11, 12, 1, 1, 2, 8, 8]),
+      form(2, 'briar', 'Briar', false, [1, 9, 10, 3, 1, 2, 12, 3]),
+      form(3, 'burr', 'Burr', false, [0, 5, 3, 1, 1, 2, 2, 8]),
+      form(4, 'bloomspine', 'Bloomspine', true, [0, 15, 2, 6, 1, 2, 5, 12]),
+    ],
+    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
+    patterns: patterns([
+      ['flower-tips', 'Flower Tips', []],
+      ['belly', 'Belly', []],
+      ['lichen', 'Lichen', []],
+    ]),
+  },
+  {
+    // Normal forms mix owl barn, snowy, night + jackalope hare, snowshoe, dusk.
+    id: 16, key: 'hootalope', name: 'Hootalope', kind: 'hybrid', starter: false,
+    forms: [
+      form(1, 'hazel', 'Hazel', false, [0, 3, 2, 4, 1, 2, 7, 8]),
+      form(2, 'snowdrift', 'Snowdrift', false, [0, 15, 2, 7, 1, 2, 14, 8]),
+      form(3, 'twilight', 'Twilight', false, [1, 14, 13, 7, 7, 15, 0, 6]),
+      form(4, 'starhorn', 'Starhorn', true, [0, 13, 15, 8, 1, 2, 12, 6]),
+    ],
+    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
+    patterns: patterns([
+      ['antler-tips', 'Antler Tips', []],
+      ['speckles', 'Speckles', []],
+      ['mask', 'Mask', []],
+    ]),
+  },
+  {
+    // Normal forms mix slime mint, berry, honey + penguin classic, rockhopper, fairy.
+    id: 17, key: 'puddleguin', name: 'Puddleguin', kind: 'hybrid', starter: false,
+    forms: [
+      form(1, 'slushy', 'Slushy', false, [0, 10, 15, 4, 1, 2, 12, 8]),
+      form(2, 'minty', 'Minty', false, [0, 14, 2, 13, 1, 2, 6, 8]),
+      form(3, 'berry', 'Berry', false, [1, 7, 8, 6, 0, 2, 3, 10]),
+      form(4, 'glacier', 'Glacier', true, [0, 15, 2, 9, 1, 2, 10, 13]),
+    ],
+    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
+    patterns: patterns([
+      ['bib', 'Bib', []],
+      ['bubbles', 'Bubbles', []],
+      ['flipper-tips', 'Flipper Tips', []],
+    ]),
+  },
+  {
+    // Normal forms mix red panda rust, cocoa, snow + griffin golden, storm, sandstone.
+    id: 18, key: 'rustgriff', name: 'Rustgriff', kind: 'hybrid', starter: false,
+    forms: [
+      form(1, 'rust', 'Rust', false, [0, 4, 2, 7, 1, 2, 3, 3]),
+      form(2, 'cocoa', 'Cocoa', false, [0, 3, 2, 7, 1, 2, 4, 9]),
+      form(3, 'storm', 'Storm', false, [0, 15, 2, 4, 1, 2, 13, 7]),
+      form(4, 'sunwing', 'Sunwing', true, [0, 13, 15, 7, 1, 2, 4, 8]),
+    ],
+    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
+    patterns: patterns([
+      ['ringtail', 'Ringtail', []],
+      ['mane', 'Mane', []],
+      ['wing-bars', 'Wing Bars', []],
+    ]),
+  },
+  {
+    // Normal forms mix slime mint, berry, honey + phoenix flame, dawn, ash.
+    id: 19, key: 'sunjelly', name: 'Sunjelly', kind: 'hybrid', starter: false,
+    forms: [
+      form(1, 'flare', 'Flare', false, [0, 4, 8, 9, 1, 2, 6, 2]),
+      form(2, 'dawn', 'Dawn', false, [0, 5, 6, 7, 1, 2, 2, 4]),
+      form(3, 'honey', 'Honey', false, [1, 7, 8, 3, 0, 2, 3, 13]),
+      form(4, 'corona', 'Corona', true, [0, 15, 8, 7, 1, 2, 4, 5]),
+    ],
+    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
+    patterns: patterns([
+      ['core', 'Core', []],
+      ['ember-dots', 'Ember Dots', []],
+      ['swirl', 'Swirl', []],
+    ]),
+  },
+  {
+    // Normal forms mix axolotl pink, golden, wild + mossling meadow, fern, toadstool.
+    id: 20, key: 'bogalotl', name: 'Bogalotl', kind: 'hybrid', starter: false,
+    forms: [
+      form(1, 'bog', 'Bog', false, [0, 11, 12, 5, 1, 2, 8, 15]),
+      form(2, 'fern', 'Fern', false, [1, 9, 10, 7, 1, 2, 12, 3]),
+      form(3, 'peach', 'Peach', false, [0, 5, 3, 14, 1, 2, 2, 9]),
+      form(4, 'glowcap', 'Glowcap', true, [0, 13, 8, 6, 1, 2, 12, 9]),
+    ],
+    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
+    patterns: patterns([
+      ['clover', 'Clover', []],
+      ['gill-tips', 'Gill Tips', []],
+      ['sprouts', 'Sprouts', []],
     ]),
   },
 ];

@@ -19,7 +19,7 @@ const sheet = (size: number, frames: number): IndexedSprite => ({
 const loads: [string, number, number][] = []; // recorded by hand: beforeAll loads, and mock call history does not survive into the tests
 const loadSpriteSheet = vi.fn(async (url: string, w: number, h: number) => {
   loads.push([url, w, h]);
-  if (url === '/sprites/dragon-adult.png') throw new Error(`Failed to load sprite sheet ${url}`);
+  if (url === '/sprites/dragon-adult.png' || url === '/sprites/emberfox.png') throw new Error(`Failed to load sprite sheet ${url}`);
   return url.endsWith('-adult.png') ? sheet(w, 9) : sheet(w, 6);
 });
 vi.mock('./sprites', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sprites')>()), loadSpriteSheet }));
@@ -74,6 +74,14 @@ describe('adult art loading', () => {
   it('a failed adult load leaves the species without adult art, and the preload still resolves', () => {
     expect(hasAdultArt('fox')).toBe(true);
     expect(hasAdultArt('dragon')).toBe(false);
+  });
+
+  it('a failed Baby sheet load is skipped: that species draws nothing, the others still draw, and the preload resolves', () => {
+    const { ctx, drawn } = fakeCtx();
+    drawPetStill(ctx, entry('emberfox', 'baby'), 0, 0, 2);
+    expect(drawn).toHaveLength(0);
+    drawPetStill(ctx, entry('fox', 'baby'), 0, 0, 2);
+    expect(drawn).toHaveLength(1);
   });
 });
 

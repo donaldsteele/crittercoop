@@ -1,7 +1,9 @@
-// Writes the frozen compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
+// Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
-// Fixture files are committed and must not be regenerated once a format has shipped; add new
-// sections (and new files) below instead of changing existing ones.
+// Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, and the *.m2.json to *.m6.json
+// files since v0.2.0. writeFrozen only ever creates a file; it never rewrites one, and it logs `frozen, not
+// rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
+// Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -756,17 +758,17 @@ function saveM5(): SaveFile {
 
 // ---- main -----------------------------------------------------------------------------------
 
-// The v1 files are frozen: they are only ever created, never rewritten.
+// Every file is frozen: it is only ever created, never rewritten.
 writeFrozen('tests/fixtures/sharecodes.v1.json', shareCodesV1());
 writeFrozen('tests/fixtures/save.v1.json', saveV1());
 writeFrozen('tests/fixtures/spar.v1.json', sparV1());
-writeFixture('tests/fixtures/sharecodes.m2.json', shareCodesM2());
-writeFixture('tests/fixtures/spar.m2.json', sparM2());
-writeFixture('tests/fixtures/save.m2.json', saveM2());
-writeFixture('tests/fixtures/save.m3.json', saveM3());
-writeFixture('tests/fixtures/sharecodes.m4.json', shareCodesM4());
-writeFixture('tests/fixtures/spar.m4.json', sparM4());
-writeFixture('tests/fixtures/save.m4.json', saveM4());
-writeFixture('tests/fixtures/sharecodes.m5.json', shareCodesM5());
-writeFixture('tests/fixtures/spar.m5.json', sparM5());
-writeFixture('tests/fixtures/save.m5.json', saveM5());
+writeFrozen('tests/fixtures/sharecodes.m2.json', shareCodesM2());
+writeFrozen('tests/fixtures/spar.m2.json', sparM2());
+writeFrozen('tests/fixtures/save.m2.json', saveM2());
+writeFrozen('tests/fixtures/save.m3.json', saveM3());
+writeFrozen('tests/fixtures/sharecodes.m4.json', shareCodesM4());
+writeFrozen('tests/fixtures/spar.m4.json', sparM4());
+writeFrozen('tests/fixtures/save.m4.json', saveM4());
+writeFrozen('tests/fixtures/sharecodes.m5.json', shareCodesM5());
+writeFrozen('tests/fixtures/spar.m5.json', sparM5());
+writeFrozen('tests/fixtures/save.m5.json', saveM5());

@@ -129,8 +129,8 @@ describe('game sprites', () => {
   });
 });
 
-// Species whose adult art is drawn (Tasks 6 and 7 extend this).
-const ADULT_DONE = ['fox', 'owl', 'axolotl', 'dragon', 'slime', 'mossling', 'red-panda', 'hedgehog'];
+// Every species has adult art.
+const ADULT_DONE = SPECIES.map((s) => s.key);
 const OUTLINE = 1, EYE = 5, SHINE = 6, PATTERN = 7;
 
 describe('adult sprite sheets', () => {

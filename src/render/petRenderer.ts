@@ -19,7 +19,7 @@ export const ADULT_OVERLAY_SCALE = 1.5;
  * Species with an adult sheet in public/sprites/ (art.test pins this to the drawn sheets). Only these
  * are fetched, so a species still waiting for its art makes no request that would fail offline.
  */
-export const ADULT_ART: readonly string[] = ['fox', 'owl', 'axolotl', 'dragon', 'slime', 'mossling', 'red-panda', 'hedgehog'];
+export const ADULT_ART: readonly string[] = ['fox', 'owl', 'axolotl', 'dragon', 'slime', 'mossling', 'red-panda', 'hedgehog', 'penguin', 'phoenix', 'jackalope', 'griffin'];
 
 const adultSheetKey = (speciesKey: string) => `${speciesKey}-adult`;
 

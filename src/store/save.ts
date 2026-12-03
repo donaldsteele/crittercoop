@@ -71,10 +71,13 @@ const isExpedition = (x: unknown): boolean =>
 const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Record<string, unknown>).petId) &&
   isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen) &&
   ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));
+const isTrain = (x: unknown): boolean =>
+  isObject(x) && isCount(x.day) && isCount(x.points) && isCount(x.charm) && (x.last === undefined || isHex12(x.last));
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
-  isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away));
+  isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
+  (l.train === undefined || isTrain(l.train));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&
@@ -116,7 +119,7 @@ export function migrate(raw: unknown): SaveFile {
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,
       sparRewardsToday: isCount(c.sparRewardsToday) ? c.sparRewardsToday : 0,
-      // M2 fields. runawayArmedAt, PetLife.away and Egg.foundIn stay absent until set.
+      // M2 fields. runawayArmedAt, PetLife.away and Egg.foundIn stay absent until set (PetLife.train, M3, likewise).
       trinkets: c.trinkets ?? {},
       reports: c.reports ?? [],
     },

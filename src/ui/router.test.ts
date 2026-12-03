@@ -32,6 +32,12 @@ describe('parseRoute', () => {
     expect(parseRoute('#/quest/abc/extra')).toEqual({ name: 'home' });
   });
 
+  it('reads the play route', () => {
+    expect(parseRoute('#/play/abc')).toEqual({ name: 'play', id: 'abc' });
+    expect(parseRoute('#/play/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/play/abc/extra')).toEqual({ name: 'home' });
+  });
+
   it('reads a pet id', () => {
     expect(parseRoute('#/pet/x1')).toEqual({ name: 'pet', id: 'x1' });
   });

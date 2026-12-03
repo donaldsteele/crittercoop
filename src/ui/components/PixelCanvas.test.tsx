@@ -1,0 +1,86 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PixelCanvas } from './PixelCanvas';
+
+type Call = [kind: 'down' | 'move' | 'up', x: number, y: number];
+
+beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); // jsdom has no canvas
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+/**
+ * A 120×96 canvas laid out at (10, 20) with a 4 px border around a 240×192 content box (scale 2), as a game canvas
+ * is. jsdom does no layout, so the box and pointer capture are stubbed on the element.
+ */
+function setup(): { el: HTMLCanvasElement; calls: Call[] } {
+  const calls: Call[] = [];
+  render(<PixelCanvas width={120} height={96} label="Game" draw={() => {}} onPointer={(...c) => calls.push(c)} />);
+  const el = screen.getByRole<HTMLCanvasElement>('img', { name: 'Game' });
+  const box = { left: 10, top: 20, width: 248, height: 200, right: 258, bottom: 220, x: 10, y: 20 };
+  el.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect;
+  const set = (name: string, value: number): void => {
+    Object.defineProperty(el, name, { configurable: true, value });
+  };
+  set('clientLeft', 4);
+  set('clientTop', 4);
+  set('clientWidth', 240);
+  set('clientHeight', 192);
+  const captured = new Set<number>();
+  el.setPointerCapture = (id: number) => void captured.add(id);
+  el.releasePointerCapture = (id: number) => void captured.delete(id);
+  el.hasPointerCapture = (id: number) => captured.has(id);
+  return { el, calls };
+}
+
+describe('PixelCanvas pointer', () => {
+  it('maps a point inside the border to canvas pixels', () => {
+    const { el, calls } = setup();
+    // The content box starts at (10 + 4, 20 + 4); 40 px in at scale 2 is canvas pixel 20.
+    fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX: 14 + 40, clientY: 24 + 30 });
+    expect(calls).toEqual([['down', 20, 15]]);
+    // The top-left content pixel is (0, 0), not (2, 2).
+    fireEvent.pointerMove(el, { pointerId: 1, button: -1, clientX: 14, clientY: 24 });
+    expect(calls.at(-1)).toEqual(['move', 0, 0]);
+  });
+
+  it('ignores a non-primary button on pointer down', () => {
+    const { el, calls } = setup();
+    fireEvent.pointerDown(el, { pointerId: 1, button: 2, clientX: 54, clientY: 54 });
+    fireEvent.pointerDown(el, { pointerId: 1, button: 1, clientX: 54, clientY: 54 });
+    fireEvent.pointerMove(el, { pointerId: 1, button: -1, clientX: 60, clientY: 54 });
+    expect(calls).toEqual([]);
+  });
+
+  it('a move without a press is a hover, not a drag', () => {
+    const { el, calls } = setup();
+    fireEvent.pointerMove(el, { pointerId: 1, button: -1, clientX: 60, clientY: 54 });
+    expect(calls).toEqual([]);
+  });
+
+  it('pointer up ends the drag', () => {
+    const { el, calls } = setup();
+    fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX: 54, clientY: 54 });
+    fireEvent.pointerUp(el, { pointerId: 1, button: 0, clientX: 54, clientY: 54 });
+    expect(calls.map(([k]) => k)).toEqual(['down', 'up']);
+  });
+
+  it('pointer cancel ends the drag', () => {
+    const { el, calls } = setup();
+    fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX: 54, clientY: 54 });
+    fireEvent.pointerCancel(el, { pointerId: 1, button: 0, clientX: 54, clientY: 54 });
+    expect(calls.map(([k]) => k)).toEqual(['down', 'up']);
+  });
+
+  it('a lift on a canvas with no size still ends the drag', () => {
+    const { el, calls } = setup();
+    fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX: 54, clientY: 54 });
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: 0 });
+    fireEvent.pointerUp(el, { pointerId: 1, button: 0, clientX: 54, clientY: 54 });
+    expect(calls).toEqual([['down', 20, 15], ['up', 0, 0]]);
+  });
+});

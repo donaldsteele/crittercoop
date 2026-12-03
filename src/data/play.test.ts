@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { GAMES, GAME_INFO, GAME_TUNING, PLAY_TRAIT_EFFECTS, SNACK_FACES, TRAITS, gameKeyOf } from '.';
+import type { GameKey } from '.';
+
+describe('play data', () => {
+  it('GAME_INFO matches the frozen GAMES rows', () => {
+    for (const key of Object.keys(GAME_INFO) as GameKey[]) {
+      const info = GAME_INFO[key];
+      expect(GAMES.find((g) => g.id === info.id)?.key).toBe(key);
+      expect(gameKeyOf(info.id)).toBe(key);
+    }
+    expect(GAME_INFO['snack-catch'].stat).toBe('speed');
+    expect(GAME_INFO.hop.stat).toBe('brawn');
+    expect(GAME_INFO.match.stat).toBe('wits');
+    expect(gameKeyOf(9)).toBeUndefined();
+  });
+
+  it('GAMES and the content-ids fixture are unchanged', () => {
+    expect(GAMES).toEqual([
+      { id: 1, key: 'snack-catch', name: 'Snack Catch' },
+      { id: 2, key: 'hop', name: 'Hop' },
+      { id: 3, key: 'match', name: 'Match' },
+    ]);
+  });
+
+  it('every PLAY_TRAIT_EFFECTS key is a trait key', () => {
+    const keys = new Set(TRAITS.map((t) => t.key));
+    for (const k of Object.keys(PLAY_TRAIT_EFFECTS)) expect(keys.has(k)).toBe(true);
+  });
+
+  it('every game has tuning with tier1 < tier2', () => {
+    for (const key of Object.keys(GAME_INFO) as GameKey[]) {
+      const t = GAME_TUNING[key];
+      expect(t.durationMs).toBeGreaterThan(0);
+      expect(t.tiers[0]).toBeLessThan(t.tiers[1]);
+    }
+  });
+
+  it('SNACK_FACES has 6 names', () => {
+    expect(SNACK_FACES).toHaveLength(6);
+  });
+});

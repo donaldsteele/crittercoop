@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feed, pat, playBall, toggleRest } from './care';
+import { feed, pat, playBall, playGame, toggleRest } from './care';
 import type { Genes, Needs, Pet, PetEntry } from './types';
 
 const H = 3_600_000;
@@ -92,6 +92,15 @@ describe('pat', () => {
     const a = pat(entry({ lastPatAt: T0 - 11 * 60_000 }), T0);
     expect(a.changed).toBe(true);
   });
+  it('a pat at full Fun counts and starts the cooldown, but is not care', () => {
+    const a = pat(entry({ needs: { fun: 100 } }), T0);
+    expect(a.counted).toBe(true);
+    expect(a.changed).toBe(false);
+    expect(a.entry.life.lastPatAt).toBe(T0);
+    expect(a.entry.life.lastCareAt).not.toBe(T0);
+    const b = pat(a.entry, T0 + 60_000);
+    expect(b.counted).toBe(false);
+  });
   it('careScore rises only when fun was below 50', () => {
     expect(pat(entry({ needs: { fun: 60 } }), T0).entry.pet.careScore).toBe(0);
     expect(pat(entry({ needs: { fun: 20 } }), T0).entry.pet.careScore).toBe(1);
@@ -108,6 +117,33 @@ describe('playBall', () => {
     const r = playBall(entry(), T0);
     expect(r.reaction).toBe('happy');
     expect(r.entry.life.needs).toEqual({ hunger: 35, fun: 65, energy: 70 });
+  });
+});
+
+describe('playGame', () => {
+  it('playGame clamps needs and counts as care', () => {
+    const r = playGame(entry({ needs: { hunger: 4, fun: 40, energy: 8 } }), T0, { fun: 70, energy: -12, hunger: -6 });
+    expect(r.reaction).toBe('happy');
+    expect(r.changed).toBe(true);
+    expect(r.entry.life.needs).toEqual({ hunger: 0, fun: 100, energy: 0 });
+    expect(r.entry.life.lastCareAt).toBe(T0);
+    expect(r.entry.pet.careScore).toBe(1);
+  });
+  it('playGame at the clamps still counts as care', () => {
+    const e = entry({ needs: { hunger: 0, fun: 100, energy: 0 } });
+    const r = playGame(e, T0, { fun: 20, energy: -12, hunger: -6 });
+    expect(r.changed).toBe(true);
+    expect(r.reaction).toBe('happy');
+    expect(r.entry.life.needs).toEqual({ hunger: 0, fun: 100, energy: 0 });
+    expect(r.entry.life.lastCareAt).toBe(T0);
+    expect(r.entry.pet.careScore).toBe(0); // Fun was not below 50
+    expect(r.funBefore).toBe(100);
+  });
+  it('playGame applies decay first on a stale entry', () => {
+    const r = playGame(entry({ needs: { hunger: 50, fun: 60, energy: 80 } }), T0 + 2 * H, { fun: 20, energy: -12, hunger: -6 });
+    expect(r.entry.life.needs).toEqual({ hunger: 50 - 12 - 6, fun: 60 - 10 + 20, energy: 80 - 8 - 12 });
+    expect(r.entry.life.updatedAt).toBe(T0 + 2 * H);
+    expect(r.entry.pet.careScore).toBe(0);
   });
 });
 

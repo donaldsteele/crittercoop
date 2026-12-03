@@ -6,10 +6,12 @@ import type { Env } from './env';
 import { rollChild, shortIdOf } from './generate';
 import { hash32, hexToBytes } from './hash';
 import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName } from './names';
+import { dayIndex } from './day';
 import { checkRunaways, settleReturns } from './expeditionOps';
 import { advance, isEggReady } from './needs';
 import { encodeShareCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
+import { trainCharm } from './training';
 import type {
   CoopState, Egg, EggId, ExpeditionKind, Needs, OpResult, ParentRef, Pet, PetEntry, PetId, Place, RegistryEntry,
 } from './types';
@@ -18,7 +20,6 @@ export type CoopEvent =
   | { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number }
   | { type: 'returned'; petId: PetId; reportId: string; kind: ExpeditionKind } | { type: 'ran-away'; petId: PetId };
 
-const DAY_MS = 86_400_000;
 const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
 const STARTERS = SPECIES.filter((s) => s.starter);
 
@@ -26,9 +27,7 @@ const fail = (error: string): { ok: false; error: string } => ({ ok: false, erro
 const pickIndex = (env: Env, n: number): number => (env.randomU32() >>> 0) % n;
 const fullNeeds = (v: number): Needs => ({ hunger: v, fun: v, energy: v });
 
-export function dayIndex(now: number): number {
-  return Math.floor(now / DAY_MS);
-}
+export { dayIndex };
 
 export function coopCount(coop: CoopState): number {
   return Object.values(coop.pets).filter((e) => e.life.place === 'coop').length;
@@ -53,7 +52,7 @@ function registerPet(registry: Record<string, RegistryEntry>, pet: Pet): Record<
   return registerRef(next, refOf(pet), pet.lineage.map((p) => p.shortId));
 }
 
-function withEntry(coop: CoopState, entry: PetEntry): CoopState {
+export function withEntry(coop: CoopState, entry: PetEntry): CoopState {
   return { ...coop, pets: { ...coop.pets, [entry.pet.id]: entry } };
 }
 
@@ -247,7 +246,13 @@ export function carePet(
   const entry = carable(coop, petId);
   if (typeof entry === 'string') return fail(entry);
   const now = env.now();
-  const r: CareResult = action === 'pat' ? pat(entry, now) : action === 'ball' ? playBall(entry, now) : toggleRest(entry, now);
+  if (action === 'pat') {
+    // A pat off cooldown trains Charm, even when Fun was already full.
+    const r = pat(entry, now);
+    const next = r.counted ? trainCharm(r.entry, now).entry : r.entry;
+    return { ok: true, coop: withEntry(coop, next), reaction: r.reaction };
+  }
+  const r: CareResult = action === 'ball' ? playBall(entry, now) : toggleRest(entry, now);
   return { ok: true, coop: withEntry(coop, r.entry), reaction: r.reaction };
 }
 

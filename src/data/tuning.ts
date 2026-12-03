@@ -1,3 +1,4 @@
+import type { GameKey } from './games';
 import type { PlaceKey } from './places';
 import type { StatKey } from './stories';
 
@@ -40,6 +41,20 @@ export const TUNING = {
   starterFoodEach: 2,
   adoptedNeeds: 80,
   backupNudgeMs: 1_209_600_000,
+  // Play (M3)
+  playMinEnergy: 15,
+  gameFun: 20,
+  gameTierFun: 5,
+  gameEnergy: 12,
+  gameHunger: 6,
+  favGameFunBonus: 15,
+  trainPointsPerDay: 6,
+  charmPerDay: 2,
+  statTrainCap: 50,
+  giveUpFrom: 0.5,
+  giveUpTo: 0.8,
+  gameMaxDtMs: 100,
+  gameSliceMs: 20,
   // Sparring
   sparMinEnergy: 20,
   sparFun: 15,
@@ -83,4 +98,39 @@ export const EXP_TRAIT_EFFECTS: Record<string, ExpTraitEffect> = {
   proud: { statBonus: { stat: 'brawn', amount: 10 } },
   cheerful: { statBonus: { stat: 'charm', amount: 10 } },
   gentle: { statBonus: { stat: 'charm', amount: 10 } },
+};
+
+export interface GameTuning { durationMs: number; tiers: readonly [number, number] }
+
+export const GAME_TUNING: Record<GameKey, GameTuning> = {
+  'snack-catch': { durationMs: 30_000, tiers: [12, 22] },
+  hop: { durationMs: 40_000, tiers: [10, 20] },
+  match: { durationMs: 90_000, tiers: [60, 64] },
+};
+
+export const SNACK_RULES = {
+  fieldW: 120, fieldH: 96, catchY: 80, petSpeed: 90, catchRadius: 7, minX: 8, maxX: 112,
+  firstAt: 600, gapStart: 900, gapEnd: 450, fallStart: 40, fallEnd: 70, lastSpawnBeforeEnd: 1500,
+  pebbleChance: 0.15, pebbleFromMs: 10_000, starChance: 0.05, starPoints: 3, pebblePenalty: 1,
+} as const;
+
+export const HOP_RULES = {
+  fieldW: 120, groundY: 80, petX: 20, petW: 12, petH: 12, gravity: 450, jumpV: 160, jumpBufferMs: 120,
+  speedStart: 60, speedEnd: 90, firstAt: 1500, gapStart: [1300, 2000], gapEnd: [800, 1300],
+  log: { w: 10, h: 8 }, rock: { w: 8, h: 12 }, hearts: 3, invulnMs: 1000,
+} as const;
+
+export const MATCH_RULES = {
+  pairs: 6, cols: 4, rows: 3, missShowMs: 800, pairPoints: 10, perfectBonus: 20, missCost: 2,
+} as const;
+
+export interface PlayTraitEffect { giveUpChance?: number; funBonus?: number; energyMul?: number }
+
+/** Play effects, keyed by trait key. */
+export const PLAY_TRAIT_EFFECTS: Record<string, PlayTraitEffect> = {
+  lazy: { giveUpChance: 0.5 },
+  sleepy: { giveUpChance: 0.3 },
+  playful: { funBonus: 10 },
+  grumpy: { funBonus: -10 },
+  energetic: { energyMul: 0.5 },
 };

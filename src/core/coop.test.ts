@@ -308,6 +308,56 @@ describe('feedPet and carePet', () => {
     expect(feedPet(moved, petId, BASIC_FOOD_ID, env)).toEqual({ ok: false, error: 'in-meadow' });
     expect(carePet(coop, 'nope', 'pat', env)).toEqual({ ok: false, error: 'no-pet' });
   });
+
+  it('a pat that counts gives +1 Charm, a pat in cooldown gives none, and the third pat-day Charm is capped', () => {
+    const h = hatchedCoop(17);
+    let { coop } = h;
+    const { env, petId } = h;
+    const e0 = coop.pets[petId]!;
+    coop = { ...coop, pets: { ...coop.pets, [petId]: { ...e0, pet: { ...e0.pet, stats: { ...e0.pet.stats, charm: 20 } } } } };
+    const charm = (c: CoopState): number => c.pets[petId]!.pet.stats.charm;
+    const patNow = (): void => {
+      const r = carePet(coop, petId, 'pat', env);
+      if (!r.ok) throw new Error(r.error);
+      coop = r.coop;
+    };
+    env.advance(3_600_000);
+    patNow();
+    expect(charm(coop)).toBe(21);
+    expect(coop.pets[petId]!.life.train).toEqual({ day: dayIndex(env.now()), points: 0, charm: 1 });
+    env.advance(5 * MIN); // still in cooldown
+    patNow();
+    expect(charm(coop)).toBe(21);
+    env.advance(3_600_000);
+    patNow();
+    expect(charm(coop)).toBe(22);
+    env.advance(3_600_000);
+    patNow(); // a pat that counts as care, but today's Charm is used up
+    expect(coop.pets[petId]!.life.lastPatAt).toBe(env.now());
+    expect(charm(coop)).toBe(22);
+    expect(coop.pets[petId]!.life.train!.charm).toBe(TUNING.charmPerDay);
+  });
+
+  it('a pat on a pet with full Fun still trains Charm', () => {
+    const { coop: c0, env, petId } = hatchedCoop(18);
+    env.advance(3_600_000);
+    const e = c0.pets[petId]!;
+    const coop = { ...c0, pets: { ...c0.pets, [petId]: { ...e, life: { ...e.life, needs: { ...e.life.needs, fun: 100 }, updatedAt: env.now() } } } };
+    const r = carePet(coop, petId, 'pat', env);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.coop.pets[petId]!.pet.stats.charm).toBe(e.pet.stats.charm + 1);
+    expect(r.coop.pets[petId]!.life.lastPatAt).toBe(env.now());
+  });
+
+  it('ball play changes no stat', () => {
+    const { coop, env, petId } = hatchedCoop(18);
+    env.advance(3_600_000);
+    const r = carePet(coop, petId, 'ball', env);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.reaction).toBe('happy');
+    expect(r.coop.pets[petId]!.pet.stats).toEqual(coop.pets[petId]!.pet.stats);
+    expect(r.coop.pets[petId]!.life.train).toBeUndefined();
+  });
 });
 
 describe('makeShare', () => {

@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import type { SfxName } from '../../audio/sfx';
-import type { Reaction } from '../../core/care';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
 import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
 import { hash32 } from '../../core/hash';
@@ -26,6 +24,7 @@ import { drawBackdrop } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { TraitCard } from '../components/TraitCard';
+import { REACTION_SOUNDS } from '../careSounds';
 import { exploreRefusalText } from '../questText';
 import { navigate } from '../router';
 import { refusalText } from '../sparText';
@@ -38,9 +37,6 @@ const GROUND_Y = 76;
 const BASE = 3;
 const SPRITE = 16;
 
-const SOUNDS: Record<Reaction, SfxName> = {
-  yum: 'feed', love: 'love', yuck: 'yuck', full: 'error', happy: 'play', sleepy: 'sleep', awake: 'tap', 'too-tired': 'error',
-};
 const SIZE_NAMES = { small: 'Small', normal: 'Normal', chonky: 'Chonky' } as const;
 
 function NameHeader({ entry }: { entry: PetEntry }) {
@@ -128,7 +124,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const latest = useRef(stored);
   latest.current = stored;
 
-  const care = async (action: 'pat' | 'ball' | 'rest' | number): Promise<void> => {
+  const care = async (action: 'pat' | 'rest' | number): Promise<void> => {
     const r = await runOp((s, env) =>
       typeof action === 'number' ? feedPet(s, id, action, env) : carePet(s, id, action, env),
     );
@@ -137,7 +133,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
       return;
     }
     speak(r.reaction);
-    sfx.play(action === 'pat' && r.reaction === 'happy' ? 'love' : SOUNDS[r.reaction]);
+    sfx.play(action === 'pat' && r.reaction === 'happy' ? 'love' : REACTION_SOUNDS[r.reaction]);
   };
 
   const move = async (): Promise<void> => {
@@ -218,7 +214,13 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           >
             Feed
           </PixelButton>
-          <PixelButton disabled={inMeadow || asleep || gone} onClick={() => void care('ball')}>
+          <PixelButton
+            disabled={inMeadow || asleep || gone}
+            onClick={() => {
+              sfx.play('tap');
+              navigate(`#/play/${id}`);
+            }}
+          >
             Play
           </PixelButton>
           <PixelButton disabled={inMeadow || gone} onClick={() => void care('rest')}>

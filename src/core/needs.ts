@@ -117,7 +117,7 @@ export function advance(entry: PetEntry, now: number): PetEntry {
 }
 
 /**
- * Whether a pet can explore or spar at `now`. Checks run in a fixed order: no-pet, in-meadow, ran-away, away, then
+ * Whether a pet can explore, spar or play at `now`. Checks run in a fixed order: no-pet, in-meadow, ran-away, away, then
  * (after advancing) asleep and tired (energy below `minEnergy`).
  */
 export function readiness(

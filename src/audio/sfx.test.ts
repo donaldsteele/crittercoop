@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sfx } from './sfx';
 import type { SfxName } from './sfx';
 
-const ALL: SfxName[] = ['tap', 'feed', 'love', 'yuck', 'hatch', 'play', 'sleep', 'error', 'clash', 'whoosh', 'cheer', 'depart', 'return'];
+const ALL: SfxName[] = ['tap', 'feed', 'love', 'yuck', 'hatch', 'play', 'sleep', 'error', 'clash', 'whoosh', 'cheer', 'depart', 'return', 'catch', 'jump', 'bump', 'flip', 'win'];
 
 function fakeAudio() {
   const node = () => ({

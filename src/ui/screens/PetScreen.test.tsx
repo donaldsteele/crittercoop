@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
-import { FOODS, TUNING } from '../../data';
+import { FOODS, GAMES, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
@@ -52,6 +52,8 @@ describe('PetScreen', () => {
     expect(speech().dataset.context).toBe('greet');
     expect(screen.getByText('Loves')).toBeTruthy();
     expect(screen.getByText(FOODS[pet.genes.favFood]!.name)).toBeTruthy();
+    expect(screen.getByText('Fave game')).toBeTruthy();
+    expect(screen.getByText(GAMES.find((g) => g.id === pet.genes.favGame)!.name)).toBeTruthy();
     expect(screen.getByRole('meter', { name: 'Fun' })).toBeTruthy();
     expect(screen.getByRole('meter', { name: 'Energy' })).toBeTruthy();
   });
@@ -159,6 +161,13 @@ describe('PetScreen', () => {
     expect(coop.value!.reports!.every((r) => r.seen)).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Feed' }).disabled).toBe(false);
     expect(screen.getByTestId('speech')).toBeTruthy();
+  });
+
+  it('Play opens the game picker', async () => {
+    const { id, pet } = await openPet(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    await waitFor(() => expect(location.hash).toBe(`#/play/${id}`));
+    expect(await screen.findByRole('heading', { name: `What should ${pet.name} play?` })).toBeTruthy();
   });
 
   it('the Quest button opens the Quest screen', async () => {

@@ -6,8 +6,8 @@
 //
 // - Pet sheets (every grid not listed in SPECIAL) and egg.txt are written in role key
 //   colours; the app recolours them per form at runtime.
-// - overlays.txt, spar.txt, arena.txt and expedition.txt are written in fixed palette colours
-//   (OVERLAY_COLORS, SPAR_COLORS, ARENA_COLORS, EXPEDITION_COLORS), because the app draws them straight
+// - overlays.txt, spar.txt, arena.txt, expedition.txt and games.txt are written in fixed palette colours
+//   (OVERLAY_COLORS, SPAR_COLORS, ARENA_COLORS, EXPEDITION_COLORS, GAME_COLORS), because the app draws them straight
 //   from the PNG without recolouring.
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
@@ -28,6 +28,7 @@ const SPECIAL = {
   spar: { frames: ['pounce', 'guard', 'trick', 'flinch', 'hit', 'crit', 'ribbon', 'shield'], size: 8 }, // SparIcon order (src/render/sparArt.ts)
   arena: { frames: ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'], size: 16 }, // ArenaProp order
   expedition: { frames: ['mossy-woods', 'crystal-caves', 'cloud-peaks', 'sunken-shore', 'note', 'signpost'], size: 16 }, // ExpeditionIcon order (src/render/expeditionArt.ts)
+  games: { frames: ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart'], size: 16 }, // GameSprite order (src/render/gameArt.ts)
   icon: { frames: ['icon'], size: 16 },
 };
 
@@ -38,6 +39,8 @@ const SPAR_COLORS = OVERLAY_COLORS;
 const ARENA_COLORS = { 1: 0 /* plum */, 2: 14 /* dusk */, 3: 15 /* frost */, 4: 7 /* gold */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 13 /* lavender */, 8: 4 /* orange */ };
 // Expedition icons: place scenery in greens, lavender and teal.
 const EXPEDITION_COLORS = { 1: 0 /* plum */, 2: 11 /* leaf */, 3: 12 /* sprout */, 4: 13 /* lavender */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 7 /* gold */, 8: 14 /* dusk */ };
+// Game sprites: snacks, obstacles and the card back in food colours, with dusk for stone.
+const GAME_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 7 /* gold */, 4: 11 /* leaf */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 4 /* orange */, 8: 14 /* dusk */ };
 // Red fox (species.ts fox form 1) palette indices, in ROLE_ORDER.
 const ICON_COLORS = [0, 4, 2, 5, 1, 2, 3, 7];
 const ICON_BG = 2; // cream
@@ -123,6 +126,7 @@ fixedSheet('overlays', OVERLAY_COLORS);
 fixedSheet('spar', SPAR_COLORS);
 fixedSheet('arena', ARENA_COLORS);
 fixedSheet('expedition', EXPEDITION_COLORS);
+fixedSheet('games', GAME_COLORS);
 
 const [icon] = parseGrid('icon', SPECIAL.icon.frames, 16);
 write(ICONS, 'icon-192.png', iconPng(icon, 192, 11));

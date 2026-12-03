@@ -38,6 +38,9 @@ const isOptTime = (v: unknown): boolean => v === undefined || isTime(v);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isHex = (n: number) => (v: unknown): v is string => isString(v) && new RegExp(`^[0-9a-f]{${n}}$`).test(v);
 const isHex12 = isHex(12);
+/** The coop id seeds hash32 in tick (drift rolls, hatch seeds), so anything but 8 lowercase hex would make tick throw. */
+const isHex8 = isHex(8);
+const isNonNeg = (v: unknown): v is number => isTime(v) && v >= 0;
 const isId8 = (v: unknown): v is number => isCount(v) && v <= 255;
 const isPct = (v: unknown): boolean => isTime(v) && v >= 0 && v <= 100;
 const isPetName = (v: unknown): boolean => isString(v) && v !== '' && sanitizeName(v, PET_NAME_MAX) === v;
@@ -74,11 +77,14 @@ const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Recor
   ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));
 const isTrain = (x: unknown): boolean =>
   isObject(x) && isCount(x.day) && isCount(x.points) && isCount(x.charm) && (x.last === undefined || isHex12(x.last));
+const isDrift = (x: unknown): boolean =>
+  isObject(x) && isNonNeg(x.windowStart) && isNonNeg(x.neglectMs) && isCount(x.pampers) && isCount(x.neglectDays) &&
+  isCount(x.pamperDays) && isOptTime(x.lastPamperAt) && (x.lastDriftAt === undefined || isNonNeg(x.lastDriftAt));
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
   isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
-  (l.train === undefined || isTrain(l.train));
+  (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&
@@ -91,7 +97,7 @@ function isValidCoop(c: Record<string, unknown>): boolean {
   const pets = c.pets;
   const settings = c.settings;
   return (
-    isString(c.coopId) && isString(c.coopName) && isTime(c.createdAt) && isTime(c.lastTreatDay) &&
+    isHex8(c.coopId) && isString(c.coopName) && isTime(c.createdAt) && isTime(c.lastTreatDay) &&
     isObject(pets) && Object.entries(pets).every(([id, e]) => isObject(e) && isPet(e.pet) && (e.pet as { id: string }).id === id && isLife(e.life)) &&
     isArrayOf(c.eggs, isEgg) && isArrayOf(c.adoptedEggIds, isString) &&
     isObject(c.registry) && Object.values(c.registry).every(isRegistryEntry) &&
@@ -120,7 +126,8 @@ export function migrate(raw: unknown): SaveFile {
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,
       sparRewardsToday: isCount(c.sparRewardsToday) ? c.sparRewardsToday : 0,
-      // M2 fields. runawayArmedAt, PetLife.away and Egg.foundIn stay absent until set (PetLife.train, M3, likewise).
+      // M2 fields. runawayArmedAt, PetLife.away and Egg.foundIn stay absent until set (PetLife.train, M3, and
+      // PetLife.drift, M4, likewise).
       trinkets: c.trinkets ?? {},
       reports: c.reports ?? [],
     },

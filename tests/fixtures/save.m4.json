@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "revision": 20,
+  "savedAt": 1773500940000,
+  "coop": {
+    "coopId": "883f7d82",
+    "coopName": "Elm barn",
+    "createdAt": 1773140940000,
+    "pets": {
+      "0ec519b2505f": {
+        "pet": {
+          "id": "0ec519b2505f",
+          "name": "Twig",
+          "seed": 2014108339,
+          "genes": {
+            "speciesId": 1,
+            "formId": 3,
+            "patternId": 1,
+            "size": "small",
+            "traits": [
+              21,
+              20
+            ],
+            "favFood": 3,
+            "hatedFood": 1,
+            "favGame": 2,
+            "fear": 2,
+            "habit": 8,
+            "speech": 5,
+            "quirk": 6
+          },
+          "stats": {
+            "brawn": 39,
+            "speed": 23,
+            "wits": 41,
+            "charm": 33
+          },
+          "stage": "adult",
+          "bornAt": 1773141540000,
+          "coopAgeMs": 359400000,
+          "careScore": -74,
+          "origin": {
+            "coopId": "883f7d82",
+            "coopName": "Elm barn",
+            "how": "hatched"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 7,
+            "fun": 0,
+            "energy": 0
+          },
+          "place": "coop",
+          "updatedAt": 1773500940000,
+          "lastCareAt": 1773487140000,
+          "sleeping": false,
+          "drift": {
+            "windowStart": 345600000,
+            "neglectMs": 13800000,
+            "pampers": 0,
+            "neglectDays": 0,
+            "pamperDays": 0,
+            "lastDriftAt": 345600000
+          }
+        }
+      },
+      "b4b4b4b4b4b1": {
+        "pet": {
+          "id": "b4b4b4b4b4b1",
+          "name": "Biscuit",
+          "seed": 94,
+          "genes": {
+            "speciesId": 2,
+            "formId": 3,
+            "patternId": 0,
+            "size": "normal",
+            "traits": [
+              22,
+              1
+            ],
+            "favFood": 8,
+            "hatedFood": 9,
+            "favGame": 3,
+            "fear": 5,
+            "habit": 7,
+            "speech": 6,
+            "quirk": 6
+          },
+          "stats": {
+            "brawn": 37,
+            "speed": 23,
+            "wits": 13,
+            "charm": 36
+          },
+          "stage": "adult",
+          "bornAt": 1773141540000,
+          "coopAgeMs": 359400000,
+          "careScore": -76,
+          "origin": {
+            "coopId": "abcdef12",
+            "coopName": "Mossy Hollow",
+            "how": "copy"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 0.09999999999999787,
+            "fun": 0,
+            "energy": 0
+          },
+          "place": "coop",
+          "updatedAt": 1773500940000,
+          "lastCareAt": 1773487140000,
+          "sleeping": false,
+          "drift": {
+            "windowStart": 345600000,
+            "neglectMs": 13800000,
+            "pampers": 0,
+            "neglectDays": 0,
+            "pamperDays": 1
+          }
+        }
+      },
+      "c4c4c4c4c4c1": {
+        "pet": {
+          "id": "c4c4c4c4c4c1",
+          "name": "Noodle",
+          "seed": 95,
+          "genes": {
+            "speciesId": 3,
+            "formId": 2,
+            "patternId": 2,
+            "size": "normal",
+            "traits": [
+              16,
+              19
+            ],
+            "favFood": 3,
+            "hatedFood": 4,
+            "favGame": 3,
+            "fear": 3,
+            "habit": 2,
+            "speech": 1,
+            "quirk": 3
+          },
+          "stats": {
+            "brawn": 34,
+            "speed": 39,
+            "wits": 31,
+            "charm": 35
+          },
+          "stage": "baby",
+          "bornAt": 1773357540000,
+          "coopAgeMs": 143400000,
+          "careScore": -20,
+          "origin": {
+            "coopId": "abcdef12",
+            "coopName": "Mossy Hollow",
+            "how": "copy"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 7,
+            "fun": 0,
+            "energy": 0
+          },
+          "place": "coop",
+          "updatedAt": 1773500940000,
+          "lastCareAt": 1773487140000,
+          "sleeping": false
+        }
+      }
+    },
+    "eggs": [],
+    "adoptedEggIds": [],
+    "registry": {
+      "0ec519b2": {
+        "shortId": "0ec519b2",
+        "name": "Twig",
+        "speciesId": 1,
+        "parents": []
+      },
+      "b4b4b4b4": {
+        "shortId": "b4b4b4b4",
+        "name": "Biscuit",
+        "speciesId": 2,
+        "parents": []
+      },
+      "c4c4c4c4": {
+        "shortId": "c4c4c4c4",
+        "name": "Noodle",
+        "speciesId": 3,
+        "parents": []
+      }
+    },
+    "inventory": {
+      "1": 2,
+      "2": 2,
+      "3": 2,
+      "4": 2,
+      "5": 2,
+      "6": 2,
+      "7": 3,
+      "8": 2,
+      "9": 4,
+      "10": 3
+    },
+    "lastTreatDay": 20526,
+    "settings": {
+      "muted": false
+    },
+    "rivals": [],
+    "sparSeen": [],
+    "sparDay": 0,
+    "sparRewardsToday": 0,
+    "trinkets": {},
+    "reports": [],
+    "runawayArmedAt": 1773141540000
+  }
+}

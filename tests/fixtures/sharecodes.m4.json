@@ -1,0 +1,198 @@
+[
+  {
+    "code": "AQCkpKSkpKHA_-4EAAECAAYAABAFFQMBCQIDBQUGCx4lJQAAAAFprQAAIygFRustyAgSWb5tqucAALC6",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a4a4a4a4a4a1",
+        "name": "Rusty",
+        "seed": 4101,
+        "genes": {
+          "speciesId": 1,
+          "formId": 2,
+          "patternId": 0,
+          "size": "chonky",
+          "traits": [
+            21,
+            3
+          ],
+          "favFood": 1,
+          "hatedFood": 9,
+          "favGame": 2,
+          "fear": 3,
+          "habit": 5,
+          "speech": 5,
+          "quirk": 6
+        },
+        "stats": {
+          "brawn": 11,
+          "speed": 30,
+          "wits": 37,
+          "charm": 37
+        },
+        "stage": "adult",
+        "bornAt": 1772780940000,
+        "coopAgeMs": 540000000,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee04",
+          "coopName": "Elm barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee04",
+      "senderCoopName": "Elm barn"
+    }
+  },
+  {
+    "code": "AQCkpKSkpKLA_-4EAAIBAQUAABBqFgsFBwIDBwQDMjIyMgAAAAFprQAAIygEHootCBJZvm2q5wAAp_A",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a4a4a4a4a4a2",
+        "name": "Hoot",
+        "seed": 4202,
+        "genes": {
+          "speciesId": 2,
+          "formId": 1,
+          "patternId": 1,
+          "size": "normal",
+          "traits": [
+            22,
+            11
+          ],
+          "favFood": 5,
+          "hatedFood": 7,
+          "favGame": 2,
+          "fear": 3,
+          "habit": 7,
+          "speech": 4,
+          "quirk": 3
+        },
+        "stats": {
+          "brawn": 50,
+          "speed": 50,
+          "wits": 50,
+          "charm": 50
+        },
+        "stage": "adult",
+        "bornAt": 1772780940000,
+        "coopAgeMs": 540000000,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee04",
+          "coopName": "Elm barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee04",
+      "senderCoopName": "Elm barn"
+    }
+  },
+  {
+    "code": "AQGkpKSkpKPA_-4EAeTk5OTk5AMDAwUAABDPFQEEBwEDBgIHDB4jGAAAAAFprQAAIygFFrillAgSWb5tqucAABJ5",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "a4a4a4a4a4a3",
+        "name": "Frill",
+        "seed": 4303,
+        "genes": {
+          "speciesId": 3,
+          "formId": 3,
+          "patternId": 3,
+          "size": "normal",
+          "traits": [
+            21,
+            1
+          ],
+          "favFood": 4,
+          "hatedFood": 7,
+          "favGame": 1,
+          "fear": 3,
+          "habit": 6,
+          "speech": 2,
+          "quirk": 7
+        },
+        "stats": {
+          "brawn": 12,
+          "speed": 30,
+          "wits": 35,
+          "charm": 24
+        },
+        "stage": "adult",
+        "bornAt": 1772780940000,
+        "coopAgeMs": 540000000,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee04",
+          "coopName": "Elm barn",
+          "how": "egg"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee04",
+      "senderCoopName": "Elm barn",
+      "eggId": "e4e4e4e4e4e4"
+    }
+  },
+  {
+    "code": "AQCkpKSkpKXA_-4EBAUDAAUAABGZCBICBwMGAgIFEA8iJAAAAAFprQAAIygEBlobCBJZvm2q56SkpKQFBDqM3qSkpKQFBRpaKKQAANJ7",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a4a4a4a4a4a5",
+        "name": "Blob",
+        "seed": 4505,
+        "genes": {
+          "speciesId": 5,
+          "formId": 3,
+          "patternId": 0,
+          "size": "normal",
+          "traits": [
+            8,
+            18
+          ],
+          "favFood": 2,
+          "hatedFood": 7,
+          "favGame": 3,
+          "fear": 6,
+          "habit": 2,
+          "speech": 2,
+          "quirk": 5
+        },
+        "stats": {
+          "brawn": 16,
+          "speed": 15,
+          "wits": 34,
+          "charm": 36
+        },
+        "stage": "adult",
+        "bornAt": 1772780940000,
+        "coopAgeMs": 540000000,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee04",
+          "coopName": "Elm barn",
+          "how": "copy"
+        },
+        "lineage": [
+          {
+            "shortId": "a4a4a4a4",
+            "speciesId": 5,
+            "name": "Ooze"
+          },
+          {
+            "shortId": "a4a4a4a4",
+            "speciesId": 5,
+            "name": "Gloop"
+          }
+        ]
+      },
+      "senderCoopId": "c0ffee04",
+      "senderCoopName": "Elm barn"
+    }
+  }
+]

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../tests/fixtures/sharecodes.v1.json';
+import fixturesM4 from '../../tests/fixtures/sharecodes.m4.json';
 import { TRAITS, getSpecies } from '../data';
 import { rollPet } from './generate';
 import { crc16, fromBase64Url, toBase64Url } from './bytes';
@@ -530,6 +531,23 @@ describe('compatibility fixtures', () => {
     for (const f of fixtures as { code: string; payload: SharePayload }[]) {
       expect(decodeShareCode(f.code)).toEqual({ ok: true, payload: f.payload });
     }
+  });
+
+  it('sharecodes.m4.json decodes to its payloads', () => {
+    const list = fixturesM4 as { code: string; payload: SharePayload }[];
+    expect(list.length).toBeGreaterThanOrEqual(4);
+    for (const f of list) {
+      expect(decodeShareCode(f.code)).toEqual({ ok: true, payload: f.payload });
+      expect(encodeShareCode(f.payload)).toBe(f.code);
+      expect(f.payload.pet.stage).toBe('adult');
+    }
+    const traits = new Set(list.flatMap((f) => f.payload.pet.genes.traits));
+    expect(traits.has(21) && traits.has(22)).toBe(true);
+  });
+
+  it('an aloof adult round-trips', () => {
+    const p: SharePayload = { ...copy, pet: pet({ stage: 'adult', genes: { ...pet().genes, traits: [21, 7] } }) };
+    expect(decodeShareCode(encodeShareCode(p))).toEqual({ ok: true, payload: expected(p) });
   });
 
   it('fixture payloads re-encode to the same code', () => {

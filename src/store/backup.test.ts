@@ -4,6 +4,7 @@ import { testEnv } from '../core/env';
 import { backupFileName, exportBackup, parseBackup } from './backup';
 import m2Json from '../../tests/fixtures/save.m2.json';
 import m3Json from '../../tests/fixtures/save.m3.json';
+import m4Json from '../../tests/fixtures/save.m4.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -22,6 +23,12 @@ describe('backup', () => {
     const text = exportBackup(save);
     expect(JSON.parse(text).app).toBe('crittercoop');
     expect(parseBackup(text)).toEqual({ ok: true, save });
+  });
+
+  it('an M4 backup round-trips', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    expect(Object.values(m4.coop.pets).some((e) => e.pet.stage === 'adult' && e.life.drift !== undefined)).toBe(true);
+    expect(parseBackup(exportBackup(m4))).toEqual({ ok: true, save: m4 });
   });
 
   it('an M3 backup round-trips', () => {

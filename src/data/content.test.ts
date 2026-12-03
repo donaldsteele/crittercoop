@@ -55,9 +55,10 @@ describe('content tables', () => {
   });
 
   it("hybrids are not starters and in no place's egg pool", () => {
-    const hybridIds = SPECIES.filter((s) => s.kind === 'hybrid').map((s) => s.id);
+    const hybrids = SPECIES.filter((s) => s.kind === 'hybrid');
+    const hybridIds = hybrids.map((s) => s.id);
     expect(hybridIds.length).toBeGreaterThan(0);
-    for (const s of SPECIES.filter((d) => d.kind === 'hybrid')) expect(s.starter, s.key).toBe(false);
+    for (const s of hybrids) expect(s.starter, s.key).toBe(false);
     for (const [place, t] of Object.entries(PLACE_TUNING)) {
       expect(t.eggs.length, place).toBeGreaterThan(0);
       for (const [speciesId] of t.eggs) expect(hybridIds, `${place} egg ${speciesId}`).not.toContain(speciesId);

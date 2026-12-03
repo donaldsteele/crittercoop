@@ -19,7 +19,7 @@ const sheet = (size: number, frames: number): IndexedSprite => ({
 const loads: [string, number, number][] = []; // recorded by hand: beforeAll loads, and mock call history does not survive into the tests
 const loadSpriteSheet = vi.fn(async (url: string, w: number, h: number) => {
   loads.push([url, w, h]);
-  if (url === '/sprites/dragon-adult.png' || url === '/sprites/emberfox.png') throw new Error(`Failed to load sprite sheet ${url}`);
+  if (url === '/sprites/dragon-adult.png' || url === '/sprites/griffin.png') throw new Error(`Failed to load sprite sheet ${url}`);
   return url.endsWith('-adult.png') ? sheet(w, 9) : sheet(w, 6);
 });
 vi.mock('./sprites', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sprites')>()), loadSpriteSheet }));
@@ -34,7 +34,7 @@ vi.mock('./overlays', () => ({ preloadOverlays: async () => {}, drawOverlay }));
 vi.mock('./expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
 vi.mock('./gameArt', () => ({ preloadGameArt: async () => {} }));
 
-const { ADULT_ART, ADULT_OVERLAY_SCALE, drawPet, drawPetStill, hasAdultArt, preloadSprites, spriteSize } = await import('./petRenderer');
+const { ADULT_ART, ADULT_OVERLAY_SCALE, ART_PENDING, drawPet, drawPetStill, hasAdultArt, preloadSprites, spriteSize } = await import('./petRenderer');
 
 const species = (key: string) => SPECIES.find((s) => s.key === key)!;
 
@@ -76,9 +76,23 @@ describe('adult art loading', () => {
     expect(hasAdultArt('dragon')).toBe(false);
   });
 
-  it('a failed Baby sheet load is skipped: that species draws nothing, the others still draw, and the preload resolves', () => {
+  it('requests no sheet for a species whose art is pending', () => {
+    expect(ART_PENDING.size).toBeGreaterThan(0);
+    for (const key of ART_PENDING) {
+      expect(loads.filter(([url]) => url === `/sprites/${key}.png` || url === `/sprites/${key}-adult.png`), key).toEqual([]);
+    }
+    expect(loads.some(([url]) => url === '/sprites/fox.png')).toBe(true);
+  });
+
+  it('a pending species draws nothing', () => {
     const { ctx, drawn } = fakeCtx();
     drawPetStill(ctx, entry('emberfox', 'baby'), 0, 0, 2);
+    expect(drawn).toHaveLength(0);
+  });
+
+  it('a failed Baby sheet load is skipped: that species draws nothing, the others still draw, and the preload resolves', () => {
+    const { ctx, drawn } = fakeCtx();
+    drawPetStill(ctx, entry('griffin', 'baby'), 0, 0, 2);
     expect(drawn).toHaveLength(0);
     drawPetStill(ctx, entry('fox', 'baby'), 0, 0, 2);
     expect(drawn).toHaveLength(1);

@@ -22,10 +22,10 @@ describe('recipes', () => {
     expect(RECIPES).toHaveLength(8);
     for (const r of RECIPES) {
       expect(r.a, r.key).toBeLessThan(r.b);
-      expect(getSpecies(r.a)?.kind, `${r.key} a`).not.toBe('hybrid');
-      expect(getSpecies(r.b)?.kind, `${r.key} b`).not.toBe('hybrid');
       expect(getSpecies(r.a), `${r.key} a`).toBeDefined();
       expect(getSpecies(r.b), `${r.key} b`).toBeDefined();
+      expect(getSpecies(r.a)?.kind, `${r.key} a`).not.toBe('hybrid');
+      expect(getSpecies(r.b)?.kind, `${r.key} b`).not.toBe('hybrid');
       expect(getSpecies(r.hybrid)?.kind, `${r.key} hybrid`).toBe('hybrid');
       expect(r.key, r.key).toBe(`${getSpecies(r.a)!.key}-${getSpecies(r.b)!.key}`);
     }

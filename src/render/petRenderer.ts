@@ -21,6 +21,12 @@ export const ADULT_OVERLAY_SCALE = 1.5;
  */
 export const ADULT_ART: readonly string[] = ['fox', 'owl', 'axolotl', 'dragon', 'slime', 'mossling', 'red-panda', 'hedgehog', 'penguin', 'phoenix', 'jackalope', 'griffin'];
 
+/**
+ * Hybrids whose art has not landed yet. preloadSprites requests neither their Baby nor their Adult sheet,
+ * so an offline app makes no failing request. Tasks 5–8 remove keys as the art lands, and Task 8 deletes it.
+ */
+export const ART_PENDING: ReadonlySet<string> = new Set(['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope', 'puddleguin', 'rustgriff', 'sunjelly', 'bogalotl']);
+
 const adultSheetKey = (speciesKey: string) => `${speciesKey}-adult`;
 
 /** True once the species' adult sheet has loaded; without it an adult is drawn with its baby art. */
@@ -51,11 +57,11 @@ export function sizeScale(size: Size, base: number): number {
 
 export async function preloadSprites(): Promise<void> {
   await Promise.all([
-    // A species whose Baby sheet is missing (a hybrid whose art has not landed yet) is skipped, not fatal.
-    ...SPECIES.map((s) => loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)
+    // Pending species are not requested; a Baby sheet that still fails to load is skipped, not fatal.
+    ...SPECIES.filter((s) => !ART_PENDING.has(s.key)).map((s) => loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)
       .then((b) => { sheets.set(s.key, b); }, () => undefined)),
     // A species whose adult sheet is missing or fails to load just keeps its baby art.
-    ...ADULT_ART.map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
+    ...ADULT_ART.filter((key) => !ART_PENDING.has(key)).map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
       .then((a) => { sheets.set(adultSheetKey(key), a); }, () => undefined)),
     loadSpriteSheet('/sprites/egg.png', 16, 16).then((e) => { sheets.set('egg', e); }),
     preloadOverlays(),

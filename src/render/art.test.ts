@@ -5,12 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { PALETTE, SNACK_FACES, SPECIES } from '../data';
 import { ADULT_FRAME_ORDER, ADULT_SIZE, FRAME_ORDER, indexFromRgba } from './sprites';
 import { GAME_SPRITES, faceSprite } from './gameArt';
-import { ADULT_ART } from './petRenderer';
+import { ADULT_ART, ART_PENDING } from './petRenderer';
 
 const root = new URL('../../public/', import.meta.url);
 
-/** Hybrids whose art has not landed yet: Tasks 5–8 remove keys, and Task 8 deletes the set. */
-const ART_PENDING = new Set(['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope', 'puddleguin', 'rustgriff', 'sunjelly', 'bogalotl']);
+// Hybrids in ART_PENDING (petRenderer) have no sheets yet, so the sheet tests skip them.
 const WITH_ART = SPECIES.filter((s) => !ART_PENDING.has(s.key));
 
 function readPng(path: string): PNG {

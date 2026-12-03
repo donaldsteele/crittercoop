@@ -3,6 +3,7 @@ import type { ComponentType } from 'preact';
 import { sfx } from '../audio/sfx';
 import type { CoopState } from '../core/types';
 import { Banner } from './components/Banner';
+import { UpdatePrompt } from './components/UpdatePrompt';
 import { useRoute } from './router';
 import type { Route } from './router';
 import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
@@ -51,6 +52,7 @@ export function App() {
   if (storage.value === 'newer') return <NewerSave />;
   return (
     <>
+      <UpdatePrompt />
       {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
       {route.name === 'adoptCode' ? (
         <AdoptLinkScreen key={route.code} code={route.code} c={c} />

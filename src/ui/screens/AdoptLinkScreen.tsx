@@ -5,6 +5,7 @@ import { decodeShareCode } from '../../core/sharecode';
 import type { SharePayload } from '../../core/sharecode';
 import type { CoopState } from '../../core/types';
 import { isIosSafari, isStandalone } from '../../platform/install';
+import { applyUpdate } from '../../platform/sw';
 import { NavBar } from '../components/NavBar';
 import { PetPreviewCard } from '../components/PetPreviewCard';
 import { PixelButton } from '../components/PixelButton';
@@ -24,8 +25,7 @@ function adoptError(error: string, p: SharePayload): string {
 }
 
 function update(): void {
-  // TASK 16: replace with applyUpdate() from the PWA update module once it exists.
-  location.reload();
+  void applyUpdate().then(() => location.reload());
 }
 
 /** There's a coop here: one tap adopts. */

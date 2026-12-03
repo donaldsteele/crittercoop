@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
+import { canCombine, cooldownLeftMs } from '../../core/combine';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
 import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
 import { growsUpInMs } from '../../core/growth';
@@ -26,6 +27,7 @@ import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { TraitCard } from '../components/TraitCard';
 import { REACTION_SOUNDS } from '../careSounds';
+import { combineRefusalText } from '../combineText';
 import { useEventToast } from '../eventToast';
 import { growsUpText, stageName } from '../growthText';
 import { PET_CANVASES, canvasBounds, feetY, petBase } from '../layout';
@@ -173,6 +175,12 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   // When both say the same thing (asleep, away), one line covers both buttons.
   const questWhy = questText !== sparWhy ? questText : null;
   const questDescribedBy = quest.ok ? undefined : questWhy ? 'quest-why' : 'spar-why';
+  // Combine is for adults that are still yours; its reason is shown once, unless the lines above already say it.
+  const showCombine = pet.stage === 'adult' && !ranAway;
+  const combine = canCombine(stored, now());
+  const combineText = combine.ok ? null : combineRefusalText(pet.name, combine.reason, cooldownLeftMs(stored, now()));
+  const combineWhy = combineText && !quiet && combineText !== sparWhy && combineText !== questWhy ? combineText : null;
+  const combineDescribedBy = combine.ok ? undefined : combineWhy ? 'combine-why' : combineText === questWhy ? 'quest-why' : 'spar-why';
   const report = unseenReports(c).find((r) => r.petId === id);
   // Coop time left for a baby at home; 0 means it grows on the next tick, so there is nothing to count down.
   const growsIn = life.place === 'coop' && !ranAway ? growsUpInMs(pet) : null;
@@ -266,6 +274,20 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
         >
           Spar
         </PixelButton>
+        {showCombine && (
+          <PixelButton
+            class="spar-btn"
+            disabled={!combine.ok}
+            title={combineText ?? undefined}
+            aria-describedby={combineDescribedBy}
+            onClick={() => {
+              sfx.play('tap');
+              navigate(`#/combine/${id}`);
+            }}
+          >
+            Combine
+          </PixelButton>
+        )}
         {sparWhy && (
           <p class="hint" id="spar-why">
             {sparWhy}
@@ -274,6 +296,11 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
         {questWhy && (
           <p class="hint" id="quest-why">
             {questWhy}
+          </p>
+        )}
+        {showCombine && combineWhy && (
+          <p class="hint" id="combine-why">
+            {combineWhy}
           </p>
         )}
         <PixelButton variant="plain" disabled={(inMeadow && coopFull) || gone} onClick={() => void move()}>

@@ -8,7 +8,7 @@ import type { PetEntry } from '../../core/types';
 import { DRIFT_TRAITS, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
-import { eventSound } from '../eventToast';
+import { eventSound, eventText } from '../eventToast';
 import { boot, coop, createCoop, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
@@ -191,5 +191,44 @@ describe('CoopScreen', () => {
     });
     expect(await screen.findByText(`${pet.name} seems a little aloof lately.`)).toBeTruthy();
     expect(play).toHaveBeenCalledWith('tap');
+  });
+
+  it('a hybrid hatching shows the brand-new line', async () => {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    onboarding.value = false;
+    const starter = coop.value!.eggs.length;
+    expect(starter).toBe(0);
+    await runOp((c) => {
+      const egg = {
+        id: '00000000000e', speciesId: 13, parents: [], hatchSeed: 7, incubating: true,
+        hatchAt: env.now() + 60_000, arrivedAt: env.now(), origin: { coopId: c.coopId, coopName: c.coopName, how: 'hatched' as const },
+      };
+      return { ok: true, coop: { ...c, eggs: [egg] } };
+    });
+    render(<App />);
+    await screen.findByRole('status'); // the starter's hatch toast
+    env.advance(2 * 60_000);
+    await act(async () => {
+      await runTick();
+    });
+    const hybrid = Object.values(coop.value!.pets).find((e) => e.pet.genes.speciesId === 13)!.pet;
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(`${hybrid.name} hatched! It's a brand-new Emberfox.`));
+  });
+
+  it('a hybrid hatching into the Meadow keeps the Meadow line', async () => {
+    await boot(testEnv(T0, 3));
+    await createCoop('Moon barn');
+    const c = coop.value!;
+    const entry = { pet: { genes: { speciesId: 13 }, name: 'Blaze' } } as unknown as PetEntry;
+    const withPet = { ...c, pets: { p: entry } };
+    expect(eventText({ type: 'hatched', petId: 'p', place: 'meadow' }, withPet)).toBe(
+      "Blaze hatched! It's a brand-new Emberfox. The coop is full, so they're resting in the Meadow.",
+    );
+    const plain = { ...withPet, pets: { p: { pet: { genes: { speciesId: 1 }, name: 'Pip' } } as unknown as PetEntry } };
+    expect(eventText({ type: 'hatched', petId: 'p', place: 'coop' }, plain)).toBe('Pip hatched!');
   });
 });

@@ -43,3 +43,34 @@ test('an expedition works offline', async ({ browser }) => {
   // 7. Nothing went to the network.
   expect(failed).toEqual([]);
 });
+
+test('a runaway leaves a note and a search brings it home', async ({ browser }) => {
+  const page = await freshPage(browser);
+  await onboard(page, 'Note barn');
+  const { name } = await petHeader(page);
+
+  // Installed and cached, then the network goes away: the whole story runs offline.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBeGreaterThan(0);
+  await page.context().setOffline(true);
+  const failed: string[] = [];
+  page.on('requestfailed', (r) => failed.push(r.url()));
+
+  // 72 hours without care: the pet runs away and leaves a note.
+  await page.clock.fastForward((72 * 60 + 1) * 60_000);
+  await page.goto('/#/');
+  const chip = page.getByRole('link', { name: `${name}'s note` });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(page.locator('.note-paper')).toContainText(new RegExp(name, 'i')); // the pet's voice may change the case
+
+  // Go looking; the search takes an hour.
+  await page.getByRole('button', { name: /^Go looking in / }).click();
+  await expect(page.locator('.pet-chip', { hasText: `${name} · back in` })).toBeVisible();
+  await page.clock.fastForward(61 * 60_000);
+  await page.locator('.pet-chip', { hasText: name }).click();
+  await expect(page.getByRole('heading', { name: `You found ${name}!` })).toBeVisible();
+  await page.getByRole('button', { name: 'Nice!' }).click();
+  await expect(page.getByRole('button', { name: 'Feed' })).toBeEnabled();
+  expect(failed).toEqual([]);
+});

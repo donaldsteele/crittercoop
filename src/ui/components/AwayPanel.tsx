@@ -15,7 +15,7 @@ export function AwayPanel({ name, trip }: { name: string; trip: Expedition }) {
   return (
     <section class="away-panel notch stack">
       <p>
-        <strong>{trip.kind === 'search' ? `Looking for ${name} in ${place}.` : `${name} is exploring ${place}.`}</strong>
+        <strong>{trip.kind === 'search' ? `You're searching ${place} for ${name}.` : `${name} is exploring ${place}.`}</strong>
       </p>
       {/* The countdown stays outside the live region, or screen readers would read it every second. */}
       <p class="sub" data-testid="away-countdown">Back in {countdown(timeLeft(trip, t))}</p>

@@ -380,3 +380,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .report-card .reward { align-self: flex-start; background: var(--cream); }
 .pet-chip.away { color: var(--cream); background: var(--dusk); }
 .note-chip { display: inline-flex; align-items: center; text-decoration: none; background: var(--sand); }
+.note-paper { padding: 16px; align-items: center; text-align: center; background: var(--cream); border: 4px solid var(--plum); }
+.note-paper .pixel-canvas.note-icon { width: 64px; height: 64px; }
+.note-text { margin: 0; font-size: 20px; }

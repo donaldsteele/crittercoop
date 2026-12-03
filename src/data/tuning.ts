@@ -14,6 +14,11 @@ export const TUNING = {
   coopSlots: 4,
   incubatorSlots: 2,
   rareChance: 1 / 64,
+  // Combining (M5): two-parent eggs
+  sameSpeciesRareMul: 2,
+  blendFormInherit: 0.75,
+  blendPatternInherit: 0.6,
+  blendTraitInherit: 0.6,
   // Runaway
   runawayEnabled: true,
   runawayAfterMs: 259_200_000,

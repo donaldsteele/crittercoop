@@ -238,7 +238,7 @@ Personality-weighted, seeded plan picking, used by the button and by solo oppone
 
 ## 11. Precise contracts (settled after the builder check)
 
-These lock what the golden fixtures freeze. The plan's implementers follow them exactly.
+These lock what the golden fixtures freeze. Where §11 differs from an earlier section (§5 adopt rejection, §7 ribbon storage, §9 fairness numbers), §11 wins.
 
 **Byte layout of kind 2 (spar)**
 - The bytes up to and including the lineage entries are exactly the copy layout.

@@ -50,7 +50,7 @@ function NoteView({ entry }: { entry: PetEntry }) {
   const { pet, life } = entry;
   const status = petStatus(entry);
   if (status === 'ran-away' && life.ranAwayAt !== undefined) return <NoteCard entry={entry} ranAwayAt={life.ranAwayAt} />;
-  if (status === 'searching' && life.away) return <AwayPanel name={pet.name} trip={life.away} />;
+  if ((status === 'searching' || status === 'away') && life.away) return <AwayPanel name={pet.name} trip={life.away} />;
   return (
     <>
       <p>{pet.name} is home.</p>

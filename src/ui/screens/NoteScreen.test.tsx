@@ -7,7 +7,8 @@ import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, coop, createCoop, onboarding, resetState, runTick } from '../state';
+import { startExpedition } from '../../core/expeditionOps';
+import { boot, coop, createCoop, gameEnv, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -78,6 +79,15 @@ describe('NoteScreen', () => {
     navigate(`#/note/${id}`);
     expect(await screen.findByText(/^You're searching .* for /)).toBeTruthy();
     expect(screen.getByTestId('away-countdown').textContent).toMatch(/^Back in /);
+  });
+
+  it('a pet on an ordinary trip shows the trip, not "is home"', async () => {
+    const { id, name } = await hatched();
+    await runOp((c) => startExpedition(c, id, 1, gameEnv()));
+    navigate(`#/note/${id}`);
+    render(<App />);
+    expect(await screen.findByText(`${name} is exploring Mossy Woods.`)).toBeTruthy();
+    expect(screen.queryByText(`${name} is home.`)).toBeNull();
   });
 
   it("a pet that didn't run away is home", async () => {

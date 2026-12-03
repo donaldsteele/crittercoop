@@ -62,7 +62,7 @@ test('a runaway leaves a note and a search brings it home', async ({ browser }) 
   const chip = page.getByRole('link', { name: `${name}'s note` });
   await expect(chip).toBeVisible();
   await chip.click();
-  await expect(page.locator('.note-paper')).toContainText(new RegExp(name, 'i')); // the pet's voice may change the case
+  await expect(page.locator('.note-paper')).toContainText(name.toLowerCase()); // the pet's voice lowercases the note
 
   // Go looking; the search takes an hour.
   await page.getByRole('button', { name: /^Go looking in / }).click();

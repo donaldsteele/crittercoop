@@ -21,7 +21,8 @@ export function noteNeglect(life: PetLife, ms: number): PetLife {
 
 /**
  * Count a pamper: care given while the served need was already at driftPamperAt or above. No-op without a record,
- * below the threshold, or within driftPamperGapMs (wall clock) of the last counted pamper.
+ * below the threshold, or within driftPamperGapMs (wall clock) of the last counted pamper. It counts toward the
+ * record's current day, so care given before the tick that closes a Coop day counts toward that old day (accepted).
  */
 export function notePamper(life: PetLife, servedBefore: number, now: number): PetLife {
   const d = life.drift;

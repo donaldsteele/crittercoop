@@ -1,12 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
+import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
-import { FOODS, TUNING } from '../../data';
+import { startExpedition } from '../../core/expeditionOps';
+import type { PetEntry } from '../../core/types';
+import { DRIFT_TRAITS, FOODS, GAMES, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, coop, createCoop, onboarding, resetState, runTick } from '../state';
+import { boot, coop, createCoop, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 const HOUR = 3_600_000;
@@ -51,6 +54,8 @@ describe('PetScreen', () => {
     expect(speech().dataset.context).toBe('greet');
     expect(screen.getByText('Loves')).toBeTruthy();
     expect(screen.getByText(FOODS[pet.genes.favFood]!.name)).toBeTruthy();
+    expect(screen.getByText('Fave game')).toBeTruthy();
+    expect(screen.getByText(GAMES.find((g) => g.id === pet.genes.favGame)!.name)).toBeTruthy();
     expect(screen.getByRole('meter', { name: 'Fun' })).toBeTruthy();
     expect(screen.getByRole('meter', { name: 'Energy' })).toBeTruthy();
   });
@@ -122,5 +127,200 @@ describe('PetScreen', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('while away, Feed, Play, Rest, Spar, Quest and To Meadow are disabled, Share is enabled, and the spar reason reads "<name> is away exploring"', async () => {
+    const { id, pet } = await openPet(0);
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, id, 1, e));
+    });
+    expect(await screen.findByText(`${pet.name} is exploring Mossy Woods.`)).toBeTruthy();
+    expect(screen.queryByTestId('speech')).toBeNull();
+    for (const name of ['Feed', 'Play', 'Rest', 'Spar', 'Quest', 'To Meadow', `Pat ${pet.name}`]) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+    }
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Share' }).disabled).toBe(false);
+    expect(screen.getByText(`${pet.name} is away exploring`)).toBeTruthy();
+    const countdown = screen.getByText(/^Back in \d+:\d\d$/);
+    expect(countdown.closest('[aria-live]')).toBeNull();
+    expect(screen.getByRole('list', { name: 'The trip so far' }).getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('after endsAt the report card shows and Nice! hides it and re-enables Feed', async () => {
+    const { env, id, pet } = await openPet(0);
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, id, 1, e));
+    });
+    const away = coop.value!.pets[id]!.life.away!;
+    env.advance(away.endsAt - env.now());
+    await act(async () => {
+      await runTick();
+    });
+    expect(await screen.findByRole('heading', { name: `${pet.name} is back!` })).toBeTruthy();
+    for (const step of away.steps) expect(screen.getAllByText(step.text).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Nice!' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: `${pet.name} is back!` })).toBeNull());
+    expect(coop.value!.reports!.every((r) => r.seen)).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Feed' }).disabled).toBe(false);
+    expect(screen.getByTestId('speech')).toBeTruthy();
+  });
+
+  it('Play opens the game picker', async () => {
+    const { id, pet } = await openPet(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    await waitFor(() => expect(location.hash).toBe(`#/play/${id}`));
+    expect(await screen.findByRole('heading', { name: `What should ${pet.name} play?` })).toBeTruthy();
+  });
+
+  it('the Quest button opens the Quest screen', async () => {
+    const { id } = await openPet(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Quest' }));
+    await waitFor(() => expect(location.hash).toBe(`#/quest/${id}`));
+  });
+
+  it('a pet that ran away shows its note link, hides Share and disables care', async () => {
+    const { id, pet } = await openPet(0);
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, ranAwayAt: T0 } } } } }));
+    });
+    expect(await screen.findByText(`${pet.name} ran away.`)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Read the note' }).getAttribute('href')).toBe(`#/note/${id}`);
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Feed' }).parentElement!.className).toBe('actions');
+    for (const name of ['Feed', 'Play', 'Rest', 'Spar', 'Quest', 'To Meadow']) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+    }
+  });
+
+  /** Change the stored pet entry while its page is open. */
+  async function edit(id: string, fn: (e: PetEntry) => PetEntry): Promise<void> {
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, pets: { ...c.pets, [id]: fn(c.pets[id]!) } } }));
+    });
+  }
+  const sub = (): string => document.querySelector('.pet-card .sub')!.textContent!;
+
+  it('a baby shows "Baby" and "Grows up in about 3 days."', async () => {
+    await openPet();
+    expect(sub()).toMatch(/ · Baby$/);
+    expect(screen.getByText('Grows up in about 3 days.')).toBeTruthy();
+  });
+
+  it('an adult shows "Adult" and no hint', async () => {
+    const { id } = await openPet();
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, stage: 'adult' } }));
+    await waitFor(() => expect(sub()).toMatch(/ · Adult$/));
+    expect(screen.queryByText(/Grows up in about/)).toBeNull();
+  });
+
+  it('a Meadow baby shows no hint', async () => {
+    const { id } = await openPet();
+    await edit(id, (e) => ({ ...e, life: { ...e.life, place: 'meadow' } }));
+    await waitFor(() => expect(screen.getByText(/is resting in the Meadow/)).toBeTruthy());
+    expect(sub()).toMatch(/ · Baby$/);
+    expect(screen.queryByText(/Grows up in about/)).toBeNull();
+  });
+
+  it('a baby past its growing time that has not ticked yet shows no hint', async () => {
+    const { id } = await openPet();
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, coopAgeMs: TUNING.babyToAdultMs } }));
+    await waitFor(() => expect(screen.queryByText(/Grows up in about/)).toBeNull());
+  });
+
+  it('growing up while on the pet page toasts there, once', async () => {
+    const { env, id, pet } = await openPet(0);
+    // The hatch toast from before the page opened is shown here and cleared.
+    expect((await screen.findByRole('status')).textContent).toBe(`${pet.name} hatched!`);
+    expect(lastEvents.value).toEqual([]);
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, coopAgeMs: TUNING.babyToAdultMs - 60_000 } }));
+    const play = vi.spyOn(sfx, 'play');
+    env.advance(2 * 60_000);
+    await act(async () => {
+      await runTick();
+    });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(`${pet.name} grew up!`));
+    expect(play).toHaveBeenCalledWith('grow');
+    expect(lastEvents.value).toEqual([]);
+    // Shown once: the Coop does not toast it again.
+    play.mockClear();
+    act(() => navigate('#/'));
+    await screen.findByRole('img', { name: /^The coop/ });
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(play).not.toHaveBeenCalledWith('grow');
+  });
+
+  it('events from a tick on another screen wait for the next Coop or pet page', async () => {
+    const { env, id, pet } = await openPet(0);
+    await screen.findByRole('status'); // the hatch toast
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, coopAgeMs: TUNING.babyToAdultMs - 60_000 } }));
+    act(() => navigate('#/settings'));
+    await screen.findByRole('heading', { name: /settings/i });
+    env.advance(2 * 60_000);
+    await act(async () => {
+      await runTick();
+      await runTick(); // a second, empty tick does not drop the unseen event
+    });
+    expect(lastEvents.value).toEqual([{ type: 'grew', petId: id }]);
+    act(() => navigate(`#/pet/${id}`));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(`${pet.name} grew up!`));
+    expect(lastEvents.value).toEqual([]);
+  });
+
+  it('an aloof chip is labelled "Aloof, shaped by care"', async () => {
+    const { id } = await openPet();
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, genes: { ...e.pet.genes, traits: [DRIFT_TRAITS.aloof.id, e.pet.genes.traits[1]!] } } }));
+    const chip = await screen.findByText('Aloof', { selector: '.chip' });
+    expect(chip.className).toBe('chip drift');
+    // Read out whole by assistive tech; the second half is visually hidden.
+    expect(chip.textContent).toBe('Aloof, shaped by care');
+    expect(chip.querySelector('.visually-hidden')!.textContent).toBe(', shaped by care');
+  });
+
+  /** An adult, rested and awake, that last combined `combinedAgo` ms ago (or never). */
+  const adult = (combinedAgo?: number) => (e: PetEntry): PetEntry => ({
+    pet: { ...e.pet, stage: 'adult' },
+    life: {
+      ...e.life,
+      sleeping: false,
+      needs: { ...e.life.needs, energy: 100 },
+      ...(combinedAgo === undefined ? {} : { combinedAt: T0 + 6 * HOUR - combinedAgo }),
+    },
+  });
+
+  it('an adult shows Combine', async () => {
+    const { id } = await openPet();
+    await edit(id, adult());
+    const btn = await screen.findByRole<HTMLButtonElement>('button', { name: 'Combine' });
+    expect(btn.disabled).toBe(false);
+    expect(btn.className).toContain('spar-btn');
+    expect(btn.parentElement!.classList.contains('actions')).toBe(false);
+    fireEvent.click(btn);
+    await waitFor(() => expect(location.hash).toBe(`#/combine/${id}`));
+  });
+
+  it('a baby has no Combine button', async () => {
+    await openPet();
+    expect(screen.getByRole('button', { name: 'Spar' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Combine' })).toBeNull();
+  });
+
+  it('a cooling-down adult shows the rest hint and a disabled Combine', async () => {
+    const { id, pet } = await openPet();
+    await edit(id, adult(HOUR));
+    const btn = await screen.findByRole<HTMLButtonElement>('button', { name: 'Combine' });
+    const why = `${pet.name} needs a rest. Ready again in about 23 hours.`;
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toBe(why);
+    const hint = screen.getByText(why);
+    expect(hint.className).toBe('hint');
+    expect(hint.id).toBe('combine-why');
+    expect(btn.getAttribute('aria-describedby')).toBe('combine-why');
+  });
+
+  it('a pet that ran away has no Combine button', async () => {
+    const { id } = await openPet(0);
+    await edit(id, (e) => ({ ...adult()(e), life: { ...adult()(e).life, ranAwayAt: T0 } }));
+    expect(await screen.findByText(/ran away\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Combine' })).toBeNull();
   });
 });

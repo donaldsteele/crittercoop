@@ -1,30 +1,26 @@
 import { FOODS, TUNING } from '../data';
-import { dayIndex } from './coop';
+import { dayIndex } from './day';
 import type { Env } from './env';
 import { hash32 } from './hash';
-import { advance } from './needs';
+import { advance, readiness } from './needs';
 import { createRng } from './rng';
 import { SPAR_SIM_VERSION, decodeAnyCode, encodeSparCode } from './sharecode';
 import type { Plan, SparPayload } from './sharecode';
 import { pickPlan, sideOf, simulateSpar } from './spar';
 import type { SparResult } from './spar';
-import type { CoopId, CoopState, OpResult, Pet, PetEntry, PetId, Rival } from './types';
+import { trainCharm } from './training';
+import type { ActivityRefusal, CoopId, CoopState, OpResult, Pet, PetEntry, PetId, Rival } from './types';
 
 export type SparMode = 'friend' | 'practice' | 'rival';
-export type SparRefusal = 'no-pet' | 'in-meadow' | 'asleep' | 'tired';
+/** 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired', shared with the expedition check. */
+export type SparRefusal = ActivityRefusal;
 export type FriendCodeError = 'corrupt' | 'newer-version' | 'unknown-content' | 'not-spar' | 'own-code' | 'wrong-reply';
 
 const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
 const clamp = (n: number): number => Math.min(100, Math.max(0, n));
 
 export function canSpar(coop: CoopState, petId: PetId, now: number): { ok: true } | { ok: false; reason: SparRefusal } {
-  const entry = coop.pets[petId];
-  if (!entry) return { ok: false, reason: 'no-pet' };
-  if (entry.life.place === 'meadow') return { ok: false, reason: 'in-meadow' };
-  const { life } = advance(entry, now);
-  if (life.sleeping) return { ok: false, reason: 'asleep' };
-  if (life.needs.energy < TUNING.sparMinEnergy) return { ok: false, reason: 'tired' };
-  return { ok: true };
+  return readiness(coop.pets[petId], now, TUNING.sparMinEnergy);
 }
 
 /** Round-trips through the spar code, so the payload holds exactly what a code can carry. */
@@ -166,6 +162,8 @@ export function applySpar(
     // The second practice pet is the opponent: it won when mine lost, and never earns a ribbon.
     pets[id] = withNeeds(pets[id]!, now, i === 0 ? won : !won, i === 0 && ribbon);
   });
+  // A social fight (friend or rival) trains my pet's Charm; practice doesn't.
+  if (mode !== 'practice') pets[myIds[0]!] = trainCharm(pets[myIds[0]!]!, now).entry;
 
   const today = dayIndex(now);
   const used = coop.sparDay === today ? coop.sparRewardsToday ?? 0 : 0;

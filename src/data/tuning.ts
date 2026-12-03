@@ -1,3 +1,7 @@
+import type { GameKey } from './games';
+import type { PlaceKey } from './places';
+import type { StatKey } from './stories';
+
 export const TUNING = {
   // Needs
   hungerPerHour: 6,
@@ -10,9 +14,29 @@ export const TUNING = {
   coopSlots: 4,
   incubatorSlots: 2,
   rareChance: 1 / 64,
+  // Combining (M5): two-parent eggs
+  sameSpeciesRareMul: 2,
+  blendFormInherit: 0.75,
+  blendPatternInherit: 0.6,
+  blendTraitInherit: 0.6,
+  combineMinEnergy: 30,
+  combineEnergy: 15,
+  combineFun: 10,
+  combineCooldownMs: 86_400_000,
   // Runaway
-  runawayEnabled: false,
+  runawayEnabled: true,
   runawayAfterMs: 259_200_000,
+  awayNeedsFactor: 0.5,
+  // Expeditions
+  expMinEnergy: 30,
+  expReturnFun: 20,
+  expEggCap: 8,
+  expFearReturnFrac: 0.5,
+  expAsideChance: 0.3,
+  expStatRoll: 50,
+  searchMs: 3_600_000,
+  searchReturnNeeds: 60,
+  reportsMax: 20,
   // Care
   ballFun: 25,
   ballEnergy: 10,
@@ -26,6 +50,20 @@ export const TUNING = {
   starterFoodEach: 2,
   adoptedNeeds: 80,
   backupNudgeMs: 1_209_600_000,
+  // Play (M3)
+  playMinEnergy: 15,
+  gameFun: 20,
+  gameTierFun: 5,
+  gameEnergy: 12,
+  gameHunger: 6,
+  favGameFunBonus: 15,
+  trainPointsPerDay: 6,
+  charmPerDay: 2,
+  statTrainCap: 50,
+  giveUpFrom: 0.5,
+  giveUpTo: 0.8,
+  gameMaxDtMs: 100,
+  gameSliceMs: 20,
   // Sparring
   sparMinEnergy: 20,
   sparFun: 15,
@@ -33,6 +71,98 @@ export const TUNING = {
   sparRewardsPerDay: 3,
   rivalsMax: 12,
   sparSeenMax: 50,
-  // M4 (unused in M1)
+  // Growth (M4)
   babyToAdultMs: 259_200_000,
+  growStatBonus: 2,
+  // Trait drift (M4)
+  driftWindowMs: 86_400_000,
+  driftNeglectMs: 43_200_000,
+  driftPamperAt: 80,
+  driftPamperGapMs: 1_800_000,
+  driftPampersPerDay: 8,
+  driftStreakDays: 2,
+  driftChance: 0.5,
+  driftCooldownMs: 259_200_000,
+  driftMaxWindows: 7,
 } as const;
+
+export type DriftKind = 'aloof' | 'clingy';
+
+/** The trait each drift gives (a trait id) and the trait keys it replaces first, in order (M4). */
+export const DRIFT_TRAITS: Record<DriftKind, { id: number; replaces: readonly string[] }> = {
+  aloof: { id: 21, replaces: ['clingy', 'cuddly', 'cheerful', 'gentle', 'chatty', 'playful'] },
+  clingy: { id: 22, replaces: ['aloof', 'shy', 'grumpy', 'proud', 'sneaky', 'brave'] },
+};
+
+export interface PlaceTuning {
+  durationMs: number; encounters: number; difficulty: number; eggChance: number; trinketChance: number;
+  /** [species id, weight] */
+  eggs: readonly (readonly [number, number])[];
+  /** [food id, weight] */
+  foods: readonly (readonly [number, number])[];
+}
+
+export const PLACE_TUNING: Record<PlaceKey, PlaceTuning> = {
+  'mossy-woods': { durationMs: 900_000, encounters: 2, difficulty: 35, eggChance: 0.12, trinketChance: 0.25, eggs: [[1, 1], [8, 1], [6, 1], [7, 1]], foods: [[1, 3], [9, 3], [5, 2], [4, 2], [3, 1]] },
+  'crystal-caves': { durationMs: 5_400_000, encounters: 3, difficulty: 50, eggChance: 0.22, trinketChance: 0.35, eggs: [[4, 1], [5, 1], [3, 1], [10, 1]], foods: [[1, 2], [4, 2], [6, 3], [9, 2], [10, 1]] },
+  'cloud-peaks': { durationMs: 10_800_000, encounters: 4, difficulty: 55, eggChance: 0.3, trinketChance: 0.4, eggs: [[2, 1], [12, 1], [11, 1]], foods: [[7, 3], [3, 2], [10, 2], [6, 1]] },
+  'sunken-shore': { durationMs: 2_700_000, encounters: 3, difficulty: 45, eggChance: 0.18, trinketChance: 0.3, eggs: [[9, 1], [3, 1], [5, 1]], foods: [[2, 3], [8, 3], [7, 1], [10, 1]] },
+};
+
+export interface ExpTraitEffect {
+  fearImmune?: true; extraEncounter?: true; fewerEncounters?: true; extraFood?: true;
+  statBonus?: { stat: StatKey | 'all'; amount: number };
+}
+
+/** Expedition effects, keyed by trait key. */
+export const EXP_TRAIT_EFFECTS: Record<string, ExpTraitEffect> = {
+  brave: { fearImmune: true },
+  curious: { extraEncounter: true },
+  lazy: { fewerEncounters: true },
+  greedy: { extraFood: true },
+  clumsy: { statBonus: { stat: 'all', amount: -10 } },
+  sneaky: { statBonus: { stat: 'wits', amount: 10 } },
+  energetic: { statBonus: { stat: 'speed', amount: 10 } },
+  proud: { statBonus: { stat: 'brawn', amount: 10 } },
+  cheerful: { statBonus: { stat: 'charm', amount: 10 } },
+  gentle: { statBonus: { stat: 'charm', amount: 10 } },
+  aloof: { statBonus: { stat: 'charm', amount: -10 } },
+  clingy: { fewerEncounters: true },
+};
+
+export interface GameTuning { durationMs: number; tiers: readonly [number, number] }
+
+export const GAME_TUNING: Record<GameKey, GameTuning> = {
+  'snack-catch': { durationMs: 30_000, tiers: [12, 22] },
+  hop: { durationMs: 40_000, tiers: [10, 20] },
+  match: { durationMs: 90_000, tiers: [60, 64] },
+};
+
+export const SNACK_RULES = {
+  fieldW: 120, fieldH: 96, catchY: 80, petSpeed: 90, catchRadius: 7, minX: 8, maxX: 112,
+  firstAt: 600, gapStart: 900, gapEnd: 450, fallStart: 40, fallEnd: 70, lastSpawnBeforeEnd: 1500,
+  pebbleChance: 0.15, pebbleFromMs: 10_000, starChance: 0.05, starPoints: 3, pebblePenalty: 1,
+} as const;
+
+export const HOP_RULES = {
+  fieldW: 120, groundY: 80, petX: 20, petW: 12, petH: 12, gravity: 450, jumpV: 160, jumpBufferMs: 120,
+  speedStart: 60, speedEnd: 90, firstAt: 1500, gapStart: [1300, 2000], gapEnd: [800, 1300],
+  log: { w: 10, h: 8 }, rock: { w: 8, h: 12 }, hearts: 3, invulnMs: 1000,
+} as const;
+
+export const MATCH_RULES = {
+  pairs: 6, cols: 4, rows: 3, missShowMs: 800, pairPoints: 10, perfectBonus: 20, missCost: 2,
+} as const;
+
+export interface PlayTraitEffect { giveUpChance?: number; funBonus?: number; energyMul?: number }
+
+/** Play effects, keyed by trait key. */
+export const PLAY_TRAIT_EFFECTS: Record<string, PlayTraitEffect> = {
+  lazy: { giveUpChance: 0.5 },
+  sleepy: { giveUpChance: 0.3 },
+  playful: { funBonus: 10 },
+  grumpy: { funBonus: -10 },
+  energetic: { energyMul: 0.5 },
+  aloof: { giveUpChance: 0.2, funBonus: -5 },
+  clingy: { funBonus: 10 },
+};

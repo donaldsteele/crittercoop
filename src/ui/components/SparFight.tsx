@@ -7,9 +7,10 @@ import type { EffMove, SparBeat, SparResult } from '../../core/spar';
 import { voice } from '../../core/speech';
 import type { Pet, PetEntry } from '../../core/types';
 import { SPAR_EVENTS } from '../../data';
-import { drawPetStill, sizeScale } from '../../render/petRenderer';
+import { drawPetStill, spriteSize } from '../../render/petRenderer';
 import { drawArena, drawSparIcon } from '../../render/sparArt';
 import type { ArenaProp, SparIcon } from '../../render/sparArt';
+import { PET_CANVASES, SPAR_EDGE, petBase } from '../layout';
 import { beatText, bubbleLines } from '../sparText';
 import { PixelButton } from './PixelButton';
 import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
@@ -18,11 +19,8 @@ import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
 
 type Side = 'a' | 'b';
 
-const W = 144;
-const H = 84;
-const P = 2; // canvas pixels per art pixel, as drawArena uses for an 84-high canvas
-const GROUND = 64; // where the pets' feet rest
-const SPRITE = 16;
+// P: canvas pixels per art pixel, as drawArena uses for an 84-high canvas; GROUND: where the pets' feet rest.
+const { w: W, h: H, ground: GROUND, base: P } = PET_CANVASES.sparFight;
 
 /** How long each beat stays on screen before a round is fitted into ROUND_MAX_MS. */
 const BEAT_MS: Record<SparBeat['kind'], number> = {
@@ -81,15 +79,16 @@ function frames(result: SparResult): Frame[] {
 
 /** Draw a pet standing on the ground, its left edge at `x`; `mirror` makes it face left. */
 function drawFighter(ctx: CanvasRenderingContext2D, entry: PetEntry, x: number, dy: number, mirror: boolean): number {
-  const size = SPRITE * sizeScale(entry.pet.genes.size, P);
+  const base = petBase(entry.pet, 'sparFight'); // adults step down to fit the 84-high arena
+  const size = spriteSize(entry.pet, base);
   const y = GROUND - size + dy;
   if (!mirror) {
-    drawPetStill(ctx, entry, x, y, P);
+    drawPetStill(ctx, entry, x, y, base);
   } else {
     ctx.save();
     ctx.translate(x + size, 0);
     ctx.scale(-1, 1);
-    drawPetStill(ctx, entry, 0, y, P);
+    drawPetStill(ctx, entry, 0, y, base);
     ctx.restore();
   }
   return size;
@@ -145,11 +144,11 @@ export function SparFight({ result, mySide, onDone }: Props) {
     const now = performance.now();
     const t = now - beatStart.current;
     drawArena(ctx, W, H, frame.prop, now, reduced);
-    const sides: [Side, number, boolean][] = [[mySide, 22, false], [theirSide, W - 22, true]];
+    const sides: [Side, number, boolean][] = [[mySide, SPAR_EDGE, false], [theirSide, W - SPAR_EDGE, true]];
     for (const [side, edge, mirror] of sides) {
       const k = side === 'a' ? 0 : 1;
       const toward = mirror ? -1 : 1;
-      const size = SPRITE * sizeScale(entries[side].pet.genes.size, P);
+      const size = spriteSize(entries[side].pet, petBase(entries[side].pet, 'sparFight'));
       const move = frame.planned?.[k];
       let dx = 0;
       let dy = reduced ? 0 : Math.floor(now / 450 + k) % 2; // idle bob
@@ -175,7 +174,7 @@ export function SparFight({ result, mySide, onDone }: Props) {
       const top = GROUND - size + dy;
       const cx = x + size / 2;
       const icon = (name: SparIcon, y: number, scale = P): void =>
-        drawSparIcon(ctx, name, Math.round(cx - 4 * scale), Math.round(y), scale);
+        drawSparIcon(ctx, name, Math.round(cx - 4 * scale), Math.max(0, Math.round(y)), scale); // never above the arena top
       if ((beat.kind === 'reveal' || beat.kind === 'clash') && move) {
         const pop = reduced || beat.kind === 'clash' ? 1 : Math.min(1, t / 200);
         if (pop >= 0.5) icon(MOVE_ICON[move], top - 20);

@@ -3,15 +3,18 @@ import { renamePet } from '../../core/coop';
 import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { Egg, PetEntry } from '../../core/types';
 import { getSpecies } from '../../data';
-import { drawEgg, drawPet } from '../../render/petRenderer';
+import { drawEgg, drawPet, spriteSize } from '../../render/petRenderer';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas, prefersReducedMotion } from '../components/PixelCanvas';
+import { PET_CANVASES, feetY, petBase } from '../layout';
 import { navigate } from '../router';
 import { takePendingAdopt, takePendingSpar } from '../sharing';
 import { coop, createCoop, lastEvents, now, onboarding, runOp, runTick } from '../state';
 
-const SCALE = 4;
+const SCALE = 4; // the egg
 const SPRITE = 16;
+/** The new pet is shown on the preview canvas, as a pet arriving by link is. */
+const { w: PET_W, h: PET_H } = PET_CANVASES.preview;
 
 /** Sets the field to its sanitised text even when that equals the current state, so rejected keys never show. */
 function cleanInput(e: Event, max: number): string {
@@ -103,10 +106,15 @@ function GreetStep({ entry }: { entry: PetEntry }) {
   return (
     <form class="stack center" onSubmit={finish}>
       <PixelCanvas
-        width={SPRITE * SCALE}
-        height={SPRITE * SCALE}
+        width={PET_W}
+        height={PET_H}
         label={shown}
-        draw={(ctx) => drawPet(ctx, entry, 0, 0, SCALE - 1, now(), prefersReducedMotion())}
+        class="preview-sprite"
+        draw={(ctx) => {
+          const base = petBase(entry.pet, 'preview');
+          const size = spriteSize(entry.pet, base);
+          drawPet(ctx, entry, Math.round((PET_W - size) / 2), feetY('preview') - size, base, now(), prefersReducedMotion());
+        }}
       />
       <h2>Say hi to {shown}!</h2>
       <label for="pet-name">Name</label>

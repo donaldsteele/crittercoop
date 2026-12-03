@@ -13,10 +13,17 @@ import { announceSaved, onOtherTabSaved } from '../store/tabs';
 export const coop = signal<CoopState | null>(null);
 /**
  * Anything but 'ok' means nothing is written this session. 'unavailable': storage is blocked. 'corrupt': the stored
- * save can't be read and must be kept as it is. 'newer': a newer version saved it.
+ * save can't be read and must be kept as it is. 'newer': a newer version saved it. 'outdated': another tab updated the
+ * app under this one, so this tab's old code stops changing the coop until it is reloaded.
  */
-export const storage = signal<'ok' | 'unavailable' | 'corrupt' | 'newer'>('ok');
+export const storage = signal<'ok' | 'unavailable' | 'corrupt' | 'newer' | 'outdated'>('ok');
+/**
+ * Coop events (hatches, growing up, drift, returns, runaways, treats) that no screen has shown yet. Each tick adds its
+ * events; the Coop and pet pages toast them and clear the list, so an event is shown once, wherever the player is.
+ */
 export const lastEvents = signal<CoopEvent[]>([]);
+/** Unseen events kept for the next Coop or pet page; older ones drop off so a long absence is one short toast. */
+const MAX_UNSEEN_EVENTS = 6;
 /** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
 export const onboarding = signal(true);
 
@@ -34,6 +41,11 @@ let lastSavedAt = -Infinity;
 /** Ops, saves and reloads run one at a time so each write starts from the latest revision. */
 let queue: Promise<unknown> = Promise.resolve();
 let stopLoops: (() => void) | undefined;
+
+/** A function, not an inline comparison, so TypeScript doesn't narrow `storage` across an await. */
+function isOutdated(): boolean {
+  return storage.value === 'outdated';
+}
 
 function enqueue<T>(job: () => Promise<T>): Promise<T> {
   const run = queue.then(job);
@@ -71,6 +83,7 @@ async function persist<T>(next: CoopState, result: OpResult<T>, redo: (c: CoopSt
     }
     if (attempt >= WRITE_ATTEMPTS) return current;
     const loaded = await loadSave();
+    if (isOutdated()) return current; // frozen while the save was loading: change nothing
     if (loaded.status !== 'ok' && loaded.status !== 'empty') {
       storage.value = loaded.status;
       return current;
@@ -100,6 +113,7 @@ export function runOp<T>(op: (c: CoopState, env: Env) => OpResult<T>): Promise<O
 
 function applyOp<T>(op: (c: CoopState, env: Env) => OpResult<T>, shouldSave: () => boolean): Promise<OpResult<T>> {
   return enqueue(async () => {
+    if (isOutdated()) return { ok: false, error: 'outdated' };
     const current = coop.value;
     if (!current) return { ok: false, error: 'no-coop' };
     const result = op(current, env);
@@ -113,6 +127,7 @@ function applyOp<T>(op: (c: CoopState, env: Env) => OpResult<T>, shouldSave: () 
 /** Make the first coop. If another tab saved a coop meanwhile, that one is kept instead. */
 export function createCoop(name: string): Promise<OpResult> {
   return enqueue(async () => {
+    if (isOutdated()) return { ok: false, error: 'outdated' };
     const result = newCoop(name, env);
     if (!result.ok) return result;
     coop.value = result.coop;
@@ -126,10 +141,10 @@ export function currentSave(): SaveFile | null {
   return c ? { schema: 1, revision, savedAt: env.now(), coop: c } : null;
 }
 
-/** Replace the whole coop (restoring a backup). Saved like any op, so it lands on the latest revision; never over a newer save. `saved` is false when the write did not land (storage unavailable). */
+/** Replace the whole coop (restoring a backup). Saved like any op, so it lands on the latest revision; never over a newer save, nor from an outdated tab. `saved` is false when the write did not land (storage unavailable). */
 export function replaceCoop(next: CoopState): Promise<OpResult<{ saved: boolean }>> {
   return enqueue(async () => {
-    if (storage.value === 'newer') return { ok: false, error: 'newer' };
+    if (storage.value === 'newer' || storage.value === 'outdated') return { ok: false, error: storage.value };
     const before = revision;
     coop.value = next;
     await persist(next, { ok: true, coop: next }, () => ({ ok: true, coop: next }));
@@ -137,17 +152,23 @@ export function replaceCoop(next: CoopState): Promise<OpResult<{ saved: boolean 
   });
 }
 
-/** Advance time: needs, hatching, the daily treat. */
-export function runTick(): Promise<OpResult> {
-  if (storage.value === 'newer') return Promise.resolve({ ok: false, error: 'newer' });
-  return applyOp(
-    (c, e) => {
-      const r = tick(c, e);
-      lastEvents.value = r.events;
-      return { ok: true, coop: r.coop };
-    },
-    () => lastEvents.value.length > 0 || env.now() - lastSavedAt >= TICK_SAVE_MS,
-  );
+/** Advance time: needs, hatching, the daily treat. Its events join the unseen ones in lastEvents. */
+export async function runTick(): Promise<OpResult> {
+  if (storage.value === 'newer' || storage.value === 'outdated') return { ok: false, error: storage.value };
+  // The events of the op's last run: a stale write re-runs it on the reloaded coop, which replaces them.
+  let fresh: CoopEvent[] = [];
+  try {
+    return await applyOp(
+      (c, e) => {
+        const r = tick(c, e);
+        fresh = r.events;
+        return { ok: true, coop: r.coop };
+      },
+      () => fresh.length > 0 || env.now() - lastSavedAt >= TICK_SAVE_MS,
+    );
+  } finally {
+    if (fresh.length > 0) lastEvents.value = [...lastEvents.value, ...fresh].slice(-MAX_UNSEEN_EVENTS);
+  }
 }
 
 function reload(rev: number): Promise<void> {
@@ -194,6 +215,19 @@ export async function boot(bootEnv: Env = browserEnv): Promise<void> {
   preloadSparArt().catch(() => {}); // likewise for spar icons and arena props
   stopLoops = startLoops();
   void runTick();
+}
+
+/**
+ * Another tab updated the app under this one (`updatedElsewhere`): stop ticking and listening for other tabs' saves,
+ * and refuse every op and write until a reload, so this tab's old code can't change the coop. Idempotent. A write
+ * already under way still lands: it is schema 1, which the new version reads.
+ */
+export function freezeForUpdate(): void {
+  stopLoops?.();
+  stopLoops = undefined;
+  // A newer save already blocks everything, and its screen offers the reload. A corrupt save is never written (persist
+  // writes only when 'ok') and keeps its rescue banner, so only a tab that could still write becomes 'outdated'.
+  if (storage.value === 'ok' || storage.value === 'unavailable') storage.value = 'outdated';
 }
 
 /** Stop the loops and forget all state. Used by boot and by tests. */

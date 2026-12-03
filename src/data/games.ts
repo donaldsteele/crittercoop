@@ -1,3 +1,5 @@
+import type { StatKey } from './stories';
+
 export interface SimpleDef { id: number; key: string; name: string }
 
 export const GAMES: readonly SimpleDef[] = [
@@ -5,3 +7,20 @@ export const GAMES: readonly SimpleDef[] = [
   { id: 2, key: 'hop', name: 'Hop' },
   { id: 3, key: 'match', name: 'Match' },
 ];
+
+export type GameKey = 'snack-catch' | 'hop' | 'match';
+export interface GameInfo { id: number; stat: StatKey; blurb: string }
+
+/** Mini-game metadata, keyed by the frozen GAMES keys. */
+export const GAME_INFO: Record<GameKey, GameInfo> = {
+  'snack-catch': { id: 1, stat: 'speed', blurb: 'Catch the falling snacks. Dodge the pebbles.' },
+  hop: { id: 2, stat: 'brawn', blurb: 'Hop over logs and rocks.' },
+  match: { id: 3, stat: 'wits', blurb: 'Turn over cards and find the pairs.' },
+};
+
+export function gameKeyOf(id: number): GameKey | undefined {
+  return (Object.keys(GAME_INFO) as GameKey[]).find((k) => GAME_INFO[k].id === id);
+}
+
+/** Card and snack face names, face index 0..5. */
+export const SNACK_FACES: readonly string[] = ['Berry', 'Fish', 'Honey', 'Beetle', 'Cake', 'Puff'];

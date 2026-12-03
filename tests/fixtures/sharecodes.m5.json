@@ -1,0 +1,293 @@
+[
+  {
+    "code": "AQA5ecU9d6O87GJDBA0DAQKhAZ-hDRMBAwMFBQMECyUdHAAAAAGBJwAAAAAGPickleAILab-barnXwxfDAEGSorrelBfHl8eCgYKKd16sAAAVEM",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "3979c53d77a3",
+        "name": "Pickle",
+        "seed": 2701238177,
+        "genes": {
+          "speciesId": 13,
+          "formId": 3,
+          "patternId": 1,
+          "size": "chonky",
+          "traits": [
+            13,
+            19
+          ],
+          "favFood": 1,
+          "hatedFood": 3,
+          "favGame": 3,
+          "fear": 5,
+          "habit": 5,
+          "speech": 3,
+          "quirk": 4
+        },
+        "stats": {
+          "brawn": 11,
+          "speed": 37,
+          "wits": 29,
+          "charm": 28
+        },
+        "stage": "baby",
+        "bornAt": 1773141540000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "bcec6243",
+          "coopName": "Lab barn",
+          "how": "copy"
+        },
+        "lineage": [
+          {
+            "shortId": "5f0c5f0c",
+            "speciesId": 1,
+            "name": "Sorrel"
+          },
+          {
+            "shortId": "5f1e5f1e",
+            "speciesId": 10,
+            "name": "Cinder"
+          }
+        ]
+      },
+      "senderCoopId": "bcec6243",
+      "senderCoopName": "Lab barn"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQEjIV5EK2ZiTGiyBeXl5eXl4Q4DAwZb4nkYCAsEBQECAwYCJiYgGAAAAAGBJwAAEsAIHoneybeeCC2m_m2q51oKWgoDBRa4pZRdSl1KBAUSZt6sAAC2Ag",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "23215e442b66",
+        "name": "Honeybee",
+        "seed": 1541568792,
+        "genes": {
+          "speciesId": 14,
+          "formId": 3,
+          "patternId": 3,
+          "size": "chonky",
+          "traits": [
+            8,
+            11
+          ],
+          "favFood": 4,
+          "hatedFood": 5,
+          "favGame": 1,
+          "fear": 2,
+          "habit": 3,
+          "speech": 6,
+          "quirk": 2
+        },
+        "stats": {
+          "brawn": 38,
+          "speed": 38,
+          "wits": 32,
+          "charm": 24
+        },
+        "stage": "adult",
+        "bornAt": 1773141540000,
+        "coopAgeMs": 288000000,
+        "careScore": 0,
+        "origin": {
+          "coopId": "624c68b2",
+          "coopName": "Lab barn",
+          "how": "egg"
+        },
+        "lineage": [
+          {
+            "shortId": "5a0a5a0a",
+            "speciesId": 3,
+            "name": "Frill"
+          },
+          {
+            "shortId": "5d4a5d4a",
+            "speciesId": 4,
+            "name": "Ember"
+          }
+        ]
+      },
+      "senderCoopId": "624c68b2",
+      "senderCoopName": "Lab barn",
+      "eggId": "e5e5e5e5e5e1"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQATlrlW-6dDB0g3BAEDAwGdu3sREwsIAgIDBQECFigMHwAAAAGBJwAAAAAIMoon_PieCC2m_m2q518MXwwBBkqK63pQXqFeoQIEHootAABPLQ",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "1396b956fba7",
+        "name": "Moon-Pie",
+        "seed": 2646309649,
+        "genes": {
+          "speciesId": 1,
+          "formId": 3,
+          "patternId": 3,
+          "size": "normal",
+          "traits": [
+            19,
+            11
+          ],
+          "favFood": 8,
+          "hatedFood": 2,
+          "favGame": 2,
+          "fear": 3,
+          "habit": 5,
+          "speech": 1,
+          "quirk": 2
+        },
+        "stats": {
+          "brawn": 22,
+          "speed": 40,
+          "wits": 12,
+          "charm": 31
+        },
+        "stage": "baby",
+        "bornAt": 1773141540000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "43074837",
+          "coopName": "Lab barn",
+          "how": "copy"
+        },
+        "lineage": [
+          {
+            "shortId": "5f0c5f0c",
+            "speciesId": 1,
+            "name": "Sorrel"
+          },
+          {
+            "shortId": "5ea15ea1",
+            "speciesId": 2,
+            "name": "Hoot"
+          }
+        ]
+      },
+      "senderCoopId": "43074837",
+      "senderCoopName": "Lab barn"
+    },
+    "newSpecies": false
+  },
+  {
+    "code": "AQDxypgHKa6STwRuBAEDAgBRxqMACwMDCQMFAgYHGxkiGgAAAAGBJwAAAAAEBeanCC2m_m2q518MXwwBBkqK63pQOXnFPQ0GPickleAAANQa",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "f1ca980729ae",
+        "name": "Bean",
+        "seed": 1371972352,
+        "genes": {
+          "speciesId": 1,
+          "formId": 3,
+          "patternId": 2,
+          "size": "small",
+          "traits": [
+            11,
+            3
+          ],
+          "favFood": 3,
+          "hatedFood": 9,
+          "favGame": 3,
+          "fear": 5,
+          "habit": 2,
+          "speech": 6,
+          "quirk": 7
+        },
+        "stats": {
+          "brawn": 27,
+          "speed": 25,
+          "wits": 34,
+          "charm": 26
+        },
+        "stage": "baby",
+        "bornAt": 1773141540000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "924f046e",
+          "coopName": "Lab barn",
+          "how": "copy"
+        },
+        "lineage": [
+          {
+            "shortId": "5f0c5f0c",
+            "speciesId": 1,
+            "name": "Sorrel"
+          },
+          {
+            "shortId": "3979c53d",
+            "speciesId": 13,
+            "name": "Pickle"
+          }
+        ]
+      },
+      "senderCoopId": "924f046e",
+      "senderCoopName": "Lab barn"
+    },
+    "newSpecies": true
+  },
+  {
+    "code": "AQCaIVoZx2Tc07FXBBQDAAXqTn6IFQMJBQEBBgQDDiIQFgAAAAGBJwAAEsAIHoneybeeCC2m_m2q51oKWgoDBRa4pZReBV4FBgYV6ed6UAAA2kM",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "9a215a19c764",
+        "name": "Honeybee",
+        "seed": 3931012744,
+        "genes": {
+          "speciesId": 20,
+          "formId": 3,
+          "patternId": 0,
+          "size": "normal",
+          "traits": [
+            21,
+            3
+          ],
+          "favFood": 9,
+          "hatedFood": 5,
+          "favGame": 1,
+          "fear": 1,
+          "habit": 6,
+          "speech": 4,
+          "quirk": 3
+        },
+        "stats": {
+          "brawn": 14,
+          "speed": 34,
+          "wits": 16,
+          "charm": 22
+        },
+        "stage": "adult",
+        "bornAt": 1773141540000,
+        "coopAgeMs": 288000000,
+        "careScore": 0,
+        "origin": {
+          "coopId": "dcd3b157",
+          "coopName": "Lab barn",
+          "how": "copy"
+        },
+        "lineage": [
+          {
+            "shortId": "5a0a5a0a",
+            "speciesId": 3,
+            "name": "Frill"
+          },
+          {
+            "shortId": "5e055e05",
+            "speciesId": 6,
+            "name": "Fennel"
+          }
+        ]
+      },
+      "senderCoopId": "dcd3b157",
+      "senderCoopName": "Lab barn"
+    },
+    "newSpecies": true
+  }
+]

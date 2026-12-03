@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import { renameCoop } from '../../core/coop';
+import { renameCoop, restoredCoop } from '../../core/coop';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { CoopState } from '../../core/types';
 import { installPrompt, isIosSafari, isStandalone } from '../../platform/install';
@@ -20,6 +20,7 @@ const STORAGE_TEXT = {
   unavailable: "Can't save in this browser",
   corrupt: "Your saved coop couldn't be read",
   newer: 'Saved by a newer version',
+  outdated: 'Updated in another tab: reload to keep playing',
 } as const;
 
 function CoopName({ name }: { name: string }) {
@@ -141,7 +142,7 @@ function Restore() {
   };
   const confirm = async (): Promise<void> => {
     if (!pending) return;
-    const r = await replaceCoop(pending.coop);
+    const r = await replaceCoop(restoredCoop(pending.coop));
     setPending(null);
     if (r.ok) {
       sfx.play('tap');
@@ -149,7 +150,11 @@ function Restore() {
       setMessage(r.saved ? 'Backup restored.' : "Restored for now, but this device can't save. Back up again soon.");
     } else {
       sfx.play('error');
-      setMessage("Couldn't restore that backup. Your coop is unchanged.");
+      setMessage(
+        r.error === 'outdated'
+          ? 'Updated in another tab. Reload, then restore.'
+          : "Couldn't restore that backup. Your coop is unchanged.",
+      );
     }
   };
   return (

@@ -42,3 +42,20 @@ test('the app works with the network off after the first load', async ({ browser
   expect(await page.evaluate(() => document.fonts.check('16px "Pixelify Sans"'))).toBe(true);
   expect(failed).toEqual([]);
 });
+
+test('the first load fetches no missing file, the favicon included', async ({ page }) => {
+  const missing: string[] = [];
+  const errors: string[] = [];
+  page.on('response', (r) => {
+    if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`);
+  });
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  await page.goto('/');
+  await expect(page.getByLabel('Name your coop')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(missing).toEqual([]);
+  expect(errors).toEqual([]);
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/icons/icon-192.png');
+});

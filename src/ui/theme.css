@@ -81,7 +81,8 @@ a { color: var(--plum); }
 .pixel-btn.plain { color: var(--plum); background: var(--sand); }
 .pixel-btn:active:not(:disabled) { transform: translateY(2px); }
 .pixel-btn:disabled { background: var(--dusk); opacity: 0.6; cursor: default; }
-.pixel-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+/* A link styled as a button: centred text, no underline. */
+a.pixel-btn { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 
 .pixel-input {
   min-height: 44px;
@@ -93,7 +94,6 @@ a { color: var(--plum); }
   background: var(--cream);
   box-shadow: inset 0 -3px 0 var(--sand);
 }
-.pixel-input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 .banner {
   padding: 10px 12px;
@@ -149,7 +149,8 @@ a { color: var(--plum); }
 .screen-head h2, .name-btn { text-transform: uppercase; letter-spacing: 1px; }
 .sub { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; }
 .hint { font-size: 16px; opacity: 0.8; }
-.sound-btn { min-height: 44px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+/* A compact button in a screen header: Sound, and the Coop screen's Journal link. */
+.head-btn { min-height: 44px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
 
 /* Scenes: a pixel canvas stretched to the column width. */
 .pixel-canvas.scene { display: block; width: 100%; height: auto; }
@@ -184,7 +185,7 @@ a { color: var(--plum); }
   background: var(--cream);
   cursor: pointer;
 }
-.pet-chip:focus-visible, .name-btn:focus-visible, .pet-stage:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.name-btn:focus-visible, .pet-stage:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 /* Pet screen: the cream "screen" card from the approved mockup. */
 .pet-card { display: flex; flex-direction: column; gap: 10px; }
@@ -219,16 +220,16 @@ a { color: var(--plum); }
 .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .actions .pixel-btn { padding: 8px 4px; }
 
-
 /* Trait card, laid out like the pet-variety mockup. */
 .trait-card { display: flex; flex-direction: column; gap: 8px; font-size: 16px; }
 .looks { display: flex; align-items: center; gap: 8px; font-size: 14px; opacity: 0.85; }
 .rare { padding: 1px 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--lavender); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 2px 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--plum); }
+.chip.drift { border: 1px dashed var(--lavender); } /* 4.4:1 against plum */
 .rows { display: grid; gap: 2px; margin: 0; }
 .rows > div { display: flex; gap: 8px; }
-.rows dt { width: 72px; flex: none; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; line-height: 1.7; }
+.rows dt { width: 92px; flex: none; white-space: nowrap; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; line-height: 1.7; }
 .rows dd { margin: 0; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
 .stat { display: flex; align-items: center; gap: 6px; }
@@ -242,9 +243,12 @@ a { color: var(--plum); }
 .food-picker .hint { grid-column: 1 / -1; }
 
 .meadow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.meadow-pet { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.meadow-pet { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
 .meadow-pet .pixel-btn { width: 100%; padding: 8px 4px; font-size: 14px; }
-.meadow-sprite { width: 128px; height: 128px; image-rendering: pixelated; }
+/* The Meadow canvas at 2 CSS px per canvas px (96 → 192), as in M3. */
+.meadow-sprite { width: 192px; max-width: 100%; height: auto; image-rendering: pixelated; }
+/* Two 192 px sprites need 2 × (192 + 24) + 10 + 32 = 474 px; narrower, one column keeps babies at their M3 size. */
+@media (max-width: 473px) { .meadow-grid { grid-template-columns: 1fr; } }
 .actions.two { grid-template-columns: 1fr 1fr; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 textarea.pixel-input { resize: vertical; font-size: 14px; }
@@ -272,11 +276,11 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .choice strong { font-size: 22px; text-transform: uppercase; letter-spacing: 1px; }
 .choice span { font-size: 16px; opacity: 0.85; }
 .choice:active { transform: translateY(2px); }
-.choice:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .qr { display: block; margin: 0 auto; max-width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
 .share-link { width: 100%; padding: 8px 10px; font-size: 13px; overflow-wrap: anywhere; user-select: all; background: var(--frost); }
 .scanner { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--deep-plum); }
 .preview-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.pixel-canvas.preview-sprite { width: 256px; height: auto; max-width: 100%; } /* 2 CSS px per canvas px, as in M3 */
 .preview-name { text-transform: uppercase; letter-spacing: 1px; }
 .kind-label { position: absolute; top: 10px; right: 10px; padding: 2px 10px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--teal); }
 .steps { margin: 0; padding-left: 24px; }
@@ -299,7 +303,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
   cursor: pointer;
 }
 .plan-slot:active { transform: translateY(2px); }
-.plan-slot:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .plan-slot.locked { cursor: default; background: var(--frost); }
 .plan-round { font-size: 12px; font-weight: 700; letter-spacing: 1px; opacity: 0.7; }
 .plan-move { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
@@ -323,7 +326,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .spar-mode strong, .opponent strong { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.15; }
 .spar-mode span, .opponent span { font-size: 13px; opacity: 0.8; }
 .spar-mode[aria-pressed='true'], .opponent[aria-pressed='true'] { color: var(--cream); background: var(--plum); }
-.spar-mode:focus-visible, .opponent:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .opponent:disabled { cursor: default; opacity: 0.6; }
 .opponents { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .opponent { width: 100%; }
@@ -339,6 +341,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .narration { min-height: 72px; padding: 10px 12px; font-size: 17px; font-weight: 700; color: var(--cream); background: var(--plum); }
 
 .spar-winner { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.pixel-canvas.spar-winner-sprite { width: 192px; height: auto; max-width: 100%; } /* 2 CSS px per canvas px, as in M3 */
 .spar-winner h2 { text-transform: uppercase; letter-spacing: 1px; }
 .spar-rounds { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .spar-rounds li { display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 8px; padding: 4px 8px; font-size: 15px; background: var(--sand); }
@@ -363,6 +366,232 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 }
 .locked-watch strong { font-size: 18px; text-transform: uppercase; letter-spacing: 1px; }
 .locked-watch:active:not(:disabled) { transform: translateY(2px); }
-.locked-watch:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .locked-plan { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .locked-plan .pixel-canvas.move-icon { width: 32px; height: 32px; padding: 2px; background: var(--cream); }
+
+/* Expeditions: the Quest screen, the away panel and trip reports. */
+.actions.five { grid-template-columns: repeat(5, 1fr); }
+.actions.five .pixel-btn { padding: 8px 2px; font-size: 16px; }
+.quest-place { display: flex; flex-direction: column; gap: 8px; }
+.quest-place-head, .report-head { display: flex; align-items: center; gap: 12px; }
+.pixel-canvas.place-icon { flex: none; width: 48px; height: 48px; }
+.quest-place .scared { align-self: flex-start; padding: 2px 8px; font-weight: 700; background: var(--pink); }
+.away-panel { padding: 8px 10px; gap: 6px; color: var(--ink); background: var(--frost); }
+.trip-log { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 20px; font-size: 16px; }
+.report-card { background: var(--butter); }
+.report-card .reward { align-self: flex-start; background: var(--cream); }
+.pet-chip.away { color: var(--cream); background: var(--dusk); }
+.note-chip { display: inline-flex; align-items: center; text-decoration: none; background: var(--sand); }
+.note-paper { padding: 16px; align-items: center; text-align: center; background: var(--cream); border: 4px solid var(--plum); }
+.note-paper .pixel-canvas.note-icon { width: 64px; height: 64px; }
+.note-text { margin: 0; font-size: 20px; }
+
+/* Games: a card face drawn from games.png. Set --cell to the sprite's index (0 = berry). */
+.game-card-face {
+  --cell: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  background-image: url(/sprites/games.png);
+  background-repeat: no-repeat;
+  background-size: 1200% 100%;
+  background-position: calc(var(--cell) * 100% / 11) 0;
+  image-rendering: pixelated;
+}
+
+/* Game picker. */
+.game-pick { display: flex; flex-direction: column; gap: 8px; }
+.game-pick-head { display: flex; align-items: center; gap: 12px; }
+.game-pick-head > div { flex: 1; }
+.game-card-face.game-icon { flex: none; width: 48px; }
+.fave { align-self: flex-start; color: var(--plum); background: var(--gold); }
+.training-left { font-weight: 700; }
+
+/* Game shell: Ready, the DOM HUD, Paused, the gave-up banner and the result card. */
+.game-ready, .game-result, .game-paused { display: flex; flex-direction: column; gap: 10px; }
+
+.game-hud { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 12px; font-weight: 700; }
+.game-hud-btns { display: flex; gap: 6px; margin-left: auto; }
+.game-hud-btns .pixel-btn { padding: 8px 10px; }
+.game-paused { align-items: stretch; text-align: center; background: var(--butter); }
+.game-result { background: var(--butter); }
+.game-lines { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 20px; }
+
+/* Match: a 4×3 grid of card buttons. A card turns with a 150 ms flip (none under reduced motion). */
+.match-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.match-card { min-height: 44px; padding: 6px; border: 0; cursor: pointer; background: var(--plum); }
+.match-card.up { background: var(--cream); }
+.match-card.matched { background: var(--sprout); cursor: default; }
+.match-card .card-art { display: block; animation: card-flip 150ms ease-out; }
+.match-grid.still .card-art { animation: none; }
+@keyframes card-flip { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .match-card .card-art { animation: none; }
+}
+
+/* Read by screen readers, not shown. */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* The game shell's live region: hidden while empty, the gave-up banner or the Paused title when it speaks. */
+.game-shell { display: flex; flex-direction: column; gap: 12px; }
+.game-shell .game-hud { order: -1; }
+.game-live:not(.on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.game-live.banner { padding: 24px 12px; text-align: center; font-size: 20px; font-weight: 700; background: var(--butter); }
+.game-live.paused { margin-bottom: -12px; padding: 12px 12px 0; text-align: center; font-size: 24px; font-weight: 700; background: var(--butter); }
+
+/* Snack Catch and Hop: a 120×96 canvas, framed in plum and scaled to the screen width. Drags and taps never scroll. */
+.pixel-canvas.game-canvas {
+  display: block; box-sizing: border-box; width: 100%; height: auto; border: 4px solid var(--plum); touch-action: none; user-select: none; -webkit-user-select: none;
+}
+
+/* Combine: the partner list, the confirm card and the result card. */
+.still-wrap { display: contents; }
+.partners { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.partner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 72px;
+  padding: 4px 10px 4px 4px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: var(--sand);
+  cursor: pointer;
+}
+.partner:active:not([aria-disabled="true"]) { transform: translateY(2px); }
+.partner[aria-disabled="true"] { cursor: default; background: var(--frost); }
+.partner[aria-disabled="true"] .pixel-canvas { opacity: 0.6; }
+/* The preview canvas at 1 CSS px per 2 canvas px: a list of small stills. */
+.pixel-canvas.partner-sprite { flex: none; width: 64px; height: 64px; background: var(--cream); }
+.partner-info { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.partner-info strong { font-size: 17px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.2; overflow-wrap: anywhere; }
+.partner-info .sub { font-size: 13px; }
+.partner-ready { font-weight: 700; color: var(--deep-plum); }
+.partner-why { font-size: 15px; }
+.combine-confirm { align-items: stretch; text-align: center; background: var(--butter); color: var(--deep-plum); }
+.combine-pair { display: flex; justify-content: center; gap: 8px; }
+.pixel-canvas.combine-sprite { width: 128px; max-width: calc(50% - 4px); height: auto; background: var(--cream); }
+.combine-confirm h3 { font-size: 18px; }
+.combine-confirm h3:focus, .combine-result h3:focus, .combine-blocked:focus { outline: none; }
+.combine-result { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; background: var(--butter); color: var(--deep-plum); }
+.combine-result h3 { font-size: 22px; }
+.combine-back { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+.combine-back .pixel-btn { padding: 8px 6px; }
+
+/* Journal: the tab row, species tiles and details, recipe rows and trinket lists. */
+.head-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.journal-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.journal-tabs a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--plum);
+  background: var(--cream);
+}
+.journal-tabs a[aria-current='page'] { color: var(--cream); background: var(--plum); }
+.journal-body { display: flex; flex-direction: column; gap: 10px; }
+.journal-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.journal-grid > li { display: flex; min-width: 0; }
+.journal-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 2px;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--plum);
+  background: var(--cream);
+}
+button.journal-tile { cursor: pointer; }
+button.journal-tile[aria-expanded='true'] { background: var(--butter); }
+.journal-tile-name { max-width: 100%; overflow-wrap: anywhere; }
+.pixel-canvas.journal-art { flex: none; width: 48px; height: 48px; }
+.pixel-canvas.journal-art.adult { width: 72px; height: 72px; }
+.journal-details { display: flex; flex-direction: column; gap: 6px; }
+.journal-stages { display: flex; align-items: flex-end; justify-content: center; gap: 12px; }
+.journal-recipes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.journal-recipe { display: flex; align-items: center; gap: 10px; padding: 4px 10px; background: var(--cream); }
+.journal-recipe > div { min-width: 0; }
+.journal-recipe-text { font-weight: 700; overflow-wrap: anywhere; }
+.journal-place { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--cream); }
+.journal-place h3 { display: flex; align-items: center; gap: 8px; }
+.pixel-canvas.journal-icon { flex: none; width: 32px; height: 32px; }
+.journal-trinkets { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin: 0; padding: 0 0 0 40px; list-style: none; font-size: 16px; }
+.journal-trinkets .unfound { color: var(--dusk); }
+/* "Trinkets" fills a 320 px screen's tab at 15px; a size down leaves it room. */
+@media (max-width: 359px) { .journal-tabs a { font-size: 14px; } }
+
+/* Journal family: the pet list, and a tree of cards two to a line. */
+.pixel-canvas.family-art { flex: none; width: 48px; height: 48px; }
+.family-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.family-pet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 4px 10px 4px 4px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: var(--sand);
+  cursor: pointer;
+}
+.family-pet:active { transform: translateY(2px); }
+.family-pet-info { display: flex; flex-direction: column; min-width: 0; }
+.family-pet-name { font-size: 17px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.2; overflow-wrap: anywhere; }
+.family-pet-info .sub { font-size: 13px; }
+.family-tree { display: flex; flex-direction: column; gap: 8px; }
+.family-tree h3:focus { outline: none; }
+.family-tree h4 { margin: 4px 0 0; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }
+.family-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.family-row > li { display: flex; min-width: 0; }
+.family-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 4px 8px;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  color: var(--plum);
+  background: var(--cream);
+}
+a.family-card { background: var(--sand); }
+a.family-card:active { transform: translateY(2px); }
+.family-card.root { align-self: center; width: calc(50% - 3px); background: var(--butter); }
+.family-card.unknown { justify-content: center; color: var(--dusk); }
+.family-card-name { max-width: 100%; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; overflow-wrap: anywhere; }
+.family-card.unknown .family-card-name { font-size: 18px; }
+.family-card-species { max-width: 100%; font-size: 12px; overflow-wrap: anywhere; }
+.family-tag { padding: 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--plum); background: var(--sprout); }
+.family-groups { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.family-group { display: flex; flex-direction: column; gap: 4px; }
+.family-group-name { font-size: 14px; font-weight: 700; }
+
+/* Notched elements clip anything outside them (clip-path), so their focus ring is drawn inside. */
+.notch:focus-visible { outline: 3px solid var(--deep-plum); outline-offset: -3px; box-shadow: inset 0 0 0 6px var(--gold); }

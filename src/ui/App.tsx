@@ -9,11 +9,16 @@ import { useRoute } from './router';
 import type { Route } from './router';
 import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
 import { AdoptScreen } from './screens/AdoptScreen';
+import { CombineScreen } from './screens/CombineScreen';
 import { CoopScreen } from './screens/CoopScreen';
+import { JournalScreen } from './screens/JournalScreen';
 import { NewerSave } from './screens/NewerSave';
 import { Onboarding } from './screens/Onboarding';
 import { MeadowScreen } from './screens/MeadowScreen';
+import { NoteScreen } from './screens/NoteScreen';
 import { PetScreen } from './screens/PetScreen';
+import { PlayScreen } from './screens/PlayScreen';
+import { QuestScreen } from './screens/QuestScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ShareScreen } from './screens/ShareScreen';
 import { SparLinkScreen } from './screens/SparLinkScreen';
@@ -39,6 +44,11 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'settings') return <SettingsScreen c={c} />;
   if (route.name === 'share') return <ShareScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'adopt') return <AdoptScreen />;
+  if (route.name === 'quest') return <QuestScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'play') return <PlayScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'note') return <NoteScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'combine') return <CombineScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'journal') return <JournalScreen c={c} tab={route.tab} focus={route.focus} />;
   if (route.name === 'spar') return <SparScreen key={route.petId} c={c} petId={route.petId} />;
   return <CoopScreen c={c} />;
 }

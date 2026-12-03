@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../tests/fixtures/content-ids.v1.json';
-import { CONTENT_TABLES, NAME_SUGGESTIONS, PALETTE, ROLE_ORDER, SPECIES, TRAITS } from './index';
+import { CONTENT_TABLES, NAME_SUGGESTIONS, PALETTE, PLACE_TUNING, RECIPES, ROLE_ORDER, SPECIES, TRAITS } from './index';
 
 describe('content tables', () => {
   it('every shipped id still exists with the same key', () => {
@@ -35,6 +35,33 @@ describe('content tables', () => {
       expect(s.forms.filter((f) => !f.rare).length).toBeGreaterThanOrEqual(2);
       expect(s.forms.filter((f) => f.rare).length).toBeGreaterThanOrEqual(1);
       expect(s.patterns[0]).toMatchObject({ id: 0, key: 'none' });
+    }
+  });
+
+  it('covers recipes and the eight hybrids, each with 3 normal forms, a rare fourth, and 3 patterns', () => {
+    expect(CONTENT_TABLES.recipes).toBe(RECIPES);
+    const hybrids = SPECIES.filter((s) => s.kind === 'hybrid');
+    expect(hybrids).toHaveLength(8);
+    for (const h of hybrids) {
+      expect(h.forms.map((f) => [f.id, f.rare]), h.key).toEqual([[1, false], [2, false], [3, false], [4, true]]);
+      expect(h.patterns.map((p) => p.id), h.key).toEqual([0, 1, 2, 3]);
+      expect(CONTENT_TABLES[`forms.${h.key}`], h.key).toBe(h.forms);
+      expect(CONTENT_TABLES[`patterns.${h.key}`], h.key).toBe(h.patterns);
+      for (const f of h.forms) {
+        expect([0, 1], `${h.key}/${f.key} outline`).toContain(f.colors.outline);
+        if (f.rare) expect([13, 15], `${h.key}/${f.key} main`).toContain(f.colors.main);
+      }
+    }
+  });
+
+  it("hybrids are not starters and in no place's egg pool", () => {
+    const hybrids = SPECIES.filter((s) => s.kind === 'hybrid');
+    const hybridIds = hybrids.map((s) => s.id);
+    expect(hybridIds.length).toBeGreaterThan(0);
+    for (const s of hybrids) expect(s.starter, s.key).toBe(false);
+    for (const [place, t] of Object.entries(PLACE_TUNING)) {
+      expect(t.eggs.length, place).toBeGreaterThan(0);
+      for (const [speciesId] of t.eggs) expect(hybridIds, `${place} egg ${speciesId}`).not.toContain(speciesId);
     }
   });
 

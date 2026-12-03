@@ -1,5 +1,6 @@
 import type { Pet } from '../../core/types';
-import { FEARS, FOODS, HABITS, QUIRKS, TRAITS, getSpecies } from '../../data';
+import { FEARS, FOODS, GAMES, HABITS, QUIRKS, getSpecies } from '../../data';
+import { TraitChips } from './TraitChips';
 import { Segments } from './NeedsBars';
 
 const STATS: readonly { key: keyof Pet['stats']; label: string; color: string }[] = [
@@ -27,6 +28,7 @@ export function TraitCard({ pet, homeCoopId, ribbons }: { pet: Pet; homeCoopId: 
     ['Fear', nameIn(FEARS, genes.fear)],
     ['Habit', nameIn(HABITS, genes.habit)],
     ['Quirk', nameIn(QUIRKS, genes.quirk)],
+    ['Fave game', nameIn(GAMES, genes.favGame)],
   ];
   return (
     <section class="trait-card panel notch" aria-label={`About ${pet.name}`}>
@@ -34,13 +36,7 @@ export function TraitCard({ pet, homeCoopId, ribbons }: { pet: Pet; homeCoopId: 
         {looks}
         {form?.rare && <span class="rare">Rare</span>}
       </p>
-      <div class="chips">
-        {genes.traits.map((id, i) => (
-          <span key={i} class="chip">
-            {nameIn(TRAITS, id)}
-          </span>
-        ))}
-      </div>
+      <TraitChips traits={genes.traits} />
       <dl class="rows">
         {rows.map(([k, v]) => (
           <div key={k}>

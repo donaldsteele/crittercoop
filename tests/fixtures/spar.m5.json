@@ -1,0 +1,332 @@
+[
+  {
+    "name": "emberfox adult v fox adult",
+    "codes": [
+      "AQI5ecU9d6PA_-4FBA0DAQahAZ-hDRMBAwMFBQMECyUdHAAAAAGBJwAAEsAGPickleAIAsh-barnXwxfDAEGSorrelBfHl8eCgYKKd16sBgAAIABAQAAAAAAAG6u",
+      "AQKlpaWlpcHA_-4EAAECAgQAABP3AwsHAgMCAwQFLTIjFAAAAAGHrQAAAAAFRustyAgSWb5tquchAACAAgEAAIABAAC8sA"
+    ],
+    "result": {
+      "rounds": [
+        {
+          "moves": [
+            "flinch",
+            "guard"
+          ],
+          "points": [
+            0,
+            1
+          ]
+        },
+        {
+          "moves": [
+            "trick",
+            "pounce"
+          ],
+          "points": [
+            0,
+            1
+          ]
+        },
+        {
+          "moves": [
+            "flinch",
+            "trick"
+          ],
+          "points": [
+            0,
+            1
+          ]
+        }
+      ],
+      "points": [
+        0,
+        3
+      ],
+      "finale": false,
+      "winner": "b",
+      "event": {
+        "key": "splash",
+        "round": 1
+      },
+      "log": [
+        {
+          "kind": "event",
+          "round": 1,
+          "key": "event.splash"
+        },
+        {
+          "kind": "reveal",
+          "round": 1,
+          "key": "reveal",
+          "moves": [
+            "pounce",
+            "guard"
+          ]
+        },
+        {
+          "kind": "moment",
+          "round": 1,
+          "side": "a",
+          "key": "moment.fear"
+        },
+        {
+          "kind": "clash",
+          "round": 1,
+          "side": "b",
+          "key": "clash.flinch",
+          "moves": [
+            "flinch",
+            "guard"
+          ]
+        },
+        {
+          "kind": "score",
+          "round": 1,
+          "key": "score.hit",
+          "points": [
+            0,
+            1
+          ],
+          "side": "b"
+        },
+        {
+          "kind": "reveal",
+          "round": 2,
+          "key": "reveal",
+          "moves": [
+            "trick",
+            "pounce"
+          ]
+        },
+        {
+          "kind": "moment",
+          "round": 2,
+          "side": "b",
+          "key": "moment.brave"
+        },
+        {
+          "kind": "clash",
+          "round": 2,
+          "side": "b",
+          "key": "clash.pounce-beats-trick",
+          "moves": [
+            "trick",
+            "pounce"
+          ]
+        },
+        {
+          "kind": "score",
+          "round": 2,
+          "key": "score.hit",
+          "points": [
+            0,
+            2
+          ],
+          "side": "b"
+        },
+        {
+          "kind": "reveal",
+          "round": 3,
+          "key": "reveal",
+          "moves": [
+            "guard",
+            "trick"
+          ]
+        },
+        {
+          "kind": "moment",
+          "round": 3,
+          "side": "a",
+          "key": "moment.doze"
+        },
+        {
+          "kind": "clash",
+          "round": 3,
+          "side": "b",
+          "key": "clash.flinch",
+          "moves": [
+            "flinch",
+            "trick"
+          ]
+        },
+        {
+          "kind": "score",
+          "round": 3,
+          "key": "score.hit",
+          "points": [
+            0,
+            3
+          ],
+          "side": "b"
+        },
+        {
+          "kind": "result",
+          "round": 0,
+          "side": "b",
+          "key": "result.b-wins",
+          "points": [
+            0,
+            3
+          ]
+        }
+      ],
+      "key": "00008001:00008002"
+    }
+  },
+  {
+    "name": "two-parent fox v owl",
+    "codes": [
+      "AQITlrlW-6fA_-4GBAEDAwGdu3sREwsIAgIDBQECFigMHwAAAAGBJwAAAAAIMoon_PieCR4pZfm2q5xfDF8MAQZKiut6UF6hXqECBB6KLQYAAIEBAQAAAAAAALCg",
+      "AQKlpaWlpcLA_-4HAAIDAAEAABRmEhMHBQEBAgQHDiUcEgAAAAGHrQAAAAAEHootCT3mpPm2q5wQAACBAgEAAIEBAACpQA"
+    ],
+    "result": {
+      "rounds": [
+        {
+          "moves": [
+            "trick",
+            "pounce"
+          ],
+          "points": [
+            0,
+            1
+          ]
+        },
+        {
+          "moves": [
+            "guard",
+            "pounce"
+          ],
+          "points": [
+            1,
+            0
+          ]
+        },
+        {
+          "moves": [
+            "pounce",
+            "guard"
+          ],
+          "points": [
+            0,
+            1
+          ]
+        }
+      ],
+      "points": [
+        1,
+        2
+      ],
+      "finale": false,
+      "winner": "b",
+      "event": {
+        "key": "spooky-mist",
+        "round": 2
+      },
+      "log": [
+        {
+          "kind": "reveal",
+          "round": 1,
+          "key": "reveal",
+          "moves": [
+            "trick",
+            "pounce"
+          ]
+        },
+        {
+          "kind": "clash",
+          "round": 1,
+          "side": "b",
+          "key": "clash.pounce-beats-trick",
+          "moves": [
+            "trick",
+            "pounce"
+          ]
+        },
+        {
+          "kind": "score",
+          "round": 1,
+          "key": "score.hit",
+          "points": [
+            0,
+            1
+          ],
+          "side": "b"
+        },
+        {
+          "kind": "event",
+          "round": 2,
+          "key": "event.spooky-mist"
+        },
+        {
+          "kind": "reveal",
+          "round": 2,
+          "key": "reveal",
+          "moves": [
+            "guard",
+            "pounce"
+          ]
+        },
+        {
+          "kind": "clash",
+          "round": 2,
+          "side": "a",
+          "key": "clash.guard-beats-pounce",
+          "moves": [
+            "guard",
+            "pounce"
+          ]
+        },
+        {
+          "kind": "score",
+          "round": 2,
+          "key": "score.hit",
+          "points": [
+            1,
+            1
+          ],
+          "side": "a"
+        },
+        {
+          "kind": "reveal",
+          "round": 3,
+          "key": "reveal",
+          "moves": [
+            "pounce",
+            "guard"
+          ]
+        },
+        {
+          "kind": "clash",
+          "round": 3,
+          "side": "b",
+          "key": "clash.guard-beats-pounce",
+          "moves": [
+            "pounce",
+            "guard"
+          ]
+        },
+        {
+          "kind": "score",
+          "round": 3,
+          "key": "score.hit",
+          "points": [
+            1,
+            2
+          ],
+          "side": "b"
+        },
+        {
+          "kind": "result",
+          "round": 0,
+          "side": "b",
+          "key": "result.b-wins",
+          "points": [
+            1,
+            2
+          ]
+        }
+      ],
+      "key": "00008101:00008102"
+    }
+  }
+]

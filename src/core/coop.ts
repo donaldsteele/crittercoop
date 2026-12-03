@@ -6,16 +6,23 @@ import type { Env } from './env';
 import { rollChild, shortIdOf } from './generate';
 import { hash32, hexToBytes } from './hash';
 import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName } from './names';
+import { dayIndex } from './day';
+import { checkRunaways, settleReturns } from './expeditionOps';
+import { settleDrift } from './drift';
+import { growUp } from './growth';
 import { advance, isEggReady } from './needs';
 import { encodeShareCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
+import { trainCharm } from './training';
 import type {
-  CoopState, Egg, EggId, Needs, OpResult, ParentRef, Pet, PetEntry, PetId, Place, RegistryEntry,
+  CoopState, Egg, EggId, ExpeditionKind, Needs, OpResult, ParentRef, Pet, PetEntry, PetId, Place, RegistryEntry,
 } from './types';
 
-export type CoopEvent = { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number };
+export type CoopEvent =
+  | { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number }
+  | { type: 'returned'; petId: PetId; reportId: string; kind: ExpeditionKind } | { type: 'ran-away'; petId: PetId }
+  | { type: 'grew'; petId: PetId } | { type: 'drifted'; petId: PetId; from: number; to: number };
 
-const DAY_MS = 86_400_000;
 const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
 const STARTERS = SPECIES.filter((s) => s.starter);
 
@@ -23,16 +30,14 @@ const fail = (error: string): { ok: false; error: string } => ({ ok: false, erro
 const pickIndex = (env: Env, n: number): number => (env.randomU32() >>> 0) % n;
 const fullNeeds = (v: number): Needs => ({ hunger: v, fun: v, energy: v });
 
-export function dayIndex(now: number): number {
-  return Math.floor(now / DAY_MS);
-}
+export { dayIndex };
 
 export function coopCount(coop: CoopState): number {
   return Object.values(coop.pets).filter((e) => e.life.place === 'coop').length;
 }
 
 const hasRoom = (coop: CoopState): boolean => coopCount(coop) < TUNING.coopSlots;
-const incubatingCount = (eggs: Egg[]): number => eggs.filter((e) => e.incubating).length;
+export const incubatingCount = (eggs: Egg[]): number => eggs.filter((e) => e.incubating).length;
 
 /** Add or update one registry entry. A known entry keeps its parents unless new ones are given. */
 function registerRef(registry: Record<string, RegistryEntry>, ref: ParentRef, parents: string[]): Record<string, RegistryEntry> {
@@ -41,16 +46,16 @@ function registerRef(registry: Record<string, RegistryEntry>, ref: ParentRef, pa
   return { ...registry, [ref.shortId]: { shortId: ref.shortId, name: ref.name, speciesId: ref.speciesId, parents: keep } };
 }
 
-const refOf = (pet: Pet): ParentRef => ({ shortId: shortIdOf(pet.id), speciesId: pet.genes.speciesId, name: pet.name });
+export const refOf = (pet: Pet): ParentRef => ({ shortId: shortIdOf(pet.id), speciesId: pet.genes.speciesId, name: pet.name });
 
 /** Register a pet and its lineage parents. */
-function registerPet(registry: Record<string, RegistryEntry>, pet: Pet): Record<string, RegistryEntry> {
+export function registerPet(registry: Record<string, RegistryEntry>, pet: Pet): Record<string, RegistryEntry> {
   let next = registry;
   for (const parent of pet.lineage) next = registerRef(next, parent, []);
   return registerRef(next, refOf(pet), pet.lineage.map((p) => p.shortId));
 }
 
-function withEntry(coop: CoopState, entry: PetEntry): CoopState {
+export function withEntry(coop: CoopState, entry: PetEntry): CoopState {
   return { ...coop, pets: { ...coop.pets, [entry.pet.id]: entry } };
 }
 
@@ -76,20 +81,39 @@ export function newCoop(name: string, env: Env): OpResult {
     coop: {
       coopId, coopName, createdAt: now, pets: {}, eggs: [egg], adoptedEggIds: [], registry: {},
       inventory, lastTreatDay: dayIndex(now), settings: { muted: false },
-      rivals: [], sparSeen: [], sparDay: 0, sparRewardsToday: 0,
+      rivals: [], sparSeen: [], sparDay: 0, sparRewardsToday: 0, trinkets: {}, reports: [],
     },
   };
 }
 
+/**
+ * Advance time. Order matters: trips that ended come home first (at their endsAt), then runaways are decided from
+ * that settled coop, then every pet catches up to now, then babies with enough Coop time grow up (wherever they are,
+ * in pet-ID order), then adults settle trait drift (also in pet-ID order, after every pet has grown, so all `grew`
+ * events come before all `drifted` ones), then eggs (including ones just brought home) and the treat.
+ */
 export function tick(coop: CoopState, env: Env): { coop: CoopState; events: CoopEvent[] } {
   const now = env.now();
-  const events: CoopEvent[] = [];
+  const settled = settleReturns(coop, now, env);
+  const runaways = checkRunaways(settled.coop, now);
+  const events: CoopEvent[] = [...settled.events, ...runaways.events];
   const pets: Record<PetId, PetEntry> = {};
-  for (const [id, entry] of Object.entries(coop.pets)) pets[id] = advance(entry, now);
-  let next: CoopState = { ...coop, pets };
+  for (const [id, entry] of Object.entries(runaways.coop.pets)) pets[id] = advance(entry, now);
+  for (const id of Object.keys(pets).sort()) {
+    const grown = growUp(pets[id]!);
+    if (!grown.grew) continue;
+    pets[id] = grown.entry;
+    events.push({ type: 'grew', petId: id });
+  }
+  for (const id of Object.keys(pets).sort()) {
+    const r = settleDrift(pets[id]!, runaways.coop.coopId);
+    pets[id] = r.entry;
+    if (r.change) events.push({ type: 'drifted', ...r.change });
+  }
+  let next: CoopState = { ...runaways.coop, pets };
 
   const waiting: Egg[] = [];
-  for (const egg of coop.eggs) {
+  for (const egg of next.eggs) {
     if (!isEggReady(egg, now)) {
       waiting.push(egg);
       continue;
@@ -125,14 +149,18 @@ export function tick(coop: CoopState, env: Env): { coop: CoopState; events: Coop
   return { coop: next, events };
 }
 
+/** Move a pet between the Coop and the Meadow. Bringing one into the Coop counts as care for the runaway clock. */
 export function movePet(coop: CoopState, petId: PetId, place: Place, env: Env): OpResult {
   const entry = coop.pets[petId];
   if (!entry) return fail('no-pet');
+  const busy = busyReason(entry);
+  if (busy) return fail(busy);
   if (entry.life.place === place) return { ok: true, coop };
   if (place === 'coop' && !hasRoom(coop)) return fail('coop-full');
   const now = env.now();
   const advanced = advance(entry, now);
-  return { ok: true, coop: withEntry(coop, { ...advanced, life: { ...advanced.life, place, updatedAt: now } }) };
+  const life = { ...advanced.life, place, updatedAt: now, ...(place === 'coop' ? { lastCareAt: now } : {}) };
+  return { ok: true, coop: withEntry(coop, { ...advanced, life }) };
 }
 
 export function adopt(
@@ -183,18 +211,35 @@ export function adopt(
 export function makeShare(coop: CoopState, petId: PetId, kind: ShareKind, env: Env): { coop: CoopState; code: string } {
   const entry = coop.pets[petId];
   if (!entry) throw new Error(`no pet ${petId}`);
+  if (entry.life.ranAwayAt !== undefined) throw new Error(`pet ${petId} ran away`);
   const advanced = advance(entry, env.now());
   const payload: SharePayload = { kind, pet: advanced.pet, senderCoopId: coop.coopId, senderCoopName: coop.coopName };
   if (kind === 'egg') payload.eggId = newEggId(env);
   return { coop: withEntry(coop, advanced), code: encodeShareCode(payload) };
 }
 
-/** Look up a pet that can be cared for: it must exist and be in the Coop. */
+/**
+ * A coop read back from a backup: the runaway clock is re-armed on its first tick, so a restored coop gets the same
+ * fresh grace period as an updated one rather than running everyone away at once.
+ */
+export function restoredCoop(c: CoopState): CoopState {
+  const { runawayArmedAt: _armed, ...rest } = c;
+  return rest;
+}
+
+/** 'ran-away' or 'away' for a pet that isn't here to be cared for or moved; null otherwise. */
+function busyReason(entry: PetEntry): 'ran-away' | 'away' | null {
+  if (entry.life.ranAwayAt !== undefined) return 'ran-away';
+  if (entry.life.away) return 'away';
+  return null;
+}
+
+/** Look up a pet that can be cared for: it must exist, be in the Coop, and be home. */
 function carable(coop: CoopState, petId: PetId): PetEntry | string {
   const entry = coop.pets[petId];
   if (!entry) return 'no-pet';
   if (entry.life.place === 'meadow') return 'in-meadow';
-  return entry;
+  return busyReason(entry) ?? entry;
 }
 
 export function feedPet(coop: CoopState, petId: PetId, foodId: number, env: Env): OpResult<{ reaction: Reaction }> {
@@ -217,7 +262,13 @@ export function carePet(
   const entry = carable(coop, petId);
   if (typeof entry === 'string') return fail(entry);
   const now = env.now();
-  const r: CareResult = action === 'pat' ? pat(entry, now) : action === 'ball' ? playBall(entry, now) : toggleRest(entry, now);
+  if (action === 'pat') {
+    // A pat off cooldown trains Charm, even when Fun was already full.
+    const r = pat(entry, now);
+    const next = r.counted ? trainCharm(r.entry, now).entry : r.entry;
+    return { ok: true, coop: withEntry(coop, next), reaction: r.reaction };
+  }
+  const r: CareResult = action === 'ball' ? playBall(entry, now) : toggleRest(entry, now);
   return { ok: true, coop: withEntry(coop, r.entry), reaction: r.reaction };
 }
 

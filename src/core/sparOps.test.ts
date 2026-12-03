@@ -9,7 +9,7 @@ import type { Plan, SparPayload } from './sharecode';
 import { sideOf, simulateSpar } from './spar';
 import { applySpar, canSpar, checkFriendCode, makeSparPayload, opponentPayload } from './sparOps';
 import type { SparMode } from './sparOps';
-import type { CoopState, PetId } from './types';
+import type { CoopState, Expedition, PetId } from './types';
 
 const T0 = Date.UTC(2026, 11, 2, 10, 0, 0);
 const DAY = 86_400_000;
@@ -62,6 +62,12 @@ const patch = (coop: CoopState, id: PetId, life: Partial<CoopState['pets'][strin
   ...coop, pets: { ...coop.pets, [id]: { ...coop.pets[id]!, life: { ...coop.pets[id]!.life, ...life } } },
 });
 
+/** `coop` with one pet's Charm set, so a test doesn't depend on the rolled stat. */
+const withCharm = (coop: CoopState, charm: number, id: PetId = MINE): CoopState => {
+  const e = coop.pets[id]!;
+  return { ...coop, pets: { ...coop.pets, [id]: { ...e, pet: { ...e.pet, stats: { ...e.pet.stats, charm } } } } };
+};
+
 function apply(coop: CoopState, env: Env, input: Parameters<typeof applySpar>[1]) {
   const r = applySpar(coop, input, env);
   if (!r.ok) throw new Error(r.error);
@@ -77,6 +83,12 @@ describe('canSpar', () => {
       ...coop, pets: { ...coop.pets, [MINE]: { ...coop.pets[MINE]!, life: { ...coop.pets[MINE]!.life, ...patch } } },
     });
     expect(canSpar(at({ place: 'meadow' }), MINE, T0)).toEqual({ ok: false, reason: 'in-meadow' });
+    const away: Expedition = {
+      id: 'abcdef012345', kind: 'explore', placeId: 1, startedAt: T0, endsAt: T0 + DAY, seed: 1, steps: [], loot: { foods: {} }, fearHit: false,
+    };
+    expect(canSpar(at({ ranAwayAt: T0 }), MINE, T0)).toEqual({ ok: false, reason: 'ran-away' });
+    expect(canSpar(at({ ranAwayAt: T0, away: { ...away, kind: 'search' } }), MINE, T0)).toEqual({ ok: false, reason: 'ran-away' });
+    expect(canSpar(at({ away }), MINE, T0)).toEqual({ ok: false, reason: 'away' });
     expect(canSpar(at({ sleeping: true }), MINE, T0)).toEqual({ ok: false, reason: 'asleep' });
     expect(canSpar(at({ needs: { hunger: 100, fun: 100, energy: TUNING.sparMinEnergy - 1 } }), MINE, T0)).toEqual({ ok: false, reason: 'tired' });
     expect(canSpar(at({ needs: { hunger: 100, fun: 100, energy: TUNING.sparMinEnergy } }), MINE, T0)).toEqual({ ok: true });
@@ -228,6 +240,44 @@ describe('applySpar', () => {
     expect(apply(first.coop, env, { mode: 'friend', mine: theirs, theirs: mine }).repeat).toBe(true);
   });
 
+  it('a friend spar gives my pet +1 Charm', () => {
+    const { coop: c0, env, fr } = setup();
+    const coop = withCharm(c0, 20);
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const theirs = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    const r = apply(coop, env, { mode: 'friend', mine, theirs });
+    expect(r.coop.pets[MINE]!.pet.stats.charm).toBe(21);
+    expect(r.coop.pets[MINE]!.life.train).toEqual({ day: dayIndex(env.now()), points: 0, charm: 1 });
+    expect(r.coop.pets[MINE]!.life.needs).toMatchObject({ fun: 50 + TUNING.sparFun, energy: 80 - TUNING.sparEnergy });
+    expect(r.coop.pets[FRIEND]).toBeUndefined();
+    // The fight itself is unchanged: Charm is trained after the sim, from the payloads as they were.
+    expect(r.result).toEqual(simulateSpar(mine, theirs));
+  });
+
+  it('a rival spar gives my pet +1 Charm, practice gives none, and a replay gives none', () => {
+    const { coop: c0, env, fr } = setup();
+    const coop = withCharm(withCharm(c0, 20), 20, MATE);
+    const t1 = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    const friend = apply(coop, env, { mode: 'friend', mine: makeSparPayload(coop, MINE, PLAN, env), theirs: t1 });
+    const opp = opponentPayload({ pet: t1.pet, senderCoopId: t1.senderCoopId, senderCoopName: t1.senderCoopName }, env);
+    const rival = apply(rested(friend.coop), env, { mode: 'rival', mine: makeSparPayload(friend.coop, MINE, PLAN, env), theirs: opp });
+    expect(rival.coop.pets[MINE]!.pet.stats.charm).toBe(22);
+
+    const a = makeSparPayload(coop, MINE, PLAN, env);
+    const b = makeSparPayload(coop, MATE, PLAN, env);
+    const pr = apply(coop, env, { mode: 'practice', mine: a, theirs: b, myOtherPetId: MATE });
+    expect(pr.coop.pets[MINE]!.pet.stats.charm).toBe(20);
+    expect(pr.coop.pets[MATE]!.pet.stats.charm).toBe(20);
+    expect(pr.coop.pets[MINE]!.life.train).toBeUndefined();
+
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const theirs = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    const first = apply(coop, env, { mode: 'friend', mine, theirs });
+    const replay = apply(first.coop, env, { mode: 'friend', mine, theirs });
+    expect(replay.repeat).toBe(true);
+    expect(replay.coop.pets[MINE]!.pet.stats.charm).toBe(21);
+  });
+
   it('solo modes refuse tired or sleeping pets at Start', () => {
     const { coop, env } = setup();
     const mine = makeSparPayload(coop, MINE, PLAN, env);
@@ -245,6 +295,11 @@ describe('applySpar', () => {
     expect(apply(patch(coop, MINE, { sleeping: true }), env, { mode: 'friend', mine, theirs }).repeat).toBe(false);
     // Still refused: a pet that left the Coop or is gone.
     expect(applySpar(patch(coop, MINE, { place: 'meadow' }), { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'in-meadow' });
+    expect(applySpar(patch(coop, MINE, { ranAwayAt: T0 }), { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'ran-away' });
+    const away: Expedition = {
+      id: 'abcdef012345', kind: 'explore', placeId: 1, startedAt: T0, endsAt: T0 + DAY, seed: 1, steps: [], loot: { foods: {} }, fearHit: false,
+    };
+    expect(applySpar(patch(coop, MINE, { away }), { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'away' });
     const { [MINE]: _gone, ...rest } = coop.pets;
     expect(applySpar({ ...coop, pets: rest }, { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'no-pet' });
   });

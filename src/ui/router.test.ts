@@ -21,6 +21,46 @@ describe('parseRoute', () => {
     expect(parseRoute('#/adopt/).')).toEqual({ name: 'home' });
   });
 
+  it('reads the note route', () => {
+    expect(parseRoute('#/note/abc')).toEqual({ name: 'note', id: 'abc' });
+    expect(parseRoute('#/note/')).toEqual({ name: 'home' });
+  });
+
+  it('reads the quest route', () => {
+    expect(parseRoute('#/quest/abc')).toEqual({ name: 'quest', id: 'abc' });
+    expect(parseRoute('#/quest/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/quest/abc/extra')).toEqual({ name: 'home' });
+  });
+
+  it('reads the play route', () => {
+    expect(parseRoute('#/play/abc')).toEqual({ name: 'play', id: 'abc' });
+    expect(parseRoute('#/play/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/play/abc/extra')).toEqual({ name: 'home' });
+  });
+
+  it('reads the combine route', () => {
+    expect(parseRoute('#/combine/abc')).toEqual({ name: 'combine', id: 'abc' });
+    expect(parseRoute('#/combine/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/combine/abc/extra')).toEqual({ name: 'home' });
+  });
+
+  it('reads the journal routes', () => {
+    expect(parseRoute('#/journal')).toEqual({ name: 'journal', tab: 'species' });
+    expect(parseRoute('#/journal/recipes')).toEqual({ name: 'journal', tab: 'recipes' });
+    expect(parseRoute('#/journal/trinkets')).toEqual({ name: 'journal', tab: 'trinkets' });
+    expect(parseRoute('#/journal/family')).toEqual({ name: 'journal', tab: 'family' });
+    expect(parseRoute('#/journal/family/ab12cd34')).toEqual({ name: 'journal', tab: 'family', focus: 'ab12cd34' });
+  });
+
+  it('sends other journal hashes home', () => {
+    expect(parseRoute('#/journal/nope')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/species')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/recipes/x')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/family/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/family/ab12cd34/extra')).toEqual({ name: 'home' });
+  });
+
   it('reads a pet id', () => {
     expect(parseRoute('#/pet/x1')).toEqual({ name: 'pet', id: 'x1' });
   });

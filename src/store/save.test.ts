@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import fixtureJson from '../../tests/fixtures/save.v1.json';
+import m2Json from '../../tests/fixtures/save.m2.json';
+import m3Json from '../../tests/fixtures/save.m3.json';
+import m4Json from '../../tests/fixtures/save.m4.json';
+import m5Json from '../../tests/fixtures/save.m5.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import type { CoopState } from '../core/types';
@@ -14,6 +18,9 @@ function makeCoop(): CoopState {
   return r.coop;
 }
 
+/** A pre-M5 save as migrate returns it: with the M5 default `recipes: {}` filled in. */
+const withRecipes = (s: SaveFile): SaveFile => ({ ...s, coop: { ...s.coop, recipes: {} } });
+
 beforeEach(async () => {
   vi.restoreAllMocks();
   resetSaveStore();
@@ -25,7 +32,7 @@ describe('save', () => {
     const coop = makeCoop();
     expect(await writeSave(coop, 0, 1234)).toEqual({ ok: true, revision: 1 });
     const loaded = await loadSave();
-    expect(loaded).toEqual({ status: 'ok', save: { schema: 1, revision: 1, savedAt: 1234, coop } });
+    expect(loaded).toEqual({ status: 'ok', save: withRecipes({ schema: 1, revision: 1, savedAt: 1234, coop }) });
   });
 
   it('an empty store loads as empty', async () => {
@@ -102,7 +109,7 @@ describe('save', () => {
 
   it('migrate keeps spar data that is already there', () => {
     const save: SaveFile = { schema: 1, revision: 1, savedAt: 1, coop: { ...makeCoop(), sparDay: 5, sparRewardsToday: 2, sparSeen: ['a:b'] } };
-    expect(migrate(JSON.parse(JSON.stringify(save)))).toEqual(save);
+    expect(migrate(JSON.parse(JSON.stringify(save)))).toEqual(withRecipes(save));
   });
 
   it('migrate drops malformed rivals and sparSeen entries', () => {
@@ -115,12 +122,65 @@ describe('save', () => {
     expect(coop.sparSeen).toEqual(['a:b']);
   });
 
-  it('the v1 save fixture loads unchanged', async () => {
-    const fixture: unknown = JSON.parse(JSON.stringify(fixtureJson));
-    expect(migrate(fixture)).toEqual(fixture);
+  it('the v1 save fixture loads with only the M2 and M5 defaults added', async () => {
+    const fixture = JSON.parse(JSON.stringify(fixtureJson)) as SaveFile;
+    const expected = { ...fixture, coop: { ...fixture.coop, trinkets: {}, reports: [], recipes: {} } };
+    expect(migrate(JSON.parse(JSON.stringify(fixtureJson)))).toEqual(expected);
+    expect('runawayArmedAt' in migrate(JSON.parse(JSON.stringify(fixtureJson))).coop).toBe(false);
     const { set } = await import('idb-keyval');
     await set('save', fixture, saveStore());
-    expect(await loadSave()).toEqual({ status: 'ok', save: fixture });
+    expect(await loadSave()).toEqual({ status: 'ok', save: expected });
+  });
+
+  it('the M2 save fixture loads with only recipes {} added', () => {
+    const m2 = JSON.parse(JSON.stringify(m2Json)) as SaveFile;
+    expect(migrate(JSON.parse(JSON.stringify(m2)))).toEqual(withRecipes(m2));
+  });
+
+  it('the M3 save fixture loads with only recipes {} added', () => {
+    const m3 = JSON.parse(JSON.stringify(m3Json)) as SaveFile;
+    expect(migrate(JSON.parse(JSON.stringify(m3)))).toEqual(withRecipes(m3));
+  });
+
+  it('an M4 save gains recipes {}', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    expect('recipes' in m4.coop).toBe(false);
+    expect(migrate(JSON.parse(JSON.stringify(m4)))).toEqual(withRecipes(m4));
+    const lives = Object.values(migrate(JSON.parse(JSON.stringify(m4Json))).coop.pets).map((e) => e.life);
+    expect(lives.filter((l) => l.drift !== undefined)).toHaveLength(2);
+    // A pet without a drift record keeps the key absent: migrate adds no default.
+    expect(lives.some((l) => !('drift' in l))).toBe(true);
+  });
+
+  it('the M5 save fixture loads unchanged', () => {
+    const m5 = JSON.parse(JSON.stringify(m5Json)) as SaveFile;
+    expect(migrate(JSON.parse(JSON.stringify(m5)))).toEqual(m5);
+    expect(Object.keys(m5.coop.recipes ?? {})).toEqual(['2']);
+    const combined = Object.values(m5.coop.pets).filter((e) => e.life.combinedAt !== undefined);
+    expect(combined.length).toBeGreaterThanOrEqual(2);
+    // A pet that never combined keeps the key absent: migrate adds no default.
+    expect(Object.values(m5.coop.pets).some((e) => !('combinedAt' in e.life))).toBe(true);
+    expect(m5.coop.eggs.some((e) => e.parents.length === 2 && e.incubating)).toBe(true);
+  });
+
+  it('migrate keeps M2 data that is already there', () => {
+    const m2 = JSON.parse(JSON.stringify(m2Json)) as SaveFile;
+    const kept = migrate(JSON.parse(JSON.stringify(m2)));
+    expect(kept.coop.runawayArmedAt).toBe(m2.coop.runawayArmedAt);
+    expect(kept.coop.trinkets).toEqual(m2.coop.trinkets);
+    expect(kept.coop.reports).toEqual(m2.coop.reports);
+    expect(Object.values(kept.coop.pets).filter((e) => e.life.away)).toHaveLength(2);
+    expect(kept.coop.eggs.some((e) => e.foundIn !== undefined)).toBe(true);
+  });
+
+  it('runawayArmedAt, trinkets, reports and away survive writeSave then loadSave', async () => {
+    const m2 = JSON.parse(JSON.stringify(m2Json)) as SaveFile;
+    expect(m2.coop.runawayArmedAt).toBeDefined();
+    expect(await writeSave(m2.coop, 0, 5)).toEqual({ ok: true, revision: 1 });
+    const loaded = await loadSave();
+    if (loaded.status !== 'ok') throw new Error(loaded.status);
+    expect(loaded.save.coop).toEqual(withRecipes(m2).coop);
+    expect(loaded.save.coop.runawayArmedAt).toBe(m2.coop.runawayArmedAt);
   });
 });
 
@@ -132,8 +192,35 @@ describe('migrate validates every field', () => {
     change(s);
     return s;
   };
+  /** A deep copy of the M3 fixture, whose pets carry (or lack) a train record. */
+  const brokenM3 = (change: (train: Raw) => unknown): Raw => {
+    const s = JSON.parse(JSON.stringify(m3Json)) as Raw;
+    const trained = Object.values(s.coop.pets as Record<string, Raw>).find((e) => e.life.train !== undefined)!;
+    trained.life.train = change(trained.life.train);
+    return s;
+  };
   const firstPet = (s: Raw): Raw => Object.values(s.coop.pets as Record<string, Raw>)[0]!;
   const firstEgg = (s: Raw): Raw => (s.coop.eggs as Raw[])[0]!;
+
+  const m2Pets = (s: Raw): Raw[] => Object.values(s.coop.pets as Record<string, Raw>);
+  const awayPet = (s: Raw): Raw => m2Pets(s).find((e) => e.life.away?.kind === 'explore')!;
+  const m2cases: [string, (s: Raw) => void][] = [
+    ["away kind 'swim'", (s) => { awayPet(s).life.away.kind = 'swim'; }],
+    ['away endsAt before startedAt', (s) => { const a = awayPet(s).life.away; a.endsAt = a.startedAt - 1; }],
+    ['away step text 5', (s) => { awayPet(s).life.away.steps[0].text = 5; }],
+    ['away step at beyond the trip', (s) => { const a = awayPet(s).life.away; a.steps[0].at = a.endsAt - a.startedAt + 1; }],
+    ['away step kind unknown', (s) => { awayPet(s).life.away.steps[0].kind = 'dance'; }],
+    ['away fearHit missing', (s) => { delete awayPet(s).life.away.fearHit; }],
+    ['loot food count -1', (s) => { awayPet(s).life.away.loot.foods[1] = -1; }],
+    ["loot food key 'x'", (s) => { awayPet(s).life.away.loot.foods.x = 1; }],
+    ['loot eggSpeciesId 300', (s) => { awayPet(s).life.away.loot.eggSpeciesId = 300; }],
+    ["trinkets value 'x'", (s) => { s.coop.trinkets[1] = 'x'; }],
+    ['reports not an array', (s) => { s.coop.reports = {}; }],
+    ['report seen missing', (s) => { delete s.coop.reports[0].seen; }],
+    ['report petName empty', (s) => { s.coop.reports[0].petName = ''; }],
+    ['egg foundIn 300', (s) => { s.coop.eggs.find((e: Raw) => e.foundIn !== undefined).foundIn = 300; }],
+    ["runawayArmedAt 'soon'", (s) => { s.coop.runawayArmedAt = 'soon'; }],
+  ];
 
   const cases: [string, (s: Raw) => void][] = [
     ['pet id not hex12', (s) => { firstPet(s).pet.id = 'xyz'; }],
@@ -173,7 +260,84 @@ describe('migrate validates every field', () => {
     ['adoptedEggIds not strings', (s) => { s.coop.adoptedEggIds = [1]; }],
     ['coopName not a string', (s) => { s.coop.coopName = null; }],
     ['savedAt not finite', (s) => { s.savedAt = null; }],
+    ['coopId upper-case hex', (s) => { s.coop.coopId = 'ABCDEF12'; }],
+    ["coopId 'dev'", (s) => { s.coop.coopId = 'dev'; }],
+    ['coopId 9 hex', (s) => { s.coop.coopId = `${s.coop.coopId}0`; }],
   ];
+
+  /** A deep copy of the M4 fixture with `change` applied to the drift record of the pet that drifted. */
+  const brokenM4 = (change: (drift: Raw) => unknown): Raw => {
+    const s = JSON.parse(JSON.stringify(m4Json)) as Raw;
+    const drifted = Object.values(s.coop.pets as Record<string, Raw>).find((e) => e.life.drift?.lastDriftAt !== undefined)!;
+    drifted.life.drift = change(drifted.life.drift);
+    return s;
+  };
+  const m4cases: [string, (drift: Raw) => unknown][] = [
+    ['drift windowStart -1', (d) => ({ ...d, windowStart: -1 })],
+    ['drift neglectMs NaN', (d) => ({ ...d, neglectMs: NaN })],
+    ['drift pampers 1.5', (d) => ({ ...d, pampers: 1.5 })],
+    ["drift neglectDays 'x'", (d) => ({ ...d, neglectDays: 'x' })],
+    ['drift lastDriftAt -5', (d) => ({ ...d, lastDriftAt: -5 })],
+    ['drift is an array', () => []],
+    ['drift pamperDays missing', ({ pamperDays: _p, ...d }) => d],
+    ["drift lastPamperAt 'soon'", (d) => ({ ...d, lastPamperAt: 'soon' })],
+    ['drift null', () => null],
+  ];
+
+  /** The first M5 fixture pet that has combined. */
+  const combinedPet = (s: Raw): Raw => Object.values(s.coop.pets as Record<string, Raw>).find((e) => e.life.combinedAt !== undefined)!;
+  const m5cases: [string, (s: Raw) => void][] = [
+    ["combinedAt 'x'", (s) => { combinedPet(s).life.combinedAt = 'x'; }],
+    ['combinedAt NaN', (s) => { combinedPet(s).life.combinedAt = NaN; }],
+    ['recipes is an array', (s) => { s.coop.recipes = [1]; }],
+    ["recipes key 'a'", (s) => { s.coop.recipes.a = 5; }],
+    ["recipes key '007'", (s) => { s.coop.recipes['007'] = 5; }],
+    ['recipes value null', (s) => { s.coop.recipes[2] = null; }],
+  ];
+
+  it.each(m5cases)('M5: %s is invalid', (_name, change) => {
+    const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
+    change(s);
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it('M5: an unknown recipe id from a later version is kept', () => {
+    const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
+    s.coop.recipes[99] = 5;
+    expect(migrate(s)).toEqual(s);
+  });
+
+  it.each(m4cases)('M4: %s is invalid', (_name, change) => {
+    expect(() => migrate(brokenM4(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it('M4: a minimal drift record, without the optional times, is accepted', () => {
+    const ok = brokenM4(() => ({ windowStart: 0, neglectMs: 0.5, pampers: 0, neglectDays: 0, pamperDays: 0 }));
+    expect(migrate(ok)).toEqual(withRecipes(ok as SaveFile));
+  });
+
+  const m3cases: [string, (train: Raw) => unknown][] = [
+    ['train day -1', (t) => ({ ...t, day: -1 })],
+    ["train points 'x'", (t) => ({ ...t, points: 'x' })],
+    ['train charm 1.5', (t) => ({ ...t, charm: 1.5 })],
+    ["train last 'zz'", (t) => ({ ...t, last: 'zz' })],
+    ['train is an array', () => []],
+  ];
+
+  it.each(m3cases)('M3: %s is invalid', (_name, change) => {
+    expect(() => migrate(brokenM3(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it('M3: a well-formed train, with or without last, is accepted', () => {
+    expect(() => migrate(brokenM3((t) => ({ day: t.day, points: 0, charm: 0 })))).not.toThrow();
+    expect(() => migrate(brokenM3((t) => t))).not.toThrow();
+  });
+
+  it.each(m2cases)('M2: %s is invalid', (_name, change) => {
+    const s = JSON.parse(JSON.stringify(m2Json)) as Raw;
+    change(s);
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
 
   it.each(cases)('%s is invalid', (_name, change) => {
     expect(() => migrate(broken(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
@@ -186,6 +350,6 @@ describe('migrate validates every field', () => {
       e.life.lastPatAt = 5;
       s.coop.settings.lastBackupAt = 9;
     });
-    expect(migrate(ok)).toEqual(ok);
+    expect(migrate(ok)).toEqual({ ...ok, coop: { ...ok.coop, trinkets: {}, reports: [], recipes: {} } });
   });
 });

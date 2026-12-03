@@ -43,7 +43,8 @@ describe('a stored save that cannot be read', () => {
     expect(screen.queryByText(/private browsing/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Download my save' }));
     await waitFor(() => expect(blob).toBeTruthy());
-    expect(JSON.parse(await blob!.text())).toEqual({ app: 'crittercoop', ...junk });
+    // Its coop can't be shown to hold only v0.1.0 content, so the file says schema 2 (ruling PF4 amended).
+    expect(JSON.parse(await blob!.text())).toEqual({ app: 'crittercoop', ...junk, schema: 2 });
     expect(await get('save', saveStore())).toEqual(junk);
   });
 });

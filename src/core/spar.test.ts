@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../tests/fixtures/spar.v1.json';
+import fixturesM2 from '../../tests/fixtures/spar.m2.json';
+import fixturesM4 from '../../tests/fixtures/spar.m4.json';
+import fixturesM5 from '../../tests/fixtures/spar.m5.json';
 import { FEARS, SPAR_EVENTS, SPAR_TRAIT_EFFECTS, SPAR_TUNING, TRAITS } from '../data';
 import { createRng } from './rng';
 import type { Rng } from './rng';
@@ -586,6 +589,100 @@ describe('spar.v1.json golden fixtures', () => {
     ]));
     for (const k of ['finale', 'moment.fear', 'moment.trip', 'moment.doze', 'score.critical', 'score.standoff']) {
       expect(keys.has(k), k).toBe(true);
+    }
+  });
+});
+
+describe('spar.m2.json golden fixtures', () => {
+  it('has 4 new-species fights that replay identically', () => {
+    const list = fixturesM2 as unknown as SparFixture[];
+    expect(list).toHaveLength(4);
+    for (const f of list) {
+      const [x, y] = f.codes.map((c) => {
+        const d = decodeAnyCode(c);
+        if (!d.ok || d.kind !== 'spar') throw new Error(`fixture code does not decode as spar: ${c}`);
+        return d.payload;
+      }) as [SparPayload, SparPayload];
+      expect(x.pet.genes.speciesId).toBeGreaterThanOrEqual(7);
+      expect(y.pet.genes.speciesId).toBeGreaterThanOrEqual(7);
+      const { a: _a, b: _b, ...rest } = simulateSpar(x, y);
+      expect(rest).toEqual(f.result);
+    }
+  });
+});
+
+/** Both codes of a fixture fight, decoded as spar payloads. */
+function decodedPair(f: SparFixture): [SparPayload, SparPayload] {
+  return f.codes.map((c) => {
+    const d = decodeAnyCode(c);
+    if (!d.ok || d.kind !== 'spar') throw new Error(`fixture code does not decode as spar: ${c}`);
+    return d.payload;
+  }) as [SparPayload, SparPayload];
+}
+
+describe('spar.m4.json golden fixtures', () => {
+  it('replays identically', () => {
+    const list = fixturesM4 as unknown as SparFixture[];
+    expect(list).toHaveLength(3);
+    const drifted = new Set([traitId('aloof'), traitId('clingy')]);
+    for (const f of list) {
+      const [x, y] = decodedPair(f);
+      expect([x, y].some((p) => p.pet.stage === 'adult' && p.pet.genes.traits.some((t) => drifted.has(t)))).toBe(true);
+      const { a: _a, b: _b, ...rest } = simulateSpar(x, y);
+      expect(rest).toEqual(f.result);
+    }
+  });
+});
+
+describe('spar.m5.json golden fixtures', () => {
+  it('spar.m5.json replays identically', () => {
+    const list = fixturesM5 as unknown as SparFixture[];
+    expect(list).toHaveLength(2);
+    const [hybrid, blended] = list.map(decodedPair) as [[SparPayload, SparPayload], [SparPayload, SparPayload]];
+    expect(hybrid.some((p) => p.pet.genes.speciesId >= 13)).toBe(true);
+    for (const p of blended) expect([p.pet.genes.speciesId, ...p.pet.lineage.map((r) => r.speciesId)].every((id) => id <= 6)).toBe(true);
+    expect(blended.some((p) => p.pet.lineage.length === 2)).toBe(true);
+    for (const f of list) {
+      const [x, y] = decodedPair(f);
+      const { a: _a, b: _b, ...rest } = simulateSpar(x, y);
+      expect(rest).toEqual(f.result);
+    }
+  });
+});
+
+describe('the sim ignores stage', () => {
+  it('stage never changes a v1 fight', () => {
+    for (const f of fixtures as unknown as SparFixture[]) {
+      const flip = (p: SparPayload): SparPayload => {
+        const flipped: SparPayload = { ...p, pet: { ...p.pet, stage: p.pet.stage === 'adult' ? 'baby' : 'adult' } };
+        const d = decodeAnyCode(encodeSparCode(flipped));
+        if (!d.ok || d.kind !== 'spar') throw new Error('re-encoded spar code does not decode');
+        expect(d.payload.pet.stage).toBe(flipped.pet.stage);
+        return d.payload;
+      };
+      const [x, y] = decodedPair(f);
+      const { a: _a, b: _b, ...rest } = simulateSpar(flip(x), flip(y));
+      expect(rest).toEqual(f.result);
+    }
+  });
+});
+
+describe('the sim ignores species', () => {
+  it('gives the same result when both pets get species 10, form 1, pattern 0', () => {
+    for (const f of fixtures as unknown as SparFixture[]) {
+      const [x, y] = f.codes.map((c) => {
+        const d = decodeAnyCode(c);
+        if (!d.ok || d.kind !== 'spar') throw new Error(`fixture code does not decode as spar: ${c}`);
+        return d.payload;
+      }) as [SparPayload, SparPayload];
+      const swap = (p: SparPayload): SparPayload => {
+        const swapped: SparPayload = { ...p, pet: { ...p.pet, genes: { ...p.pet.genes, speciesId: 10, formId: 1, patternId: 0 } } };
+        const d = decodeAnyCode(encodeSparCode(swapped));
+        if (!d.ok || d.kind !== 'spar') throw new Error('re-encoded spar code does not decode');
+        return d.payload;
+      };
+      const { a: _a, b: _b, ...rest } = simulateSpar(swap(x), swap(y));
+      expect(rest).toEqual(f.result);
     }
   });
 });

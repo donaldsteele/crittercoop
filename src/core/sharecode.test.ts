@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest';
+import fixtures from '../../tests/fixtures/sharecodes.v1.json';
+import { TRAITS, getSpecies } from '../data';
+import { crc16, fromBase64Url, toBase64Url } from './bytes';
+import { decodeShareCode, encodeShareBytes, encodeShareCode, extractCode, shareUrl } from './sharecode';
+import type { SharePayload } from './sharecode';
+import type { Pet } from './types';
+
+const EPOCH = Date.UTC(2026, 0, 1);
+const MIN = 60_000;
+
+function pet(over: Partial<Pet> = {}): Pet {
+  return {
+    id: '0123456789ab',
+    name: 'Biscuit',
+    seed: 0xdeadbeef,
+    genes: {
+      speciesId: 1, formId: 2, patternId: 1, size: 'chonky',
+      traits: [3, 7], favFood: 2, hatedFood: 3, favGame: 1, fear: 1, habit: 1, speech: 1, quirk: 1,
+    },
+    stats: { brawn: 12, speed: 40, wits: 100, charm: 0 },
+    stage: 'adult',
+    bornAt: EPOCH + 1234 * MIN + 29_999,
+    coopAgeMs: 98 * MIN + 30_000,
+    careScore: -321,
+    origin: { coopId: 'aaaaaaaa', coopName: 'Old Coop', how: 'hatched' },
+    lineage: [],
+    ...over,
+  };
+}
+
+const copy: SharePayload = { kind: 'copy', pet: pet(), senderCoopId: 'c0ffee00', senderCoopName: 'Moon barn' };
+
+/** What a decoder should give back for `p`: times rounded to the minute, origin rewritten. */
+function expected(p: SharePayload): SharePayload {
+  return {
+    ...p,
+    pet: {
+      ...p.pet,
+      bornAt: EPOCH + Math.round((p.pet.bornAt - EPOCH) / MIN) * MIN,
+      coopAgeMs: Math.round(p.pet.coopAgeMs / MIN) * MIN,
+      origin: { coopId: p.senderCoopId, coopName: p.senderCoopName, how: p.kind },
+    },
+  };
+}
+
+/** Change one byte of a valid encoding, recompute the CRC, and return the code. */
+function patched(p: SharePayload, at: number, value: number): string {
+  const b = encodeShareBytes(p);
+  b[at] = value;
+  const c = crc16(b.subarray(0, b.length - 2));
+  b[b.length - 2] = c >>> 8;
+  b[b.length - 1] = c & 0xff;
+  return toBase64Url(b);
+}
+
+describe('bytes', () => {
+  it('crc16 is CCITT-FALSE', () => {
+    expect(crc16(new TextEncoder().encode('123456789'))).toBe(0x29b1);
+  });
+
+  it('base64url round-trips without padding', () => {
+    for (let n = 0; n < 8; n++) {
+      const b = Uint8Array.from({ length: n }, (_, i) => (i * 97 + 251) & 0xff);
+      const s = toBase64Url(b);
+      expect(s).toMatch(/^[A-Za-z0-9_-]*$/);
+      expect(fromBase64Url(s)).toEqual(b);
+    }
+    expect(toBase64Url(Uint8Array.of(0xfb, 0xff))).toBe('-_8');
+    expect(fromBase64Url('ab=c')).toBeNull();
+    expect(fromBase64Url('a')).toBeNull();
+  });
+});
+
+describe('share code v1', () => {
+  it('copy round-trips', () => {
+    const r = decodeShareCode(encodeShareCode(copy));
+    expect(r).toEqual({ ok: true, payload: expected(copy) });
+  });
+
+  it('egg round-trips with eggId', () => {
+    const egg: SharePayload = {
+      kind: 'egg',
+      pet: pet({
+        name: 'Moon-Pie 2',
+        stage: 'baby',
+        genes: { ...pet().genes, speciesId: 6, formId: 4, size: 'small' },
+        lineage: [
+          { shortId: '89abcdef', speciesId: 6, name: 'Mum' },
+          { shortId: '01234567', speciesId: 3, name: 'Dad Two' },
+        ],
+      }),
+      senderCoopId: 'deadbeef',
+      senderCoopName: 'Far Away Coop',
+      eggId: 'fedcba987654',
+    };
+    const r = decodeShareCode(encodeShareCode(egg));
+    expect(r).toEqual({ ok: true, payload: expected(egg) });
+  });
+
+  it('sanitizes and clamps on encode', () => {
+    const wild: SharePayload = {
+      ...copy,
+      senderCoopName: 'Zoë’s Wonderful Coop!!',
+      pet: pet({
+        name: 'Zoë 🦊 the  Great!',
+        careScore: 99999,
+        stats: { brawn: 140, speed: -5, wits: 50.6, charm: 3 },
+        bornAt: EPOCH - 10 * MIN,
+        lineage: [{ shortId: '89abcdef', speciesId: 2, name: 'Sir Wobbleton the Third' }],
+      }),
+    };
+    const r = decodeShareCode(encodeShareCode(wild));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.payload.senderCoopName).toBe('Zoes Wonderful C');
+    expect(r.payload.pet.name).toBe('Zoe the Grea');
+    expect(r.payload.pet.careScore).toBe(32767);
+    expect(r.payload.pet.stats).toEqual({ brawn: 100, speed: 0, wits: 51, charm: 3 });
+    expect(r.payload.pet.bornAt).toBe(EPOCH);
+    expect(r.payload.pet.lineage[0]!.name).toBe('Sir Wobbleto');
+  });
+
+  it('worst case fits', () => {
+    const worst: SharePayload = {
+      kind: 'egg',
+      pet: pet({
+        name: 'Abcdefghijkl',
+        lineage: [
+          { shortId: '89abcdef', speciesId: 1, name: 'Mnopqrstuvwx' },
+          { shortId: '01234567', speciesId: 1, name: 'Yzabcdefghij' },
+        ],
+      }),
+      senderCoopId: 'deadbeef',
+      senderCoopName: 'Abcdefghijklmnop',
+      eggId: 'fedcba987654',
+    };
+    const bytes = encodeShareBytes(worst);
+    expect(bytes.length).toBe(107);
+    expect(bytes.length).toBeLessThanOrEqual(120);
+    expect(shareUrl(encodeShareCode(worst)).length).toBeLessThanOrEqual(200);
+  });
+
+  it('one changed character is corrupt', () => {
+    const code = encodeShareCode(copy);
+    const i = Math.floor(code.length / 2);
+    const swapped = code.slice(0, i) + (code[i] === 'A' ? 'B' : 'A') + code.slice(i + 1);
+    expect(decodeShareCode(swapped)).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('truncated is corrupt', () => {
+    const code = encodeShareCode(copy);
+    expect(decodeShareCode(code.slice(0, -4))).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it("'' is corrupt", () => {
+    expect(decodeShareCode('')).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it("'hello world' is corrupt", () => {
+    expect(decodeShareCode('hello world')).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('version 2 is newer-version', () => {
+    expect(decodeShareCode(patched(copy, 0, 2))).toEqual({ ok: false, error: 'newer-version' });
+  });
+
+  it('non-zero reserved is newer-version', () => {
+    const len = encodeShareBytes(copy).length;
+    expect(decodeShareCode(patched(copy, len - 4, 1))).toEqual({ ok: false, error: 'newer-version' });
+  });
+
+  it('set must-be-zero flag bits are newer-version', () => {
+    expect(decodeShareCode(patched(copy, 12, 0x08))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeShareCode(patched(copy, 16, 0x08))).toEqual({ ok: false, error: 'newer-version' });
+  });
+
+  it('species 200 is unknown-content', () => {
+    expect(getSpecies(200)).toBeUndefined();
+    expect(decodeShareCode(patched(copy, 13, 200))).toEqual({ ok: false, error: 'unknown-content' });
+  });
+
+  it('trait 99 is unknown-content', () => {
+    expect(TRAITS.some((t) => t.id === 99)).toBe(false);
+    expect(decodeShareCode(patched(copy, 21, 99))).toEqual({ ok: false, error: 'unknown-content' });
+  });
+});
+
+describe('extractCode', () => {
+  const code = encodeShareCode(copy);
+  const url = shareUrl(code);
+
+  it('shareUrl uses https://crittercoop.com/#/adopt/', () => {
+    expect(url).toBe(`https://crittercoop.com/#/adopt/${code}`);
+  });
+
+  it('handles the full URL', () => {
+    expect(extractCode(url)).toBe(code);
+  });
+
+  it('handles the URL plus a trailing dot', () => {
+    expect(extractCode(url + '.')).toBe(code);
+  });
+
+  it('handles a newline inside the code', () => {
+    expect(extractCode(url.slice(0, -10) + '\n' + url.slice(-10))).toBe(code);
+  });
+
+  it('handles an escaped hash', () => {
+    expect(extractCode(`https://crittercoop.com/%23/adopt/${code}`)).toBe(code);
+  });
+
+  it('handles the bare code', () => {
+    expect(extractCode(code)).toBe(code);
+  });
+
+  it("gives null for 'hello'", () => {
+    expect(extractCode('hello')).toBeNull();
+  });
+});
+
+describe('compatibility fixtures', () => {
+  it('compatibility fixtures decode unchanged', () => {
+    expect(fixtures.length).toBeGreaterThanOrEqual(6);
+    for (const f of fixtures as { code: string; payload: SharePayload }[]) {
+      expect(decodeShareCode(f.code)).toEqual({ ok: true, payload: f.payload });
+    }
+  });
+
+  it('fixture payloads re-encode to the same code', () => {
+    for (const f of fixtures as { code: string; payload: SharePayload }[]) {
+      expect(encodeShareCode(f.payload)).toBe(f.code);
+    }
+  });
+});

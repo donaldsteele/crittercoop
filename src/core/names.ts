@@ -1,0 +1,13 @@
+/** The 64 symbols a name may use. A symbol's index is its 6-bit code in share codes, so this order is frozen. */
+export const NAME_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -';
+export const PET_NAME_MAX = 12;
+export const COOP_NAME_MAX = 16;
+
+/** Fold accents, drop anything outside NAME_CHARSET, tidy spaces and cut to `max`. May return ''. */
+export function sanitizeName(input: string, max: number): string {
+  let kept = '';
+  for (const ch of input.normalize('NFD').replace(/[̀-ͯ]/g, '')) {
+    if (NAME_CHARSET.includes(ch)) kept += ch;
+  }
+  return kept.replace(/ {2,}/g, ' ').trim().slice(0, max).trim();
+}

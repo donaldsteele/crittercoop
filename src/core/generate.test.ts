@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BASIC_FOOD_ID, FOODS, TRAITS, getSpecies } from '../data';
 import { rollChild, rollPet, shortIdOf } from './generate';
+import { sanitizeName } from './names';
 import type { Egg, Origin, ParentRef } from './types';
 
 const origin: Origin = { coopId: 'c0ffee00', coopName: 'Test Coop', how: 'hatched' };
@@ -37,6 +38,7 @@ describe('rollPet', () => {
       expect(pet.coopAgeMs).toBe(0);
       expect(pet.careScore).toBe(0);
       expect(pet.bornAt).toBe(1000);
+      expect(sanitizeName(pet.name, 12)).toBe(pet.name);
     }
   });
 

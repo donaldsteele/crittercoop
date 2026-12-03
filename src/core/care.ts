@@ -45,7 +45,7 @@ export function feed(entry: PetEntry, foodId: number, now: number): CareResult {
       'hunger', 'love',
     );
   }
-  return applyCare(e, now, { ...needs, hunger: needs.hunger + food.hunger }, 'hunger', 'yum');
+  return applyCare(e, now, { ...needs, hunger: needs.hunger + food.hunger, fun: needs.fun + food.fun }, 'hunger', 'yum');
 }
 
 export function pat(entry: PetEntry, now: number): CareResult {

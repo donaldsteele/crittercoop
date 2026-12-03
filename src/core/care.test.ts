@@ -39,6 +39,12 @@ describe('feed', () => {
     expect(r.reaction).toBe('yum');
     expect(r.entry.life.needs.hunger).toBe(70);
   });
+  it('plain special food also adds its own fun, chow adds none', () => {
+    const special = feed(entry(), 2, T0);
+    expect(special.reaction).toBe('yum');
+    expect(special.entry.life.needs).toEqual({ hunger: 95, fun: 48, energy: 80 });
+    expect(feed(entry(), 0, T0).entry.life.needs.fun).toBe(40);
+  });
   it('hated food gives yuck and changes nothing', () => {
     const e = entry();
     const r = feed(e, 1, T0);

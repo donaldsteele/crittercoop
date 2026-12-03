@@ -12,7 +12,7 @@ import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { App } from '../App';
 import { navigate } from '../router';
-import { PENDING_SPAR_KEY } from '../sharing';
+import { LOCKED_SPAR_KEY, PENDING_SPAR_KEY } from '../sharing';
 import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
 
 const fake = vi.hoisted(() => ({
@@ -44,6 +44,7 @@ beforeEach(async () => {
   resetSaveStore();
   await clear(saveStore());
   sessionStorage.clear();
+  localStorage.clear();
   location.hash = '';
 });
 
@@ -258,7 +259,93 @@ describe('SparScreen', () => {
   });
 });
 
+describe('locked friend plans', () => {
+  it('a lock survives leaving the screen, and Start over drops it', async () => {
+    const { id } = await bootWithCoop();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    const link = await lockFriendPlan();
+    expect(JSON.parse(localStorage.getItem(LOCKED_SPAR_KEY)!).petId).toBe(id);
+    navigate(`#/pet/${id}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Spar' }));
+    expect((await screen.findByTestId('spar-link')).textContent!.trim()).toBe(link);
+    fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    expect(localStorage.getItem(LOCKED_SPAR_KEY)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Lock plan' })).toBeTruthy();
+  });
+
+  it("opening the friend's link after locking watches the same fight with the locked plan", async () => {
+    const { id } = await bootWithCoop();
+    const friend = friendSparCode();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    const link = await lockFriendPlan();
+    const mine = decodeAnyCode(extractLink(link)!.code);
+    if (!mine.ok || mine.kind !== 'spar') throw new Error('bad own code');
+
+    navigate(`#/spar/${friend.code}`); // the camera app opened the friend's QR
+    fireEvent.click(await screen.findByRole('button', { name: /Watch with your locked plan/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
+    expect(coop.value!.sparSeen).toEqual([simulateSpar(mine.payload, friend.payload).key]);
+    expect(localStorage.getItem(LOCKED_SPAR_KEY)).toBeNull();
+    expect(screen.queryByText(/so they can watch too/)).toBeNull();
+  });
+
+  it('picking a different plan warns that the friend saw another fight', async () => {
+    const { id } = await bootWithCoop();
+    const friend = friendSparCode();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    await lockFriendPlan();
+    navigate(`#/spar/${friend.code}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick a different plan' }));
+    expect(screen.getByText('This starts a different fight from the one your friend saw.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText(`Pick a pet to spar with ${friend.pet.name}`)).toBeTruthy();
+  });
+
+  it('forgets a lock older than 30 minutes', async () => {
+    const { id, env } = await bootWithCoop();
+    const friend = friendSparCode();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    await lockFriendPlan();
+    env.advance(31 * 60_000);
+    navigate(`#/spar/${friend.code}`);
+    expect(await screen.findByText(`Pick a pet to spar with ${friend.pet.name}`)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Watch with your locked plan/ })).toBeNull();
+    expect(localStorage.getItem(LOCKED_SPAR_KEY)).toBeNull();
+  });
+
+  it("refuses a friend's code already used in another fight", async () => {
+    const { id } = await bootWithCoop();
+    const friend = friendSparCode();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    await lockFriendPlan();
+    pasteLink(friend.code);
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Rematch' }));
+    await lockFriendPlan();
+    pasteLink(friend.code);
+    expect(await screen.findByText("You've already sparred with this code. Swap new codes for a rematch.")).toBeTruthy();
+    expect(coop.value!.sparSeen).toHaveLength(1);
+  });
+});
+
 describe('SparLinkScreen', () => {
+  it('a pet code opened on #/spar/ points to Adopt', async () => {
+    await bootWithCoop();
+    const { coop: c, env } = friendCoop();
+    const code = makeShare(c, Object.keys(c.pets)[0]!, 'copy', env).code;
+    navigate(`#/spar/${code}`);
+    render(<App />);
+    expect(screen.getByText("That's a pet code. Open it from Adopt.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Adopt' }));
+    await waitFor(() => expect(location.hash).toBe(`#/adopt/${code}`));
+  });
+
   it('fights from a link and then shows your code for the friend', async () => {
     const { pet } = await bootWithCoop();
     const friend = friendSparCode();

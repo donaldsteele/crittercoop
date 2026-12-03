@@ -57,6 +57,11 @@ const rested = (c: CoopState, at = T0): CoopState => ({
   ...c, pets: { ...c.pets, [MINE]: { ...c.pets[MINE]!, life: { ...c.pets[MINE]!.life, updatedAt: at, needs: { hunger: 100, fun: 50, energy: 80 } } } },
 });
 
+/** `coop` with one pet's life changed. */
+const patch = (coop: CoopState, id: PetId, life: Partial<CoopState['pets'][string]['life']>): CoopState => ({
+  ...coop, pets: { ...coop.pets, [id]: { ...coop.pets[id]!, life: { ...coop.pets[id]!.life, ...life } } },
+});
+
 function apply(coop: CoopState, env: Env, input: Parameters<typeof applySpar>[1]) {
   const r = applySpar(coop, input, env);
   if (!r.ok) throw new Error(r.error);
@@ -193,17 +198,38 @@ describe('applySpar', () => {
     expect(apply(first.coop, env, { mode: 'friend', mine: theirs, theirs: mine }).repeat).toBe(true);
   });
 
-  it('refuses tired or sleeping pets, in practice too', () => {
+  it('solo modes refuse tired or sleeping pets at Start', () => {
+    const { coop, env } = setup();
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const b = makeSparPayload(coop, MATE, PLAN, env);
+    expect(applySpar(patch(coop, MATE, { sleeping: true }), { mode: 'practice', mine, theirs: b, myOtherPetId: MATE }, env)).toEqual({ ok: false, error: 'asleep' });
+    expect(applySpar(patch(coop, MINE, { needs: { hunger: 100, fun: 100, energy: 5 } }), { mode: 'practice', mine, theirs: b, myOtherPetId: MATE }, env)).toEqual({ ok: false, error: 'tired' });
+  });
+
+  it('friend mode checked energy and sleep at Lock: a pet that tired since still fights, energy floored at 0', () => {
     const { coop, env, fr } = setup();
     const mine = makeSparPayload(coop, MINE, PLAN, env);
     const theirs = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
-    const patch = (id: PetId, life: Partial<CoopState['pets'][string]['life']>): CoopState => ({
-      ...coop, pets: { ...coop.pets, [id]: { ...coop.pets[id]!, life: { ...coop.pets[id]!.life, ...life } } },
-    });
-    expect(applySpar(patch(MINE, { needs: { hunger: 100, fun: 100, energy: 5 } }), { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'tired' });
-    expect(applySpar(patch(MINE, { sleeping: true }), { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'asleep' });
-    const b = makeSparPayload(coop, MATE, PLAN, env);
-    expect(applySpar(patch(MATE, { sleeping: true }), { mode: 'practice', mine, theirs: b, myOtherPetId: MATE }, env)).toEqual({ ok: false, error: 'asleep' });
+    const tired = apply(patch(coop, MINE, { needs: { hunger: 100, fun: 100, energy: 5 } }), env, { mode: 'friend', mine, theirs });
+    expect(tired.coop.pets[MINE]!.life.needs.energy).toBe(0);
+    expect(apply(patch(coop, MINE, { sleeping: true }), env, { mode: 'friend', mine, theirs }).repeat).toBe(false);
+    // Still refused: a pet that left the Coop or is gone.
+    expect(applySpar(patch(coop, MINE, { place: 'meadow' }), { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'in-meadow' });
+    const { [MINE]: _gone, ...rest } = coop.pets;
+    expect(applySpar({ ...coop, pets: rest }, { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'no-pet' });
+  });
+
+  it("friend mode refuses a friend's code already used in another fight, but replays the exact same fight", () => {
+    const { coop, env, fr } = setup();
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const theirs = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    const first = apply(coop, env, { mode: 'friend', mine, theirs });
+    const fresh = makeSparPayload(first.coop, MINE, PLAN, env);
+    expect(applySpar(first.coop, { mode: 'friend', mine: fresh, theirs }, env)).toEqual({ ok: false, error: 'used-code' });
+    expect(apply(first.coop, env, { mode: 'friend', mine, theirs }).repeat).toBe(true);
+    // A new code from the friend is fine.
+    const next = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    expect(apply(first.coop, env, { mode: 'friend', mine: fresh, theirs: next }).repeat).toBe(false);
   });
 
   it('rivals: friend upserts by pet id with the latest code, capped at 12', () => {

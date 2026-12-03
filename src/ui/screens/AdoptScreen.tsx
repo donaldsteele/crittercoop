@@ -4,8 +4,8 @@ import { extractLink } from '../../core/sharecode';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { QrScanner } from '../components/QrScanner';
+import { SparCodeNotice } from '../components/sparParts';
 import { navigate } from '../router';
-import { SparCodeNotice } from './AdoptLinkScreen';
 
 const NO_CAMERA = 'Camera not available. Paste the link instead.';
 const NOT_A_LINK = "That doesn't look like a Critter Coop link.";

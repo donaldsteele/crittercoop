@@ -1,6 +1,8 @@
 import { useRef, useState } from 'preact/hooks';
 import { sfx } from '../audio/sfx';
-import { shareUrl, sparUrl } from '../core/sharecode';
+import { decodeAnyCode, shareUrl, sparUrl } from '../core/sharecode';
+import type { SparPayload } from '../core/sharecode';
+import type { CoopState, PetId } from '../core/types';
 
 /** The share code someone opened before they had a coop, kept through onboarding. */
 export const PENDING_ADOPT_KEY = 'crittercoop.pendingAdopt';
@@ -90,4 +92,53 @@ export function useCopyLink<T extends HTMLElement>(link: string) {
     setStatus(ok ? 'Link copied!' : 'Copy the selected link.');
   };
   return { ref, status, copy };
+}
+
+/** Your locked friend-spar code, kept so a reload or the camera opening a friend's link can't lose it. */
+export const LOCKED_SPAR_KEY = 'crittercoop.lockedSpar';
+/** A lock older than this is forgotten. */
+export const LOCKED_SPAR_TTL_MS = 30 * 60_000;
+
+export interface LockedSpar { code: string; petId: PetId; lockedAt: number }
+
+export function saveLockedSpar(lock: LockedSpar): void {
+  try {
+    localStorage.setItem(LOCKED_SPAR_KEY, JSON.stringify(lock));
+  } catch {
+    /* storage blocked: the lock lasts only while this screen is open */
+  }
+}
+
+export function clearLockedSpar(): void {
+  try {
+    localStorage.removeItem(LOCKED_SPAR_KEY);
+  } catch {
+    /* storage blocked: nothing was saved */
+  }
+}
+
+/**
+ * The saved lock, if it is fresh, decodes, and belongs to a pet of this coop. A stale or unusable lock is
+ * forgotten.
+ */
+export function loadLockedSpar(coop: CoopState, now: number): (LockedSpar & { payload: SparPayload }) | null {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(LOCKED_SPAR_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const lock = JSON.parse(raw) as Partial<LockedSpar>;
+    if (typeof lock.code !== 'string' || typeof lock.petId !== 'string' || typeof lock.lockedAt !== 'number') throw new Error('bad lock');
+    if (now - lock.lockedAt > LOCKED_SPAR_TTL_MS) throw new Error('expired');
+    const d = decodeAnyCode(lock.code);
+    if (!d.ok || d.kind !== 'spar' || d.payload.senderCoopId !== coop.coopId || d.payload.pet.id !== lock.petId) throw new Error('not ours');
+    if (!coop.pets[lock.petId]) throw new Error('no pet');
+    return { code: lock.code, petId: lock.petId, lockedAt: lock.lockedAt, payload: d.payload };
+  } catch {
+    clearLockedSpar();
+    return null;
+  }
 }

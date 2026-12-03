@@ -348,3 +348,21 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .spar-rounds li span.scored { font-weight: 700; opacity: 1; }
 .spar-rewards { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .reward { padding: 4px 12px; font-weight: 700; color: var(--deep-plum); background: var(--butter); }
+.locked-watch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 88px;
+  padding: 12px;
+  border: 0;
+  font: inherit;
+  color: var(--cream);
+  background: var(--plum);
+  cursor: pointer;
+}
+.locked-watch strong { font-size: 18px; text-transform: uppercase; letter-spacing: 1px; }
+.locked-watch:active:not(:disabled) { transform: translateY(2px); }
+.locked-watch:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.locked-plan { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.locked-plan .pixel-canvas.move-icon { width: 32px; height: 32px; padding: 2px; background: var(--cream); }

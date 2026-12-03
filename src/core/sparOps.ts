@@ -100,6 +100,10 @@ function upsertRival(
   return list.sort((a, b) => b.lastAt - a.lastAt).slice(0, TUNING.rivalsMax);
 }
 
+/**
+ * Simulate and apply a fight once. Errors: a SparRefusal, 'own-code', 'bad-opponent' (practice) or 'used-code'
+ * (friend: their code was already used in a different fight). An exact repeat replays and changes nothing.
+ */
 export function applySpar(
   coop: CoopState,
   input: { mode: SparMode; mine: SparPayload; theirs: SparPayload; myOtherPetId?: PetId; theirCode?: string },
@@ -126,9 +130,16 @@ export function applySpar(
   } else if (theirs.senderCoopId === coop.coopId) {
     return { ok: false, error: 'own-code' };
   }
+  if (mode === 'friend') {
+    // A friend's code belongs to one fight: a new fight with it would differ from what the friend saw.
+    const theirNonce = (theirs.nonce >>> 0).toString(16).padStart(8, '0');
+    if ((coop.sparSeen ?? []).some((k) => k.split(':').includes(theirNonce))) return { ok: false, error: 'used-code' };
+  }
   for (const id of myIds) {
     const c = canSpar(coop, id, now);
-    if (!c.ok) return { ok: false, error: c.reason };
+    // Energy and sleep were checked at Lock for a friend fight (spec §11); the pet must still be in the Coop.
+    const atLock = mode === 'friend' && !c.ok && (c.reason === 'tired' || c.reason === 'asleep');
+    if (!c.ok && !atLock) return { ok: false, error: c.reason };
   }
 
   const ribbon = mode !== 'practice' && won;

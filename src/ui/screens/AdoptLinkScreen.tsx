@@ -7,6 +7,7 @@ import type { CoopState } from '../../core/types';
 import { isIosSafari, isStandalone } from '../../platform/install';
 import { HomeScreenPanel } from '../components/HomeScreenPanel';
 import { NavBar } from '../components/NavBar';
+import { SparCodeNotice } from '../components/sparParts';
 import { PetPreviewCard } from '../components/PetPreviewCard';
 import { UpdateButton } from '../components/UpdateButton';
 import { PixelButton } from '../components/PixelButton';
@@ -49,16 +50,6 @@ function AdoptAction({ payload }: { payload: SharePayload }) {
       </PixelButton>
       {error && <p role="alert">{error}</p>}
     </>
-  );
-}
-
-/** A spar code opened from Adopt: it can't be adopted, so point to Spar. */
-export function SparCodeNotice({ code }: { code: string }) {
-  return (
-    <div class="stack">
-      <p role="alert">That's a spar code. Open it from Spar.</p>
-      <PixelButton onClick={() => navigate(`#/spar/${code}`)}>Open in Spar</PixelButton>
-    </div>
   );
 }
 

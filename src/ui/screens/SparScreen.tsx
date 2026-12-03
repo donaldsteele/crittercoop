@@ -1,127 +1,26 @@
-import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import { createRng } from '../../core/rng';
 import { advance } from '../../core/needs';
-import { MOVES, decodeAnyCode, encodeSparCode, extractLink } from '../../core/sharecode';
-import type { Move, Plan, SparPayload } from '../../core/sharecode';
-import { pickPlan } from '../../core/spar';
-import type { SparResult } from '../../core/spar';
+import { decodeAnyCode, encodeSparCode, extractLink } from '../../core/sharecode';
+import type { Plan, SparPayload } from '../../core/sharecode';
 import { applySpar, canSpar, checkFriendCode, makeSparPayload, opponentPayload } from '../../core/sparOps';
 import type { SparMode } from '../../core/sparOps';
-import type { CoopState, OpResult, Pet, PetId } from '../../core/types';
+import type { CoopState, PetId } from '../../core/types';
 import { getSpecies } from '../../data';
-import { drawSparIcon } from '../../render/sparArt';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
-import { PixelCanvas } from '../components/PixelCanvas';
-import { QrCode } from '../components/QrCode';
 import { QrScanner } from '../components/QrScanner';
 import { SparFight } from '../components/SparFight';
 import { SparResultCard } from '../components/SparResultCard';
-import type { SparOutcome } from '../components/SparResultCard';
-import { UpdateButton } from '../components/UpdateButton';
+import { CANT_SPAR, MessageLine, PlanPicker, SparCodePanel, runSpar, sparErrorText } from '../components/sparParts';
+import type { Fight, Message } from '../components/sparParts';
 import { navigate } from '../router';
-import { sparLink, useCopyLink } from '../sharing';
-import { MOVE_NAMES, friendCodeText, refusalText } from '../sparText';
-import { gameEnv, now, runOp } from '../state';
+import { clearLockedSpar, loadLockedSpar, saveLockedSpar } from '../sharing';
+import { friendCodeText, refusalText } from '../sparText';
+import { gameEnv, now } from '../state';
 
 const NO_CAMERA = 'Camera not available. Paste the link instead.';
 const NOT_A_LINK = "That doesn't look like a Critter Coop link.";
-const CANT_SPAR = "Couldn't spar right now. Try again.";
-
-export interface Fight { result: SparResult; mySide: 'a' | 'b'; outcome: SparOutcome }
-export type Message = { text: string; newer?: boolean };
-
-/** Run a spar through runOp; on success, the fight to play. */
-export async function runSpar(
-  build: (c: CoopState, env: ReturnType<typeof gameEnv>) => OpResult<Omit<Fight, 'outcome'> & SparOutcome>,
-): Promise<{ ok: true; fight: Fight } | { ok: false; error: string }> {
-  const r = await runOp(build);
-  if (!r.ok) return r;
-  const { result, mySide, won, repeat, rewardFood, ribbon } = r;
-  return { ok: true, fight: { result, mySide, outcome: { won, repeat, ribbon, ...(rewardFood === undefined ? {} : { rewardFood }) } } };
-}
-
-/** An error from a spar op, in words. */
-export function sparErrorText(name: string, error: string): Message {
-  if (error === 'own-code') return friendCodeText('own-code');
-  if (error === 'asleep' || error === 'tired' || error === 'in-meadow' || error === 'no-pet') return { text: refusalText(name, error) };
-  return { text: CANT_SPAR };
-}
-
-export function MessageLine({ message }: { message: Message | null }) {
-  if (!message) return null;
-  return (
-    <div class="stack">
-      <p role="alert">{message.text}</p>
-      {message.newer && <UpdateButton />}
-    </div>
-  );
-}
-
-function MoveIcon({ move, label }: { move: Move; label: string }) {
-  return <PixelCanvas width={8} height={8} label={label} class="move-icon" draw={(ctx) => drawSparIcon(ctx, move, 0, 0, 1)} />;
-}
-
-/** Three round slots, each cycling Pounce → Guard → Trick, plus "Let <name> decide". Locked plans only show. */
-export function PlanPicker({ pet, plan, onChange }: { pet: Pet; plan: Plan; onChange?: (plan: Plan) => void }) {
-  const cycle = (i: number): void => {
-    if (!onChange) return;
-    sfx.play('tap');
-    const next = [...plan] as Plan;
-    next[i] = MOVES[(MOVES.indexOf(plan[i]!) + 1) % MOVES.length]!;
-    onChange(next);
-  };
-  const decide = (): void => {
-    sfx.play('tap');
-    onChange?.(pickPlan(pet, createRng(gameEnv().randomU32())));
-  };
-  return (
-    <section class="panel notch stack" aria-label="Your plan">
-      <h3>{onChange ? 'Plan' : 'Plan locked'}</h3>
-      <div class="plan-slots">
-        {plan.map((m, i) =>
-          onChange ? (
-            <button key={i} type="button" class="plan-slot notch" aria-label={`Round ${i + 1}: ${MOVE_NAMES[m]}`} onClick={() => cycle(i)}>
-              <span class="plan-round">Round {i + 1}</span>
-              <MoveIcon move={m} label="" />
-              <span class="plan-move">{MOVE_NAMES[m]}</span>
-            </button>
-          ) : (
-            <div key={i} class="plan-slot locked notch" aria-label={`Round ${i + 1}: ${MOVE_NAMES[m]}`}>
-              <span class="plan-round">Round {i + 1}</span>
-              <MoveIcon move={m} label="" />
-              <span class="plan-move">{MOVE_NAMES[m]}</span>
-            </div>
-          ),
-        )}
-      </div>
-      {onChange && (
-        <PixelButton variant="plain" onClick={decide}>
-          Let {pet.name} decide
-        </PixelButton>
-      )}
-    </section>
-  );
-}
-
-/** Your spar code as a QR, with the link and Copy link. */
-export function SparCodePanel({ code, children }: { code: string; children?: ComponentChildren }) {
-  const link = sparLink(code);
-  const { ref, status, copy } = useCopyLink<HTMLParagraphElement>(link);
-  return (
-    <section class="panel notch stack">
-      {children}
-      <QrCode text={link} label="Your spar QR code" />
-      <p class="share-link notch" data-testid="spar-link" ref={ref}>
-        {link}
-      </p>
-      <PixelButton onClick={() => void copy()}>Copy link</PixelButton>
-      {status && <p role="status">{status}</p>}
-    </section>
-  );
-}
 
 /** Scan friend (in-app camera) or Paste link; hands the scanned or pasted text on. */
 function FriendCodeInput({ onCode }: { onCode: (text: string) => void }) {
@@ -246,7 +145,11 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
   const stored = c.pets[petId];
   const [plan, setPlan] = useState<Plan>(['pounce', 'pounce', 'pounce']);
   const [pick, setPick] = useState<Pick>({ mode: 'friend' });
-  const [phase, setPhase] = useState<Phase>({ step: 'plan' });
+  // A friend lock survives reloads and trips to other screens until it is used, dropped or 30 minutes old.
+  const [phase, setPhase] = useState<Phase>(() => {
+    const saved = loadLockedSpar(c, now());
+    return saved && saved.petId === petId ? { step: 'locked', mine: saved.payload, code: saved.code } : { step: 'plan' };
+  });
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -272,9 +175,11 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
     if (!check.ok) return fail({ text: refusalText(pet.name, check.reason) });
     try {
       const mine = makeSparPayload(c, petId, plan, gameEnv());
+      const code = encodeSparCode(mine);
+      saveLockedSpar({ code, petId, lockedAt: now() });
       sfx.play('tap');
       setMessage(null);
-      setPhase({ step: 'locked', mine, code: encodeSparCode(mine) });
+      setPhase({ step: 'locked', mine, code });
     } catch {
       fail({ text: CANT_SPAR });
     }
@@ -290,6 +195,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
     const r = await runSpar((s, env) => applySpar(s, { mode: 'friend', mine, theirs: checked.payload, theirCode: link.code }, env));
     setBusy(false);
     if (!r.ok) return fail(sparErrorText(pet.name, r.error));
+    clearLockedSpar();
     setMessage(null);
     setPhase({ step: 'fight', fight: r.fight });
   };
@@ -353,6 +259,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
         <PixelButton
           variant="plain"
           onClick={() => {
+            clearLockedSpar();
             setMessage(null);
             setPhase({ step: 'plan' });
           }}

@@ -53,6 +53,11 @@ test('two offline devices spar by link and see the same fight, then a practice s
   const aLink = (await a.getByTestId('spar-link').textContent())!.trim();
   expect(aLink).toMatch(/#\/spar\/[A-Za-z0-9_-]{20,}$/);
 
+  // The lock survives leaving the screen and coming back.
+  await a.goto(`/#/pet/${aPetId}`);
+  await a.getByRole('button', { name: 'Spar' }).click();
+  await expect(a.getByTestId('spar-link')).toHaveText(aLink);
+
   // 4. B opens A's link, picks its pet and a plan, locks and watches.
   await b.goto(aLink);
   await expect(b.getByText('From Sunny barn')).toBeVisible();
@@ -64,10 +69,10 @@ test('two offline devices spar by link and see the same fight, then a practice s
   const bResult = await readResult(b);
   await expect(b.getByText('Show your code to Sunny barn so they can watch too.')).toBeVisible();
 
-  // 5. A pastes B's link and watches the same fight.
+  // 5. A's camera opens B's link in the same tab; A watches with its locked plan.
   const bLink = (await b.getByTestId('spar-link').textContent())!.trim();
-  await a.getByLabel('Paste link').fill(bLink);
-  await a.getByRole('button', { name: 'Spar from link' }).click();
+  await a.goto(bLink);
+  await a.getByRole('button', { name: /Watch with your locked plan/ }).click();
   await expect(a.getByTestId('narration')).toBeVisible();
   await a.getByRole('button', { name: 'Skip' }).click();
   const aResult = await readResult(a);

@@ -13,18 +13,22 @@ import { PetPreviewCard } from '../components/PetPreviewCard';
 import { PixelButton } from '../components/PixelButton';
 import { SparFight } from '../components/SparFight';
 import { SparResultCard } from '../components/SparResultCard';
+import { MessageLine, MoveIcon, PlanPicker, SparCodePanel, WrongScreenNotice, runSpar, sparErrorText } from '../components/sparParts';
+import type { Fight, Message } from '../components/sparParts';
 import { navigate } from '../router';
-import { sparLink, stashPendingSpar } from '../sharing';
-import { friendCodeText, refusalText } from '../sparText';
+import { clearLockedSpar, loadLockedSpar, sparLink, stashPendingSpar } from '../sharing';
+import type { LockedSpar } from '../sharing';
+import { MOVE_NAMES, friendCodeText, refusalText } from '../sparText';
 import { gameEnv, now, onboarding } from '../state';
 import { Onboarding } from './Onboarding';
-import { MessageLine, PlanPicker, SparCodePanel, runSpar, sparErrorText } from './SparScreen';
-import type { Fight, Message } from './SparScreen';
 
+type Locked = LockedSpar & { payload: SparPayload };
 type Phase =
+  | { step: 'locked'; warn: boolean }
   | { step: 'pick' }
   | { step: 'plan'; petId: PetId }
-  | { step: 'fight' | 'result'; petId: PetId; fight: Fight; myCode: string };
+  /** `myCode` is shown for the friend after the fight; null when they already have it (a locked plan). */
+  | { step: 'fight' | 'result'; petId: PetId; fight: Fight; myCode: string | null };
 
 /** No coop yet: keep the code through onboarding; the greeting's Continue comes back here. */
 function OnboardThenSpar({ code }: { code: string }) {
@@ -32,18 +36,37 @@ function OnboardThenSpar({ code }: { code: string }) {
   return <Onboarding />;
 }
 
-/** Pick one of your Coop pets, plan, Lock: the fight plays at once, then your code is shown for the friend. */
+/**
+ * Fight the friend's code. With a plan you locked on the Spar screen (the camera opened their link), watch the
+ * same fight they saw. Otherwise pick a pet, plan and Lock: the fight plays at once, then your code is shown.
+ */
 function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPayload; theirCode: string }) {
-  const [phase, setPhase] = useState<Phase>({ step: 'pick' });
+  const [locked] = useState<Locked | null>(() => loadLockedSpar(c, now()));
+  const [phase, setPhase] = useState<Phase>(locked ? { step: 'locked', warn: false } : { step: 'pick' });
   const [plan, setPlan] = useState<Plan>(['pounce', 'pounce', 'pounce']);
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const t = now();
   const them = theirs.pet.name;
+  const card = <PetPreviewCard pet={theirs.pet} kind="spar" fromCoop={theirs.senderCoopName} />;
 
   const fail = (m: Message): void => {
     sfx.play('error');
     setMessage(m);
+  };
+
+  /** Apply the fight with `mine` and play it. */
+  const fight = async (mine: SparPayload, myCode: string | null): Promise<boolean> => {
+    setBusy(true);
+    const r = await runSpar((s, env) => applySpar(s, { mode: 'friend', mine, theirs, theirCode }, env));
+    setBusy(false);
+    if (!r.ok) {
+      fail(sparErrorText(mine.pet.name, r.error));
+      return false;
+    }
+    setMessage(null);
+    setPhase({ step: 'fight', petId: mine.pet.id, fight: r.fight, myCode });
+    return true;
   };
 
   if (phase.step === 'fight') {
@@ -57,10 +80,53 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
         onRematch={() => navigate(`#/spar/pet/${phase.petId}`)}
         onDone={() => navigate(`#/pet/${phase.petId}`)}
       >
-        <SparCodePanel code={phase.myCode}>
-          <p>Show your code to {theirs.senderCoopName} so they can watch too.</p>
-        </SparCodePanel>
+        {phase.myCode && (
+          <SparCodePanel code={phase.myCode}>
+            <p>Show your code to {theirs.senderCoopName} so they can watch too.</p>
+          </SparCodePanel>
+        )}
       </SparResultCard>
+    );
+  }
+
+  if (phase.step === 'locked' && locked) {
+    const name = c.pets[locked.petId]?.pet.name ?? locked.payload.pet.name;
+    const watch = async (): Promise<void> => {
+      if (busy) return;
+      sfx.play('tap');
+      if (await fight(locked.payload, null)) clearLockedSpar();
+    };
+    return (
+      <>
+        {card}
+        <section class="panel notch stack">
+          <button type="button" class="locked-watch notch" disabled={busy} onClick={() => void watch()}>
+            <strong>Watch with your locked plan</strong>
+            <span class="locked-plan">
+              <span>{name}</span>
+              {locked.payload.plan.map((m, i) => (
+                <MoveIcon key={i} move={m} label={`Round ${i + 1}: ${MOVE_NAMES[m]}`} />
+              ))}
+            </span>
+          </button>
+          {phase.warn ? (
+            <div class="confirm notch stack">
+              <p>This starts a different fight from the one your friend saw.</p>
+              <div class="actions two">
+                <PixelButton onClick={() => setPhase({ step: 'pick' })}>Continue</PixelButton>
+                <PixelButton variant="plain" onClick={() => setPhase({ step: 'locked', warn: false })}>
+                  Back
+                </PixelButton>
+              </div>
+            </div>
+          ) : (
+            <PixelButton variant="plain" onClick={() => setPhase({ step: 'locked', warn: true })}>
+              Pick a different plan
+            </PixelButton>
+          )}
+          <MessageLine message={message} />
+        </section>
+      </>
     );
   }
 
@@ -78,16 +144,11 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
       } catch {
         return fail(sparErrorText(pet.name, 'cannot-spar'));
       }
-      setBusy(true);
-      const r = await runSpar((s, env) => applySpar(s, { mode: 'friend', mine, theirs, theirCode }, env));
-      setBusy(false);
-      if (!r.ok) return fail(sparErrorText(pet.name, r.error));
-      setMessage(null);
-      setPhase({ step: 'fight', petId: pet.id, fight: r.fight, myCode: encodeSparCode(mine) });
+      await fight(mine, encodeSparCode(mine));
     };
     return (
       <>
-        <PetPreviewCard pet={theirs.pet} kind="spar" fromCoop={theirs.senderCoopName} />
+        {card}
         <PlanPicker pet={pet} plan={plan} onChange={setPlan} />
         <PixelButton disabled={busy} onClick={() => void lock()}>
           Lock plan
@@ -109,7 +170,7 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
   const pets = Object.values(c.pets).filter((e) => e.life.place === 'coop');
   return (
     <>
-      <PetPreviewCard pet={theirs.pet} kind="spar" fromCoop={theirs.senderCoopName} />
+      {card}
       <section class="panel notch stack">
         <h3>Pick a pet to spar with {them}</h3>
         {pets.length === 0 ? (
@@ -162,18 +223,18 @@ export function SparLinkScreen({ code, c }: { code: string; c: CoopState | null 
       <header class="screen-head">
         <h2>Spar</h2>
       </header>
-      {error || !theirs ? (
+      {!checked.ok && checked.error === 'not-spar' ? (
+        <WrongScreenNotice text={friendCodeText('not-spar').text} button="Open in Adopt" hash={`#/adopt/${code}`} />
+      ) : error || !theirs ? (
         <MessageLine message={error} />
+      ) : home ? (
+        <SparWithFriend key={code} c={home} theirs={theirs} theirCode={code} />
       ) : (
         <>
-          {!home && <PetPreviewCard pet={theirs.pet} kind="spar" fromCoop={theirs.senderCoopName} />}
-          {home ? (
-            <SparWithFriend key={code} c={home} theirs={theirs} theirCode={code} />
-          ) : (
-            <HomeScreenPanel link={sparLink(code)} onPlayHere={() => setPlayHere(true)}>
-              <p>Open Critter Coop and tap Spar → Scan.</p>
-            </HomeScreenPanel>
-          )}
+          <PetPreviewCard pet={theirs.pet} kind="spar" fromCoop={theirs.senderCoopName} />
+          <HomeScreenPanel link={sparLink(code)} onPlayHere={() => setPlayHere(true)}>
+            <p>Open Critter Coop and tap Spar → Scan.</p>
+          </HomeScreenPanel>
         </>
       )}
       {(ready || error) && <NavBar current="sparCode" />}

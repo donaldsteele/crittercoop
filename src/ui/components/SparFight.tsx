@@ -24,10 +24,24 @@ const P = 2; // canvas pixels per art pixel, as drawArena uses for an 84-high ca
 const GROUND = 64; // where the pets' feet rest
 const SPRITE = 16;
 
-/** How long each beat stays on screen. A round (reveal, clash, score, maybe an event and moments) runs about 6–8 s. */
+/** How long each beat stays on screen before a round is fitted into ROUND_MAX_MS. */
 const BEAT_MS: Record<SparBeat['kind'], number> = {
   event: 1600, reveal: 2200, moment: 1300, clash: 2200, score: 2000, finale: 2400, result: 1800,
 };
+/** A round (reveal, clash, score, maybe an event and moments) runs 6.4 s, and never more than 8 s. */
+const ROUND_MAX_MS = 8000;
+
+/** Each beat's time on screen: rounds with an event or moments are squeezed to fit ROUND_MAX_MS. */
+export function beatDurations(log: readonly SparBeat[]): number[] {
+  const ms = log.map((b) => BEAT_MS[b.kind]);
+  for (const round of [1, 2, 3]) {
+    const idx = log.flatMap((b, i) => (b.round === round ? [i] : []));
+    const total = idx.reduce((n, i) => n + ms[i]!, 0);
+    if (total > ROUND_MAX_MS) for (const i of idx) ms[i] = Math.floor((ms[i]! * ROUND_MAX_MS) / total);
+  }
+  return ms;
+}
+
 const SOUNDS: Partial<Record<SparBeat['kind'], SfxName>> = { reveal: 'whoosh', clash: 'clash', result: 'cheer' };
 
 /** A pet from a spar code, made drawable (spar pets are never stored). */
@@ -94,6 +108,7 @@ export function SparFight({ result, mySide, onDone }: Props) {
   const names = { a: result.a.pet.name, b: result.b.pet.name };
   const entries = useMemo(() => ({ a: displayEntry(result.a.pet), b: displayEntry(result.b.pet) }), [result]);
   const plan = useMemo(() => frames(result), [result]);
+  const durations = useMemo(() => beatDurations(result.log), [result]);
   const rng = useMemo(() => createRng(hash32('spar-voice', result.key)), [result]);
   const [i, setI] = useState(0);
   const [bubbles, setBubbles] = useState<Partial<Record<Side, string>>>({});
@@ -116,7 +131,7 @@ export function SparFight({ result, mySide, onDone }: Props) {
         return next;
       });
     }
-    const timer = setTimeout(() => (i + 1 < plan.length ? setI(i + 1) : done.current()), BEAT_MS[beat.kind]);
+    const timer = setTimeout(() => (i + 1 < plan.length ? setI(i + 1) : done.current()), durations[i]);
     return () => clearTimeout(timer);
   }, [i]);
 

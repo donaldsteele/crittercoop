@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import fixtureJson from '../../tests/fixtures/save.v1.json';
+import m2Json from '../../tests/fixtures/save.m2.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import type { CoopState } from '../core/types';
@@ -115,12 +116,39 @@ describe('save', () => {
     expect(coop.sparSeen).toEqual(['a:b']);
   });
 
-  it('the v1 save fixture loads unchanged', async () => {
-    const fixture: unknown = JSON.parse(JSON.stringify(fixtureJson));
-    expect(migrate(fixture)).toEqual(fixture);
+  it('the v1 save fixture loads with only the M2 defaults added', async () => {
+    const fixture = JSON.parse(JSON.stringify(fixtureJson)) as SaveFile;
+    const expected = { ...fixture, coop: { ...fixture.coop, trinkets: {}, reports: [] } };
+    expect(migrate(JSON.parse(JSON.stringify(fixtureJson)))).toEqual(expected);
+    expect('runawayArmedAt' in migrate(JSON.parse(JSON.stringify(fixtureJson))).coop).toBe(false);
     const { set } = await import('idb-keyval');
     await set('save', fixture, saveStore());
-    expect(await loadSave()).toEqual({ status: 'ok', save: fixture });
+    expect(await loadSave()).toEqual({ status: 'ok', save: expected });
+  });
+
+  it('the M2 save fixture loads unchanged', () => {
+    const m2: unknown = JSON.parse(JSON.stringify(m2Json));
+    expect(migrate(m2)).toEqual(m2);
+  });
+
+  it('migrate keeps M2 data that is already there', () => {
+    const m2 = JSON.parse(JSON.stringify(m2Json)) as SaveFile;
+    const kept = migrate(JSON.parse(JSON.stringify(m2)));
+    expect(kept.coop.runawayArmedAt).toBe(m2.coop.runawayArmedAt);
+    expect(kept.coop.trinkets).toEqual(m2.coop.trinkets);
+    expect(kept.coop.reports).toEqual(m2.coop.reports);
+    expect(Object.values(kept.coop.pets).filter((e) => e.life.away)).toHaveLength(2);
+    expect(kept.coop.eggs.some((e) => e.foundIn !== undefined)).toBe(true);
+  });
+
+  it('runawayArmedAt, trinkets, reports and away survive writeSave then loadSave', async () => {
+    const m2 = JSON.parse(JSON.stringify(m2Json)) as SaveFile;
+    expect(m2.coop.runawayArmedAt).toBeDefined();
+    expect(await writeSave(m2.coop, 0, 5)).toEqual({ ok: true, revision: 1 });
+    const loaded = await loadSave();
+    if (loaded.status !== 'ok') throw new Error(loaded.status);
+    expect(loaded.save.coop).toEqual(m2.coop);
+    expect(loaded.save.coop.runawayArmedAt).toBe(m2.coop.runawayArmedAt);
   });
 });
 
@@ -134,6 +162,26 @@ describe('migrate validates every field', () => {
   };
   const firstPet = (s: Raw): Raw => Object.values(s.coop.pets as Record<string, Raw>)[0]!;
   const firstEgg = (s: Raw): Raw => (s.coop.eggs as Raw[])[0]!;
+
+  const m2Pets = (s: Raw): Raw[] => Object.values(s.coop.pets as Record<string, Raw>);
+  const awayPet = (s: Raw): Raw => m2Pets(s).find((e) => e.life.away?.kind === 'explore')!;
+  const m2cases: [string, (s: Raw) => void][] = [
+    ["away kind 'swim'", (s) => { awayPet(s).life.away.kind = 'swim'; }],
+    ['away endsAt before startedAt', (s) => { const a = awayPet(s).life.away; a.endsAt = a.startedAt - 1; }],
+    ['away step text 5', (s) => { awayPet(s).life.away.steps[0].text = 5; }],
+    ['away step at beyond the trip', (s) => { const a = awayPet(s).life.away; a.steps[0].at = a.endsAt - a.startedAt + 1; }],
+    ['away step kind unknown', (s) => { awayPet(s).life.away.steps[0].kind = 'dance'; }],
+    ['away fearHit missing', (s) => { delete awayPet(s).life.away.fearHit; }],
+    ['loot food count -1', (s) => { awayPet(s).life.away.loot.foods[1] = -1; }],
+    ["loot food key 'x'", (s) => { awayPet(s).life.away.loot.foods.x = 1; }],
+    ['loot eggSpeciesId 300', (s) => { awayPet(s).life.away.loot.eggSpeciesId = 300; }],
+    ["trinkets value 'x'", (s) => { s.coop.trinkets[1] = 'x'; }],
+    ['reports not an array', (s) => { s.coop.reports = {}; }],
+    ['report seen missing', (s) => { delete s.coop.reports[0].seen; }],
+    ['report petName empty', (s) => { s.coop.reports[0].petName = ''; }],
+    ['egg foundIn 300', (s) => { s.coop.eggs.find((e: Raw) => e.foundIn !== undefined).foundIn = 300; }],
+    ["runawayArmedAt 'soon'", (s) => { s.coop.runawayArmedAt = 'soon'; }],
+  ];
 
   const cases: [string, (s: Raw) => void][] = [
     ['pet id not hex12', (s) => { firstPet(s).pet.id = 'xyz'; }],
@@ -175,6 +223,12 @@ describe('migrate validates every field', () => {
     ['savedAt not finite', (s) => { s.savedAt = null; }],
   ];
 
+  it.each(m2cases)('M2: %s is invalid', (_name, change) => {
+    const s = JSON.parse(JSON.stringify(m2Json)) as Raw;
+    change(s);
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
   it.each(cases)('%s is invalid', (_name, change) => {
     expect(() => migrate(broken(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
@@ -186,6 +240,6 @@ describe('migrate validates every field', () => {
       e.life.lastPatAt = 5;
       s.coop.settings.lastBackupAt = 9;
     });
-    expect(migrate(ok)).toEqual(ok);
+    expect(migrate(ok)).toEqual({ ...ok, coop: { ...ok.coop, trinkets: {}, reports: [] } });
   });
 });

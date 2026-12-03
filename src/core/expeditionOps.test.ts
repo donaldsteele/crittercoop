@@ -199,6 +199,7 @@ describe('returns', () => {
     expect(life.needs.fun).toBeCloseTo(100 - 5 / 60);
     // Hunger: half rate for the 3 hours, normal rate for the last minute.
     expect(life.needs.hunger).toBeCloseTo(100 - 6 * 0.5 * 3 - 6 / 60);
+    expect(Object.keys(exp.loot.foods).length).toBeGreaterThan(0);
     const ids = new Set([...Object.keys(coop.inventory), ...Object.keys(exp.loot.foods)].map(Number));
     for (const id of ids) expect(after.inventory[id] ?? 0).toBe((coop.inventory[id] ?? 0) + (exp.loot.foods[id] ?? 0));
     if (exp.loot.trinketId !== undefined) expect(after.trinkets).toEqual({ [exp.loot.trinketId]: 1 });

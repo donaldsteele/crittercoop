@@ -5,16 +5,17 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FEARS, TRAITS, getSpecies } from '../src/data';
+import { FEARS, TRAITS, TUNING, getSpecies } from '../src/data';
 import { rollPet, shortIdOf } from '../src/core/generate';
 import { adopt, newCoop, tick } from '../src/core/coop';
+import { markReportSeen, startExpedition, startSearch } from '../src/core/expeditionOps';
 import { testEnv } from '../src/core/env';
 import type { SaveFile } from '../src/store/save';
 import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from '../src/core/sharecode';
 import type { Plan, SharePayload, SparPayload } from '../src/core/sharecode';
 import { simulateSpar } from '../src/core/spar';
 import type { SparResult } from '../src/core/spar';
-import type { Origin, ParentRef, Pet } from '../src/core/types';
+import type { CoopState, Origin, ParentRef, Pet } from '../src/core/types';
 
 // ---- shared helpers -------------------------------------------------------------------------
 
@@ -271,6 +272,70 @@ function sparM2(): SparFixture[] {
   ];
 }
 
+// ---- save file M2 ---------------------------------------------------------------------------
+
+/** One try at the M2 save, driven by real ops with env seed `seed`; null unless the first trip found a trinket and an egg. */
+function tryM2(seed: number): SaveFile | null {
+  const env = testEnv(FIXED_NOW - 60 * HOUR_MS, seed);
+  const created = newCoop('Sun barn', env);
+  if (!created.ok) throw new Error(created.error);
+  env.advance(TUNING.hatchMs);
+  let coop: CoopState = tick(created.coop, env).coop;
+  for (const [i, sp] of [[1, 2], [2, 3]] as const) {
+    const friend = rollPet({
+      id: `f00dfeedca0${i}`, speciesId: sp, seed: 70 + i, now: FIXED_NOW - 80 * HOUR_MS,
+      origin: hatchedIn('abcdef12', 'Mossy Hollow'), name: i === 1 ? 'Biscuit' : 'Noodle',
+    });
+    const r = adopt(coop, { kind: 'copy', pet: friend, senderCoopId: 'abcdef12', senderCoopName: 'Mossy Hollow' }, env);
+    if (!r.ok) throw new Error(r.error);
+    coop = r.coop;
+  }
+  const [a, b, c] = Object.keys(coop.pets);
+  if (!a || !b || !c) throw new Error('M2 save fixture needs three pets');
+
+  // Pet a: a finished Mossy Woods trip, its report read. It must bring back a trinket and an egg.
+  const trip = startExpedition(coop, a, 1, env);
+  if (!trip.ok) return null;
+  const away = trip.coop.pets[a]!.life.away!;
+  if (away.loot.trinketId === undefined || away.loot.eggSpeciesId === undefined) return null;
+  env.advance(away.endsAt - env.now() + 60_000);
+  coop = tick(trip.coop, env).coop;
+  const seen = markReportSeen(coop, coop.reports![0]!.id);
+  if (!seen.ok) throw new Error(seen.error);
+  coop = seen.coop;
+
+  // Pet c heads for the Crystal Caves and pet b, which ran away, is being searched for: both still out at FIXED_NOW.
+  env.advance(FIXED_NOW - HOUR_MS / 2 - env.now());
+  const c0 = coop.pets[c]!;
+  const rested = { ...c0.life, needs: { hunger: 100, fun: 100, energy: 100 }, updatedAt: env.now(), sleeping: false };
+  coop = { ...coop, pets: { ...coop.pets, [c]: { ...c0, life: rested } } };
+  const caves = startExpedition(coop, c, 2, env);
+  if (!caves.ok) return null;
+  coop = caves.coop;
+  const b0 = coop.pets[b]!;
+  coop = { ...coop, pets: { ...coop.pets, [b]: { ...b0, life: { ...b0.life, ranAwayAt: FIXED_NOW - HOUR_MS } } } };
+  const search = startSearch(coop, b, env);
+  if (!search.ok) throw new Error(search.error);
+  coop = search.coop;
+  if (coop.pets[c]!.life.away!.endsAt <= FIXED_NOW || coop.pets[b]!.life.away!.endsAt <= FIXED_NOW) return null;
+  return { schema: 1, revision: 9, savedAt: FIXED_NOW, coop };
+}
+
+function saveM2(): SaveFile {
+  for (let seed = 1; seed <= 5000; seed++) {
+    const save = tryM2(seed);
+    if (!save) continue;
+    const { coop } = save;
+    const complete =
+      coop.runawayArmedAt !== undefined && (coop.reports ?? []).length === 1 && coop.reports![0]!.seen &&
+      Object.keys(coop.trinkets ?? {}).length === 1 && coop.eggs.some((e) => e.foundIn !== undefined) &&
+      Object.values(coop.pets).some((e) => e.life.away?.kind === 'explore') &&
+      Object.values(coop.pets).some((e) => e.life.away?.kind === 'search' && e.life.ranAwayAt !== undefined);
+    if (complete) return save;
+  }
+  throw new Error('no seed gives the M2 save fixture its content');
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 // The v1 files are frozen: they are only ever created, never rewritten.
@@ -279,3 +344,4 @@ writeFrozen('tests/fixtures/save.v1.json', saveV1());
 writeFrozen('tests/fixtures/spar.v1.json', sparV1());
 writeFixture('tests/fixtures/sharecodes.m2.json', shareCodesM2());
 writeFixture('tests/fixtures/spar.m2.json', sparM2());
+writeFixture('tests/fixtures/save.m2.json', saveM2());

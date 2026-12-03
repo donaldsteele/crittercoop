@@ -1,0 +1,350 @@
+{
+  "schema": 1,
+  "revision": 9,
+  "savedAt": 1773500940000,
+  "coop": {
+    "coopId": "b9d51aa2",
+    "coopName": "Sun barn",
+    "createdAt": 1773284940000,
+    "pets": {
+      "a3eef5cd8dd8": {
+        "pet": {
+          "id": "a3eef5cd8dd8",
+          "name": "Ziggy",
+          "seed": 4250839158,
+          "genes": {
+            "speciesId": 1,
+            "formId": 3,
+            "patternId": 1,
+            "size": "normal",
+            "traits": [
+              9,
+              2
+            ],
+            "favFood": 6,
+            "hatedFood": 10,
+            "favGame": 3,
+            "fear": 2,
+            "habit": 3,
+            "speech": 6,
+            "quirk": 1
+          },
+          "stats": {
+            "brawn": 26,
+            "speed": 38,
+            "wits": 20,
+            "charm": 27
+          },
+          "stage": "baby",
+          "bornAt": 1773285540000,
+          "coopAgeMs": 960000,
+          "careScore": 0,
+          "origin": {
+            "coopId": "b9d51aa2",
+            "coopName": "Sun barn",
+            "how": "hatched"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 99.15,
+            "fun": 99.9,
+            "energy": 99.56366666666666
+          },
+          "place": "coop",
+          "updatedAt": 1773286500000,
+          "lastCareAt": 1773286440000,
+          "sleeping": false
+        }
+      },
+      "f00dfeedca01": {
+        "pet": {
+          "id": "f00dfeedca01",
+          "name": "Biscuit",
+          "seed": 71,
+          "genes": {
+            "speciesId": 2,
+            "formId": 2,
+            "patternId": 1,
+            "size": "normal",
+            "traits": [
+              16,
+              3
+            ],
+            "favFood": 2,
+            "hatedFood": 9,
+            "favGame": 1,
+            "fear": 6,
+            "habit": 2,
+            "speech": 4,
+            "quirk": 1
+          },
+          "stats": {
+            "brawn": 37,
+            "speed": 19,
+            "wits": 37,
+            "charm": 24
+          },
+          "stage": "baby",
+          "bornAt": 1773212940000,
+          "coopAgeMs": 960000,
+          "careScore": 0,
+          "origin": {
+            "coopId": "abcdef12",
+            "coopName": "Mossy Hollow",
+            "how": "copy"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 78.4,
+            "fun": 78.8,
+            "energy": 78.93333333333334
+          },
+          "place": "coop",
+          "updatedAt": 1773499140000,
+          "lastCareAt": 1773285540000,
+          "sleeping": false,
+          "ranAwayAt": 1773497340000,
+          "away": {
+            "id": "15c3e2889e2c",
+            "kind": "search",
+            "placeId": 4,
+            "startedAt": 1773499140000,
+            "endsAt": 1773502740000,
+            "seed": 331123309,
+            "steps": [
+              {
+                "at": 900000,
+                "kind": "search",
+                "text": "You are looking for Biscuit. Footprints lead into the Sunken Shore."
+              },
+              {
+                "at": 1800000,
+                "kind": "search",
+                "text": "You hear a faint noise. Is that Biscuit?"
+              },
+              {
+                "at": 2700000,
+                "kind": "search",
+                "text": "You call Biscuit again. Something rustles nearby."
+              },
+              {
+                "at": 3600000,
+                "kind": "home",
+                "text": "Biscuit peeked out and ran into your arms."
+              }
+            ],
+            "loot": {
+              "foods": {}
+            },
+            "fearHit": false
+          }
+        }
+      },
+      "f00dfeedca02": {
+        "pet": {
+          "id": "f00dfeedca02",
+          "name": "Noodle",
+          "seed": 72,
+          "genes": {
+            "speciesId": 3,
+            "formId": 3,
+            "patternId": 1,
+            "size": "chonky",
+            "traits": [
+              10,
+              14
+            ],
+            "favFood": 6,
+            "hatedFood": 3,
+            "favGame": 2,
+            "fear": 5,
+            "habit": 4,
+            "speech": 2,
+            "quirk": 2
+          },
+          "stats": {
+            "brawn": 10,
+            "speed": 39,
+            "wits": 18,
+            "charm": 21
+          },
+          "stage": "baby",
+          "bornAt": 1773212940000,
+          "coopAgeMs": 960000,
+          "careScore": 0,
+          "origin": {
+            "coopId": "abcdef12",
+            "coopName": "Mossy Hollow",
+            "how": "copy"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 100,
+            "fun": 100,
+            "energy": 100
+          },
+          "place": "coop",
+          "updatedAt": 1773499140000,
+          "lastCareAt": 1773499140000,
+          "sleeping": false,
+          "away": {
+            "id": "6faa00501169",
+            "kind": "explore",
+            "placeId": 2,
+            "startedAt": 1773499140000,
+            "endsAt": 1773504540000,
+            "seed": 1968123445,
+            "steps": [
+              {
+                "at": 771429,
+                "kind": "lose",
+                "text": "Noodle followed an echo in a circle and ended up back at the start."
+              },
+              {
+                "at": 1542857,
+                "kind": "lose",
+                "text": "Noodle jumbled the crystals and made them hum off-key."
+              },
+              {
+                "at": 2314286,
+                "kind": "aside",
+                "text": "Noodle tripped over their own feet, then bounced right back up."
+              },
+              {
+                "at": 3085714,
+                "kind": "lose",
+                "text": "Noodle jumbled the crystals and made them hum off-key."
+              },
+              {
+                "at": 3857143,
+                "kind": "aside",
+                "text": "Noodle tripped over their own feet, then bounced right back up."
+              },
+              {
+                "at": 4628571,
+                "kind": "find",
+                "text": "Noodle found Starfruit to nibble on the way home."
+              },
+              {
+                "at": 5400000,
+                "kind": "home",
+                "text": "Noodle trotted home and flopped down with a big sigh."
+              }
+            ],
+            "loot": {
+              "foods": {
+                "10": 1
+              }
+            },
+            "fearHit": false
+          }
+        }
+      }
+    },
+    "eggs": [
+      {
+        "id": "c9137eeb754a",
+        "speciesId": 1,
+        "parents": [],
+        "hatchSeed": 3469092965,
+        "origin": {
+          "coopId": "b9d51aa2",
+          "coopName": "Sun barn",
+          "how": "hatched"
+        },
+        "incubating": true,
+        "arrivedAt": 1773286440000,
+        "foundIn": 1,
+        "hatchAt": 1773287100000
+      }
+    ],
+    "adoptedEggIds": [],
+    "registry": {
+      "a3eef5cd": {
+        "shortId": "a3eef5cd",
+        "name": "Ziggy",
+        "speciesId": 1,
+        "parents": []
+      },
+      "f00dfeed": {
+        "shortId": "f00dfeed",
+        "name": "Noodle",
+        "speciesId": 3,
+        "parents": []
+      }
+    },
+    "inventory": {
+      "1": 2,
+      "2": 2,
+      "3": 2,
+      "4": 2,
+      "5": 2,
+      "6": 2,
+      "7": 2,
+      "8": 2,
+      "9": 3,
+      "10": 2
+    },
+    "lastTreatDay": 20524,
+    "settings": {
+      "muted": false
+    },
+    "rivals": [],
+    "sparSeen": [],
+    "sparDay": 0,
+    "sparRewardsToday": 0,
+    "trinkets": {
+      "1": 1
+    },
+    "reports": [
+      {
+        "id": "c9137eeb754a",
+        "kind": "explore",
+        "placeId": 1,
+        "startedAt": 1773285540000,
+        "endsAt": 1773286440000,
+        "seed": 683908187,
+        "steps": [
+          {
+            "at": 225000,
+            "kind": "win",
+            "text": "Ziggy spotted the beetles early and tiptoed round them."
+          },
+          {
+            "at": 450000,
+            "kind": "find",
+            "text": "Ziggy found an egg and carried it home very carefully."
+          },
+          {
+            "at": 675000,
+            "kind": "find",
+            "text": "Ziggy found a Acorn Cap and tucked it away."
+          },
+          {
+            "at": 900000,
+            "kind": "home",
+            "text": "Ziggy came home tired, happy and a little bit muddy."
+          }
+        ],
+        "loot": {
+          "foods": {
+            "9": 1
+          },
+          "eggSpeciesId": 1,
+          "trinketId": 1
+        },
+        "fearHit": false,
+        "petId": "a3eef5cd8dd8",
+        "petName": "Ziggy",
+        "seen": true
+      }
+    ],
+    "runawayArmedAt": 1773285540000
+  }
+}

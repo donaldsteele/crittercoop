@@ -9,6 +9,7 @@ import { drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import type { OverlayKey } from '../../render/habits';
 import { EXPEDITION_ICONS, drawExpeditionIcon, preloadExpeditionArt } from '../../render/expeditionArt';
+import { GAME_SPRITES, drawGameSprite, faceSprite, preloadGameArt } from '../../render/gameArt';
 import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
 import type { ArenaProp } from '../../render/sparArt';
 
@@ -222,6 +223,31 @@ function ExpeditionSection() {
   );
 }
 
+/** Game sprites: 4× in rows of four, then the six Match faces at 2× (their size on a card). */
+function GamesSection() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const big = 16 * SCALE + 4;
+  const small = 16 * 2 + 4;
+  const rows = Math.ceil(GAME_SPRITES.length / 4);
+  useEffect(() => {
+    const ctx = setup(ref.current, 4 * big, rows * big + small);
+    if (!ctx) return;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    GAME_SPRITES.forEach((key, i) => drawGameSprite(ctx, key, (i % 4) * big + 2, Math.floor(i / 4) * big + 2, SCALE));
+    for (let face = 0; face < 6; face++) drawGameSprite(ctx, faceSprite(face), face * small + 2, rows * big + 2, 2);
+  }, [big, small, rows]);
+  return (
+    <section>
+      <h2>Games</h2>
+      <figure style={SPAR_FIGURE}>
+        <canvas ref={ref} />
+        <figcaption>Game sprites at 4×: {GAME_SPRITES.join(', ')}. Bottom row: the six Match faces at 2×.</figcaption>
+      </figure>
+    </section>
+  );
+}
+
 export function SpriteGallery() {
   const [sheets, setSheets] = useState<Map<string, IndexedSprite> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -231,9 +257,10 @@ export function SpriteGallery() {
       preloadSprites(),
       preloadSparArt(),
       preloadExpeditionArt(),
+      preloadGameArt(),
       ...SPECIES.map(async (s) => [s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)] as const),
     ])
-      .then(([, , , ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
+      .then(([, , , , ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
       .catch((e: unknown) => setError(String(e)));
   }, []);
 
@@ -247,6 +274,7 @@ export function SpriteGallery() {
           <OverlayStrip />
           <SparSection />
           <ExpeditionSection />
+          <GamesSection />
           {SPECIES.map((s) => (
             <section key={s.key}>
               <h2>{s.name}</h2>

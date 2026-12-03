@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { PALETTE, SPECIES } from '../data';
+import { PALETTE, SNACK_FACES, SPECIES } from '../data';
 import { FRAME_ORDER, indexFromRgba } from './sprites';
+import { GAME_SPRITES, faceSprite } from './gameArt';
 
 const root = new URL('../../public/', import.meta.url);
 
@@ -87,6 +88,7 @@ describe('overlays and icons', () => {
     ['sprites/spar.png', 8, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
     ['sprites/arena.png', 16, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
     ['sprites/expedition.png', 16, 6], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost
+    ['sprites/games.png', 16, 12], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart
   ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
     const png = readPng(path);
     expect([png.width, png.height]).toEqual([size * cells, size]);
@@ -103,5 +105,25 @@ describe('overlays and icons', () => {
     const png = readPng(path);
     expect([png.width, png.height]).toEqual([size, size]);
     for (let i = 3; i < png.data.length; i += 4) expect(png.data[i]).toBe(255);
+  });
+});
+
+describe('game sprites', () => {
+  const cellPixels = (png: PNG, c: number): string => {
+    const rows: string[] = [];
+    for (let y = 0; y < 16; y++) rows.push(png.data.subarray((y * png.width + c * 16) * 4, (y * png.width + c * 16 + 16) * 4).join(','));
+    return rows.join(';');
+  };
+
+  it('GAME_SPRITES has 12 cells, the first six being the snack faces', () => {
+    expect(GAME_SPRITES).toHaveLength(12);
+    expect(SNACK_FACES.map((_, i) => faceSprite(i))).toEqual(GAME_SPRITES.slice(0, 6));
+    expect(() => faceSprite(6)).toThrow(RangeError);
+  });
+
+  it('the six face cells are pairwise different', () => {
+    const png = readPng('sprites/games.png');
+    const cells = new Set(SNACK_FACES.map((_, c) => cellPixels(png, c)));
+    expect(cells.size).toBe(6);
   });
 });

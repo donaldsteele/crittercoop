@@ -383,3 +383,15 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .note-paper { padding: 16px; align-items: center; text-align: center; background: var(--cream); border: 4px solid var(--plum); }
 .note-paper .pixel-canvas.note-icon { width: 64px; height: 64px; }
 .note-text { margin: 0; font-size: 20px; }
+
+/* Games: a card face drawn from games.png. Set --cell to the sprite's index (0 = berry). */
+.game-card-face {
+  --cell: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  background-image: url(/sprites/games.png);
+  background-repeat: no-repeat;
+  background-size: 1200% 100%;
+  background-position: calc(var(--cell) * 100% / 11) 0;
+  image-rendering: pixelated;
+}

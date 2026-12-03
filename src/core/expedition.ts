@@ -12,11 +12,17 @@ export interface ExpeditionInput { id: string; placeId: number; pet: Pet; starte
 
 interface RawStep { kind: StepKind; text: string }
 
-// Lookups go by id, never by index: ids start at 1 (and foods at 0).
-const foodName = (id: number): string => FOODS.find((f) => f.id === id)?.name ?? 'snacks';
-const traitName = (id: number): string => TRAITS.find((t) => t.id === id)?.name ?? '';
-const traitKey = (id: number): string | undefined => TRAITS.find((t) => t.id === id)?.key;
-const fearOf = (pet: Pet) => FEARS.find((f) => f.id === pet.genes.fear);
+// Lookups go by id, never by index (ids start at 1, foods at 0), and a missing id is a bug, so they throw.
+function need<T>(found: T | undefined, what: string, id: number | string): T {
+  if (found === undefined) throw new Error(`unknown ${what} ${id}`);
+  return found;
+}
+const placeOrThrow = (id: number) => need(PLACES.find((p) => p.id === id), 'place', id);
+const foodName = (id: number): string => need(FOODS.find((f) => f.id === id), 'food', id).name;
+const traitOf = (id: number) => need(TRAITS.find((t) => t.id === id), 'trait', id);
+const fearOf = (pet: Pet) => need(FEARS.find((f) => f.id === pet.genes.fear), 'fear', pet.genes.fear);
+const trinketName = (id: number): string => need(TRINKETS.find((t) => t.id === id), 'trinket', id).name;
+const speciesName = (id: number): string => need(getSpecies(id), 'species', id).name;
 
 /** Spreads the non-home steps evenly across the trip and ends with `home` at exactly `duration`. */
 function schedule(raw: readonly RawStep[], home: RawStep, duration: number): ExpeditionStep[] {
@@ -28,8 +34,7 @@ function schedule(raw: readonly RawStep[], home: RawStep, duration: number): Exp
 
 function mergeEffects(pet: Pet): { effects: ExpTraitEffect[]; bonus: (stat: StatKey) => number } {
   const effects = pet.genes.traits.flatMap((id) => {
-    const key = traitKey(id);
-    const e = key ? EXP_TRAIT_EFFECTS[key] : undefined;
+    const e = EXP_TRAIT_EFFECTS[traitOf(id).key];
     return e ? [e] : [];
   });
   const bonus = (stat: StatKey): number =>
@@ -39,8 +44,7 @@ function mergeEffects(pet: Pet): { effects: ExpTraitEffect[]; bonus: (stat: Stat
 
 export function resolveExpedition(input: ExpeditionInput): Expedition {
   const { id, placeId, pet, startedAt, seed, canFindEgg } = input;
-  const place = PLACES.find((p) => p.id === placeId);
-  if (!place) throw new Error(`unknown place ${placeId}`);
+  const place = placeOrThrow(placeId);
   const tuning = PLACE_TUNING[place.key];
   const rng = createRng(seed);
   const fear = fearOf(pet);
@@ -49,7 +53,7 @@ export function resolveExpedition(input: ExpeditionInput): Expedition {
   const n = Math.max(1, tuning.encounters + (effects.some((e) => e.extraEncounter) ? 1 : 0) - (effects.some((e) => e.fewerEncounters) ? 1 : 0));
   const winFood = effects.some((e) => e.extraFood) ? 2 : 1;
 
-  const base = { name: pet.name, place: place.name, fear: fear?.name ?? '' };
+  const base = { name: pet.name, place: place.name, fear: fear.name };
   const raw: RawStep[] = [];
   const foods: Record<number, number> = {};
   let fearHit = false;
@@ -57,8 +61,8 @@ export function resolveExpedition(input: ExpeditionInput): Expedition {
 
   for (let i = 0; i < n; i++) {
     const enc = rng.pick(ENCOUNTERS[place.key]);
-    if (fear && enc.fearKey === fear.key && !fearImmune) {
-      raw.push({ kind: 'fear', text: fillStory(FEAR_LINES[fear.key] ?? '', base) });
+    if (enc.fearKey === fear.key && !fearImmune) {
+      raw.push({ kind: 'fear', text: fillStory(need(FEAR_LINES[fear.key], 'fear line', fear.key), base) });
       fearHit = true;
       break;
     }
@@ -72,9 +76,9 @@ export function resolveExpedition(input: ExpeditionInput): Expedition {
     }
     if (rng.chance(TUNING.expAsideChance)) {
       const tid = rng.pick(pet.genes.traits);
-      const key = traitKey(tid);
-      const line = key ? ASIDES[key] : undefined;
-      if (line) raw.push({ kind: 'aside', text: fillStory(line, { ...base, trait: traitName(tid) }) });
+      const trait = traitOf(tid);
+      const line = ASIDES[trait.key]; // non-rollable traits have no aside
+      if (line) raw.push({ kind: 'aside', text: fillStory(line, { ...base, trait: trait.name }) });
     }
   }
 
@@ -88,12 +92,12 @@ export function resolveExpedition(input: ExpeditionInput): Expedition {
     if (canFindEgg && rng.chance(tuning.eggChance)) {
       const speciesId = rng.weighted(tuning.eggs);
       loot.eggSpeciesId = speciesId;
-      raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.egg), { ...base, species: getSpecies(speciesId)?.name ?? '' }) });
+      raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.egg), { ...base, species: speciesName(speciesId) }) });
     }
     if (rng.chance(tuning.trinketChance)) {
       const trinketId = rng.pick(place.trinkets);
       loot.trinketId = trinketId;
-      raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.trinket), { ...base, trinket: TRINKETS.find((t) => t.id === trinketId)?.name ?? '' }) });
+      raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.trinket), { ...base, trinket: trinketName(trinketId) }) });
     }
   }
 
@@ -107,11 +111,10 @@ export function resolveExpedition(input: ExpeditionInput): Expedition {
 
 export function resolveSearch(input: Omit<ExpeditionInput, 'canFindEgg'>): Expedition {
   const { id, placeId, pet, startedAt, seed } = input;
-  const place = PLACES.find((p) => p.id === placeId);
-  if (!place) throw new Error(`unknown place ${placeId}`);
+  const place = placeOrThrow(placeId);
   const rng = createRng(seed);
   const duration = TUNING.searchMs;
-  const base = { name: pet.name, place: place.name, fear: fearOf(pet)?.name ?? '', trait: traitName(rng.pick(pet.genes.traits)) };
+  const base = { name: pet.name, place: place.name, fear: fearOf(pet).name, trait: traitOf(rng.pick(pet.genes.traits)).name };
   const pool = [...SEARCH_LINES];
   const raw: RawStep[] = [];
   for (let i = 0; i < 3; i++) {
@@ -131,13 +134,13 @@ export function hideoutOf(pet: Pet, ranAwayAt: number): number {
 
 export function runawayNote(pet: Pet, ranAwayAt: number): { text: string; placeId: number } {
   const placeId = hideoutOf(pet, ranAwayAt);
-  const place = PLACES.find((p) => p.id === placeId)!;
+  const place = placeOrThrow(placeId);
   const rng = createRng(hash32('note', pet.id, ranAwayAt));
   const line = rng.pick(NOTE_LINES);
-  const trinket = TRINKETS.find((t) => t.id === rng.pick(place.trinkets));
+  const trinket = trinketName(rng.pick(place.trinkets));
   // Story placeholders first, then the pet's voice (PF3).
   const filled = fillStory(line, {
-    name: pet.name, place: place.name, fear: fearOf(pet)?.name ?? '', food: foodName(pet.genes.favFood), trinket: trinket?.name ?? '',
+    name: pet.name, place: place.name, fear: fearOf(pet).name, food: foodName(pet.genes.favFood), trinket,
   });
   return { text: voice(pet, filled, rng), placeId };
 }

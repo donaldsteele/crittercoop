@@ -37,7 +37,7 @@ export interface Expedition {
   steps: ExpeditionStep[]; loot: Loot; fearHit: boolean;
 }
 export interface ExpeditionReport extends Expedition { petId: PetId; petName: string; seen: boolean }
-export interface PetEntry{ pet: Pet; life: PetLife }
+export interface PetEntry { pet: Pet; life: PetLife }
 export interface EggParent { genes: Genes; ref: ParentRef }
 export interface Egg {
   id: EggId; speciesId: number; parents: EggParent[]; hatchSeed: number;

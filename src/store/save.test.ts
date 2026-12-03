@@ -291,6 +291,7 @@ describe('migrate validates every field', () => {
     ['combinedAt NaN', (s) => { combinedPet(s).life.combinedAt = NaN; }],
     ['recipes is an array', (s) => { s.coop.recipes = [1]; }],
     ["recipes key 'a'", (s) => { s.coop.recipes.a = 5; }],
+    ["recipes key '007'", (s) => { s.coop.recipes['007'] = 5; }],
     ['recipes value null', (s) => { s.coop.recipes[2] = null; }],
   ];
 

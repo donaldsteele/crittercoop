@@ -94,7 +94,7 @@ const isEgg = (e: unknown): boolean =>
   isArrayOf(e.parents, (x) => isObject(x) && isGenes(x.genes) && isParentRef(x.ref));
 /** Recipe id → time first found. Ids this version doesn't know are kept, for a save from a later version. */
 const isRecipes = (v: unknown): boolean =>
-  isObject(v) && Object.entries(v).every(([k, t]) => /^\d+$/.test(k) && isTime(t));
+  isObject(v) && Object.entries(v).every(([k, t]) => /^(0|[1-9]\d*)$/.test(k) && isTime(t));
 const isRegistryEntry = (r: unknown): boolean =>
   isObject(r) && isString(r.shortId) && isString(r.name) && isId8(r.speciesId) && isArrayOf(r.parents, isString);
 

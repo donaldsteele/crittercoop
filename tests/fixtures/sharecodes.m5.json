@@ -233,42 +233,42 @@
     "newSpecies": true
   },
   {
-    "code": "AQAAkEe1CyMBJGmTBBQDAgR7RhpbFQMJBgICBAICJA8RDgAAAAGBJwAAEsAGCloverAILab-barnWgpaCgMFFrillF4FXgUGBhXp53pQAABkhg",
+    "code": "AQCaIVoZx2Tc07FXBBQDAAXqTn6IFQMJBQEBBgQDDiIQFgAAAAGBJwAAEsAIHoneybeeCC2m_m2q51oKWgoDBRa4pZReBV4FBgYV6ed6UAAA2kM",
     "payload": {
       "kind": "copy",
       "pet": {
-        "id": "009047b50b23",
-        "name": "Clover",
-        "seed": 2068191835,
+        "id": "9a215a19c764",
+        "name": "Honeybee",
+        "seed": 3931012744,
         "genes": {
           "speciesId": 20,
           "formId": 3,
-          "patternId": 2,
-          "size": "small",
+          "patternId": 0,
+          "size": "normal",
           "traits": [
             21,
             3
           ],
           "favFood": 9,
-          "hatedFood": 6,
-          "favGame": 2,
-          "fear": 2,
-          "habit": 4,
-          "speech": 2,
-          "quirk": 2
+          "hatedFood": 5,
+          "favGame": 1,
+          "fear": 1,
+          "habit": 6,
+          "speech": 4,
+          "quirk": 3
         },
         "stats": {
-          "brawn": 36,
-          "speed": 15,
-          "wits": 17,
-          "charm": 14
+          "brawn": 14,
+          "speed": 34,
+          "wits": 16,
+          "charm": 22
         },
         "stage": "adult",
         "bornAt": 1773141540000,
         "coopAgeMs": 288000000,
         "careScore": 0,
         "origin": {
-          "coopId": "01246993",
+          "coopId": "dcd3b157",
           "coopName": "Lab barn",
           "how": "copy"
         },
@@ -285,7 +285,7 @@
           }
         ]
       },
-      "senderCoopId": "01246993",
+      "senderCoopId": "dcd3b157",
       "senderCoopName": "Lab barn"
     },
     "newSpecies": true

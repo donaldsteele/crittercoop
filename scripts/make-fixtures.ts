@@ -592,7 +592,9 @@ function m5Pets() {
 
   const emberfox = hatchCombined(fox, phoenix, 1); // recipe 1: always an Emberfox
   const wyrmlotl = hatchCombined(axolotl, dragon, 2); // recipe 2: always a Wyrmlotl
-  const bogalotl = hatchCombined(axolotl, mossling, 3); // recipe 8: always a Bogalotl
+  // Recipe 8: always a Bogalotl. The seed is searched so the hatchling's traits are [X, brave], with X a trait an
+  // aloof drift replaces first (brave is not on that list), so one real drift makes it [aloof, brave].
+  const bogalotl = hatchBraveBogalotl(axolotl, mossling);
   const blendedFox = hatchSpecies(fox, owl, 1, 100); // no recipe: a fox or an owl, by the egg id
   const hybridChild = hatchSpecies(fox, grown(emberfox.pet), 1, 200); // a fox with an Emberfox parent
   for (const [name, r, sp] of [['Emberfox', emberfox, 13], ['Wyrmlotl', wyrmlotl, 14], ['Bogalotl', bogalotl, 20]] as const) {
@@ -601,15 +603,34 @@ function m5Pets() {
   return { fox, owl, emberfox, wyrmlotl, bogalotl, blendedFox, hybridChild };
 }
 
+/** The first env seed from 300 whose axolotl x mossling Bogalotl hatches [X, brave], X on aloof's replace list. */
+function hatchBraveBogalotl(axolotl: Pet, mossling: Pet): { pet: Pet; coop: CoopState } {
+  const brave = traitIds('brave', 'brave')[0];
+  for (let seed = 300; seed < 2300; seed++) {
+    const r = hatchCombined(axolotl, mossling, seed);
+    const [first, second] = r.pet.genes.traits;
+    const key = TRAITS.find((t) => t.id === first)?.key;
+    if (second === brave && key !== undefined && DRIFT_TRAITS.aloof.replaces.includes(key)) return r;
+  }
+  throw new Error('M5 fixture: no seed hatches a Bogalotl with traits [X, brave]');
+}
+
+/** A grown pet after one aloof drift, applied as settleDrift does: driftSlot picks the slot, aloof replaces it. */
+function driftedAloof(p: Pet): Pet {
+  const traits: [number, number] = [p.genes.traits[0], p.genes.traits[1]];
+  traits[driftSlot(traits, 'aloof', createRng(1))] = DRIFT_TRAITS.aloof.id;
+  return { ...p, genes: { ...p.genes, traits } };
+}
+
 const hasNewSpecies = (pet: Pet): boolean => [pet.genes.speciesId, ...pet.lineage.map((p) => p.speciesId)].some((id) => id > 6);
 
 function shareCodesM5(): { code: string; payload: SharePayload; newSpecies: boolean }[] {
   const { emberfox, wyrmlotl, bogalotl, blendedFox, hybridChild } = m5Pets();
   const from = (coop: CoopState) => ({ senderCoopId: coop.coopId, senderCoopName: coop.coopName });
-  // Bogalotl's traits are hand-set to [aloof, brave]: a drift (M4) replaces one trait in place, and aloof is never
-  // rolled or inherited, so this is an adult that drifted.
-  const boga = grown(bogalotl.pet);
-  const bogaAloof: Pet = { ...boga, genes: { ...boga.genes, traits: traitIds('aloof', 'brave') } };
+  // The grown Bogalotl drifts to aloof once (M4): its first trait is on aloof's replace list, so driftSlot always
+  // picks slot 0 (the rng is never drawn) and the traits become [aloof, brave].
+  const bogaAloof = driftedAloof(grown(bogalotl.pet));
+  if (bogaAloof.genes.traits.join() !== traitIds('aloof', 'brave').join()) throw new Error('M5 fixture: the Bogalotl is not [aloof, brave]');
   const entries: { payload: SharePayload; newSpecies: boolean }[] = [
     { payload: { kind: 'copy', pet: emberfox.pet, ...from(emberfox.coop) }, newSpecies: true },
     { payload: { kind: 'egg', pet: grown(wyrmlotl.pet), ...from(wyrmlotl.coop), eggId: 'e5e5e5e5e5e1' }, newSpecies: true },

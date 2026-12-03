@@ -10,17 +10,32 @@ import type { CoopId, EggId, Genes, ParentRef, Pet, Size } from './types';
 
 export type ShareKind = 'copy' | 'egg';
 export interface SharePayload { kind: ShareKind; pet: Pet; senderCoopId: CoopId; senderCoopName: string; eggId?: EggId }
+export type DecodeError = 'corrupt' | 'newer-version' | 'unknown-content';
 export type DecodeResult =
   | { ok: true; payload: SharePayload }
-  | { ok: false; error: 'corrupt' | 'newer-version' | 'unknown-content' };
+  | { ok: false; error: DecodeError };
+
+// Spar codes (kind 2): the copy body, then plan u8, nonce u32 and simVersion u8, then reserved and CRC.
+export type Move = 'pounce' | 'guard' | 'trick';
+export type Plan = [Move, Move, Move];
+export interface SparPayload { pet: Pet; senderCoopId: CoopId; senderCoopName: string; plan: Plan; nonce: number; simVersion: number }
+export type AnyDecodeResult =
+  | { ok: true; kind: ShareKind; payload: SharePayload }
+  | { ok: true; kind: 'spar'; payload: SparPayload }
+  | { ok: false; error: DecodeError };
+/** Move codes in the plan byte; 3 is invalid. */
+export const MOVES: readonly Move[] = ['pounce', 'guard', 'trick'];
+export const SPAR_SIM_VERSION = 1;
 
 const VERSION = 1;
 const EPOCH_MS = Date.UTC(2026, 0, 1);
 const MINUTE_MS = 60_000;
 const U32_MAX = 0xffffffff;
 const KINDS: readonly ShareKind[] = ['copy', 'egg'];
+const SPAR_KIND = 2;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
 const SHARE_BASE = 'https://crittercoop.com/#/adopt/';
+const SPAR_BASE = 'https://crittercoop.com/#/spar/';
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.round(v) || 0));
 
@@ -75,18 +90,16 @@ function readName(r: ByteReader, max: number, required: boolean): string {
   return name;
 }
 
-export function encodeShareBytes(p: SharePayload): Uint8Array {
-  const { pet } = p;
+/** Writes everything up to and including the lineage entries. */
+function writeBody(w: ByteWriter, kindIndex: number, pet: Pet, senderCoopId: CoopId, senderCoopName: string, eggId?: EggId): void {
   const g = pet.genes;
   if (pet.lineage.length > 2) throw new Error('at most 2 parents');
-  if ((p.kind === 'egg') !== (p.eggId !== undefined)) throw new Error('an egg share needs an eggId, a copy share must not have one');
-  const w = new ByteWriter();
   w.u8(VERSION);
-  w.u8(KINDS.indexOf(p.kind));
+  w.u8(kindIndex);
   writeHex(w, pet.id, 6, 'pet id');
-  writeHex(w, p.senderCoopId, 4, 'coop id');
-  w.u8((p.eggId !== undefined ? 1 : 0) | (pet.lineage.length << 1));
-  if (p.eggId !== undefined) writeHex(w, p.eggId, 6, 'egg id');
+  writeHex(w, senderCoopId, 4, 'coop id');
+  w.u8((eggId !== undefined ? 1 : 0) | (pet.lineage.length << 1));
+  if (eggId !== undefined) writeHex(w, eggId, 6, 'egg id');
   writeId8(w, g.speciesId, 'species id');
   writeId8(w, g.formId, 'form id');
   writeId8(w, g.patternId, 'pattern id');
@@ -98,29 +111,65 @@ export function encodeShareBytes(p: SharePayload): Uint8Array {
   w.u32(clamp((pet.bornAt - EPOCH_MS) / MINUTE_MS, 0, U32_MAX));
   w.u32(clamp(pet.coopAgeMs / MINUTE_MS, 0, U32_MAX));
   writeName(w, pet.name, PET_NAME_MAX, 'pet name', true);
-  writeName(w, p.senderCoopName, COOP_NAME_MAX, 'coop name', true);
+  writeName(w, senderCoopName, COOP_NAME_MAX, 'coop name', true);
   for (const parent of pet.lineage) {
     writeHex(w, parent.shortId, 4, 'parent short id');
     writeId8(w, parent.speciesId, 'parent species id');
     writeName(w, parent.name, PET_NAME_MAX, 'parent name', false);
   }
+}
+
+/** Writes the reserved u16 and the CRC, and returns the finished bytes. */
+function finishCode(w: ByteWriter): Uint8Array {
   w.u16(0);
   const body = w.finish();
   w.u16(crc16(body));
   return w.finish();
 }
 
+export function encodeShareBytes(p: SharePayload): Uint8Array {
+  if ((p.kind === 'egg') !== (p.eggId !== undefined)) throw new Error('an egg share needs an eggId, a copy share must not have one');
+  const w = new ByteWriter();
+  writeBody(w, KINDS.indexOf(p.kind), p.pet, p.senderCoopId, p.senderCoopName, p.eggId);
+  return finishCode(w);
+}
+
+export function encodeSparBytes(p: SparPayload): Uint8Array {
+  if (!Array.isArray(p.plan) || p.plan.length !== 3) throw new Error('a plan has exactly 3 moves');
+  const codes = p.plan.map((m) => MOVES.indexOf(m));
+  if (codes.some((c) => c < 0)) throw new Error('unknown move in plan');
+  if (!Number.isInteger(p.nonce) || p.nonce < 0 || p.nonce > U32_MAX) throw new Error('nonce must be a u32');
+  if (p.simVersion !== SPAR_SIM_VERSION) throw new Error(`simVersion must be ${SPAR_SIM_VERSION}`);
+  const w = new ByteWriter();
+  writeBody(w, SPAR_KIND, p.pet, p.senderCoopId, p.senderCoopName);
+  w.u8(codes[0]! | (codes[1]! << 2) | (codes[2]! << 4));
+  w.u32(p.nonce);
+  w.u8(p.simVersion);
+  return finishCode(w);
+}
+
+export function encodeSparCode(p: SparPayload): string {
+  return toBase64Url(encodeSparBytes(p));
+}
+
 export function encodeShareCode(p: SharePayload): string {
   return toBase64Url(encodeShareBytes(p));
 }
 
-function parse(bytes: Uint8Array): SharePayload {
+type Parsed =
+  | { kind: ShareKind; payload: SharePayload }
+  | { kind: 'spar'; payload: SparPayload };
+
+/** Parses a CRC-checked code. Kind 2 (spar) is read only when `allowSpar`; otherwise, like any unknown kind, it is newer. */
+function parse(bytes: Uint8Array, allowSpar: boolean): Parsed {
   const r = new ByteReader(bytes);
   const version = r.u8();
   if (version > VERSION) throw new Newer();
   if (version !== VERSION) throw new Corrupt();
-  const kind = KINDS[r.u8()];
-  if (!kind) throw new Corrupt();
+  const kindIndex = r.u8();
+  const isSpar = allowSpar && kindIndex === SPAR_KIND;
+  const kind: ShareKind | 'spar' | undefined = isSpar ? 'spar' : KINDS[kindIndex];
+  if (!kind) throw new Newer();
   const id = bytesToHex(r.bytes(6));
   const senderCoopId = bytesToHex(r.bytes(4));
   const flags = r.u8();
@@ -147,6 +196,18 @@ function parse(bytes: Uint8Array): SharePayload {
   for (let i = 0; i < parentCount; i++) {
     lineage.push({ shortId: bytesToHex(r.bytes(4)), speciesId: r.u8(), name: readName(r, PET_NAME_MAX, false) });
   }
+  let spar: { plan: Plan; nonce: number; simVersion: number } | undefined;
+  if (kind === 'spar') {
+    const planByte = r.u8();
+    if (planByte & 0xc0) throw new Newer();
+    const plan = [0, 2, 4].map((shift) => MOVES[(planByte >>> shift) & 3]);
+    if (plan.some((m) => m === undefined)) throw new Corrupt();
+    const nonce = r.u32();
+    const simVersion = r.u8();
+    if (simVersion === 0) throw new Corrupt();
+    if (simVersion > SPAR_SIM_VERSION) throw new Newer();
+    spar = { plan: plan as Plan, nonce, simVersion };
+  }
   if (r.u16() !== 0) throw new Newer();
   if (r.remaining !== 2) throw new Corrupt();
 
@@ -157,11 +218,12 @@ function parse(bytes: Uint8Array): SharePayload {
   const pet: Pet = {
     id, name, seed, genes, stats: { brawn: brawn!, speed: speed!, wits: wits!, charm: charm! },
     stage: sizeStage & 4 ? 'adult' : 'baby', bornAt, coopAgeMs, careScore,
-    origin: { coopId: senderCoopId, coopName: senderCoopName, how: kind }, lineage,
+    origin: { coopId: senderCoopId, coopName: senderCoopName, how: kind === 'spar' ? 'copy' : kind }, lineage,
   };
+  if (kind === 'spar') return { kind, payload: { pet, senderCoopId, senderCoopName, ...spar! } };
   const payload: SharePayload = { kind, pet, senderCoopId, senderCoopName };
   if (eggId !== undefined) payload.eggId = eggId;
-  return payload;
+  return { kind, payload };
 }
 
 const has = (table: readonly { id: number }[], id: number): boolean => table.some((d) => d.id === id);
@@ -178,25 +240,44 @@ function knowsContent(pet: Pet): boolean {
   );
 }
 
-export function decodeShareCode(code: string): DecodeResult {
+function decodeBytes(code: string, allowSpar: boolean): Parsed | { error: DecodeError } {
   const bytes = fromBase64Url(code);
-  if (!bytes || bytes.length < 3) return { ok: false, error: 'corrupt' };
+  if (!bytes || bytes.length < 3) return { error: 'corrupt' };
   const n = bytes.length;
-  if (crc16(bytes.subarray(0, n - 2)) !== ((bytes[n - 2]! << 8) | bytes[n - 1]!)) return { ok: false, error: 'corrupt' };
-  let payload: SharePayload;
+  if (crc16(bytes.subarray(0, n - 2)) !== ((bytes[n - 2]! << 8) | bytes[n - 1]!)) return { error: 'corrupt' };
+  let parsed: Parsed;
   try {
-    payload = parse(bytes);
+    parsed = parse(bytes, allowSpar);
   } catch (e) {
-    if (e instanceof Newer) return { ok: false, error: 'newer-version' };
-    if (e instanceof Corrupt || e instanceof RangeError) return { ok: false, error: 'corrupt' };
+    if (e instanceof Newer) return { error: 'newer-version' };
+    if (e instanceof Corrupt || e instanceof RangeError) return { error: 'corrupt' };
     throw e;
   }
-  if (!knowsContent(payload.pet)) return { ok: false, error: 'unknown-content' };
-  return { ok: true, payload };
+  if (!knowsContent(parsed.payload.pet)) return { error: 'unknown-content' };
+  return parsed;
+}
+
+/** Decodes a copy or egg code. Spar codes and unknown kinds give 'newer-version', so adopt never sees them. */
+export function decodeShareCode(code: string): DecodeResult {
+  const r = decodeBytes(code, false);
+  if ('error' in r) return { ok: false, error: r.error };
+  if (r.kind === 'spar') throw new Error('unreachable: spar parsed without allowSpar');
+  return { ok: true, payload: r.payload };
+}
+
+/** Decodes any known kind: copy, egg or spar. */
+export function decodeAnyCode(code: string): AnyDecodeResult {
+  const r = decodeBytes(code, true);
+  if ('error' in r) return { ok: false, error: r.error };
+  return r.kind === 'spar' ? { ok: true, kind: 'spar', payload: r.payload } : { ok: true, kind: r.kind, payload: r.payload };
 }
 
 export function shareUrl(code: string): string {
   return SHARE_BASE + code;
+}
+
+export function sparUrl(code: string): string {
+  return SPAR_BASE + code;
 }
 
 export type LinkRoute = 'adopt' | 'spar';

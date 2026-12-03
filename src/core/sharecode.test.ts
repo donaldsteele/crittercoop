@@ -3,8 +3,11 @@ import fixtures from '../../tests/fixtures/sharecodes.v1.json';
 import { TRAITS, getSpecies } from '../data';
 import { crc16, fromBase64Url, toBase64Url } from './bytes';
 import { NAME_CHARSET } from './names';
-import { decodeShareCode, encodeShareBytes, encodeShareCode, extractCode, extractLink, shareUrl } from './sharecode';
-import type { SharePayload } from './sharecode';
+import {
+  decodeAnyCode, decodeShareCode, encodeShareBytes, encodeShareCode, encodeSparBytes, encodeSparCode, extractCode,
+  extractLink, shareUrl, sparUrl,
+} from './sharecode';
+import type { SharePayload, SparPayload } from './sharecode';
 import type { Pet } from './types';
 
 const EPOCH = Date.UTC(2026, 0, 1);
@@ -205,9 +208,14 @@ describe('share code v1', () => {
     expect(decodeShareCode(patched(copy, 16, 0x08))).toEqual({ ok: false, error: 'newer-version' });
   });
 
-  it('version 0 and kind 2 are corrupt', () => {
+  it('version 0 is corrupt', () => {
     expect(decodeShareCode(patched(copy, 0, 0))).toEqual({ ok: false, error: 'corrupt' });
-    expect(decodeShareCode(patched(copy, 1, 2))).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('kind 2 (spar) and unknown kind 3 are newer-version for decodeShareCode', () => {
+    expect(decodeShareCode(patched(copy, 1, 2))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeShareCode(patched(copy, 1, 3))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeShareCode(patched(copy, 1, 255))).toEqual({ ok: false, error: 'newer-version' });
   });
 
   it('kind and egg-id flag must agree', () => {
@@ -276,6 +284,141 @@ describe('share code v1', () => {
   it('trait 99 is unknown-content', () => {
     expect(TRAITS.some((t) => t.id === 99)).toBe(false);
     expect(decodeShareCode(patched(copy, 21, 99))).toEqual({ ok: false, error: 'unknown-content' });
+  });
+});
+
+describe('spar codes (kind 2)', () => {
+  const spar: SparPayload = {
+    pet: pet(), senderCoopId: 'c0ffee00', senderCoopName: 'Moon barn',
+    plan: ['trick', 'guard', 'pounce'], nonce: 0xfedcba98, simVersion: 1,
+  };
+  // Offsets counted back from the end of a spar encoding: plan, nonce (4), simVersion, reserved (2), CRC (2).
+  const PLAN_FROM_END = 10;
+  const SIM_FROM_END = 5;
+  // Offsets from the start, as in a copy code: kind 1, flags 12, species 13.
+  const KIND_AT = 1;
+  const FLAGS_AT = 12;
+  const SPECIES_AT = 13;
+
+  function patchedSpar(p: SparPayload, at: number, value: number): string {
+    const b = encodeSparBytes(p);
+    b[at < 0 ? b.length + at : at] = value;
+    return withCrc(b);
+  }
+
+  it('round-trips plan, nonce and simVersion', () => {
+    const r = decodeAnyCode(encodeSparCode(spar));
+    if (!r.ok || r.kind !== 'spar') throw new Error(JSON.stringify(r));
+    expect(r.payload.plan).toEqual(spar.plan);
+    expect(r.payload.nonce).toBe(spar.nonce);
+    expect(r.payload.simVersion).toBe(1);
+    expect(r.payload.senderCoopId).toBe(spar.senderCoopId);
+    expect(r.payload.senderCoopName).toBe(spar.senderCoopName);
+    const want = expected({ kind: 'copy', pet: spar.pet, senderCoopId: spar.senderCoopId, senderCoopName: spar.senderCoopName });
+    expect(r.payload.pet).toEqual(want.pet);
+    expect(r.payload.pet.origin).toEqual({ coopId: 'c0ffee00', coopName: 'Moon barn', how: 'copy' });
+  });
+
+  it('round-trips nonce 0 and 0xffffffff', () => {
+    for (const nonce of [0, 0xffffffff]) {
+      const r = decodeAnyCode(encodeSparCode({ ...spar, nonce }));
+      expect(r.ok && r.kind === 'spar' && r.payload.nonce).toBe(nonce);
+    }
+  });
+
+  it('is the copy layout with kind 2, then plan, nonce and simVersion before reserved and CRC', () => {
+    const s = encodeSparBytes(spar);
+    const c = encodeShareBytes({ kind: 'copy', pet: spar.pet, senderCoopId: spar.senderCoopId, senderCoopName: spar.senderCoopName });
+    expect(s.length).toBe(c.length + 6);
+    expect(s[KIND_AT]).toBe(2);
+    expect(Array.from(s.subarray(2, c.length - 4))).toEqual(Array.from(c.subarray(2, c.length - 4)));
+    expect(Array.from(s.subarray(c.length - 4, c.length + 2))).toEqual([0b00_01_10, 0xfe, 0xdc, 0xba, 0x98, 1]);
+    expect(Array.from(s.subarray(s.length - 4, s.length - 2))).toEqual([0, 0]);
+  });
+
+  it('packs the plan as round1 | round2 << 2 | round3 << 4', () => {
+    const b = encodeSparBytes(spar);
+    expect(b[b.length - PLAN_FROM_END]).toBe(0b00_01_10);
+    const b2 = encodeSparBytes({ ...spar, plan: ['pounce', 'trick', 'guard'] });
+    expect(b2[b2.length - PLAN_FROM_END]).toBe(0b01_10_00);
+  });
+
+  it('a move value of 3 is corrupt', () => {
+    expect(decodeAnyCode(patchedSpar(spar, -PLAN_FROM_END, 0b00_01_11))).toEqual({ ok: false, error: 'corrupt' });
+    expect(decodeAnyCode(patchedSpar(spar, -PLAN_FROM_END, 0b11_01_10))).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('plan bits 6-7 set are newer-version', () => {
+    expect(decodeAnyCode(patchedSpar(spar, -PLAN_FROM_END, 0b01_00_01_10))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeAnyCode(patchedSpar(spar, -PLAN_FROM_END, 0b10_00_01_10))).toEqual({ ok: false, error: 'newer-version' });
+  });
+
+  it('simVersion 0 is corrupt and 2 is newer-version', () => {
+    expect(decodeAnyCode(patchedSpar(spar, -SIM_FROM_END, 0))).toEqual({ ok: false, error: 'corrupt' });
+    expect(decodeAnyCode(patchedSpar(spar, -SIM_FROM_END, 2))).toEqual({ ok: false, error: 'newer-version' });
+  });
+
+  it('the egg flag set on kind 2 is corrupt', () => {
+    expect(decodeAnyCode(patchedSpar(spar, FLAGS_AT, 0x01))).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('an unknown kind index 3 is newer-version from decodeAnyCode', () => {
+    expect(decodeAnyCode(patched(copy, KIND_AT, 3))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeAnyCode(patchedSpar(spar, KIND_AT, 3))).toEqual({ ok: false, error: 'newer-version' });
+  });
+
+  it('decodeShareCode gives newer-version for a spar code, so adopt never sees spar', () => {
+    expect(decodeShareCode(encodeSparCode(spar))).toEqual({ ok: false, error: 'newer-version' });
+  });
+
+  it('decodeAnyCode reports copy and egg codes with their kind', () => {
+    expect(decodeAnyCode(encodeShareCode(copy))).toEqual({ ok: true, kind: 'copy', payload: expected(copy) });
+    const egg: SharePayload = { ...copy, kind: 'egg', eggId: 'fedcba987654' };
+    expect(decodeAnyCode(encodeShareCode(egg))).toEqual({ ok: true, kind: 'egg', payload: expected(egg) });
+  });
+
+  it('decodeAnyCode reports corrupt and unknown-content like decodeShareCode', () => {
+    const code = encodeSparCode(spar);
+    expect(decodeAnyCode(code.slice(0, -4))).toEqual({ ok: false, error: 'corrupt' });
+    expect(decodeAnyCode('')).toEqual({ ok: false, error: 'corrupt' });
+    expect(decodeAnyCode(patchedSpar(spar, SPECIES_AT, 200))).toEqual({ ok: false, error: 'unknown-content' });
+  });
+
+  it('encoder rejects bad plans, nonces and sim versions', () => {
+    expect(() => encodeSparBytes({ ...spar, plan: ['pounce', 'guard'] as unknown as SparPayload['plan'] })).toThrow();
+    expect(() => encodeSparBytes({ ...spar, plan: ['pounce', 'guard', 'kick'] as unknown as SparPayload['plan'] })).toThrow();
+    expect(() => encodeSparBytes({ ...spar, nonce: -1 })).toThrow();
+    expect(() => encodeSparBytes({ ...spar, nonce: 2 ** 32 })).toThrow();
+    expect(() => encodeSparBytes({ ...spar, nonce: 1.5 })).toThrow();
+    expect(() => encodeSparBytes({ ...spar, simVersion: 0 })).toThrow();
+    expect(() => encodeSparBytes({ ...spar, simVersion: 2 })).toThrow();
+    expect(() => encodeSparBytes({ ...spar, pet: pet({ name: '🦊' }) })).toThrow();
+  });
+
+  it('worst case (2 parents, max-length names) fits in 120 bytes', () => {
+    const worst: SparPayload = {
+      ...spar,
+      pet: pet({
+        name: 'Abcdefghijkl',
+        lineage: [
+          { shortId: '89abcdef', speciesId: 1, name: 'Mnopqrstuvwx' },
+          { shortId: '01234567', speciesId: 1, name: 'Yzabcdefghij' },
+        ],
+      }),
+      senderCoopName: 'Abcdefghijklmnop',
+    };
+    const bytes = encodeSparBytes(worst);
+    expect(bytes.length).toBe(107);
+    expect(bytes.length).toBeLessThanOrEqual(120);
+    const r = decodeAnyCode(encodeSparCode(worst));
+    expect(r.ok && r.kind).toBe('spar');
+    expect(sparUrl(encodeSparCode(worst)).length).toBeLessThanOrEqual(200);
+  });
+
+  it('sparUrl uses https://crittercoop.com/#/spar/', () => {
+    const code = encodeSparCode(spar);
+    expect(sparUrl(code)).toBe(`https://crittercoop.com/#/spar/${code}`);
+    expect(extractLink(sparUrl(code))).toEqual({ route: 'spar', code });
   });
 });
 

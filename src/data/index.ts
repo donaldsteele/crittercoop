@@ -4,6 +4,7 @@ import { GAMES } from './games';
 import { HABITS } from './habits';
 import { QUIRKS } from './quirks';
 import { SPECIES } from './species';
+import { SPAR_EVENTS } from './spar';
 import { SPEECH_STYLES } from './speech';
 import { TRAITS } from './traits';
 
@@ -26,6 +27,8 @@ export { SPEECH_STYLES } from './speech';
 export type { SpeechKey, SpeechStyleDef } from './speech';
 export { NAME_SUGGESTIONS } from './names';
 export { TUNING } from './tuning';
+export { SPAR_EVENTS, SPAR_PLAN_LEANS, SPAR_TRAIT_EFFECTS, SPAR_TUNING } from './spar';
+export type { SparEventDef, SparTraitEffect } from './spar';
 
 /** Every append-only table, keyed by table name. Forms and patterns are keyed per species. */
 export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }[]> = {
@@ -37,6 +40,7 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   habits: HABITS,
   speechStyles: SPEECH_STYLES,
   quirks: QUIRKS,
+  sparEvents: SPAR_EVENTS,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };

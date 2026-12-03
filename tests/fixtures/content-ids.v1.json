@@ -117,4 +117,10 @@
 ["patterns.mossling",0,"none"],
 ["patterns.mossling",1,"clover"],
 ["patterns.mossling",2,"lichen"],
-["patterns.mossling",3,"sprouts"]]
+["patterns.mossling",3,"sprouts"],
+["sparEvents",1,"thunderclap"],
+["sparEvents",2,"lights-flicker"],
+["sparEvents",3,"splash"],
+["sparEvents",4,"crowd-roars"],
+["sparEvents",5,"beetle"],
+["sparEvents",6,"spooky-mist"]]

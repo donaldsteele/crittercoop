@@ -26,16 +26,20 @@ export function useGameLoop(step: (dtMs: number) => void, running: boolean): voi
 }
 
 export interface GameKeyHandlers {
-  /** A key went down (`repeat` for auto-repeat). Return true if the game reads it, so its scroll is cancelled. */
-  down(key: string, repeat: boolean): boolean;
+  /** A key went down (`repeat` for auto-repeat). Letters arrive in lower case, so Shift never changes a key. */
+  down(key: string, repeat: boolean): void;
   up?(key: string): void;
   /** Forget held keys: on blur, and when the game pauses or goes away. */
   clear?(): void;
 }
 
+/** A letter key in lower case: a key held across Shift then goes up under the same name it went down with. */
+export const normaliseKey = (key: string): string => (key.length === 1 ? key.toLowerCase() : key);
+
 /**
  * Window key listeners for a game, live only while `running` (so Space can press Resume when paused). Keys aimed at a
- * focused button or link are left to it, and only GAME_KEYS have their default prevented.
+ * focused button or link are left to it. Every GAME_KEYS key otherwise has its default prevented, so Space and the
+ * arrows never scroll the page mid-game.
  */
 export function useGameKeys(running: boolean, handlers: GameKeyHandlers): void {
   const ref = useRef(handlers);
@@ -45,9 +49,11 @@ export function useGameKeys(running: boolean, handlers: GameKeyHandlers): void {
     if (!running) return;
     const onDown = (e: KeyboardEvent): void => {
       if (fromControl(e) || e.altKey || e.ctrlKey || e.metaKey) return;
-      if (ref.current.down(e.key, e.repeat) && GAME_KEYS.has(e.key)) e.preventDefault();
+      if (GAME_KEYS.has(e.key)) e.preventDefault();
+      ref.current.down(normaliseKey(e.key), e.repeat);
     };
-    const onUp = (e: KeyboardEvent): void => ref.current.up?.(e.key);
+    // Every key up is passed on, even one that went down with a modifier, so nothing stays held.
+    const onUp = (e: KeyboardEvent): void => ref.current.up?.(normaliseKey(e.key));
     const onBlur = (): void => ref.current.clear?.();
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);

@@ -22,6 +22,18 @@ const GROUND_Y = SNACK_RULES.catchY + 10;
 const PET_BASE = 0;
 const PET = 16;
 const SPARKLE_MS = 300;
+/** The live region says a plain score change at most this often, or sooner after this many points. */
+const SAY_SCORE_MS = 3000;
+const SAY_SCORE_POINTS = 5;
+
+/** The score last spoken, and the game time it was spoken at. */
+export interface Spoken { at: number; score: number }
+
+/** True when a plain score change is worth announcing: 3 s since the last announcement, or 5 points away from it. */
+export function shouldSayScore(last: Spoken, t: number, score: number): boolean {
+  if (score === last.score) return false;
+  return t - last.at >= SAY_SCORE_MS || Math.abs(score - last.score) >= SAY_SCORE_POINTS;
+}
 
 const secondsLeft = (s: SnackState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 const spriteOf = (f: FallingSnack): GameSprite => (f.kind === 'snack' ? faceSprite(f.face) : f.kind);
@@ -37,17 +49,17 @@ export function SnackCatchGame({ entry, seed, giveUp, running, reducedMotion, on
   const targetX = useRef<number | null>(null);
   const sparkleUntil = useRef(-Infinity);
   const [score, setScore] = useState(0);
-  /** The polite live region: catches, stars and pebbles with the new score, never every frame. */
+  /** The polite live region: each star and pebble, and the score now and then (see shouldSayScore). */
   const [said, setSaid] = useState('');
+  const spoken = useRef<Spoken>({ at: 0, score: 0 });
   const props = useRef({ onScore, onEnd });
   props.current = { onScore, onEnd };
 
   useGameKeys(running, {
     down: (key) => {
-      if (!isSnackKey(key)) return false;
+      if (!isSnackKey(key)) return;
       held.current.add(key);
       tapped.current.add(key);
-      return true;
     },
     up: (key) => held.current.delete(key),
     clear: () => {
@@ -62,18 +74,23 @@ export function SnackCatchGame({ entry, seed, giveUp, running, reducedMotion, on
     tapped.current.clear();
     const next = stepSnack(state.current!, dt, snackInput(keys, targetX.current));
     state.current = next;
+    let say: string | null = null;
     for (const e of next.events) {
       if (e.type === 'catch') {
         sfx.play('catch');
-        setSaid(`Caught! Score ${next.score}.`);
       } else if (e.type === 'star') {
         sfx.play('catch');
         sparkleUntil.current = next.t + SPARKLE_MS;
-        setSaid(`A star! Score ${next.score}.`);
+        say = `A star! Score ${next.score}.`;
       } else if (e.type === 'pebble') {
         sfx.play('bump');
-        setSaid(`A pebble! Score ${next.score}.`);
+        say = `A pebble! Score ${next.score}.`;
       }
+    }
+    if (say === null && shouldSayScore(spoken.current, next.t, next.score)) say = `Score ${next.score}.`;
+    if (say !== null) {
+      spoken.current = { at: next.t, score: next.score };
+      setSaid(say);
     }
     setScore(next.score);
     props.current.onScore(next.score, secondsLeft(next));

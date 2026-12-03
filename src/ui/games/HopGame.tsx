@@ -42,9 +42,7 @@ export function HopGame({ entry, seed, giveUp, running, reducedMotion, onScore, 
 
   useGameKeys(running, {
     down: (key, repeat) => {
-      if (!isHopKey(key)) return false;
-      if (!repeat) pressed.current = true; // holding the key down doesn't bounce
-      return true;
+      if (isHopKey(key) && !repeat) pressed.current = true; // holding the key down doesn't bounce
     },
     clear: () => {
       pressed.current = false;

@@ -6,7 +6,7 @@ import { GAME_TUNING, MATCH_RULES, SNACK_FACES } from '../../data';
 import { GAME_SPRITES } from '../../render/gameArt';
 import type { GameViewProps } from './GameShell';
 import { GAME_KEYS } from './keys';
-import { useGameLoop } from './useGameLoop';
+import { useGameKeys, useGameLoop } from './useGameLoop';
 
 const COLS = MATCH_RULES.cols;
 const ROWS = MATCH_RULES.rows;
@@ -58,6 +58,9 @@ export function MatchGame({ seed, giveUp, running, reducedMotion, onScore, onEnd
     if (prev.up.length === 2 && next.up.length === 0) setSaid(`${turnedBack(prev.up)}.`);
     update(next);
   }, running);
+
+  // The cards handle their own keys; this only stops Space and the arrows scrolling the page when no card has focus.
+  useGameKeys(running, { down: () => {} });
 
   // Focus follows the game: the current card on start and on resume.
   useEffect(() => {

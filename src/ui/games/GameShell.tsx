@@ -52,6 +52,7 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const startBtn = useRef<HTMLButtonElement>(null);
   const resumeBtn = useRef<HTMLButtonElement>(null);
+  const viewBox = useRef<HTMLDivElement>(null);
 
   useEffect(
     () => () => {
@@ -83,7 +84,7 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
     setPhase({ name: 'result', lines: null });
     const result = { sessionId: s.sessionId, gameId: GAME_INFO[game].id, score, gaveUp };
     const r = await runOp((c, env) => finishGame(c, pet.id, result, env));
-    if (!alive.current) return;
+    if (!alive.current || current.current !== s) return; // left, or a newer game started while this one saved
     sfx.play(r.ok ? (gaveUp ? 'tap' : 'win') : 'error'); // no fanfare for a pet that gave up
     const petName = latest.current.entry.pet.name;
     const lines = r.ok ? outcomeLines(petName, game, { ...r.outcome, score }) : [finishErrorText(petName, r.error)];
@@ -142,6 +143,12 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
   useEffect(() => {
     if (paused) resumeBtn.current?.focus();
   }, [paused]);
+
+  // On Start and on Resume the game view takes focus, unless the game already put it inside (Match's cards).
+  useEffect(() => {
+    const box = viewBox.current;
+    if (playing && !paused && box && !box.contains(document.activeElement)) box.focus();
+  }, [session, playing, paused]);
 
   const live = phase.name === 'gave-up' ? gaveUpText(pet.name) : paused ? 'Paused' : '';
   const liveClass = phase.name === 'gave-up' ? ' on banner' : paused ? ' on paused' : '';
@@ -217,7 +224,15 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
             </div>
           </div>
         )}
-        <div key={s.sessionId} class="game-view" hidden={paused}>
+        <div
+          key={s.sessionId}
+          ref={viewBox}
+          class="game-view"
+          hidden={paused}
+          tabIndex={-1}
+          role="group"
+          aria-label={`${name}. ${CONTROL_HINTS[game]}`}
+        >
           {p.view({
             entry, seed: s.seed, giveUp: s.giveUp, running: !paused, reducedMotion: s.reducedMotion,
             onScore: (score, seconds) => setHud((h) => (h.score === score && h.seconds === seconds ? h : { score, seconds })),

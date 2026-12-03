@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { sfx } from '../../audio/sfx';
 import { carePet } from '../../core/coop';
@@ -29,8 +29,14 @@ const VIEWS: Record<GameKey, (v: GameViewProps) => JSX.Element> = {
 };
 const ICONS: Record<GameKey, GameSprite> = { 'snack-catch': 'berry', hop: 'log', match: 'card' };
 
-function GameCard({ game, entry, blocked, onPlay }: { game: GameKey; entry: PetEntry; blocked: boolean; onPlay(): void }) {
+function GameCard(
+  { game, entry, blocked, focusOnMount, onPlay }: { game: GameKey; entry: PetEntry; blocked: boolean; focusOnMount: boolean; onPlay(): void },
+) {
   const info = GAME_INFO[game];
+  const playBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusOnMount) playBtn.current?.focus();
+  }, []);
   const name = gameName(game);
   const favourite = entry.pet.genes.favGame === info.id;
   return (
@@ -44,14 +50,15 @@ function GameCard({ game, entry, blocked, onPlay }: { game: GameKey; entry: PetE
         {favourite && <span class="rare fave">Favourite</span>}
       </div>
       <p>{info.blurb}</p>
-      <PixelButton disabled={blocked} aria-describedby={blocked ? 'play-why' : undefined} onClick={onPlay}>
+      <PixelButton ref={playBtn} disabled={blocked} aria-describedby={blocked ? 'play-why' : undefined} onClick={onPlay}>
         Play {name}
       </PixelButton>
     </section>
   );
 }
 
-function Picker({ c, entry, onPick }: { c: CoopState; entry: PetEntry; onPick(game: GameKey): void }) {
+/** The game picker. `played` is the game just left, whose Play button takes focus. */
+function Picker({ c, entry, played, onPick }: { c: CoopState; entry: PetEntry; played: GameKey | null; onPick(game: GameKey): void }) {
   const { pet } = entry;
   const t = now();
   const check = canPlay(c, pet.id, t);
@@ -80,6 +87,7 @@ function Picker({ c, entry, onPick }: { c: CoopState; entry: PetEntry; onPick(ga
             game={key}
             entry={entry}
             blocked={refusal !== null}
+            focusOnMount={key === played}
             onPlay={() => {
               sfx.play('tap');
               onPick(key);
@@ -105,17 +113,22 @@ function Picker({ c, entry, onPick }: { c: CoopState; entry: PetEntry; onPick(ga
 export function PlayScreen({ c, id }: { c: CoopState; id: string }) {
   const entry = c.pets[id];
   const [game, setGame] = useState<GameKey | null>(null);
+  const [played, setPlayed] = useState<GameKey | null>(null);
   if (entry && game) {
+    const exit = (): void => {
+      setPlayed(game);
+      setGame(null);
+    };
     return (
       <main class="screen">
-        <GameShell c={c} entry={entry} game={game} view={VIEWS[game]} onExit={() => setGame(null)} />
+        <GameShell c={c} entry={entry} game={game} view={VIEWS[game]} onExit={exit} />
       </main>
     );
   }
   return (
     <main class="screen">
       {entry ? (
-        <Picker c={c} entry={entry} onPick={setGame} />
+        <Picker c={c} entry={entry} played={played} onPick={setGame} />
       ) : (
         <>
           <p>That pet isn't here.</p>

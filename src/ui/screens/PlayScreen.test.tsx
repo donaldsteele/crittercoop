@@ -160,6 +160,23 @@ describe('PlayScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByRole('heading', { name: /^What should/ })).toBeTruthy();
     expect(screen.getByText(/^Training left today: [0-5]$/)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Play Match' }));
+  });
+
+  it('a result saved after the next game started plays no sound in it', async () => {
+    const play = vi.spyOn(sfx, 'play');
+    await openPlay();
+    startMatch();
+    playMatchToTheEnd();
+    // Before the save lands: Play again and Start a new game straight away.
+    fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await waitFor(async () => expect((await savedCoop()).pets[Object.keys(coop.value!.pets)[0]!]!.life.train).toBeDefined());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(play.mock.calls.filter(([name]) => name === 'win' || name === 'error')).toHaveLength(0);
+    expect(screen.getByText(/^Score: \d+$/)).toBeTruthy(); // still playing the new game
   });
 
   it('Play again goes back to Start for the same game', async () => {
@@ -437,8 +454,11 @@ describe('Snack Catch and Hop', () => {
       fireEvent.keyDown(window, { key: 'Enter' });
       expect(await screen.findByText('Score: 0')).toBeTruthy();
       expect(canvasLabel()).toBe(`${name}, score 0`);
+      // The game view has focus, labelled with the control hint.
+      expect(document.activeElement).toBe(screen.getByRole('group', { name: `${name}. ${hint}` }));
       fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
       expect(screen.getByRole('heading', { name: /^What should/ })).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: `Play ${name}` }));
     }
   });
 
@@ -484,6 +504,13 @@ describe('Snack Catch and Hop', () => {
     expect(fireEvent.keyDown(window, { key: ' ' })).toBe(false); // default prevented
     frames(50);
     expect(play.mock.calls.filter(([name]) => name === 'jump')).toHaveLength(1);
+  });
+
+  it('Snack Catch keeps Space and the arrows from scrolling the page', async () => {
+    await openPlay();
+    fireEvent.click(screen.getByRole('button', { name: 'Play Snack Catch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    for (const key of [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft']) expect(fireEvent.keyDown(window, { key })).toBe(false);
   });
 
   it('Space on a focused HUD button presses it instead of hopping', async () => {

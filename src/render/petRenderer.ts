@@ -96,7 +96,21 @@ function cached(key: string, sheetKey: string, frame: number, form: FormDef, pat
   return c;
 }
 
-export function drawPet(ctx: CanvasRenderingContext2D, entry: PetEntry, x: number, y: number, base: number, tMs: number, reducedMotion: boolean): void {
+/** Horizontal limits for drawPet, in the context's units: the sprite stays in [left, right], its overlay in [overlayLeft, overlayRight]. */
+export interface PetBounds { left: number; right: number; overlayLeft: number; overlayRight: number }
+
+/** The start of a span `w` wide placed at `x`, slid back inside [lo, hi] (to `lo` if it cannot fit). */
+export function clampSpan(x: number, w: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(x, hi - w));
+}
+
+/**
+ * Draw a pet with its pose, habit and overlay, its top-left at (x, y) before the habit moves it. With `bounds`,
+ * a sway or fidget never carries the sprite out of [left, right], and the overlay stays in its own limits.
+ */
+export function drawPet(
+  ctx: CanvasRenderingContext2D, entry: PetEntry, x: number, y: number, base: number, tMs: number, reducedMotion: boolean, bounds?: PetBounds,
+): void {
   const { genes } = entry.pet;
   const species = getSpecies(genes.speciesId);
   if (!species) return;
@@ -104,7 +118,7 @@ export function drawPet(ctx: CanvasRenderingContext2D, entry: PetEntry, x: numbe
   const img = petFrame(entry.pet, species, pose.frame);
   if (!img) return;
   const s = sizeScale(genes.size, base);
-  const px = x + pose.dx * s;
+  const px = bounds ? clampSpan(x + pose.dx * s, img.width * s, bounds.left, bounds.right) : x + pose.dx * s;
   const py = y + pose.dy * s;
   ctx.imageSmoothingEnabled = false;
   if (pose.flip) {
@@ -120,7 +134,8 @@ export function drawPet(ctx: CanvasRenderingContext2D, entry: PetEntry, x: numbe
     const k = artStage(entry.pet, species) === 'adult' ? ADULT_OVERLAY_SCALE : 1;
     const ox = Math.round((pose.overlayDx ?? OVERLAY_HOME.dx) * k);
     const oy = Math.round((pose.overlayDy ?? OVERLAY_HOME.dy) * k);
-    drawOverlay(ctx, pose.overlay, x + ox * s, y + oy * s, s);
+    const overlayX = bounds ? clampSpan(x + ox * s, 8 * s, bounds.overlayLeft, bounds.overlayRight) : x + ox * s;
+    drawOverlay(ctx, pose.overlay, overlayX, y + oy * s, s);
   }
 }
 

@@ -2,7 +2,7 @@ import type { Egg, PetEntry } from '../../core/types';
 import { PALETTE } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawEgg, drawPet } from '../../render/petRenderer';
-import { PET_CANVASES, drawnSize, feetY, petScale, sceneLane, tapBox } from '../layout';
+import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, tapBox } from '../layout';
 import type { Lane, PetScale } from '../layout';
 import { now } from '../state';
 import { wanderX } from '../wander';
@@ -78,16 +78,20 @@ function place(pets: PetEntry[], tMs: number, reducedMotion: boolean): Placed[] 
   });
 }
 
-/** Draw a placed pet; a zoomed one (a baby) is drawn at its M3 base on a scaled-up context. */
+/**
+ * Draw a placed pet; a zoomed one (a baby) is drawn at its M3 base on a scaled-up context. A sway or fidget
+ * never carries it out of its lane, and its heart, zzz or sparkle never leaves the canvas.
+ */
 function drawPlaced(ctx: CanvasRenderingContext2D, p: Placed, tMs: number, reducedMotion: boolean): void {
   const { base, zoom } = p.scale;
+  const bounds = sceneBounds(p.lane, zoom);
   if (zoom === 1) {
-    drawPet(ctx, p.entry, p.x, p.y, base, tMs, reducedMotion);
+    drawPet(ctx, p.entry, p.x, p.y, base, tMs, reducedMotion, bounds);
     return;
   }
   ctx.save();
   ctx.scale(zoom, zoom);
-  drawPet(ctx, p.entry, p.x / zoom, p.y / zoom, base, tMs, reducedMotion);
+  drawPet(ctx, p.entry, p.x / zoom, p.y / zoom, base, tMs, reducedMotion, bounds);
   ctx.restore();
 }
 

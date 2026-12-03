@@ -146,6 +146,26 @@ describe('drawing adults', () => {
     expect(drawn[0]!.img.frame).toBe(3); // sleep
   });
 
+  it('with bounds, drawPet keeps a swaying sprite inside them and its overlay inside its own limits', () => {
+    const { ctx, drawn } = fakeCtx();
+    // A sleeping adult at x 0, scale 2: the zzz would start at 0 + 14·2 = 28 and run 16 px wide.
+    const bounds = { left: 0, right: 48, overlayLeft: 0, overlayRight: 40 };
+    drawPet(ctx, entry('owl', 'adult', 'normal', 0, { sleeping: true }), 0, 100, 2, 0, true, bounds);
+    expect(drawOverlay).toHaveBeenLastCalledWith(ctx, 'zzz', 40 - 16, 100 - 12, 2);
+    // A swaying pet (habit 5, sway) drawn flush against both bounds never crosses them.
+    const sway = entry('owl', 'adult', 'normal');
+    sway.pet.genes.habit = 5;
+    for (let t = 0; t < 3000; t += 100) {
+      drawPet(ctx, sway, 0, 0, 2, t, false, { left: 0, right: 48, overlayLeft: 0, overlayRight: 48 });
+      const d = drawn[drawn.length - 1]!;
+      expect(d.x, `t ${t}`).toBeGreaterThanOrEqual(0);
+      expect(d.x + d.w, `t ${t}`).toBeLessThanOrEqual(48);
+    }
+    // Without bounds, the same sway does leave the box: the clamp is what keeps it in.
+    const xs = Array.from({ length: 30 }, (_, i) => { drawPet(ctx, sway, 0, 0, 2, i * 100, false); return drawn[drawn.length - 1]!.x; });
+    expect(Math.min(...xs)).toBeLessThan(0);
+  });
+
   it(`adult overlay offsets are the baby offsets × ${ADULT_OVERLAY_SCALE}, rounded, in art pixels`, () => {
     const { ctx } = fakeCtx();
     // A sleeping pet shows the zzz at OVERLAY_HOME (9, -4): an adult moves it to (14, -6).

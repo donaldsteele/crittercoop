@@ -13,8 +13,9 @@ vi.mock('../render/overlays', () => ({ preloadOverlays: async () => {}, drawOver
 vi.mock('../render/expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
 vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
-const { preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
-const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, sceneLane, tapBox } = await import('./layout');
+const { ADULT_OVERLAY_SCALE, clampSpan, drawsAdultArt, preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
+const { OVERLAY_HOME, SPARKLE_SPOTS, SWAY } = await import('../render/habits');
+const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, sceneBounds, sceneLane, tapBox } = await import('./layout');
 type Key = keyof typeof PET_CANVASES;
 
 beforeAll(async () => { await preloadSprites(); });
@@ -41,7 +42,7 @@ describe('PET_CANVASES', () => {
   it('a chonky adult fits every pet canvas', () => {
     for (const key of KEYS) {
       const c = PET_CANVASES[key];
-      const size = c.fit ? drawnSize(chonkyAdult, key) : spriteSize(chonkyAdult, c.base);
+      const size = drawnSize(chonkyAdult, key);
       expect(size, key).toBeLessThanOrEqual(c.ground);
       expect(c.ground, key).toBeLessThanOrEqual(c.h);
       expect(size, key).toBeLessThanOrEqual(c.w);
@@ -71,6 +72,30 @@ describe('PET_CANVASES', () => {
             const x = Math.round((c.w - s) / 2);
             expect(x - r.left, label).toBeGreaterThanOrEqual(0);
             expect(x + s + r.right, label).toBeLessThanOrEqual(c.w);
+          }
+          if (key === 'scene') {
+            // A full Coop: at either end of every lane, swaying either way, the sprite stays in its lane and
+            // every overlay spot (heart, zzz, each sparkle) stays on the canvas, as drawPet clamps them.
+            const { base, zoom } = petScale(p, key);
+            const unit = zoom * sizeScale(size, base); // canvas px per sprite px
+            const k = drawsAdultArt(p) ? ADULT_OVERLAY_SCALE : 1;
+            const spots = [OVERLAY_HOME.dx, ...SPARKLE_SPOTS.map(([dx]) => dx)].map((dx) => Math.round(dx * k) * unit);
+            for (let i = 0; i < TUNING.coopSlots; i++) {
+              const lane = sceneLane(i, TUNING.coopSlots);
+              const b = sceneBounds(lane, zoom);
+              for (const x of [lane.x, lane.x + lane.w - s]) {
+                for (const dx of [-SWAY * unit, SWAY * unit]) {
+                  const px = zoom * clampSpan((x + dx) / zoom, s / zoom, b.left, b.right);
+                  expect(px, `${label} lane ${i} x ${x} dx ${dx}`).toBeGreaterThanOrEqual(lane.x);
+                  expect(px + s, `${label} lane ${i} x ${x} dx ${dx}`).toBeLessThanOrEqual(lane.x + lane.w);
+                }
+                for (const ox of spots) {
+                  const at = zoom * clampSpan((x + ox) / zoom, (8 * unit) / zoom, b.overlayLeft, b.overlayRight);
+                  expect(at, `${label} lane ${i} overlay ${ox}`).toBeGreaterThanOrEqual(0);
+                  expect(at + 8 * unit, `${label} lane ${i} overlay ${ox}`).toBeLessThanOrEqual(c.w);
+                }
+              }
+            }
           }
         }
       }
@@ -127,7 +152,7 @@ describe('PET_CANVASES', () => {
     for (const size of SIZES) {
       expect(drawnSize(pet('adult', size), 'scene'), size).toBeGreaterThanOrEqual(drawnSize(pet('baby', size), 'scene'));
     }
-    // A full coop of four adults: each wanders in its own lane, so at any wander position no two overlap.
+    // A normal adult is bigger than a normal baby, not just as big.
     expect(drawnSize(pet('adult', 'normal'), 'scene')).toBeGreaterThan(drawnSize(normalBaby, 'scene'));
   });
 

@@ -3,13 +3,14 @@ import { TUNING } from '../data';
 import { HOP_RISE, OVERLAY_HOME, PEEK_DIP, SPARKLE_SPOTS, SWAY } from '../render/habits';
 import { ADULT_SIZE } from '../render/sprites';
 import { ADULT_OVERLAY_SCALE, drawsAdultArt, sizeScale, spriteSize } from '../render/petRenderer';
+import type { PetBounds } from '../render/petRenderer';
 
 /**
  * One pet canvas, in canvas px: its size, the ground line and the base: canvas px per art pixel for a
- * normal-sized baby (and for the backdrop). Babies always draw at their M3 size. With `fit`, adult art steps
- * down to the largest base that fits (see `petScale`).
+ * normal-sized baby (and for the backdrop). Babies draw at their M3 size (in the Coop, chonky babies excepted),
+ * and adult art steps down to the largest base that fits (see `petScale`).
  */
-export interface PetCanvas { w: number; h: number; ground: number; base: number; fit: boolean }
+export interface PetCanvas { w: number; h: number; ground: number; base: number }
 
 export type PetCanvasKey = 'scene' | 'pet' | 'meadow' | 'preview' | 'sparFight' | 'sparResult';
 
@@ -17,13 +18,13 @@ export type PetCanvasKey = 'scene' | 'pet' | 'meadow' | 'preview' | 'sparFight' 
 export const PET_CANVASES: Record<PetCanvasKey, PetCanvas> = {
   // Twice M3's resolution (144 wide at base 2) in the same column width: babies are drawn as in M3 and zoomed
   // x2 (SCENE_ZOOM), and adult art, drawn unzoomed, can be 1.5x a baby with four side by side.
-  scene: { w: 288, h: 200, ground: 156, base: 4, fit: true },
-  pet: { w: 120, h: 114, ground: 100, base: 3, fit: true },
-  meadow: { w: 72, h: 72, ground: 72, base: 3, fit: true },
+  scene: { w: 288, h: 200, ground: 156, base: 4 },
+  pet: { w: 120, h: 114, ground: 100, base: 3 },
+  meadow: { w: 72, h: 72, ground: 72, base: 3 },
   // Feet 8 px above the bottom, so a peeking chonky baby's dip stays inside.
-  preview: { w: 96, h: 98, ground: 90, base: 3, fit: true },
-  sparFight: { w: 144, h: 84, ground: 64, base: 2, fit: true },
-  sparResult: { w: 64, h: 64, ground: 64, base: 3, fit: true },
+  preview: { w: 96, h: 98, ground: 90, base: 3 },
+  sparFight: { w: 144, h: 84, ground: 64, base: 2 },
+  sparResult: { w: 64, h: 64, ground: 64, base: 3 },
 };
 
 /** The Scene draws babies at base / SCENE_ZOOM, zoomed, since sizeScale adds 1 for chonky and takes 1 for small. */
@@ -73,14 +74,21 @@ export function reach(pet: Pet, b: number): Reach {
   };
 }
 
-/** True when the pet at base `b` fits the canvas: no wider than its room, and top to toe (with reach) inside. */
+/**
+ * True when the pet at base `b` fits the canvas: top to toe (with reach) inside, and no wider than its room.
+ * On the centred canvases the room must also hold the sideways reach (sway, fidget and overlays) on both sides.
+ * In the Scene the sprite alone must fit its lane: there drawPet clamps the sway·s to the lane and the overlays
+ * to the canvas (sceneBounds), so a lane with no slack just sways less.
+ */
 function fits(pet: Pet, key: PetCanvasKey, b: number, zoom = 1): boolean {
   const size = zoom * spriteSize(pet, b);
-  const r = MOVES[key] ? reach(pet, b) : { up: 0, down: 0 };
-  r.up *= zoom;
-  r.down *= zoom;
+  const none: Reach = { up: 0, down: 0, left: 0, right: 0 };
+  const r = MOVES[key] ? reach(pet, b) : none;
+  const side = key === 'scene' ? 0 : zoom * Math.max(r.left, r.right);
   const lastRow = key === 'scene' ? TUNING.coopSlots - 1 : 0;
-  return size <= roomW(key) && feetY(key) - size - r.up >= 0 && feetY(key, lastRow) + r.down <= PET_CANVASES[key].h;
+  return size + 2 * side <= roomW(key)
+    && feetY(key) - size - zoom * r.up >= 0
+    && feetY(key, lastRow) + zoom * r.down <= PET_CANVASES[key].h;
 }
 
 /** The largest b in base..0 that passes `ok`, or 0. */
@@ -106,7 +114,6 @@ export function petScale(pet: Pet, key: PetCanvasKey): PetScale {
   const c = PET_CANVASES[key];
   const zoom = key === 'scene' ? SCENE_ZOOM : 1;
   const m3: PetScale = { base: c.base / zoom, zoom };
-  if (!c.fit) return m3;
   if (!drawsAdultArt(pet)) {
     // PF1 is relaxed in the Coop only: a baby too wide for its lane (a chonky one) is drawn unzoomed at the
     // largest base that fits, so it is never bigger than it will be as an adult.
@@ -158,6 +165,11 @@ export function tapBox(x: number, y: number, size: number, lane?: Lane): Box {
 }
 
 export interface Lane { x: number; w: number }
+
+/** drawPet bounds for a Scene pet, in a context zoomed by `zoom`: the sprite keeps to its lane, overlays to the canvas. */
+export function sceneBounds(lane: Lane, zoom: number): PetBounds {
+  return { left: lane.x / zoom, right: (lane.x + lane.w) / zoom, overlayLeft: 0, overlayRight: PET_CANVASES.scene.w / zoom };
+}
 
 /** Pet `i` of `count` in the Scene wanders only inside its own lane, an equal slice of the width (PF12b). */
 export function sceneLane(i: number, count: number): Lane {

@@ -243,8 +243,10 @@ a { color: var(--plum); }
 .meadow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .meadow-pet { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
 .meadow-pet .pixel-btn { width: 100%; padding: 8px 4px; font-size: 14px; }
-/* The Meadow canvas at 2 CSS px per canvas px (72 → 144), narrowing on small screens rather than overflowing. */
+/* The Meadow canvas at 2 CSS px per canvas px (72 → 144). */
 .meadow-sprite { width: 144px; max-width: 100%; height: auto; image-rendering: pixelated; }
+/* Two columns hold a 144 px sprite only from 378 px ((378 - 32 - 10) / 2 - 24 = 144); narrower, one column keeps every pet at full size. */
+@media (max-width: 377px) { .meadow-grid { grid-template-columns: 1fr; } }
 .actions.two { grid-template-columns: 1fr 1fr; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 textarea.pixel-input { resize: vertical; font-size: 14px; }

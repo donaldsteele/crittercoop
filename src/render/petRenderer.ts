@@ -19,13 +19,13 @@ export const ADULT_OVERLAY_SCALE = 1.5;
  * Species with an adult sheet in public/sprites/ (art.test pins this to the drawn sheets). Only these
  * are fetched, so a species still waiting for its art makes no request that would fail offline.
  */
-export const ADULT_ART: readonly string[] = ['fox', 'owl', 'axolotl', 'dragon', 'slime', 'mossling', 'red-panda', 'hedgehog', 'penguin', 'phoenix', 'jackalope', 'griffin', 'emberfox', 'wyrmlotl', 'thistlehog', 'hootalope'];
+export const ADULT_ART: readonly string[] = ['fox', 'owl', 'axolotl', 'dragon', 'slime', 'mossling', 'red-panda', 'hedgehog', 'penguin', 'phoenix', 'jackalope', 'griffin', 'emberfox', 'wyrmlotl', 'thistlehog', 'hootalope', 'puddleguin', 'rustgriff'];
 
 /**
  * Hybrids whose art has not landed yet. preloadSprites requests none of their Baby, Adult or egg sheets,
  * so an offline app makes no failing request. Tasks 5–8 remove keys as the art lands, and Task 8 deletes it.
  */
-export const ART_PENDING: ReadonlySet<string> = new Set(['puddleguin', 'rustgriff', 'sunjelly', 'bogalotl']);
+export const ART_PENDING: ReadonlySet<string> = new Set(['sunjelly', 'bogalotl']);
 
 /**
  * Species with their own egg sheet (/sprites/<key>-egg.png, same frames as egg.png): every hybrid whose art

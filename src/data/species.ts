@@ -271,35 +271,37 @@ export const SPECIES: readonly SpeciesDef[] = [
     ]),
   },
   {
-    // Normal forms mix slime mint, berry, honey + penguin classic, rockhopper, fairy.
+    // Penguin body made of glossy slime, with a drip off each flipper and a puddle at its base (light = the bib
+    // front, accent = beak and feet, shine = the gloss, extra = the puddle). Slushy is a grey slush penguin, Minty
+    // a teal goo with a mint bib, Berry a rose goo with a pink bib, Glacier lavender ice.
     id: 17, key: 'puddleguin', name: 'Puddleguin', kind: 'hybrid', starter: false,
     forms: [
-      form(1, 'slushy', 'Slushy', false, [0, 10, 15, 4, 1, 2, 12, 8]),
-      form(2, 'minty', 'Minty', false, [0, 14, 2, 13, 1, 2, 6, 8]),
-      form(3, 'berry', 'Berry', false, [1, 7, 8, 6, 0, 2, 3, 10]),
-      form(4, 'glacier', 'Glacier', true, [0, 15, 2, 9, 1, 2, 10, 13]),
+      form(1, 'slushy', 'Slushy', false, [0, 14, 15, 4, 1, 2, 9, 13]),
+      form(2, 'minty', 'Minty', false, [0, 9, 10, 5, 1, 2, 13, 12]),
+      form(3, 'berry', 'Berry', false, [0, 5, 6, 7, 1, 2, 2, 13]),
+      form(4, 'glacier', 'Glacier', true, [0, 13, 15, 7, 1, 2, 9, 10]),
     ],
-    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
     patterns: patterns([
-      ['bib', 'Bib', []],
-      ['bubbles', 'Bubbles', []],
-      ['flipper-tips', 'Flipper Tips', []],
+      ['bib', 'Bib', box(6, 8, 9, 11)],
+      ['bubbles', 'Bubbles', [[9, 2], [11, 3], [12, 7], [3, 11], [12, 12], [14, 13]]],
+      ['flipper-tips', 'Flipper Tips', [[1, 9], [1, 10], [14, 9], [14, 10]]],
     ]),
   },
   {
-    // Normal forms mix red panda rust, cocoa, snow + griffin golden, storm, sandstone.
+    // Red panda head and body with griffin wings, a ringed tail and talon front paws (light = face marks,
+    // accent = tail rings and talons, extra = the wings). Rust is a red panda with gold wings, Cocoa a sand
+    // coat with cocoa-orange face marks and dusk wings, Storm a dusk griffin with teal wings.
     id: 18, key: 'rustgriff', name: 'Rustgriff', kind: 'hybrid', starter: false,
     forms: [
-      form(1, 'rust', 'Rust', false, [0, 4, 2, 7, 1, 2, 3, 3]),
-      form(2, 'cocoa', 'Cocoa', false, [0, 3, 2, 7, 1, 2, 4, 9]),
-      form(3, 'storm', 'Storm', false, [0, 15, 2, 4, 1, 2, 13, 7]),
-      form(4, 'sunwing', 'Sunwing', true, [0, 13, 15, 7, 1, 2, 4, 8]),
+      form(1, 'rust', 'Rust', false, [0, 4, 2, 1, 1, 2, 14, 7]),
+      form(2, 'cocoa', 'Cocoa', false, [0, 3, 4, 1, 1, 2, 13, 14]),
+      form(3, 'storm', 'Storm', false, [1, 14, 15, 7, 7, 15, 13, 9]),
+      form(4, 'sunwing', 'Sunwing', true, [0, 13, 8, 1, 1, 2, 5, 7]),
     ],
-    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
     patterns: patterns([
-      ['ringtail', 'Ringtail', []],
-      ['mane', 'Mane', []],
-      ['wing-bars', 'Wing Bars', []],
+      ['ringtail', 'Ringtail', [[12, 10], [13, 10], [14, 10], [12, 12], [13, 12], [14, 12]]],
+      ['mane', 'Mane', [[4, 7], [11, 7], [5, 8], [6, 8], [7, 8], [8, 8], [9, 8], [10, 8]]],
+      ['wing-bars', 'Wing Bars', [[1, 4], [2, 4], [13, 4], [14, 4], [1, 6], [2, 6], [13, 6], [14, 6]]],
     ]),
   },
   {

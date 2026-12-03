@@ -10,7 +10,7 @@ import { preloadExpeditionArt } from './expeditionArt';
 import { preloadGameArt } from './gameArt';
 
 const sheets = new Map<string, IndexedSprite>();
-const painted = new Map<string, HTMLCanvasElement>(); // species:stage:frame:form:pattern (eggs: egg:frame:species)
+const painted = new Map<string, HTMLCanvasElement>(); // species:stage:frame:form:pattern (eggs: sheet:frame:species)
 
 /** Adult overlays (hearts, zzz, sparkles) sit this much further out, since the adult art is 24 px, not 16. */
 export const ADULT_OVERLAY_SCALE = 1.5;
@@ -19,15 +19,22 @@ export const ADULT_OVERLAY_SCALE = 1.5;
  * Species with an adult sheet in public/sprites/ (art.test pins this to the drawn sheets). Only these
  * are fetched, so a species still waiting for its art makes no request that would fail offline.
  */
-export const ADULT_ART: readonly string[] = ['fox', 'owl', 'axolotl', 'dragon', 'slime', 'mossling', 'red-panda', 'hedgehog', 'penguin', 'phoenix', 'jackalope', 'griffin'];
+export const ADULT_ART: readonly string[] = ['fox', 'owl', 'axolotl', 'dragon', 'slime', 'mossling', 'red-panda', 'hedgehog', 'penguin', 'phoenix', 'jackalope', 'griffin', 'emberfox', 'wyrmlotl'];
 
 /**
- * Hybrids whose art has not landed yet. preloadSprites requests neither their Baby nor their Adult sheet,
+ * Hybrids whose art has not landed yet. preloadSprites requests none of their Baby, Adult or egg sheets,
  * so an offline app makes no failing request. Tasks 5–8 remove keys as the art lands, and Task 8 deletes it.
  */
-export const ART_PENDING: ReadonlySet<string> = new Set(['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope', 'puddleguin', 'rustgriff', 'sunjelly', 'bogalotl']);
+export const ART_PENDING: ReadonlySet<string> = new Set(['thistlehog', 'hootalope', 'puddleguin', 'rustgriff', 'sunjelly', 'bogalotl']);
+
+/**
+ * Species with their own egg sheet (/sprites/<key>-egg.png, same frames as egg.png): every hybrid whose art
+ * has landed (spec 5.9). Every other egg, or one whose sheet fails to load, uses the shared egg.
+ */
+export const EGG_ART: readonly string[] = SPECIES.filter((s) => s.kind === 'hybrid' && !ART_PENDING.has(s.key)).map((s) => s.key);
 
 const adultSheetKey = (speciesKey: string) => `${speciesKey}-adult`;
+const eggSheetKey = (speciesKey: string) => `${speciesKey}-egg`;
 
 /** True once the species' adult sheet has loaded; without it an adult is drawn with its baby art. */
 export function hasAdultArt(speciesKey: string): boolean {
@@ -64,6 +71,9 @@ export async function preloadSprites(): Promise<void> {
     ...ADULT_ART.filter((key) => !ART_PENDING.has(key)).map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
       .then((a) => { sheets.set(adultSheetKey(key), a); }, () => undefined)),
     loadSpriteSheet('/sprites/egg.png', 16, 16).then((e) => { sheets.set('egg', e); }),
+    // A hybrid whose own egg fails to load is drawn with the shared egg.
+    ...EGG_ART.map((key) => loadSpriteSheet(`/sprites/${key}-egg.png`, 16, 16)
+      .then((e) => { sheets.set(eggSheetKey(key), e); }, () => undefined)),
     preloadOverlays(),
     preloadExpeditionArt(),
     preloadGameArt(),
@@ -147,7 +157,10 @@ export function drawPet(
   }
 }
 
-/** Eggs use the species' form 1 colours and the pattern from role `extra`; frames: egg0, egg1, crack. */
+/**
+ * Eggs use the species' form 1 colours and the pattern from role `extra`; frames: egg0, egg1, crack.
+ * A hybrid with its own egg sheet (EGG_ART) is drawn from it, any other egg from the shared egg.png.
+ */
 export function drawEgg(ctx: CanvasRenderingContext2D, egg: Egg, x: number, y: number, base: number, tMs: number): void {
   const species = getSpecies(egg.speciesId);
   if (!species) return;
@@ -156,7 +169,8 @@ export function drawEgg(ctx: CanvasRenderingContext2D, egg: Egg, x: number, y: n
   const frame: EggFrameKey = hatching ? 'crack' : Math.floor(tMs / 600) % 2 === 0 ? 'egg0' : 'egg1';
   // the egg sheet is indexed by role like pets; `extra` colour is used for its speckle pattern
   const eggForm: FormDef = { ...form, colors: { ...form.colors, pattern: form.colors.extra } };
-  const img = cached(`egg:${frame}:${species.key}`, 'egg', EGG_FRAME_ORDER.indexOf(frame), eggForm, species.patterns[0]!);
+  const sheetKey = sheets.has(eggSheetKey(species.key)) ? eggSheetKey(species.key) : 'egg';
+  const img = cached(`${sheetKey}:${frame}:${species.key}`, sheetKey, EGG_FRAME_ORDER.indexOf(frame), eggForm, species.patterns[0]!);
   if (!img) return;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(img, x, y, img.width * base, img.height * base);

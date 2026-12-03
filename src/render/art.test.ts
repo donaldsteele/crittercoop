@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { PALETTE, SNACK_FACES, SPECIES } from '../data';
-import { ADULT_FRAME_ORDER, ADULT_SIZE, FRAME_ORDER, indexFromRgba } from './sprites';
+import { ADULT_FRAME_ORDER, ADULT_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, indexFromRgba } from './sprites';
 import { GAME_SPRITES, faceSprite } from './gameArt';
-import { ADULT_ART, ART_PENDING } from './petRenderer';
+import { ADULT_ART, ART_PENDING, EGG_ART } from './petRenderer';
 
 const root = new URL('../../public/', import.meta.url);
 
@@ -37,6 +37,23 @@ describe('pet sprite sheets', () => {
   it('the egg sheet is 48×16', () => {
     const png = readPng('sprites/egg.png');
     expect([png.width, png.height]).toEqual([48, 16]);
+  });
+
+  // Spec 5.9 (PF13): every hybrid has its own egg, drawn by hand in role key colours like the shared egg.
+  it('the renderer fetches an own egg for exactly the hybrids with art (EGG_ART)', () => {
+    expect([...EGG_ART].sort()).toEqual(WITH_ART.filter((s) => s.kind === 'hybrid').map((s) => s.key).sort());
+  });
+
+  it.each(EGG_ART)('each hybrid egg sheet is 48×16, outlined in every frame, and not the shared egg: %s', (key) => {
+    const png = readPng(`sprites/${key}-egg.png`);
+    expect([png.width, png.height]).toEqual([16 * EGG_FRAME_ORDER.length, 16]);
+    expect(() => indexFromRgba(new Uint8ClampedArray(png.data), png.width, png.height)).not.toThrow();
+    const shared = readPng('sprites/egg.png');
+    EGG_FRAME_ORDER.forEach((f, i) => {
+      const px = frameIndices(png, i);
+      expect(px.includes(1), `${key} ${f} has an outline`).toBe(true);
+      expect(Array.from(px), `${key} ${f}`).not.toEqual(Array.from(frameIndices(shared, i)));
+    });
   });
 
   it('every pixel is a role key colour or transparent', () => {

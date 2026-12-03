@@ -206,35 +206,35 @@ export const SPECIES: readonly SpeciesDef[] = [
     ]),
   },
   {
-    // Normal forms mix fox red, arctic, shadow + phoenix flame, dawn, ash.
+    // Fox body, phoenix flame tail and crest (extra = flame, accent = its gold heart and the inner ears).
+    // Cinder is red fox + flame, Ashen shadow fox + ash, Dawnfire a pink dawn fox with orange flames.
     id: 13, key: 'emberfox', name: 'Emberfox', kind: 'hybrid', starter: false,
     forms: [
       form(1, 'cinder', 'Cinder', false, [0, 4, 2, 7, 1, 2, 3, 5]),
-      form(2, 'ashen', 'Ashen', false, [0, 15, 2, 7, 1, 2, 10, 4]),
-      form(3, 'dawnfire', 'Dawnfire', false, [1, 14, 15, 3, 7, 2, 0, 13]),
-      form(4, 'supernova', 'Supernova', true, [0, 13, 15, 7, 1, 2, 8, 5]),
+      form(2, 'ashen', 'Ashen', false, [1, 14, 15, 8, 7, 15, 3, 4]),
+      form(3, 'dawnfire', 'Dawnfire', false, [0, 6, 2, 7, 1, 2, 8, 4]),
+      form(4, 'supernova', 'Supernova', true, [0, 13, 15, 2, 1, 2, 8, 7]),
     ],
-    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
     patterns: patterns([
-      ['flame-tail', 'Flame Tail', []],
-      ['blaze', 'Blaze', []],
-      ['ember-dots', 'Ember Dots', []],
+      ['flame-tail', 'Flame Tail', [[13, 2], [12, 3], [14, 3], [12, 4], [14, 4], [11, 5], [12, 5], [14, 5], [11, 6], [12, 6], [14, 6]]],
+      ['blaze', 'Blaze', [[5, 5], [5, 6], [5, 7], [4, 8], [5, 8], [6, 8]]],
+      ['ember-dots', 'Ember Dots', [[2, 5], [8, 4], [1, 7], [9, 7], [6, 11], [3, 12], [8, 13]]],
     ]),
   },
   {
-    // Normal forms mix axolotl pink, golden, wild + dragon ember, moss, storm.
+    // Axolotl body and gills, small dragon wings and belly plate (accent = gills and plate bands, extra = wings).
+    // Coral is pink axolotl + ember wings, Lagoon teal water, Stormgill dusk like a storm dragon.
     id: 14, key: 'wyrmlotl', name: 'Wyrmlotl', kind: 'hybrid', starter: false,
     forms: [
-      form(1, 'coral', 'Coral', false, [0, 6, 2, 7, 1, 2, 5, 4]),
+      form(1, 'coral', 'Coral', false, [0, 6, 2, 5, 1, 2, 7, 4]),
       form(2, 'lagoon', 'Lagoon', false, [0, 9, 8, 7, 1, 2, 11, 3]),
-      form(3, 'stormgill', 'Stormgill', false, [0, 11, 3, 13, 1, 2, 0, 9]),
+      form(3, 'stormgill', 'Stormgill', false, [1, 14, 15, 13, 7, 2, 10, 9]),
       form(4, 'abyssal', 'Abyssal', true, [0, 13, 15, 9, 1, 2, 14, 6]),
     ],
-    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
     patterns: patterns([
-      ['gill-frills', 'Gill Frills', []],
-      ['belly-bands', 'Belly Bands', []],
-      ['freckles', 'Freckles', []],
+      ['gill-frills', 'Gill Frills', [[1, 3], [14, 3], [2, 4], [13, 4], [1, 6], [2, 6], [13, 6], [14, 6], [1, 8], [2, 8], [13, 8], [14, 8]]],
+      ['belly-bands', 'Belly Bands', [...box(6, 12, 9, 12), ...box(6, 14, 9, 14)]],
+      ['freckles', 'Freckles', [[5, 4], [10, 4], [6, 5], [9, 5], [4, 7], [11, 7], [4, 13], [11, 13]]],
     ]),
   },
   {

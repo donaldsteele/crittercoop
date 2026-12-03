@@ -570,6 +570,101 @@
     "newSpecies": true
   },
   {
+    "code": "AQDBwcHBwcHA_-4CAAIBAgEAAADeEgoIAgEIBAQIGR4TEwAAAAGNTQAAAAAJPlain-OwlAhK6f5tqucAAMXZ",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "c1c1c1c1c1c1",
+        "name": "Plain Owl",
+        "seed": 222,
+        "genes": {
+          "speciesId": 2,
+          "formId": 1,
+          "patternId": 2,
+          "size": "normal",
+          "traits": [
+            18,
+            10
+          ],
+          "favFood": 8,
+          "hatedFood": 2,
+          "favGame": 1,
+          "fear": 8,
+          "habit": 4,
+          "speech": 4,
+          "quirk": 8
+        },
+        "stats": {
+          "brawn": 25,
+          "speed": 30,
+          "wits": 19,
+          "charm": 19
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn"
+    },
+    "newSpecies": false
+  },
+  {
+    "code": "AQHCwsLCwsLA_-4CAcPDw8PDwwMDAwIAAAFNBhAGAwMECAUHGxMLJgAAAAGNTQAAAAAJPlain-EggAhK6f5tqucAALZ9",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "c2c2c2c2c2c2",
+        "name": "Plain Egg",
+        "seed": 333,
+        "genes": {
+          "speciesId": 3,
+          "formId": 3,
+          "patternId": 3,
+          "size": "chonky",
+          "traits": [
+            6,
+            16
+          ],
+          "favFood": 6,
+          "hatedFood": 3,
+          "favGame": 3,
+          "fear": 4,
+          "habit": 8,
+          "speech": 5,
+          "quirk": 7
+        },
+        "stats": {
+          "brawn": 27,
+          "speed": 19,
+          "wits": 11,
+          "charm": 38
+        },
+        "stage": "baby",
+        "bornAt": 1773328140000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "c0ffee02",
+          "coopName": "Sun barn",
+          "how": "egg"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee02",
+      "senderCoopName": "Sun barn",
+      "eggId": "c3c3c3c3c3c3"
+    },
+    "newSpecies": false
+  },
+  {
     "code": "AQCxsbGxsbHA_-4CAgEBAwAAAABvCg8GBwMGAwQGGBoTDwAAAAGNTQAAAAAKHalf-HedgeAISun-barnuLi4uAgHBristleAAACeHQ",
     "payload": {
       "kind": "copy",

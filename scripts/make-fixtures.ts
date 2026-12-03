@@ -44,7 +44,7 @@ export function writeFrozen(relPath: string, data: unknown): void {
   writeFixture(relPath, data);
 }
 
-export const hatchedIn= (coopId: string, coopName: string): Origin => ({ coopId, coopName, how: 'hatched' });
+export const hatchedIn = (coopId: string, coopName: string): Origin => ({ coopId, coopName, how: 'hatched' });
 
 /** First seed from `start` whose roll for `speciesId` has a rare form. */
 export function firstRareSeed(speciesId: number, start: number): number {
@@ -236,6 +236,9 @@ function shareCodesM2(): { code: string; payload: SharePayload; newSpecies: bool
       newSpecies: true,
     });
   }
+  // Old species: v0.1.0 decodes these fine (the compat test's "ok" branch).
+  entries.push({ payload: { kind: 'copy', pet: roll('c1c1c1c1c1c1', 2, 222, 'Plain Owl'), senderCoopId: 'c0ffee02', senderCoopName: 'Sun barn' }, newSpecies: false });
+  entries.push({ payload: { kind: 'egg', pet: roll('c2c2c2c2c2c2', 3, 333, 'Plain Egg'), senderCoopId: 'c0ffee02', senderCoopName: 'Sun barn', eggId: 'c3c3c3c3c3c3' }, newSpecies: false });
   // An old-species pet whose lineage names a species-8 parent: v0.1.0 rejects it too.
   const parent = roll('b8b8b8b8b8b8', 8, 888, 'Bristle');
   const kit: Pet = { ...roll('b1b1b1b1b1b1', 1, 111, 'Half Hedge'), lineage: [refOf(parent)] };

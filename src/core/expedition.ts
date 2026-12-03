@@ -1,6 +1,6 @@
 import {
   ASIDES, ENCOUNTERS, EXP_TRAIT_EFFECTS, FEARS, FEAR_LINES, FIND_LINES, FOODS, FOUND_LINES, HOME_LINES,
-  NOTE_LINES, PLACES, PLACE_TUNING, SEARCH_LINES, TRAITS, TRINKETS, TUNING, fillStory, getSpecies,
+  HIDEOUT_PLACE_IDS, NOTE_LINES, PLACES, PLACE_TUNING, SEARCH_LINES, TRAITS, TRINKETS, TUNING, fillStory, getSpecies,
 } from '../data';
 import type { ExpTraitEffect, StatKey } from '../data';
 import { hash32 } from './hash';
@@ -129,7 +129,7 @@ export function resolveSearch(input: Omit<ExpeditionInput, 'canFindEgg'>): Exped
 }
 
 export function hideoutOf(pet: Pet, ranAwayAt: number): number {
-  return PLACES[hash32('hideout', pet.id, ranAwayAt) % PLACES.length]!.id;
+  return HIDEOUT_PLACE_IDS[hash32('hideout', pet.id, ranAwayAt) % HIDEOUT_PLACE_IDS.length]!;
 }
 
 export function runawayNote(pet: Pet, ranAwayAt: number): { text: string; placeId: number } {

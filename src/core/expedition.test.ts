@@ -317,3 +317,11 @@ describe('revealedSteps and timeLeft', () => {
     expect(revealedSteps(e, e.startedAt + first.at)[0]).toEqual(first);
   });
 });
+
+describe('hideoutOf is stable', () => {
+  it('pins hideouts so a new place never moves an existing runaway', () => {
+    const p = { id: 'abcdef012345' } as Pet;
+    const got = Array.from({ length: 16 }, (_, i) => hideoutOf(p, 1_000 * (i + 1) * 7919));
+    expect(got).toEqual([3, 2, 1, 4, 3, 2, 1, 3, 1, 1, 1, 2, 2, 3, 2, 3]);
+  });
+});

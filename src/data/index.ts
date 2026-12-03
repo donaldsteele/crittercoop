@@ -30,7 +30,7 @@ export type { SpeechKey, SpeechStyleDef } from './speech';
 export { NAME_SUGGESTIONS } from './names';
 export { TUNING, PLACE_TUNING, EXP_TRAIT_EFFECTS } from './tuning';
 export type { PlaceTuning, ExpTraitEffect } from './tuning';
-export { PLACES, getPlace } from './places';
+export { PLACES, HIDEOUT_PLACE_IDS, getPlace } from './places';
 export type { PlaceDef, PlaceKey } from './places';
 export { TRINKETS } from './trinkets';
 export type { TrinketDef } from './trinkets';

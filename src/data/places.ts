@@ -11,6 +11,9 @@ export const PLACES: readonly PlaceDef[] = [
   { id: 4, key: 'sunken-shore', name: 'Sunken Shore', hazards: ['water', 'loud-noises'], trinkets: [13, 14, 15, 16] },
 ];
 
+/** Places a runaway can hide in. Append-only: a new place joins only by a new entry, so existing hideouts never move. */
+export const HIDEOUT_PLACE_IDS: readonly number[] = [1, 2, 3, 4];
+
 export function getPlace(id: number): PlaceDef | undefined {
   return PLACES.find((p) => p.id === id);
 }

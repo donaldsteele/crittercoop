@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clear } from 'idb-keyval';
+import { newCoop, renameCoop, tick } from '../core/coop';
+import { testEnv } from '../core/env';
+import type { CoopState } from '../core/types';
+import { TUNING } from '../data';
+import { resetSaveStore, saveStore } from '../store/db';
+import { loadSave, writeSave } from '../store/save';
+import { boot, coop, createCoop, resetState, runOp, storage } from './state';
+
+const T0 = Date.UTC(2026, 2, 14);
+
+function starterCoop(): CoopState {
+  const r = newCoop('Moon barn', testEnv(T0, 1));
+  if (!r.ok) throw new Error(r.error);
+  return r.coop;
+}
+
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  resetState();
+  resetSaveStore();
+  await clear(saveStore());
+});
+
+afterEach(() => resetState());
+
+describe('state', () => {
+  it('boot with an empty save has no coop and storage ok', async () => {
+    await boot(testEnv(T0, 1));
+    expect(coop.value).toBeNull();
+    expect(storage.value).toBe('ok');
+  });
+
+  it('createCoop saves the new coop', async () => {
+    await boot(testEnv(T0, 1));
+    const r = await createCoop('Moon barn');
+    expect(r.ok).toBe(true);
+    expect(coop.value?.coopName).toBe('Moon barn');
+    const saved = await loadSave();
+    expect(saved.status === 'ok' && saved.save.coop.coopName).toBe('Moon barn');
+  });
+
+  it('runOp keeps the other tab\'s change', async () => {
+    await boot(testEnv(T0, 1));
+    const base = starterCoop();
+    coop.value = base; // this tab still holds revision 0
+    const later = testEnv(T0, 2);
+    later.advance(TUNING.hatchMs);
+    const other = tick(base, later).coop; // the other tab hatched the egg
+    expect(Object.keys(other.pets)).toHaveLength(1);
+    expect(await writeSave(other, 0, T0)).toEqual({ ok: true, revision: 1 });
+
+    const r = await runOp((c) => renameCoop(c, 'Sun barn'));
+    expect(r.ok).toBe(true);
+    const saved = await loadSave();
+    if (saved.status !== 'ok') throw new Error(saved.status);
+    expect(saved.save.revision).toBe(2);
+    expect(saved.save.coop.coopName).toBe('Sun barn');
+    expect(Object.keys(saved.save.coop.pets)).toEqual(Object.keys(other.pets));
+    expect(coop.value).toEqual(saved.save.coop);
+
+    // the revision was updated, so the next op saves without conflict
+    await runOp((c) => renameCoop(c, 'Star barn'));
+    const again = await loadSave();
+    expect(again.status === 'ok' && again.save.revision).toBe(3);
+  });
+
+  it('runOp with storage unavailable still updates state and sets storage', async () => {
+    await boot(testEnv(T0, 1));
+    coop.value = starterCoop();
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    resetSaveStore();
+    const r = await runOp((c) => renameCoop(c, 'Sun barn'));
+    expect(r.ok).toBe(true);
+    expect(coop.value?.coopName).toBe('Sun barn');
+    expect(storage.value).toBe('unavailable');
+  });
+
+  it('a corrupt save is never written over', async () => {
+    const { set, get } = await import('idb-keyval');
+    await set('save', { schema: 1, junk: true }, saveStore());
+    await boot(testEnv(T0, 1));
+    expect(storage.value).toBe('unavailable');
+    await createCoop('Moon barn');
+    expect(coop.value?.coopName).toBe('Moon barn');
+    expect(await get('save', saveStore())).toEqual({ schema: 1, junk: true });
+  });
+
+  it('a newer save blocks and is not written over', async () => {
+    const { set } = await import('idb-keyval');
+    await set('save', { schema: 2, revision: 1, savedAt: 1, coop: starterCoop() }, saveStore());
+    await boot(testEnv(T0, 1));
+    expect(storage.value).toBe('newer');
+    expect(coop.value).toBeNull();
+  });
+
+  it('the tick loop hatches the egg on schedule while visible', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const env = testEnv(T0, 1);
+      await boot(env);
+      await createCoop('Moon barn');
+      env.advance(TUNING.hatchMs);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.waitFor(() => expect(Object.keys(coop.value?.pets ?? {})).toHaveLength(1));
+      const saved = await loadSave();
+      expect(saved.status === 'ok' && Object.keys(saved.save.coop.pets)).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

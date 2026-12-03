@@ -1,0 +1,161 @@
+import { signal } from '@preact/signals';
+import { newCoop, tick } from '../core/coop';
+import type { CoopEvent } from '../core/coop';
+import { browserEnv } from '../core/env';
+import type { Env } from '../core/env';
+import type { CoopState, OpResult } from '../core/types';
+import { preloadSprites } from '../render/petRenderer';
+import { loadSave, requestPersistence, writeSave } from '../store/save';
+import { announceSaved, onOtherTabSaved } from '../store/tabs';
+
+export const coop = signal<CoopState | null>(null);
+/** 'unavailable': nothing is written this session (storage blocked, or the stored save is unreadable and must be kept). */
+export const storage = signal<'ok' | 'unavailable' | 'newer'>('ok');
+export const lastEvents = signal<CoopEvent[]>([]);
+/** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
+export const onboarding = signal(true);
+
+const TICK_MS = 15_000;
+
+let env: Env = browserEnv;
+/** Revision of the save this tab last loaded or wrote; the base for the next write. */
+let revision = 0;
+/** Ops, saves and reloads run one at a time so each write starts from the latest revision. */
+let queue: Promise<unknown> = Promise.resolve();
+let stopLoops: (() => void) | undefined;
+
+function enqueue<T>(job: () => Promise<T>): Promise<T> {
+  const run = queue.then(job);
+  queue = run.catch(() => {});
+  return run;
+}
+
+/** The current time from the game clock. */
+export function now(): number {
+  return env.now();
+}
+
+/** Save `next`. On a stale write, reload the other tab's save, re-apply `redo` to it and save once more. */
+async function persist<T>(next: CoopState, result: OpResult<T>, redo: (c: CoopState) => OpResult<T>): Promise<OpResult<T>> {
+  if (storage.value !== 'ok') return result;
+  const first = await writeSave(next, revision, env.now());
+  if (first.ok) {
+    saved(first.revision);
+    return result;
+  }
+  if (first.reason === 'unavailable') {
+    storage.value = 'unavailable';
+    return result;
+  }
+  const loaded = await loadSave();
+  if (loaded.status !== 'ok' && loaded.status !== 'empty') {
+    storage.value = loaded.status;
+    return result;
+  }
+  const base = loaded.status === 'ok' ? loaded.save.coop : null;
+  revision = loaded.status === 'ok' ? loaded.save.revision : 0;
+  const retry = base ? redo(base) : result;
+  if (!retry.ok) {
+    coop.value = base;
+    return retry;
+  }
+  coop.value = retry.coop;
+  const second = await writeSave(retry.coop, revision, env.now());
+  if (second.ok) saved(second.revision);
+  else if (second.reason === 'unavailable') storage.value = 'unavailable';
+  return retry;
+}
+
+function saved(rev: number): void {
+  revision = rev;
+  announceSaved(rev);
+}
+
+export function runOp<T>(op: (c: CoopState, env: Env) => OpResult<T>): Promise<OpResult<T>> {
+  return enqueue(async () => {
+    const current = coop.value;
+    if (!current) return { ok: false, error: 'no-coop' };
+    const result = op(current, env);
+    if (!result.ok) return result;
+    coop.value = result.coop;
+    return persist(result.coop, result, (c) => op(c, env));
+  });
+}
+
+/** Make the first coop. If another tab saved a coop meanwhile, that one is kept instead. */
+export function createCoop(name: string): Promise<OpResult> {
+  return enqueue(async () => {
+    const result = newCoop(name, env);
+    if (!result.ok) return result;
+    coop.value = result.coop;
+    return persist(result.coop, result, (c) => ({ ok: true, coop: c }));
+  });
+}
+
+/** Advance time: needs, hatching, the daily treat. */
+export function runTick(): Promise<OpResult> {
+  if (storage.value === 'newer') return Promise.resolve({ ok: false, error: 'newer' });
+  return runOp((c, e) => {
+    const r = tick(c, e);
+    lastEvents.value = r.events;
+    return { ok: true, coop: r.coop };
+  });
+}
+
+function reload(rev: number): Promise<void> {
+  return enqueue(async () => {
+    if (storage.value !== 'ok' || rev <= revision) return;
+    const loaded = await loadSave();
+    if (loaded.status === 'ok') {
+      coop.value = loaded.save.coop;
+      revision = loaded.save.revision;
+    } else if (loaded.status !== 'empty') {
+      storage.value = loaded.status;
+    }
+  });
+}
+
+function startLoops(): () => void {
+  const onVisible = (): void => {
+    if (document.visibilityState === 'visible') void runTick();
+  };
+  const timer = setInterval(onVisible, TICK_MS);
+  document.addEventListener('visibilitychange', onVisible);
+  const unsubscribe = onOtherTabSaved((rev) => void reload(rev));
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', onVisible);
+    unsubscribe();
+  };
+}
+
+export async function boot(bootEnv: Env = browserEnv): Promise<void> {
+  resetState();
+  env = bootEnv;
+  const loaded = await loadSave();
+  if (loaded.status === 'ok') {
+    coop.value = loaded.save.coop;
+    revision = loaded.save.revision;
+  } else if (loaded.status !== 'empty') {
+    storage.value = loaded.status;
+  }
+  onboarding.value = coop.value === null || Object.keys(coop.value.pets).length === 0;
+  if (storage.value === 'newer') return;
+  void requestPersistence();
+  preloadSprites().catch(() => {}); // a missing sprite only leaves a blank canvas
+  stopLoops = startLoops();
+  void runTick();
+}
+
+/** Stop the loops and forget all state. Used by boot and by tests. */
+export function resetState(): void {
+  stopLoops?.();
+  stopLoops = undefined;
+  coop.value = null;
+  storage.value = 'ok';
+  lastEvents.value = [];
+  onboarding.value = true;
+  revision = 0;
+  queue = Promise.resolve();
+  env = browserEnv;
+}

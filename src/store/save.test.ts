@@ -1,0 +1,78 @@
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clear } from 'idb-keyval';
+import { newCoop } from '../core/coop';
+import { testEnv } from '../core/env';
+import type { CoopState } from '../core/types';
+import { resetSaveStore, saveStore } from './db';
+import { loadSave, migrate, writeSave } from './save';
+import type { SaveFile } from './save';
+
+function makeCoop(): CoopState {
+  const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
+  if (!r.ok) throw new Error(r.error);
+  return r.coop;
+}
+
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  resetSaveStore();
+  await clear(saveStore());
+});
+
+describe('save', () => {
+  it('write then load round-trips', async () => {
+    const coop = makeCoop();
+    expect(await writeSave(coop, 0, 1234)).toEqual({ ok: true, revision: 1 });
+    const loaded = await loadSave();
+    expect(loaded).toEqual({ status: 'ok', save: { schema: 1, revision: 1, savedAt: 1234, coop } });
+  });
+
+  it('an empty store loads as empty', async () => {
+    expect(await loadSave()).toEqual({ status: 'empty' });
+  });
+
+  it('a stale write is rejected', async () => {
+    const coop = makeCoop();
+    expect(await writeSave(coop, 0, 1)).toEqual({ ok: true, revision: 1 });
+    expect(await writeSave(coop, 0, 2)).toEqual({ ok: false, reason: 'stale' });
+    expect(await writeSave(coop, 1, 3)).toEqual({ ok: true, revision: 2 });
+  });
+
+  it('concurrent writers from the same base cannot both succeed', async () => {
+    const coop = makeCoop();
+    const results = await Promise.all([writeSave(coop, 0, 1), writeSave(coop, 0, 2)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, reason: 'stale' }]);
+  });
+
+  it('IndexedDB unavailable', async () => {
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    resetSaveStore(); // force a new connection attempt
+    expect(await loadSave()).toEqual({ status: 'unavailable' });
+    expect(await writeSave(makeCoop(), 0, 1)).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
+  it('schema 2 is newer', async () => {
+    const save: SaveFile = { schema: 1, revision: 1, savedAt: 1, coop: makeCoop() };
+    expect(() => migrate({ ...save, schema: 2 })).toThrowError(expect.objectContaining({ code: 'newer' }));
+    expect(() => migrate({ schema: 1 })).toThrowError(expect.objectContaining({ code: 'invalid' }));
+    expect(() => migrate(null)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it('a stored schema 2 save loads as newer', async () => {
+    const { set } = await import('idb-keyval');
+    await set('save', { schema: 2, revision: 1, savedAt: 1, coop: makeCoop() }, saveStore());
+    expect(await loadSave()).toEqual({ status: 'newer' });
+  });
+
+  it('the v1 save fixture loads unchanged', async () => {
+    const fixture = JSON.parse(readFileSync('tests/fixtures/save.v1.json', 'utf8'));
+    expect(migrate(fixture)).toEqual(fixture);
+    const { set } = await import('idb-keyval');
+    await set('save', fixture, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: fixture });
+  });
+});

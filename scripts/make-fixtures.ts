@@ -7,6 +7,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSpecies } from '../src/data';
 import { rollPet, shortIdOf } from '../src/core/generate';
+import { adopt, newCoop, tick } from '../src/core/coop';
+import { testEnv } from '../src/core/env';
+import type { SaveFile } from '../src/store/save';
 import { decodeShareCode, encodeShareCode } from '../src/core/sharecode';
 import type { SharePayload } from '../src/core/sharecode';
 import type { Origin, ParentRef, Pet } from '../src/core/types';
@@ -82,6 +85,35 @@ function shareCodesV1(): { code: string; payload: SharePayload }[] {
   });
 }
 
+// ---- save file v1 ---------------------------------------------------------------------------
+
+function saveV1(): SaveFile {
+  const env = testEnv(FIXED_NOW - 100 * HOUR_MS, 7);
+  const created = newCoop('Moon barn', env);
+  if (!created.ok) throw new Error(created.error);
+  // Let the starter egg hatch, then adopt a copy and an egg from another coop.
+  env.advance(30 * HOUR_MS);
+  let coop = tick(created.coop, env).coop;
+  const friend = rollPet({
+    id: 'f00dfeedcafe', speciesId: 2, seed: 77, now: FIXED_NOW - 50 * HOUR_MS,
+    origin: hatchedIn('abcdef12', 'Mossy Hollow'), name: 'Biscuit',
+  });
+  const copy = adopt(coop, { kind: 'copy', pet: friend, senderCoopId: 'abcdef12', senderCoopName: 'Mossy Hollow' }, env);
+  if (!copy.ok) throw new Error(copy.error);
+  const eggPet = rollPet({
+    id: 'e66e66e66e66', speciesId: 3, seed: 88, now: FIXED_NOW - 50 * HOUR_MS,
+    origin: hatchedIn('abcdef12', 'Mossy Hollow'), name: 'Noodle',
+  });
+  const egg = adopt(copy.coop, {
+    kind: 'egg', pet: eggPet, senderCoopId: 'abcdef12', senderCoopName: 'Mossy Hollow', eggId: '0e66e66e66e6',
+  }, env);
+  if (!egg.ok) throw new Error(egg.error);
+  coop = egg.coop;
+  if (Object.keys(coop.pets).length < 2 || !coop.eggs.some((e) => e.incubating)) throw new Error('save fixture lacks content');
+  return { schema: 1, revision: 4, savedAt: FIXED_NOW, coop };
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 writeFixture('tests/fixtures/sharecodes.v1.json', shareCodesV1());
+writeFixture('tests/fixtures/save.v1.json', saveV1());

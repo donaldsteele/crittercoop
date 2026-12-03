@@ -86,6 +86,7 @@ describe('overlays and icons', () => {
   it.each([
     ['sprites/spar.png', 8, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
     ['sprites/arena.png', 16, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
+    ['sprites/expedition.png', 16, 6], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost
   ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
     const png = readPng(path);
     expect([png.width, png.height]).toEqual([size * cells, size]);

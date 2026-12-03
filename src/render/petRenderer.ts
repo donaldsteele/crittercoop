@@ -6,6 +6,7 @@ import type { EggFrameKey, FrameKey, IndexedSprite } from './sprites';
 import { paintFrame } from './recolor';
 import { OVERLAY_HOME, poseFor } from './habits';
 import { drawOverlay, preloadOverlays } from './overlays';
+import { preloadExpeditionArt } from './expeditionArt';
 
 const sheets = new Map<string, IndexedSprite>();
 const painted = new Map<string, HTMLCanvasElement>(); // species:frame:form:pattern
@@ -20,6 +21,7 @@ export async function preloadSprites(): Promise<void> {
     ...SPECIES.map(async (s) => { sheets.set(s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)); }),
     loadSpriteSheet('/sprites/egg.png', 16, 16).then((e) => { sheets.set('egg', e); }),
     preloadOverlays(),
+    preloadExpeditionArt(),
   ]);
 }
 

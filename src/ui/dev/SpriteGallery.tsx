@@ -8,6 +8,7 @@ import { paintFrame } from '../../render/recolor';
 import { drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import type { OverlayKey } from '../../render/habits';
+import { EXPEDITION_ICONS, drawExpeditionIcon, preloadExpeditionArt } from '../../render/expeditionArt';
 import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
 import type { ArenaProp } from '../../render/sparArt';
 
@@ -194,6 +195,33 @@ function SparSection() {
   );
 }
 
+/** Expedition icons: 4× in two rows of three, then 3× in one row of six (fits a 390 px phone). */
+function ExpeditionSection() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const big = 16 * SCALE + 4;
+  const small = 16 * 3 + 4;
+  const rows = Math.ceil(EXPEDITION_ICONS.length / 3);
+  useEffect(() => {
+    const ctx = setup(ref.current, EXPEDITION_ICONS.length * small, rows * big + small);
+    if (!ctx) return;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    EXPEDITION_ICONS.forEach((icon, i) => {
+      drawExpeditionIcon(ctx, icon, (i % 3) * big + 2, Math.floor(i / 3) * big + 2, SCALE);
+      drawExpeditionIcon(ctx, icon, i * small + 2, rows * big + 2, 3);
+    });
+  }, [big, small, rows]);
+  return (
+    <section>
+      <h2>Expedition</h2>
+      <figure style={SPAR_FIGURE}>
+        <canvas ref={ref} />
+        <figcaption>Expedition icons at 4× and 3×: {EXPEDITION_ICONS.join(', ')}.</figcaption>
+      </figure>
+    </section>
+  );
+}
+
 export function SpriteGallery() {
   const [sheets, setSheets] = useState<Map<string, IndexedSprite> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -202,9 +230,10 @@ export function SpriteGallery() {
     Promise.all([
       preloadSprites(),
       preloadSparArt(),
+      preloadExpeditionArt(),
       ...SPECIES.map(async (s) => [s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)] as const),
     ])
-      .then(([, , ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
+      .then(([, , , ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
       .catch((e: unknown) => setError(String(e)));
   }, []);
 
@@ -217,6 +246,7 @@ export function SpriteGallery() {
         <>
           <OverlayStrip />
           <SparSection />
+          <ExpeditionSection />
           {SPECIES.map((s) => (
             <section key={s.key}>
               <h2>{s.name}</h2>

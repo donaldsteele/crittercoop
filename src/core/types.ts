@@ -36,7 +36,11 @@ export interface Expedition {
   id: string; kind: ExpeditionKind; placeId: number; startedAt: number; endsAt: number; seed: number;
   steps: ExpeditionStep[]; loot: Loot; fearHit: boolean;
 }
-export interface ExpeditionReport extends Expedition { petId: PetId; petName: string; seen: boolean }
+export interface ExpeditionReport extends Expedition {
+  petId: PetId; petName: string; seen: boolean;
+  /** The trip found an egg but the basket was full, so it was left behind (M2). */
+  eggSkipped?: boolean;
+}
 export interface PetEntry { pet: Pet; life: PetLife }
 export interface EggParent { genes: Genes; ref: ParentRef }
 export interface Egg {

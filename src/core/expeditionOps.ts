@@ -95,6 +95,7 @@ export function settleReturns(coop: CoopState, now: number, _env: Env): { coop: 
     const exp = start.life.away;
     const atEnd = advance(start, exp.endsAt);
     let life: PetLife = { ...without(atEnd.life, 'away'), lastCareAt: exp.endsAt };
+    let eggSkipped = false;
 
     if (exp.kind === 'explore') {
       life = { ...life, needs: { ...life.needs, fun: Math.min(100, life.needs.fun + TUNING.expReturnFun) } };
@@ -103,7 +104,9 @@ export function settleReturns(coop: CoopState, now: number, _env: Env): { coop: 
       const trinkets = { ...(next.trinkets ?? {}) };
       if (exp.loot.trinketId !== undefined) trinkets[exp.loot.trinketId] = (trinkets[exp.loot.trinketId] ?? 0) + 1;
       const eggs = [...next.eggs];
-      if (exp.loot.eggSpeciesId !== undefined) {
+      // The cap is checked at departure, but other pets may have brought eggs home since: re-check, and leave the egg if full.
+      if (exp.loot.eggSpeciesId !== undefined && eggs.length >= TUNING.expEggCap) eggSkipped = true;
+      else if (exp.loot.eggSpeciesId !== undefined) {
         const egg: Egg = {
           id: exp.id, speciesId: exp.loot.eggSpeciesId, parents: [], hatchSeed: hash32('exp-egg', exp.seed),
           origin: { coopId: next.coopId, coopName: next.coopName, how: 'hatched' }, incubating: false, arrivedAt: exp.endsAt,
@@ -118,6 +121,11 @@ export function settleReturns(coop: CoopState, now: number, _env: Env): { coop: 
     }
 
     const report: ExpeditionReport = { ...exp, petId: atEnd.pet.id, petName: atEnd.pet.name, seen: false };
+    if (eggSkipped) {
+      const { eggSpeciesId: _egg, ...loot } = exp.loot;
+      report.loot = loot;
+      report.eggSkipped = true;
+    }
     next = withEntry(next, { pet: atEnd.pet, life });
     next = { ...next, reports: [...(next.reports ?? []), report].slice(-TUNING.reportsMax) };
     events.push({ type: 'returned', petId: atEnd.pet.id, reportId: exp.id, kind: exp.kind });

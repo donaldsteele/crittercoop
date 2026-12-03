@@ -69,7 +69,8 @@ const isExpedition = (x: unknown): boolean =>
     STEP_KINDS.includes(st.kind as StepKind) && isString(st.text)) &&
   isLoot(x.loot);
 const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Record<string, unknown>).petId) &&
-  isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen);
+  isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen) &&
+  ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&

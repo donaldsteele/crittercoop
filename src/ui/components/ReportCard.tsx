@@ -40,6 +40,7 @@ export function ReportCard({ report }: { report: ExpeditionReport }) {
         ))}
       </ul>
       {!search && (earlyHome ? <p class="reward notch">Came home early.</p> : <p class="reward notch">Found: {lootText(report.loot)}</p>)}
+      {!search && report.eggSkipped && <p class="reward notch">No room for the egg.</p>}
       <PixelButton onClick={() => void seen()}>Nice!</PixelButton>
     </section>
   );

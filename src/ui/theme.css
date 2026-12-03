@@ -149,7 +149,8 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 .screen-head h2, .name-btn { text-transform: uppercase; letter-spacing: 1px; }
 .sub { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; }
 .hint { font-size: 16px; opacity: 0.8; }
-.sound-btn { min-height: 44px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+/* A compact button in a screen header: Sound, and the Coop screen's Journal link. */
+.head-btn { min-height: 44px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
 
 /* Scenes: a pixel canvas stretched to the column width. */
 .pixel-canvas.scene { display: block; width: 100%; height: auto; }
@@ -527,7 +528,7 @@ button.journal-tile[aria-expanded='true'] { background: var(--butter); }
 .journal-details { display: flex; flex-direction: column; gap: 6px; }
 .journal-stages { display: flex; align-items: flex-end; justify-content: center; gap: 12px; }
 .journal-recipes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.journal-recipe { display: flex; align-items: center; gap: 10px; padding: 4px 10px 4px 4px; background: var(--cream); }
+.journal-recipe { display: flex; align-items: center; gap: 10px; padding: 4px 10px; background: var(--cream); }
 .journal-recipe > div { min-width: 0; }
 .journal-recipe-text { font-weight: 700; overflow-wrap: anywhere; }
 .journal-place { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--cream); }

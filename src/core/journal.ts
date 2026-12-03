@@ -78,6 +78,8 @@ function familyNode(coop: CoopState, shortId: string, depth: number, generations
   let parents: FamilyNode[] | null = null;
   if (depth < generations) {
     const parentIds = own ? own.pet.lineage.map((r) => r.shortId) : reg!.parents;
+    // Your own pet's lineage is complete: none at all means wild, so it has no parent nodes. A registry entry with no
+    // parents only means none were recorded (a v0.1.0 save, or a rival's snapshot), so it gets one '?' placeholder.
     parents = parentIds.length > 0 || own
       ? parentIds.map((id) => familyNode(coop, id, depth + 1, generations) ?? { kind: 'unknown' })
       : [{ kind: 'unknown' }];

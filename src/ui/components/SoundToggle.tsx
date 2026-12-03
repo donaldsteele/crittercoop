@@ -11,7 +11,7 @@ export function SoundToggle({ muted }: { muted: boolean }) {
     void runOp((c) => ({ ok: true, coop: { ...c, settings: { ...c.settings, muted: next } } }));
   };
   return (
-    <PixelButton variant="plain" class="sound-btn" onClick={toggle}>
+    <PixelButton variant="plain" class="head-btn" onClick={toggle}>
       {muted ? 'Sound off' : 'Sound on'}
     </PixelButton>
   );

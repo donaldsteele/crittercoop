@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import m5Json from '../../tests/fixtures/save.m5.json';
+import v1Json from '../../tests/fixtures/save.v1.json';
+import { migrate } from '../store/save';
 import { PLACES, RECIPES } from '../data';
 import { newCoop } from './coop';
 import { testEnv } from './env';
@@ -70,13 +72,21 @@ describe('discovered species', () => {
     expect(discoveredSpeciesIds(coop)).toEqual([FOX, OWL, PENGUIN]);
   });
 
-  it('an unknown species is an unknown node and not discovered', () => {
+  it("a species from a newer app keeps its name, is drawn as the '?' egg, and isn't discovered", () => {
     const X = entry('9999aaaa', 'Zorp', 200);
     let coop = withRegistry(emptyCoop(), [X]);
     coop = addPet(coop, PET, FOX, 11, 'Kit', [ref(X)]);
     expect(discoveredSpeciesIds(coop)).toEqual([FOX]);
     const parent = known(known(familyTree(coop, shortIdOf(PET))).parents?.[0]);
     expect(parent).toMatchObject({ kind: 'known', shortId: X.shortId, name: 'Zorp', speciesId: 200, wild: false });
+  });
+
+  it('a v0.1.0 save fills the Journal from its registry', () => {
+    const coop = migrate(JSON.parse(JSON.stringify(v1Json))).coop;
+    expect(discoveredSpeciesIds(coop)).toEqual([OWL, 3]);
+    for (const { pet } of Object.values(coop.pets)) {
+      expect(known(familyTree(coop, shortIdOf(pet.id)))).toMatchObject({ kind: 'known', name: pet.name, petId: pet.id });
+    }
   });
 
   it('the M5 save discovers 8 species, Wyrmlotl among them', () => {

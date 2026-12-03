@@ -42,7 +42,7 @@ export function readableByV010(coop: CoopState): boolean {
   try {
     return (
       Object.values(coop.pets).every(({ pet }) => genesOk(pet.genes) && pet.lineage.every((p) => knownSpecies(p.speciesId))) &&
-        // v0.1.0 hatches an egg from parents[0] only, so a two-parent (combine) egg would lose a parent for good.
+      // v0.1.0 hatches an egg from parents[0] only, so a two-parent (combine) egg would lose a parent for good.
       coop.eggs.every((e) =>
         knownSpecies(e.speciesId) && e.parents.length <= 1 &&
         e.parents.every((p) => genesOk(p.genes) && knownSpecies(p.ref.speciesId))) &&

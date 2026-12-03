@@ -3,6 +3,7 @@ import { sfx } from '../../audio/sfx';
 import type { CoopEvent } from '../../core/coop';
 import type { CoopState } from '../../core/types';
 import { FOODS, TUNING } from '../../data';
+import { Banner } from '../components/Banner';
 import { NavBar } from '../components/NavBar';
 import { Scene } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
@@ -61,6 +62,8 @@ export function CoopScreen({ c }: { c: CoopState }) {
   const pets = Object.values(c.pets).filter((e) => e.life.place === 'coop');
   const incubating = c.eggs.filter((e) => e.incubating);
   const waiting = c.eggs.length - incubating.length;
+  const lastBackup = c.settings.lastBackupAt;
+  const needsBackup = Object.keys(c.pets).length > 0 && (lastBackup === undefined || now() - lastBackup > TUNING.backupNudgeMs);
   const open = (id: string): void => {
     sfx.play('tap');
     navigate(`#/pet/${id}`);
@@ -76,6 +79,11 @@ export function CoopScreen({ c }: { c: CoopState }) {
         </div>
         <SoundToggle muted={c.settings.muted} />
       </header>
+      {needsBackup && (
+        <Banner>
+          Time to back up your coop! <a href="#/settings">Open Settings</a>
+        </Banner>
+      )}
       {toast && (
         <p class="toast notch" role="status">
           {toast}

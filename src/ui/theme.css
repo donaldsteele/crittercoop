@@ -240,3 +240,13 @@ a { color: var(--plum); }
 .food-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; background: var(--sand); }
 .food-picker .pixel-btn { padding: 6px 8px; font-size: 15px; }
 .food-picker .hint { grid-column: 1 / -1; }
+
+.meadow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.meadow-pet { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.meadow-pet .pixel-btn { width: 100%; padding: 8px 4px; font-size: 14px; }
+.meadow-sprite { width: 128px; height: 128px; image-rendering: pixelated; }
+.actions.two { grid-template-columns: 1fr 1fr; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+textarea.pixel-input { resize: vertical; font-size: 14px; }
+.confirm { padding: 10px; background: var(--butter); color: var(--deep-plum); }
+h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px; }

@@ -9,7 +9,9 @@ import type { Route } from './router';
 import { CoopScreen } from './screens/CoopScreen';
 import { NewerSave } from './screens/NewerSave';
 import { Onboarding } from './screens/Onboarding';
+import { MeadowScreen } from './screens/MeadowScreen';
 import { PetScreen } from './screens/PetScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
 import { coop, onboarding, storage } from './state';
 
 const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
@@ -23,7 +25,7 @@ function DevGallery() {
   return Gallery ? <Gallery /> : null;
 }
 
-// Placeholder for the screens Tasks 14–15 build.
+// Placeholder for the screens Task 15 builds.
 function ComingSoon({ route }: { route: Route }) {
   return (
     <main class="screen">
@@ -36,6 +38,8 @@ function ComingSoon({ route }: { route: Route }) {
 function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'home') return <CoopScreen c={c} />;
   if (route.name === 'pet') return <PetScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'meadow') return <MeadowScreen c={c} />;
+  if (route.name === 'settings') return <SettingsScreen c={c} />;
   return <ComingSoon route={route} />;
 }
 

@@ -79,3 +79,16 @@ export function drawEgg(ctx: CanvasRenderingContext2D, egg: Egg, x: number, y: n
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(img, x, y, img.width * base, img.height * base);
 }
+
+/** A still `idle0` frame with no pose, habit or overlay: for pets resting in the Meadow. */
+export function drawPetStill(ctx: CanvasRenderingContext2D, entry: PetEntry, x: number, y: number, base: number): void {
+  const { genes } = entry.pet;
+  const species = getSpecies(genes.speciesId);
+  if (!species) return;
+  const { form, pattern } = pick(species, genes.formId, genes.patternId);
+  const img = cached(`${species.key}:idle0:${form.id}:${pattern.id}`, species.key, FRAME_ORDER.indexOf('idle0'), form, pattern);
+  if (!img) return;
+  const s = sizeScale(genes.size, base);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, x, y, img.width * s, img.height * s);
+}

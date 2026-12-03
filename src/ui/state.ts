@@ -5,7 +5,8 @@ import { browserEnv } from '../core/env';
 import type { Env } from '../core/env';
 import type { CoopState, OpResult } from '../core/types';
 import { preloadSprites } from '../render/petRenderer';
-import { loadSave, requestPersistence, writeSave } from '../store/save';
+import type { SaveFile } from '../store/save';
+import { loadSave,requestPersistence, writeSave } from '../store/save';
 import { announceSaved, onOtherTabSaved } from '../store/tabs';
 
 export const coop = signal<CoopState | null>(null);
@@ -99,6 +100,22 @@ export function createCoop(name: string): Promise<OpResult> {
     if (!result.ok) return result;
     coop.value = result.coop;
     return persist(result.coop, result, (c) => ({ ok: true, coop: c }));
+  });
+}
+
+/** What a backup exports: the current coop at the revision this tab last saw. */
+export function currentSave(): SaveFile | null {
+  const c = coop.value;
+  return c ? { schema: 1, revision, savedAt: env.now(), coop: c } : null;
+}
+
+/** Replace the whole coop (restoring a backup). Saved like any op, so it lands on the latest revision; never over a newer save. */
+export function replaceCoop(next: CoopState): Promise<OpResult> {
+  return enqueue(async () => {
+    if (storage.value === 'newer') return { ok: false, error: 'newer' };
+    const result: OpResult = { ok: true, coop: next };
+    coop.value = next;
+    return persist(next, result, () => result);
   });
 }
 

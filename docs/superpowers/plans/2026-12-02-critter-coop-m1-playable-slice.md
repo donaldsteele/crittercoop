@@ -20,6 +20,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-02-critter-coop-design.md`
 
 **Scope of this plan (M1):**
+- **In (Phase B, owner-added 2026-12-02):** offline sparring per `docs/superpowers/specs/2026-12-02-critter-coop-sparring-design.md` (Tasks 17–20).
 - **In:** spec §5.1 Coop/Meadow; §5.2 eggs and hatching (pets stay Baby); §5.3 **6 of the 12 species** (fox, owl, axolotl, baby dragon, slime, mossling); §5.4 layers 1–5 rolled and stored, with layer 6 tracked as `careScore` only; §5.5 care (Play is a simple ball toss until mini-games); §5.6 needs drop, with runaways **disabled**; §5.11 sound; §6; §7; §8; §9; §10; §11.
 - **Later plans:**
   - M2: expeditions, the other 6 species, runaways and the search expedition.
@@ -33,7 +34,7 @@
 
 - The address is `https://crittercoop.com/`. Vite `base: '/'`. Share URL format: `https://crittercoop.com/#/adopt/<code>`. Hash routing only.
 - No runtime network requests except the app's own static files: no analytics, CDNs, remote fonts or trackers.
-- Share code v1 is **≤ 120 bytes before base64url** in the worst case, and is frozen from the first public deploy (Task 17).
+- Share code v1 is **≤ 120 bytes before base64url** in the worst case, and is frozen from the first public deploy (Task 21). Spar kind 2 and spar sim v1 freeze with it.
 - Content tables are **append-only**. Never reorder, remove or re-key a shipped ID. `tests/fixtures/content-ids.v1.json` enforces this.
 - Names use the charset `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -` (64 symbols). Pet names are ≤ 12 characters, coop names ≤ 16.
 - 4 Coop slots; the Meadow is unlimited and time-frozen; rare chance is 1/64; pets never die; `runawayEnabled: false` in M1.
@@ -42,6 +43,7 @@
 - `src/core` and `src/data` must not import from `src/ui`, `src/render` or `src/store`, and must not touch `window` or `document`. All time and randomness come through `Env`.
 - `main` deploys only after typecheck, unit and e2e tests pass.
 - All art, names and copy are original.
+- License: PolyForm Noncommercial 1.0.0 (`LICENSE.md`, owner decision 2026-12-02). New dependencies must permit that, so no copyleft-incompatible or "no-redistribution" assets.
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
@@ -914,7 +916,257 @@ export function applyUpdate(): Promise<void>;                     // used by Upd
 
 ---
 
-### Task 17: Deploy to crittercoop.com and freeze the formats
+## Phase B: Offline sparring (day-one beta)
+
+**Spec:** `docs/superpowers/specs/2026-12-02-critter-coop-sparring-design.md` (owner-approved 2026-12-02). Its §11 is binding where it differs from earlier sections. Every task in this phase must read §4, §5 and §11, plus the sections it names.
+
+**Phase constraints:**
+- No network at any step.
+- The simulation is pure and deterministic. Spar sim v1 and the kind-2 byte layout are frozen at the first deploy, together with share code v1.
+- Copy and egg fixtures stay byte-identical.
+
+### Task 17: Spar codes and the fight simulation
+
+**Files:**
+- Create: `src/data/spar.ts`, `src/core/spar.ts`, `src/core/spar.test.ts`, `tests/fixtures/spar.v1.json`
+- Modify: `src/core/sharecode.ts`, `src/core/sharecode.test.ts`, `src/data/index.ts`, `scripts/make-fixtures.ts`, `tests/fixtures/content-ids.v1.json` (append only)
+
+**Interfaces:**
+- Consumes: `hash32`, `createRng`/`Rng`, `Pet`, `SharePayload`, `encodeShareCode`/`decodeShareCode` (unchanged behaviour, except that unknown kind → `newer-version`).
+- Produces:
+
+```ts
+// sharecode.ts
+export type Move = 'pounce' | 'guard' | 'trick';
+export type Plan = [Move, Move, Move];
+export interface SparPayload { pet: Pet; senderCoopId: CoopId; senderCoopName: string; plan: Plan; nonce: number; simVersion: number }
+export type AnyDecodeResult =
+  | { ok: true; kind: 'copy' | 'egg'; payload: SharePayload }
+  | { ok: true; kind: 'spar'; payload: SparPayload }
+  | { ok: false; error: 'corrupt' | 'newer-version' | 'unknown-content' };
+export function encodeSparCode(p: SparPayload): string;   // throws like encodeShareCode on bad input
+export function decodeAnyCode(code: string): AnyDecodeResult;
+export function sparUrl(code: string): string;            // 'https://crittercoop.com/#/spar/' + code
+// spar.ts
+export type EffMove = Move | 'flinch';
+export interface SparBeat { kind: 'event' | 'reveal' | 'moment' | 'clash' | 'score' | 'finale' | 'result'; round: 0 | 1 | 2 | 3; side?: 'a' | 'b'; key: string; moves?: [EffMove, EffMove]; points?: [number, number] }
+export interface SparResult {
+  a: SparPayload; b: SparPayload;          // canonical order (spec §11)
+  rounds: { moves: [EffMove, EffMove]; points: [number, number] }[];
+  points: [number, number]; finale: boolean; winner: 'a' | 'b';
+  event: { key: string; round: 1 | 2 | 3 };
+  log: SparBeat[]; key: string;            // key = `${lowNonceHex8}:${highNonceHex8}`
+}
+export function simulateSpar(x: SparPayload, y: SparPayload): SparResult;  // order of x, y irrelevant
+export function pickPlan(pet: Pet, rng: Rng): Plan;                        // spec §4.5
+export function sideOf(r: SparResult, mine: SparPayload): 'a' | 'b';
+```
+
+`src/data/spar.ts`:
+- `SPAR_EVENTS`: 6 rows `{ id, key, fearKey, text }`, in the order of spec §4.3.
+- `SPAR_TRAIT_EFFECTS`: keyed by trait key, numbers from §4.3.
+- `SPAR_TUNING`: `{ critGap: 30, sameMoveLuck: 15, finaleLuck: 30, dramaticBonus: 10, tripChance: 0.25, dozeChance: 0.25 }`.
+- `SPAR_EVENTS` IDs are append-only and added to the content-ids fixture.
+
+- [ ] **Step 1: Write the failing sharecode tests**
+  - Kind-2 round trip, where the decoded plan, nonce and simVersion are equal to the input.
+  - The plan byte packs as round1 | round2 << 2 | round3 << 4: `['trick','guard','pounce']` gives `0b00_01_10`.
+  - A move value of 3 → `corrupt`. Plan bits 6–7 set → `newer-version`. simVersion 0 → `corrupt`, 2 → `newer-version`.
+  - The egg flag set on kind 2 → `corrupt`.
+  - An unknown kind index 3 → `newer-version`, from both `decodeShareCode` and `decodeAnyCode`.
+  - `decodeShareCode(sparCode)` → `newer-version`, so adopt never sees spar.
+  - The worst-case spar code (2 parents, max-length names) is ≤ 120 bytes.
+  - `sharecodes.v1.json` copy and egg fixtures still decode and re-encode byte-identically.
+  - `extractCode`-style inputs are not this task's concern.
+- [ ] **Step 2: Write the failing sim tests** in `spar.test.ts`:
+  - Use a helper that builds payloads with chosen stats, traits, fear, plan and nonce.
+  - **RPS table:** each of the 9 move pairs with equal stats and no traits gives the expected winner of the round.
+  - **Critical:** a 30-point stat gap scores 2. A loser with ≥ 30 more stat makes a stand-off and scores 0.
+  - **Same move:** decided by stat + luck. Equal totals score 0.
+  - **Flinch:** loses to any move, and flinch vs flinch scores 0.
+  - **Fear event:** a pet whose fear matches the drawn event flinches in that round. Brave doesn't.
+  - **Trait effects:** each one from the §4.3 table. Clumsy and Sleepy fire at most once.
+  - **Finale:** runs only when points are tied, and there is always a winner.
+  - **Determinism:** `simulateSpar(x,y)` deep-equals `simulateSpar(y,x)`, and the same inputs give the same log.
+  - **Fairness:** run the §11 model with 10 000 seeded matchups. Bands: moves ≤ 40% of decided rounds; side A 48–52%; +30 stats wins 55–85%.
+  - `pickPlan` only returns valid moves and is weighted per §4.5. For example, a brave+grumpy pet picks pounce > 45% of the time over 3 000 draws.
+- [ ] **Step 3:** Run `npx vitest run src/core/spar src/core/sharecode`. Expected: FAIL.
+- [ ] **Step 4:** Implement, following the §11 contracts exactly: layout, canonical order, seed, RNG draw order, and when stat bonuses apply. Log text keys are stable strings such as `'clash.pounce-beats-trick'` and `'moment.trip'`, and the UI maps them to copy. Tune only `SPAR_TUNING`, the trait numbers and the §4.2 rules if the fairness bands fail, and record any change in the report.
+- [ ] **Step 5:** Extend `scripts/make-fixtures.ts` to write `tests/fixtures/spar.v1.json`. It holds 8 fixed fights; each records both codes and the full `SparResult` minus the payload objects. Add a test that replays every fixture and deep-equals the result. Run `npm run fixtures` twice and confirm the output is byte-identical and `sharecodes.v1.json` is unchanged.
+- [ ] **Step 6:** Run `npm test && npm run typecheck`. Expected: PASS.
+- [ ] **Step 7:** Commit: `feat(core): spar codes and deterministic fight simulation`
+
+### Task 18: Spar rules, rewards, rivals and save fields
+
+**Files:**
+- Create: `src/core/sparOps.ts`, `src/core/sparOps.test.ts`
+- Modify: `src/core/types.ts`, `src/data/tuning.ts`, `src/store/save.ts` (`migrate` defaults), `src/store/save.test.ts`, `tests/fixtures/save.v1.json` (regenerate; still schema 1, adding the new optional fields)
+
+**Interfaces:**
+- Consumes: Task 17 (`SparPayload`, `SparResult`, `encodeSparCode`, `decodeAnyCode`, `simulateSpar`, `pickPlan`, `sideOf`), `Env`, `OpResult`, `advance` (needs).
+- Produces:
+
+```ts
+// types.ts additions (all optional; migrate fills defaults)
+PetLife.spar?: { w: number; l: number; ribbons: number };
+CoopState.rivals?: Rival[]; CoopState.sparSeen?: string[]; CoopState.sparDay?: number; CoopState.sparRewardsToday?: number;
+export interface Rival { code: string; petId: PetId; name: string; speciesId: number; coopName: string; lastAt: number; w: number; l: number }
+// tuning.ts additions
+sparMinEnergy: 20, sparFun: 15, sparEnergy: 10, sparRewardsPerDay: 3, rivalsMax: 12, sparSeenMax: 50
+// sparOps.ts
+export type SparMode = 'friend' | 'practice' | 'rival';
+export function canSpar(coop: CoopState, petId: PetId, now: number): { ok: true } | { ok: false; reason: 'no-pet' | 'in-meadow' | 'asleep' | 'tired' };
+export function makeSparPayload(coop: CoopState, petId: PetId, plan: Plan, env: Env): SparPayload; // fresh snapshot via encode→decode, fresh nonce from env.randomU32()
+export function opponentPayload(src: { pet: Pet; senderCoopId: CoopId; senderCoopName: string }, env: Env): SparPayload; // pickPlan with rng seeded by fresh nonce
+export function checkFriendCode(coop: CoopState, code: string): { ok: true; payload: SparPayload } | { ok: false; error: 'corrupt' | 'newer-version' | 'unknown-content' | 'not-spar' | 'own-code' };
+export function applySpar(coop: CoopState, input: { mode: SparMode; mine: SparPayload; theirs: SparPayload; myOtherPetId?: PetId; theirCode?: string }, env: Env):
+  OpResult<{ result: SparResult; mySide: 'a' | 'b'; won: boolean; repeat: boolean; rewardFood?: number; ribbon: boolean }>;
+```
+
+**Rules** (spec §7 and §11):
+- `applySpar` re-checks `canSpar` for each of your pets and returns `{ ok: false, error: reason }` if one fails.
+- **Repeats:** if `result.key` is in `sparSeen`, return `repeat: true` with the coop unchanged.
+- **Otherwise, apply:**
+  - **Needs:** advance to now, then fun +15 (capped at 100) and energy −10 (floor 0) for each of your pets.
+  - **Win/loss record:** update w/l.
+  - **Ribbons:** +1 when the mode is friend or rival and you won.
+  - **Rewards:**
+    - The daily cap rolls over by local day, using the existing treat-day helper.
+    - While under the cap, +1 random `SPECIAL_FOODS` food, picked by an rng seeded from `result.key`. `sparRewardsToday` +1.
+  - **Rivals** (friend mode upserts by petId with the latest code; rival mode updates w/l and lastAt):
+    - keep at most 12, dropping the oldest `lastAt` first;
+    - push the key to `sparSeen`, keeping the last 50.
+- **Practice:** both pets are yours. Both get needs and w/l, there's no ribbon, and the reward applies once.
+
+- [ ] **Step 1: Write the failing tests** in `sparOps.test.ts`:
+  - `canSpar` returns each reason.
+  - `makeSparPayload` round-trips through `encodeSparCode`/`decodeAnyCode`, and two calls make different nonces.
+  - `checkFriendCode` gives `own-code` when the sender coop ID equals yours, and `not-spar` for a copy code.
+  - The needs deltas.
+  - Ribbons: friend win +1, practice win +0.
+  - The 4th spar of a day gets no food, and the next day the counter resets.
+  - Applying the same pair twice → the second call gives `repeat: true` and the coop deep-equals the first result's.
+  - The rival upsert replaces an older code, and the cap is 12.
+  - `sparSeen` is capped at 50.
+  - Tired or asleep → refused.
+- [ ] **Step 2:** In `save.test.ts`: a schema-1 save without the new fields loads with the defaults (`rivals: []`, `sparSeen: []`, `sparDay: 0`, `sparRewardsToday: 0`), and `PetLife.spar` stays absent until the first spar.
+- [ ] **Step 3:** Run the tests. Expected: FAIL. Implement. Regenerate the fixtures and confirm `sharecodes.v1.json` is unchanged.
+- [ ] **Step 4:** Run `npm test && npm run typecheck`. Expected: PASS.
+- [ ] **Step 5:** Commit: `feat(core): spar rewards, rivals and once-only results`
+
+### Task 19: Spar art and sound
+
+**Files:**
+- Create: `art/sprites/spar.txt` (icons and bursts), `art/sprites/arena.txt` (event props)
+- Modify: `scripts/build-sprites.mjs` (emits `public/sprites/spar.png`, `public/sprites/arena.png`), `src/render/overlays.ts` (or a new `src/render/sparArt.ts`), `src/ui/dev/SpriteGallery.tsx`, `src/render/art.test.ts`, `src/audio/sfx.ts`, `src/audio/sfx.test.ts`
+
+**Interfaces:**
+- Produces:
+
+```ts
+export type SparIcon = 'pounce' | 'guard' | 'trick' | 'flinch' | 'hit' | 'crit' | 'ribbon' | 'shield';
+export function drawSparIcon(ctx: CanvasRenderingContext2D, icon: SparIcon, x: number, y: number, scale: number): void;
+export type ArenaProp = 'thunder' | 'the-dark' | 'water' | 'loud-noises' | 'bugs' | 'ghosts';
+export function drawArena(ctx: CanvasRenderingContext2D, w: number, h: number, prop: ArenaProp | null, tMs: number, reducedMotion: boolean): void;
+export function preloadSparArt(): Promise<void>;
+// sfx: SfxName gains 'clash' | 'whoosh' | 'cheer'
+```
+
+**Art:**
+- `spar.png` is 8 icons at 8×8 each, so 64×8, in the order of the `SparIcon` union.
+- `arena.png` is 6 props at 16×16 each, so 96×16, in the order of the `ArenaProp` union.
+- The arena backdrop (meadow ground, rope ring posts) is drawn in code from palette colours.
+- Both sheets use fixed palette colours, as the overlays do, with plum outlines and none black.
+
+- [ ] **Step 1:** Extend `art.test.ts` with the sheet sizes, palette-only pixels, and that each icon and prop cell is non-empty. Extend `sfx.test.ts` so the new names play without throwing while muted or unmuted. Run them. Expected: FAIL.
+- [ ] **Step 2:** Draw the grids, build them, and implement the draw functions and sfx (short synth blips, as the existing ones are).
+- [ ] **Step 3:** Add a Spar section to the dev gallery with every icon at 4× and the arena with each prop. Screenshot it at 390×844 to `.superpowers/shots/` and Read it. Iterate until the icons read clearly at 3–4× (paw, shield, swirl, "!!").
+- [ ] **Step 4:** Run `npm test && npm run typecheck && npm run build`. Expected: PASS.
+- [ ] **Step 5:** Commit: `feat(art): spar icons, arena props and sounds`
+
+### Task 20: Spar screens, links and offline e2e
+
+**Files:**
+- Create:
+  - screens: `src/ui/screens/SparScreen.tsx` (plan + opponent choice + lock/QR/scan), `src/ui/screens/SparLinkScreen.tsx`
+  - components: `src/ui/components/SparFight.tsx` (playback), `src/ui/components/SparResultCard.tsx`
+  - copy: `src/ui/sparText.ts` (log key → copy)
+  - tests: their tests, `e2e/spar.spec.ts`
+- Modify:
+  - routing: `src/ui/router.ts`, `src/ui/App.tsx`
+  - screens: `src/ui/screens/PetScreen.tsx` (Spar button, with the disabled reason), `src/ui/screens/AdoptScreen.tsx`, `src/ui/screens/AdoptLinkScreen.tsx` (a spar code shows "That's a spar code. Open it from Spar." and a button to `#/spar/<code>`), `src/ui/screens/Onboarding.tsx`
+  - other: `src/ui/sharing.ts` (use the existing `extractLink(text) → {route: 'adopt' | 'spar', code} | null` from Task 15; `PENDING_SPAR_KEY = 'crittercoop.pendingSpar'`), `src/ui/components/TraitCard.tsx` ("Ribbons: N")
+
+**Interfaces:**
+- Consumes: Tasks 17–19, `runOp` (all coop changes go through it), `QrCode`, `QrScanner`, `copyText`, `isIosSafari`/`isStandalone`.
+- Produces:
+  - routes `{ name: 'spar'; petId: string }` (`#/spar/pet/<petId>`) and `{ name: 'sparCode'; code: string }` (`#/spar/<code>`);
+  - `sparLink(code)`: production gives exactly `sparUrl(code)`, anywhere else gives `location.origin + '/#/spar/' + code`.
+
+**Behaviour** (spec §6):
+
+**Plan step**
+- Three slots, each cycling Pounce/Guard/Trick (big icons, ≥ 44 px), plus "Let <name> decide" (`pickPlan`).
+
+**Opponent step**
+- **Friend nearby**
+  - **Lock plan:** re-checks `canSpar`, then builds `makeSparPayload` and shows the QR (`sparLink`) with Copy link, **Scan friend** (QrScanner) and Paste link.
+  - Locked plans can't be edited. Start over makes a new payload.
+  - Once the friend's code is scanned or pasted, `checkFriendCode` runs, then `runOp(applySpar …)`, then playback.
+- **Practice:** pick another Coop pet that passes `canSpar`.
+- **Rival:** a list from `coop.rivals`, newest first.
+
+**Link flow** (`#/spar/<code>`)
+- Validate with `checkFriendCode`, show the opponent card, then "Pick a pet to spar with <name>", then plan, Lock, fight, result.
+- The result then shows "Show your code to <coopName> so they can watch too." with your QR.
+- With no coop, stash the code and run onboarding, then return to the link.
+- iOS Safari (not standalone) gets the same panel as adopt, with copy changed to "open Critter Coop and tap Spar → Scan".
+
+**Playback** (`SparFight`)
+- Plays `result.log` on a canvas, with your pet on the left (`sideOf`) facing the opponent on the right (flipped).
+- Beat timing gives about 6–8 s per round.
+- A narration strip and speech bubbles use each pet's speech style. Sound uses `clash`/`whoosh`/`cheer`.
+- **Skip** jumps to the result.
+- Reduced motion keeps only the reveal and narration.
+- Playback never computes results; it only renders the log.
+
+**Result**
+- "<name> wins!", the points per round, and "+1 <food>" / "+1 ribbon" or "No rewards left today".
+- When `repeat`, show "You've already had this fight. Here's the replay."
+- Buttons: **Rematch** (back to the plan step with the same opponent), **Done**.
+
+**Errors**
+- `own-code`: "That's your own spar code."
+- `not-spar`: "That's a pet code. Open it from Adopt."
+- `corrupt`: "This code looks broken."
+- `newer-version`: "Update Critter Coop to spar with this pet" plus the Update button (`applyUpdate`).
+- Disabled reasons: "<name> is asleep", "<name> is too tired to spar", "<name> is resting in the Meadow".
+
+- [ ] **Step 1: Write the failing unit tests**
+  - The Spar button is disabled with each reason.
+  - A practice spar end-to-end through `App` (real state, fake-indexeddb): playback renders, Skip shows the result, and needs, w/l and the reward persist.
+  - Scanning or pasting your own code → own-code message.
+  - A pet code pasted into Spar → not-spar message.
+  - A spar code opened on `#/adopt/` → the redirect message.
+  - A repeat fight → the replay message, with the coop unchanged.
+  - A pending spar link survives onboarding.
+- [ ] **Step 2: Write the failing e2e test** `e2e/spar.spec.ts`:
+  1. Two browser contexts, A and B, each create a coop and hatch a pet (`page.clock`).
+  2. Wait for the service worker, then `context.setOffline(true)` on both.
+  3. A picks a plan and locks, and the test reads A's spar link from the Copy link field.
+  4. B opens that link, picks a pet and plan, locks, and watches (Skip).
+  5. The test reads B's link and A pastes it.
+  6. Both pages show the same winner name and the same per-round points.
+  7. A then runs a Practice spar while still offline (needs a second pet: hatch two eggs in A) → the result shows.
+- [ ] **Step 3:** Run `npx vitest run src/ui && npm run e2e -- spar`. Expected: FAIL.
+- [ ] **Step 4:** Implement.
+- [ ] **Step 5: Visual check** at 390×844: screenshot the plan step, the locked QR, mid-fight and the result to `.superpowers/shots/`, Read them, and iterate until they match the Cozy look of the Pet screen.
+- [ ] **Step 6:** Run `npm test && npm run typecheck && npm run e2e`. Expected: all PASS.
+- [ ] **Step 7:** Commit: `feat(ui): offline sparring with friends, practice and rivals`
+
+---
+
+### Task 21: Deploy to crittercoop.com and freeze the formats
 
 **Files:**
 - Create: `.github/workflows/deploy.yml`, `public/CNAME`, `docs/launch-checklist.md`

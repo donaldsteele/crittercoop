@@ -225,8 +225,9 @@ export async function boot(bootEnv: Env = browserEnv): Promise<void> {
 export function freezeForUpdate(): void {
   stopLoops?.();
   stopLoops = undefined;
-  // A newer save already blocks everything, and its screen offers the reload; this tab never loaded a coop to show.
-  if (storage.value !== 'newer') storage.value = 'outdated';
+  // A newer save already blocks everything, and its screen offers the reload. A corrupt save is never written (persist
+  // writes only when 'ok') and keeps its rescue banner, so only a tab that could still write becomes 'outdated'.
+  if (storage.value === 'ok' || storage.value === 'unavailable') storage.value = 'outdated';
 }
 
 /** Stop the loops and forget all state. Used by boot and by tests. */

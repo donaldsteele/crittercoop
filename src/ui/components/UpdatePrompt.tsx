@@ -1,4 +1,5 @@
 import { updatedElsewhere, updateReady } from '../../platform/sw';
+import { OUTDATED_TEXT } from '../playText';
 import { PixelButton } from './PixelButton';
 import { UpdateButton } from './UpdateButton';
 
@@ -8,7 +9,7 @@ export function UpdatePrompt() {
     // Not an auto-reload: this tab may hold unsaved in-memory state. It has stopped saving (freezeForUpdate, main.tsx).
     return (
       <div class="banner notch" role="status">
-        <p>Critter Coop was updated in another tab. Reload to keep playing.</p>
+        <p>{OUTDATED_TEXT}</p>
         <PixelButton onClick={() => location.reload()}>Reload</PixelButton>
       </div>
     );

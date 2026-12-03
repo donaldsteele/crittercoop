@@ -214,4 +214,13 @@ describe('state', () => {
     freezeForUpdate();
     expect(storage.value).toBe('newer');
   });
+
+  it('freezing over a corrupt save keeps the corrupt save untouched and its banner', async () => {
+    const { set, get } = await import('idb-keyval');
+    await set('save', { schema: 1, junk: true }, saveStore());
+    await boot(testEnv(T0, 1));
+    freezeForUpdate();
+    expect(storage.value).toBe('corrupt');
+    expect(await get('save', saveStore())).toEqual({ schema: 1, junk: true });
+  });
 });

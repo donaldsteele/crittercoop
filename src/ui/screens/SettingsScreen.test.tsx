@@ -143,11 +143,11 @@ describe('SettingsScreen restore', () => {
     freezeForUpdate();
     navigate('#/settings');
     render(<App />);
-    expect(screen.getByText(/^Updated in another tab\. Reload to keep playing\. · Version /)).toBeTruthy();
+    expect(screen.getByText(/^Updated in another tab: reload to keep playing · Version /)).toBeTruthy();
     expect(screen.queryByText(/newer Critter Coop/)).toBeNull();
     paste(backupText({ ...before!, coopName: 'Other barn' }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByText("Couldn't restore that backup. Your coop is unchanged.")).toBeTruthy();
+    expect(await screen.findByText('Updated in another tab. Reload, then restore.')).toBeTruthy();
     expect(coop.value).toBe(before);
   });
 

@@ -24,8 +24,12 @@ export function playRefusalText(name: string, reason: PlayRefusal): string {
 const REFUSALS: readonly string[] = ['no-pet', 'in-meadow', 'away', 'ran-away', 'asleep', 'tired'];
 const GONE: readonly string[] = ['away', 'ran-away', 'in-meadow'];
 
+/** The update banner's wording (UpdatePrompt), also given for a game finished in a tab another tab has updated. */
+export const OUTDATED_TEXT = 'Critter Coop was updated in another tab. Reload to keep playing.';
+
 /** Why a finished game was not applied. Anything that is not a refusal (no-game, bad-result) gets a gentle line. */
 export function finishErrorText(name: string, error: string): string {
+  if (error === 'outdated') return OUTDATED_TEXT;
   if (GONE.includes(error)) return `${name} isn't here any more.`;
   if (REFUSALS.includes(error)) return playRefusalText(name, error as PlayRefusal);
   return 'Something went wrong. Nothing was changed.';

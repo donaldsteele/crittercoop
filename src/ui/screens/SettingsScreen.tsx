@@ -20,7 +20,7 @@ const STORAGE_TEXT = {
   unavailable: "Can't save in this browser",
   corrupt: "Your saved coop couldn't be read",
   newer: 'Saved by a newer version',
-  outdated: 'Updated in another tab. Reload to keep playing.',
+  outdated: 'Updated in another tab: reload to keep playing',
 } as const;
 
 function CoopName({ name }: { name: string }) {
@@ -150,7 +150,11 @@ function Restore() {
       setMessage(r.saved ? 'Backup restored.' : "Restored for now, but this device can't save. Back up again soon.");
     } else {
       sfx.play('error');
-      setMessage("Couldn't restore that backup. Your coop is unchanged.");
+      setMessage(
+        r.error === 'outdated'
+          ? 'Updated in another tab. Reload, then restore.'
+          : "Couldn't restore that backup. Your coop is unchanged.",
+      );
     }
   };
   return (

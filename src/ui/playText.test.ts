@@ -28,6 +28,10 @@ describe('finishErrorText', () => {
     expect(finishErrorText('Pip', 'no-pet')).toBe("That pet isn't here.");
   });
 
+  it("uses the update banner's wording for an outdated tab", () => {
+    expect(finishErrorText('Pip', 'outdated')).toBe('Critter Coop was updated in another tab. Reload to keep playing.');
+  });
+
   it('has a gentle generic line for no-game, bad-result and anything else', () => {
     for (const e of ['no-game', 'bad-result', 'no-coop']) {
       expect(finishErrorText('Pip', e)).toBe('Something went wrong. Nothing was changed.');

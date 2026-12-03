@@ -117,6 +117,15 @@ describe('records', () => {
     const bare = entry({ drift: null }).life;
     expect(notePamper(bare, 100, T0)).toBe(bare);
   });
+
+  it('a lastPamperAt in the future (a clock set back) does not block pampers', () => {
+    const ahead = entry({ drift: { lastPamperAt: T0 + 10 * DAY } }).life;
+    const life = notePamper(ahead, 80, T0);
+    expect(life.drift!.pampers).toBe(1);
+    expect(life.drift!.lastPamperAt).toBe(T0);
+    // The gap still holds from the new stamp.
+    expect(notePamper(life, 80, T0 + 29 * MIN).drift!.pampers).toBe(1);
+  });
 });
 
 describe('settleDrift', () => {

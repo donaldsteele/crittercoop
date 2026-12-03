@@ -27,7 +27,9 @@ export function noteNeglect(life: PetLife, ms: number): PetLife {
 export function notePamper(life: PetLife, servedBefore: number, now: number): PetLife {
   const d = life.drift;
   if (!d || servedBefore < TUNING.driftPamperAt) return life;
-  if (d.lastPamperAt !== undefined && now - d.lastPamperAt < TUNING.driftPamperGapMs) return life;
+  // Too soon only when the last pamper is in the past and recent: a stamp in the future (the clock was set back)
+  // does not block pampers.
+  if (d.lastPamperAt !== undefined && now >= d.lastPamperAt && now - d.lastPamperAt < TUNING.driftPamperGapMs) return life;
   return { ...life, drift: { ...d, pampers: d.pampers + 1, lastPamperAt: now } };
 }
 

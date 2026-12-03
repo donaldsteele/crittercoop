@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../tests/fixtures/sharecodes.v1.json';
 import fixturesM4 from '../../tests/fixtures/sharecodes.m4.json';
+import fixturesM5 from '../../tests/fixtures/sharecodes.m5.json';
 import { TRAITS, getSpecies } from '../data';
 import { rollPet } from './generate';
 import { crc16, fromBase64Url, toBase64Url } from './bytes';
@@ -558,6 +559,21 @@ describe('compatibility fixtures', () => {
     }
     const traits = new Set(list.flatMap((f) => f.payload.pet.genes.traits));
     expect(traits.has(21) && traits.has(22)).toBe(true);
+  });
+
+  it('sharecodes.m5.json decodes to its payloads', () => {
+    const list = fixturesM5 as { code: string; payload: SharePayload; newSpecies: boolean }[];
+    expect(list.length).toBeGreaterThanOrEqual(5);
+    for (const f of list) {
+      expect(decodeShareCode(f.code)).toEqual({ ok: true, payload: f.payload });
+      expect(encodeShareCode(f.payload)).toBe(f.code);
+      const species = [f.payload.pet.genes.speciesId, ...f.payload.pet.lineage.map((p) => p.speciesId)];
+      expect(f.newSpecies, f.code).toBe(species.some((id) => id > 6));
+    }
+    // A real hybrid, a hybrid's child, and a blended child of two old species.
+    expect(list.some((f) => f.payload.pet.genes.speciesId >= 13 && f.payload.pet.genes.speciesId <= 20)).toBe(true);
+    expect(list.some((f) => f.payload.pet.genes.speciesId <= 6 && f.payload.pet.lineage.some((p) => p.speciesId >= 13))).toBe(true);
+    expect(list.some((f) => !f.newSpecies && f.payload.pet.lineage.length === 2)).toBe(true);
   });
 
   it('an aloof adult round-trips', () => {

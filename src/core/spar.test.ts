@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fixtures from '../../tests/fixtures/spar.v1.json';
 import fixturesM2 from '../../tests/fixtures/spar.m2.json';
 import fixturesM4 from '../../tests/fixtures/spar.m4.json';
+import fixturesM5 from '../../tests/fixtures/spar.m5.json';
 import { FEARS, SPAR_EVENTS, SPAR_TRAIT_EFFECTS, SPAR_TUNING, TRAITS } from '../data';
 import { createRng } from './rng';
 import type { Rng } from './rng';
@@ -627,6 +628,22 @@ describe('spar.m4.json golden fixtures', () => {
     for (const f of list) {
       const [x, y] = decodedPair(f);
       expect([x, y].some((p) => p.pet.stage === 'adult' && p.pet.genes.traits.some((t) => drifted.has(t)))).toBe(true);
+      const { a: _a, b: _b, ...rest } = simulateSpar(x, y);
+      expect(rest).toEqual(f.result);
+    }
+  });
+});
+
+describe('spar.m5.json golden fixtures', () => {
+  it('spar.m5.json replays identically', () => {
+    const list = fixturesM5 as unknown as SparFixture[];
+    expect(list).toHaveLength(2);
+    const [hybrid, blended] = list.map(decodedPair) as [[SparPayload, SparPayload], [SparPayload, SparPayload]];
+    expect(hybrid.some((p) => p.pet.genes.speciesId >= 13)).toBe(true);
+    for (const p of blended) expect([p.pet.genes.speciesId, ...p.pet.lineage.map((r) => r.speciesId)].every((id) => id <= 6)).toBe(true);
+    expect(blended.some((p) => p.pet.lineage.length === 2)).toBe(true);
+    for (const f of list) {
+      const [x, y] = decodedPair(f);
       const { a: _a, b: _b, ...rest } = simulateSpar(x, y);
       expect(rest).toEqual(f.result);
     }

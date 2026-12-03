@@ -4,6 +4,7 @@ import fixtureJson from '../../tests/fixtures/save.v1.json';
 import m2Json from '../../tests/fixtures/save.m2.json';
 import m3Json from '../../tests/fixtures/save.m3.json';
 import m4Json from '../../tests/fixtures/save.m4.json';
+import m5Json from '../../tests/fixtures/save.m5.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import type { CoopState } from '../core/types';
@@ -17,6 +18,9 @@ function makeCoop(): CoopState {
   return r.coop;
 }
 
+/** A pre-M5 save as migrate returns it: with the M5 default `recipes: {}` filled in. */
+const withRecipes = (s: SaveFile): SaveFile => ({ ...s, coop: { ...s.coop, recipes: {} } });
+
 beforeEach(async () => {
   vi.restoreAllMocks();
   resetSaveStore();
@@ -28,7 +32,7 @@ describe('save', () => {
     const coop = makeCoop();
     expect(await writeSave(coop, 0, 1234)).toEqual({ ok: true, revision: 1 });
     const loaded = await loadSave();
-    expect(loaded).toEqual({ status: 'ok', save: { schema: 1, revision: 1, savedAt: 1234, coop } });
+    expect(loaded).toEqual({ status: 'ok', save: withRecipes({ schema: 1, revision: 1, savedAt: 1234, coop }) });
   });
 
   it('an empty store loads as empty', async () => {
@@ -105,7 +109,7 @@ describe('save', () => {
 
   it('migrate keeps spar data that is already there', () => {
     const save: SaveFile = { schema: 1, revision: 1, savedAt: 1, coop: { ...makeCoop(), sparDay: 5, sparRewardsToday: 2, sparSeen: ['a:b'] } };
-    expect(migrate(JSON.parse(JSON.stringify(save)))).toEqual(save);
+    expect(migrate(JSON.parse(JSON.stringify(save)))).toEqual(withRecipes(save));
   });
 
   it('migrate drops malformed rivals and sparSeen entries', () => {
@@ -118,9 +122,9 @@ describe('save', () => {
     expect(coop.sparSeen).toEqual(['a:b']);
   });
 
-  it('the v1 save fixture loads with only the M2 defaults added', async () => {
+  it('the v1 save fixture loads with only the M2 and M5 defaults added', async () => {
     const fixture = JSON.parse(JSON.stringify(fixtureJson)) as SaveFile;
-    const expected = { ...fixture, coop: { ...fixture.coop, trinkets: {}, reports: [] } };
+    const expected = { ...fixture, coop: { ...fixture.coop, trinkets: {}, reports: [], recipes: {} } };
     expect(migrate(JSON.parse(JSON.stringify(fixtureJson)))).toEqual(expected);
     expect('runawayArmedAt' in migrate(JSON.parse(JSON.stringify(fixtureJson))).coop).toBe(false);
     const { set } = await import('idb-keyval');
@@ -128,23 +132,35 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: expected });
   });
 
-  it('the M2 save fixture loads unchanged', () => {
-    const m2: unknown = JSON.parse(JSON.stringify(m2Json));
-    expect(migrate(m2)).toEqual(m2);
+  it('the M2 save fixture loads with only recipes {} added', () => {
+    const m2 = JSON.parse(JSON.stringify(m2Json)) as SaveFile;
+    expect(migrate(JSON.parse(JSON.stringify(m2)))).toEqual(withRecipes(m2));
   });
 
-  it('the M3 save fixture loads unchanged', () => {
-    const m3: unknown = JSON.parse(JSON.stringify(m3Json));
-    expect(migrate(m3)).toEqual(m3);
+  it('the M3 save fixture loads with only recipes {} added', () => {
+    const m3 = JSON.parse(JSON.stringify(m3Json)) as SaveFile;
+    expect(migrate(JSON.parse(JSON.stringify(m3)))).toEqual(withRecipes(m3));
   });
 
-  it('the M4 save fixture loads unchanged', () => {
-    const m4: unknown = JSON.parse(JSON.stringify(m4Json));
-    expect(migrate(m4)).toEqual(m4);
+  it('an M4 save gains recipes {}', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    expect('recipes' in m4.coop).toBe(false);
+    expect(migrate(JSON.parse(JSON.stringify(m4)))).toEqual(withRecipes(m4));
     const lives = Object.values(migrate(JSON.parse(JSON.stringify(m4Json))).coop.pets).map((e) => e.life);
     expect(lives.filter((l) => l.drift !== undefined)).toHaveLength(2);
     // A pet without a drift record keeps the key absent: migrate adds no default.
     expect(lives.some((l) => !('drift' in l))).toBe(true);
+  });
+
+  it('the M5 save fixture loads unchanged', () => {
+    const m5 = JSON.parse(JSON.stringify(m5Json)) as SaveFile;
+    expect(migrate(JSON.parse(JSON.stringify(m5)))).toEqual(m5);
+    expect(Object.keys(m5.coop.recipes ?? {})).toEqual(['2']);
+    const combined = Object.values(m5.coop.pets).filter((e) => e.life.combinedAt !== undefined);
+    expect(combined.length).toBeGreaterThanOrEqual(2);
+    // A pet that never combined keeps the key absent: migrate adds no default.
+    expect(Object.values(m5.coop.pets).some((e) => !('combinedAt' in e.life))).toBe(true);
+    expect(m5.coop.eggs.some((e) => e.parents.length === 2 && e.incubating)).toBe(true);
   });
 
   it('migrate keeps M2 data that is already there', () => {
@@ -163,7 +179,7 @@ describe('save', () => {
     expect(await writeSave(m2.coop, 0, 5)).toEqual({ ok: true, revision: 1 });
     const loaded = await loadSave();
     if (loaded.status !== 'ok') throw new Error(loaded.status);
-    expect(loaded.save.coop).toEqual(m2.coop);
+    expect(loaded.save.coop).toEqual(withRecipes(m2).coop);
     expect(loaded.save.coop.runawayArmedAt).toBe(m2.coop.runawayArmedAt);
   });
 });
@@ -268,13 +284,35 @@ describe('migrate validates every field', () => {
     ['drift null', () => null],
   ];
 
+  /** The first M5 fixture pet that has combined. */
+  const combinedPet = (s: Raw): Raw => Object.values(s.coop.pets as Record<string, Raw>).find((e) => e.life.combinedAt !== undefined)!;
+  const m5cases: [string, (s: Raw) => void][] = [
+    ["combinedAt 'x'", (s) => { combinedPet(s).life.combinedAt = 'x'; }],
+    ['combinedAt NaN', (s) => { combinedPet(s).life.combinedAt = NaN; }],
+    ['recipes is an array', (s) => { s.coop.recipes = [1]; }],
+    ["recipes key 'a'", (s) => { s.coop.recipes.a = 5; }],
+    ['recipes value null', (s) => { s.coop.recipes[2] = null; }],
+  ];
+
+  it.each(m5cases)('M5: %s is invalid', (_name, change) => {
+    const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
+    change(s);
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it('M5: an unknown recipe id from a later version is kept', () => {
+    const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
+    s.coop.recipes[99] = 5;
+    expect(migrate(s)).toEqual(s);
+  });
+
   it.each(m4cases)('M4: %s is invalid', (_name, change) => {
     expect(() => migrate(brokenM4(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 
   it('M4: a minimal drift record, without the optional times, is accepted', () => {
     const ok = brokenM4(() => ({ windowStart: 0, neglectMs: 0.5, pampers: 0, neglectDays: 0, pamperDays: 0 }));
-    expect(migrate(ok)).toEqual(ok);
+    expect(migrate(ok)).toEqual(withRecipes(ok as SaveFile));
   });
 
   const m3cases: [string, (train: Raw) => unknown][] = [
@@ -311,6 +349,6 @@ describe('migrate validates every field', () => {
       e.life.lastPatAt = 5;
       s.coop.settings.lastBackupAt = 9;
     });
-    expect(migrate(ok)).toEqual({ ...ok, coop: { ...ok.coop, trinkets: {}, reports: [] } });
+    expect(migrate(ok)).toEqual({ ...ok, coop: { ...ok.coop, trinkets: {}, reports: [], recipes: {} } });
   });
 });

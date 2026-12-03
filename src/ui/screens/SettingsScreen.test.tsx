@@ -1,0 +1,274 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clear } from 'idb-keyval';
+import { testEnv } from '../../core/env';
+import type { CoopState } from '../../core/types';
+import { TUNING } from '../../data';
+import { installPrompt } from '../../platform/install';
+import { exportBackup } from '../../store/backup';
+import { resetSaveStore, saveStore } from '../../store/db';
+import { loadSave } from '../../store/save';
+import { App } from '../App';
+import { navigate } from '../router';
+import { boot, coop, storage, createCoop, onboarding, resetState, runOp, runTick } from '../state';
+
+const T0 = Date.UTC(2026, 2, 14);
+const DAY = 86_400_000;
+
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); // jsdom has no canvas
+  resetState();
+  resetSaveStore();
+  await clear(saveStore());
+  location.hash = '';
+  installPrompt.value = null;
+});
+
+afterEach(() => {
+  cleanup();
+  resetState();
+});
+
+async function setup(): Promise<ReturnType<typeof testEnv>> {
+  const env = testEnv(T0, 3);
+  await boot(env);
+  await createCoop('Moon barn');
+  env.advance(TUNING.hatchMs);
+  await runTick();
+  onboarding.value = false;
+  return env;
+}
+
+const backupText = (c: CoopState): string => exportBackup({ schema: 1, revision: 9, savedAt: T0, coop: c });
+
+function paste(text: string): void {
+  fireEvent.input(screen.getByLabelText('Backup text'), { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: 'Restore from text' }));
+}
+
+describe('SettingsScreen restore', () => {
+  it('restoring a valid backup replaces the coop', async () => {
+    await setup();
+    const other: CoopState = { ...coop.value!, coopName: 'Other barn' };
+    const before = (await loadSave()) as { status: 'ok'; save: { revision: number } };
+    navigate('#/settings');
+    render(<App />);
+    paste(backupText(other));
+    expect(screen.getByText('This replaces your current coop. Continue?')).toBeTruthy();
+    expect(coop.value!.coopName).toBe('Moon barn');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(coop.value!.coopName).toBe('Other barn'));
+    const after = await loadSave();
+    expect(after.status).toBe('ok');
+    if (after.status === 'ok') {
+      expect(after.save.coop.coopName).toBe('Other barn');
+      expect(after.save.revision).toBe(before.save.revision + 1);
+    }
+  });
+
+  it('restoring a newer backup shows "This backup is from a newer Critter Coop" and leaves the coop unchanged', async () => {
+    await setup();
+    const before = coop.value;
+    navigate('#/settings');
+    render(<App />);
+    paste(JSON.stringify({ app: 'crittercoop', schema: 99, revision: 1, savedAt: 0, coop: {} }));
+    expect(screen.getByText('This backup is from a newer Critter Coop')).toBeTruthy();
+    expect(screen.queryByText(/This replaces your current coop/)).toBeNull();
+    expect(coop.value).toBe(before);
+  });
+
+  it('restoring garbage shows "That isn\'t a Critter Coop backup" and leaves the coop unchanged', async () => {
+    await setup();
+    const before = coop.value;
+    navigate('#/settings');
+    render(<App />);
+    paste('not json at all');
+    expect(screen.getByText("That isn't a Critter Coop backup")).toBeTruthy();
+    expect(coop.value).toBe(before);
+  });
+
+  it('refuses malformed backups that would break the coop, and leaves the coop unchanged', async () => {
+    await setup();
+    const before = coop.value!;
+    navigate('#/settings');
+    render(<App />);
+    const [id, entry] = Object.entries(before.pets)[0]!;
+    const shapes: CoopState[] = [
+      { ...before, pets: { [id]: { ...entry, pet: { ...entry.pet, stats: { ...entry.pet.stats, brawn: 'x' as unknown as number } } } } },
+      { ...before, pets: { [id]: { ...entry, life: { ...entry.life, place: 'moon' as 'coop' } } } },
+      { ...before, eggs: [null as unknown as CoopState['eggs'][number]] },
+      { ...before, settings: undefined as unknown as CoopState['settings'] },
+      { ...before, inventory: { 1: -3 } },
+    ];
+    for (const shape of shapes) {
+      paste(backupText(shape));
+      expect(screen.getByText("That isn't a Critter Coop backup")).toBeTruthy();
+      expect(screen.queryByText(/This replaces your current coop/)).toBeNull();
+    }
+    expect(coop.value).toBe(before);
+  });
+
+  it('restoring while storage is unavailable says it only worked for now', async () => {
+    await setup();
+    storage.value = 'unavailable';
+    navigate('#/settings');
+    render(<App />);
+    paste(backupText({ ...coop.value!, coopName: 'Other barn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText("Restored for now, but this device can't save. Back up again soon.")).toBeTruthy();
+    expect(coop.value!.coopName).toBe('Other barn');
+    expect(screen.queryByText('Backup restored.')).toBeNull();
+  });
+
+  it('cancelling the confirmation keeps the coop', async () => {
+    await setup();
+    navigate('#/settings');
+    render(<App />);
+    paste(backupText({ ...coop.value!, coopName: 'Other barn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText(/This replaces your current coop/)).toBeNull();
+    expect(coop.value!.coopName).toBe('Moon barn');
+  });
+});
+
+describe('SettingsScreen basics', () => {
+  it('renames the coop with a sanitized name and disables Save when empty', async () => {
+    await setup();
+    navigate('#/settings');
+    render(<App />);
+    const input = screen.getByLabelText<HTMLInputElement>('Coop name');
+    fireEvent.input(input, { target: { value: 'New!! barn' } });
+    expect(input.value).toBe('New barn');
+    fireEvent.input(input, { target: { value: '!!' } });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save name' }).disabled).toBe(true);
+    fireEvent.input(input, { target: { value: 'New barn' } });
+    fireEvent.submit(input.form!);
+    await waitFor(() => expect(coop.value!.coopName).toBe('New barn'));
+  });
+
+  it('shows the Install button only when a prompt is available', async () => {
+    await setup();
+    navigate('#/settings');
+    render(<App />);
+    expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
+    const prompt = vi.fn(() => Promise.resolve());
+    act(() => {
+      installPrompt.value = { prompt };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    expect(prompt).toHaveBeenCalled();
+  });
+});
+
+describe('backup nudge', () => {
+  it('appears after 14 days and hides after a backup', async () => {
+    const env = await setup();
+    await runOp((c) => ({ ok: true, coop: { ...c, settings: { ...c.settings, lastBackupAt: env.now() } } }));
+    render(<App />);
+    expect(screen.queryByText(/back up/i)).toBeNull();
+    env.advance(TUNING.backupNudgeMs + DAY);
+    await act(async () => {
+      await runTick();
+    });
+    expect(screen.getByText(/back up/i)).toBeTruthy();
+
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    act(() => navigate('#/settings'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back up' }));
+    await waitFor(() => expect(coop.value!.settings.lastBackupAt).toBe(env.now()));
+    act(() => navigate('#/'));
+    await screen.findByRole('heading', { name: 'Moon barn' });
+    expect(screen.queryByText(/back up/i)).toBeNull();
+  });
+
+  it('Back up exports a file that carries the new lastBackupAt', async () => {
+    const env = await setup();
+    let blob: Blob | undefined;
+    URL.createObjectURL = vi.fn((b: Blob | MediaSource) => {
+      blob = b as Blob;
+      return 'blob:x';
+    });
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    navigate('#/settings');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back up' }));
+    await waitFor(() => expect(blob).toBeTruthy());
+    const parsed = JSON.parse(await blob!.text());
+    expect(parsed.coop.settings.lastBackupAt).toBe(env.now());
+  });
+
+  it('a failed Back up or Copy backup text leaves lastBackupAt alone', async () => {
+    await setup();
+    URL.createObjectURL = vi.fn(() => {
+      throw new Error('no blobs here');
+    });
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) } });
+    navigate('#/settings');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back up' }));
+    expect(await screen.findByText("Couldn't make the backup file. Try Copy backup text instead.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy backup text' }));
+    expect(await screen.findByText("Couldn't copy. Try Back up instead.")).toBeTruthy();
+    expect(coop.value!.settings.lastBackupAt).toBeUndefined();
+    const saved = await loadSave();
+    expect(saved.status === 'ok' && saved.save.coop.settings.lastBackupAt).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it('a copied backup carries and stamps lastBackupAt', async () => {
+    const env = await setup();
+    let copied = '';
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(async (t: string) => void (copied = t)) } });
+    navigate('#/settings');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy backup text' }));
+    expect(await screen.findByText('Backup text copied.')).toBeTruthy();
+    await waitFor(() => expect(coop.value!.settings.lastBackupAt).toBe(env.now()));
+    expect(JSON.parse(copied).coop.settings.lastBackupAt).toBe(env.now());
+    vi.unstubAllGlobals();
+  });
+
+  it('a missing lastBackupAt counts from when the coop was created', async () => {
+    const env = await setup();
+    render(<App />);
+    expect(screen.queryByText(/back up/i)).toBeNull();
+    env.advance(TUNING.backupNudgeMs + DAY);
+    await act(async () => {
+      await runTick();
+    });
+    expect(coop.value!.settings.lastBackupAt).toBeUndefined();
+    expect(screen.getByText(/back up/i)).toBeTruthy();
+  });
+});
+
+describe('offline status', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+  });
+
+  it('says Ready for offline play once the service worker controls the page and the app is cached', async () => {
+    await setup();
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: {} } });
+    vi.stubGlobal('caches', {
+      keys: async () => ['workbox-precache-v2-http://localhost/'],
+      open: async () => ({ keys: async () => ['/index.html', '/assets/app.js'] }),
+    });
+    navigate('#/settings');
+    render(<App />);
+    expect(await screen.findByText('Ready for offline play')).toBeTruthy();
+  });
+
+  it('asks to connect once when the app is not cached yet', async () => {
+    await setup();
+    navigate('#/settings');
+    render(<App />);
+    expect(await screen.findByText('Connect once to finish setting up offline play.')).toBeTruthy();
+    expect(screen.queryByText('Ready for offline play')).toBeNull();
+  });
+});
+

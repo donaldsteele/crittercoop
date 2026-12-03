@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "revision": 4,
+  "savedAt": 1773500940000,
+  "coop": {
+    "coopId": "35201cfb",
+    "coopName": "Moon barn",
+    "createdAt": 1773140940000,
+    "pets": {
+      "3518690b6bb8": {
+        "pet": {
+          "id": "3518690b6bb8",
+          "name": "Maple",
+          "seed": 259122964,
+          "genes": {
+            "speciesId": 2,
+            "formId": 1,
+            "patternId": 2,
+            "size": "normal",
+            "traits": [
+              5,
+              18
+            ],
+            "favFood": 10,
+            "hatedFood": 9,
+            "favGame": 2,
+            "fear": 4,
+            "habit": 2,
+            "speech": 5,
+            "quirk": 3
+          },
+          "stats": {
+            "brawn": 23,
+            "speed": 15,
+            "wits": 17,
+            "charm": 20
+          },
+          "stage": "baby",
+          "bornAt": 1773248940000,
+          "coopAgeMs": 0,
+          "careScore": 0,
+          "origin": {
+            "coopId": "35201cfb",
+            "coopName": "Moon barn",
+            "how": "hatched"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 100,
+            "fun": 100,
+            "energy": 100
+          },
+          "place": "coop",
+          "updatedAt": 1773248940000,
+          "lastCareAt": 1773248940000,
+          "sleeping": false
+        }
+      },
+      "f00dfeedcafe": {
+        "pet": {
+          "id": "f00dfeedcafe",
+          "name": "Biscuit",
+          "seed": 77,
+          "genes": {
+            "speciesId": 2,
+            "formId": 2,
+            "patternId": 0,
+            "size": "normal",
+            "traits": [
+              2,
+              20
+            ],
+            "favFood": 8,
+            "hatedFood": 2,
+            "favGame": 2,
+            "fear": 3,
+            "habit": 3,
+            "speech": 3,
+            "quirk": 5
+          },
+          "stats": {
+            "brawn": 12,
+            "speed": 12,
+            "wits": 37,
+            "charm": 34
+          },
+          "stage": "baby",
+          "bornAt": 1773320940000,
+          "coopAgeMs": 0,
+          "careScore": 0,
+          "origin": {
+            "coopId": "abcdef12",
+            "coopName": "Mossy Hollow",
+            "how": "copy"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 80,
+            "fun": 80,
+            "energy": 80
+          },
+          "place": "coop",
+          "updatedAt": 1773248940000,
+          "lastCareAt": 1773248940000,
+          "sleeping": false
+        }
+      }
+    },
+    "eggs": [
+      {
+        "id": "0e66e66e66e6",
+        "speciesId": 3,
+        "parents": [
+          {
+            "genes": {
+              "speciesId": 3,
+              "formId": 3,
+              "patternId": 0,
+              "size": "normal",
+              "traits": [
+                10,
+                4
+              ],
+              "favFood": 9,
+              "hatedFood": 5,
+              "favGame": 1,
+              "fear": 2,
+              "habit": 6,
+              "speech": 4,
+              "quirk": 8
+            },
+            "ref": {
+              "shortId": "e66e66e6",
+              "speciesId": 3,
+              "name": "Noodle"
+            }
+          }
+        ],
+        "hatchSeed": 2633597100,
+        "origin": {
+          "coopId": "abcdef12",
+          "coopName": "Mossy Hollow",
+          "how": "egg"
+        },
+        "incubating": true,
+        "hatchAt": 1773249540000,
+        "arrivedAt": 1773248940000
+      }
+    ],
+    "adoptedEggIds": [
+      "0e66e66e66e6"
+    ],
+    "registry": {
+      "3518690b": {
+        "shortId": "3518690b",
+        "name": "Maple",
+        "speciesId": 2,
+        "parents": []
+      },
+      "f00dfeed": {
+        "shortId": "f00dfeed",
+        "name": "Biscuit",
+        "speciesId": 2,
+        "parents": []
+      },
+      "e66e66e6": {
+        "shortId": "e66e66e6",
+        "name": "Noodle",
+        "speciesId": 3,
+        "parents": []
+      }
+    },
+    "inventory": {
+      "1": 2,
+      "2": 2,
+      "3": 2,
+      "4": 2,
+      "5": 2,
+      "6": 2,
+      "7": 2,
+      "8": 3,
+      "9": 2,
+      "10": 2
+    },
+    "lastTreatDay": 20523,
+    "settings": {
+      "muted": false
+    },
+    "rivals": [],
+    "sparSeen": [],
+    "sparDay": 0,
+    "sparRewardsToday": 0
+  }
+}

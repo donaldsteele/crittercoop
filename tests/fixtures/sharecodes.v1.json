@@ -1,0 +1,297 @@
+[
+  {
+    "code": "AQChssPU5fbA_-4BAAECAAIAAABlAgMHCAEFBAQEEB0jHAAqAAGHrQAAAT0HPom-PomACTKKJ_m2q5wAAKG8",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "a1b2c3d4e5f6",
+        "name": "Pom Pom",
+        "seed": 101,
+        "genes": {
+          "speciesId": 1,
+          "formId": 2,
+          "patternId": 0,
+          "size": "chonky",
+          "traits": [
+            2,
+            3
+          ],
+          "favFood": 7,
+          "hatedFood": 8,
+          "favGame": 1,
+          "fear": 5,
+          "habit": 4,
+          "speech": 4,
+          "quirk": 4
+        },
+        "stats": {
+          "brawn": 16,
+          "speed": 29,
+          "wits": 35,
+          "charm": 28
+        },
+        "stage": "baby",
+        "bornAt": 1773241740000,
+        "coopAgeMs": 19020000,
+        "careScore": 42,
+        "origin": {
+          "coopId": "c0ffee01",
+          "coopName": "Moon barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee01",
+      "senderCoopName": "Moon barn"
+    }
+  },
+  {
+    "code": "AQAKCwwNDg_A_-4BAAIEAgYAAAAaDgUHBAIGAgYGZABNN__0AAGHrQAAXcALStarry_EyesACTKKJ_m2q5wAAAiA",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "0a0b0c0d0e0f",
+        "name": "Starry-Eyes",
+        "seed": 26,
+        "genes": {
+          "speciesId": 2,
+          "formId": 4,
+          "patternId": 2,
+          "size": "chonky",
+          "traits": [
+            14,
+            5
+          ],
+          "favFood": 7,
+          "hatedFood": 4,
+          "favGame": 2,
+          "fear": 6,
+          "habit": 2,
+          "speech": 6,
+          "quirk": 6
+        },
+        "stats": {
+          "brawn": 100,
+          "speed": 0,
+          "wits": 77,
+          "charm": 55
+        },
+        "stage": "adult",
+        "bornAt": 1773241740000,
+        "coopAgeMs": 1440000000,
+        "careScore": -12,
+        "origin": {
+          "coopId": "c0ffee01",
+          "coopName": "Moon barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "c0ffee01",
+      "senderCoopName": "Moon barn"
+    }
+  },
+  {
+    "code": "AQD_7t3Mu6oAAAAAAAMDAgEAAAEvChMCBgMCBgQBExMKC3__AAGHrQAAAAAISprinkleAUAAAF2E",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "ffeeddccbbaa",
+        "name": "Sprinkle",
+        "seed": 303,
+        "genes": {
+          "speciesId": 3,
+          "formId": 3,
+          "patternId": 2,
+          "size": "normal",
+          "traits": [
+            10,
+            19
+          ],
+          "favFood": 2,
+          "hatedFood": 6,
+          "favGame": 3,
+          "fear": 2,
+          "habit": 6,
+          "speech": 4,
+          "quirk": 1
+        },
+        "stats": {
+          "brawn": 19,
+          "speed": 19,
+          "wits": 10,
+          "charm": 11
+        },
+        "stage": "baby",
+        "bornAt": 1773241740000,
+        "coopAgeMs": 0,
+        "careScore": 32767,
+        "origin": {
+          "coopId": "00000000",
+          "coopName": "Q",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "00000000",
+      "senderCoopName": "Q"
+    }
+  },
+  {
+    "code": "AQHUqQ4RwN7_____BQ4ODg4ODgQDAwAAAAGWBhAHBAMGBwIFKB8SD4AAAAGHrQAAAAAKLittle-BitAQThe-Dragon-Den-7EjRWeAQFEmberLoJh2UECEoq_h6KbAAA6hE",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "d4a90e11c0de",
+        "name": "Little Bit",
+        "seed": 406,
+        "genes": {
+          "speciesId": 4,
+          "formId": 3,
+          "patternId": 3,
+          "size": "small",
+          "traits": [
+            6,
+            16
+          ],
+          "favFood": 7,
+          "hatedFood": 4,
+          "favGame": 3,
+          "fear": 6,
+          "habit": 7,
+          "speech": 2,
+          "quirk": 5
+        },
+        "stats": {
+          "brawn": 40,
+          "speed": 31,
+          "wits": 18,
+          "charm": 15
+        },
+        "stage": "baby",
+        "bornAt": 1773241740000,
+        "coopAgeMs": 0,
+        "careScore": -32768,
+        "origin": {
+          "coopId": "ffffffff",
+          "coopName": "The Dragon Den 7",
+          "how": "egg"
+        },
+        "lineage": [
+          {
+            "shortId": "12345678",
+            "speciesId": 4,
+            "name": "Ember"
+          },
+          {
+            "shortId": "ba098765",
+            "speciesId": 4,
+            "name": "Sir Hops"
+          }
+        ]
+      },
+      "senderCoopId": "ffffffff",
+      "senderCoopName": "The Dragon Den 7",
+      "eggId": "0e0e0e0e0e0e"
+    }
+  },
+  {
+    "code": "AQBRFeURXlFe7V7tAAUDAAIAAAH5CAEECgEEBQEIER4RGgAAAAAAAAAAAAAFGoo-9A4aij8aij4Zqt16cAAArn4",
+    "payload": {
+      "kind": "copy",
+      "pet": {
+        "id": "5115e5115e51",
+        "name": "Goo 9",
+        "seed": 505,
+        "genes": {
+          "speciesId": 5,
+          "formId": 3,
+          "patternId": 0,
+          "size": "chonky",
+          "traits": [
+            8,
+            1
+          ],
+          "favFood": 4,
+          "hatedFood": 10,
+          "favGame": 1,
+          "fear": 4,
+          "habit": 5,
+          "speech": 1,
+          "quirk": 8
+        },
+        "stats": {
+          "brawn": 17,
+          "speed": 30,
+          "wits": 17,
+          "charm": 26
+        },
+        "stage": "baby",
+        "bornAt": 1767225600000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "5eed5eed",
+          "coopName": "Goo-Goo Garden",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "5eed5eed",
+      "senderCoopName": "Goo-Goo Garden"
+    }
+  },
+  {
+    "code": "AQFgDV7tAAGrze8SA-ZuZuZuZgYCAAEAAAJfEAEGCgMBBQEEExooIgAAAAGHrQAAAAAEBeanDDKLLMvh6JZaMABVqgAGBhXp53pQAAAbdg",
+    "payload": {
+      "kind": "egg",
+      "pet": {
+        "id": "600d5eed0001",
+        "name": "Bean",
+        "seed": 607,
+        "genes": {
+          "speciesId": 6,
+          "formId": 2,
+          "patternId": 0,
+          "size": "normal",
+          "traits": [
+            16,
+            1
+          ],
+          "favFood": 6,
+          "hatedFood": 10,
+          "favGame": 3,
+          "fear": 1,
+          "habit": 5,
+          "speech": 1,
+          "quirk": 4
+        },
+        "stats": {
+          "brawn": 19,
+          "speed": 26,
+          "wits": 40,
+          "charm": 34
+        },
+        "stage": "baby",
+        "bornAt": 1773241740000,
+        "coopAgeMs": 0,
+        "careScore": 0,
+        "origin": {
+          "coopId": "abcdef12",
+          "coopName": "Mossy Hollow",
+          "how": "egg"
+        },
+        "lineage": [
+          {
+            "shortId": "0055aa00",
+            "speciesId": 6,
+            "name": "Fennel"
+          }
+        ]
+      },
+      "senderCoopId": "abcdef12",
+      "senderCoopName": "Mossy Hollow",
+      "eggId": "e66e66e66e66"
+    }
+  }
+]

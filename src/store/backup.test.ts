@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { newCoop } from '../core/coop';
+import { testEnv } from '../core/env';
+import { backupFileName, exportBackup, parseBackup } from './backup';
+import type { SaveFile } from './save';
+
+const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
+if (!r.ok) throw new Error(r.error);
+const save: SaveFile = { schema: 1, revision: 3, savedAt: 99, coop: r.coop };
+
+describe('backup', () => {
+  it('parseBackup rejects bad input', () => {
+    expect(parseBackup('not json')).toEqual({ ok: false, error: 'invalid' });
+    expect(parseBackup('{}')).toEqual({ ok: false, error: 'invalid' });
+    expect(parseBackup(JSON.stringify({ app: 'crittercoop', schema: 99 }))).toEqual({ ok: false, error: 'newer' });
+    expect(parseBackup(JSON.stringify({ ...save, schema: 1 }))).toEqual({ ok: false, error: 'invalid' });
+  });
+
+  it('an exported backup parses back deep-equal', () => {
+    const text = exportBackup(save);
+    expect(JSON.parse(text).app).toBe('crittercoop');
+    expect(parseBackup(text)).toEqual({ ok: true, save });
+  });
+
+  it('backupFileName uses the UTC date', () => {
+    expect(backupFileName(Date.UTC(2026, 11, 2))).toBe('crittercoop-backup-2026-12-02.json');
+  });
+});

@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { ComponentType } from 'preact';
+import { sfx } from '../audio/sfx';
+import type { CoopState } from '../core/types';
+import { Banner } from './components/Banner';
+import { CorruptSaveBanner } from './components/SaveRescue';
+import { UpdatePrompt } from './components/UpdatePrompt';
+import { useRoute } from './router';
+import type { Route } from './router';
+import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
+import { AdoptScreen } from './screens/AdoptScreen';
+import { CoopScreen } from './screens/CoopScreen';
+import { NewerSave } from './screens/NewerSave';
+import { Onboarding } from './screens/Onboarding';
+import { MeadowScreen } from './screens/MeadowScreen';
+import { PetScreen } from './screens/PetScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
+import { ShareScreen } from './screens/ShareScreen';
+import { SparLinkScreen } from './screens/SparLinkScreen';
+import { SparScreen } from './screens/SparScreen';
+import { clearPendingAdopt, clearPendingSpar } from './sharing';
+import { coop, onboarding, storage } from './state';
+
+const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
+
+/** Dev-only sprite gallery at #/dev/sprites; the import is dead code (and dropped) in production builds. */
+function DevGallery() {
+  const [Gallery, setGallery] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    if (import.meta.env.DEV) void import('./dev/SpriteGallery').then((m) => setGallery(() => m.SpriteGallery));
+  }, []);
+  return Gallery ? <Gallery /> : null;
+}
+
+/** Screens for a ready coop. Adopt and spar links are routed in App, since they also work before there is a coop. */
+function Screen({ route, c }: { route: Route; c: CoopState }) {
+  if (route.name === 'pet') return <PetScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'meadow') return <MeadowScreen c={c} />;
+  if (route.name === 'settings') return <SettingsScreen c={c} />;
+  if (route.name === 'share') return <ShareScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'adopt') return <AdoptScreen />;
+  if (route.name === 'spar') return <SparScreen key={route.petId} c={c} petId={route.petId} />;
+  return <CoopScreen c={c} />;
+}
+
+export function App() {
+  const route = useRoute();
+  const c = coop.value;
+  const muted = c?.settings.muted ?? false;
+  useEffect(() => sfx.setMuted(muted), [muted]);
+  // A code stashed for after onboarding only counts while its adopt or spar link is open.
+  useEffect(() => {
+    if (route.name !== 'adoptCode') clearPendingAdopt();
+    if (route.name !== 'sparCode') clearPendingSpar();
+  }, [route.name]);
+  if (route.name === 'devSprites') return <DevGallery />;
+  if (storage.value === 'newer') return <NewerSave />;
+  return (
+    <>
+      <UpdatePrompt />
+      {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
+      {storage.value === 'corrupt' && <CorruptSaveBanner />}
+      {route.name === 'adoptCode' ? (
+        <AdoptLinkScreen key={route.code} code={route.code} c={c} />
+      ) : route.name === 'sparCode' ? (
+        <SparLinkScreen key={route.code} code={route.code} c={c} />
+      ) : onboarding.value || !c ? (
+        <Onboarding />
+      ) : (
+        <Screen route={route} c={c} />
+      )}
+    </>
+  );
+}

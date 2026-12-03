@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { parseRoute } from './router';
+
+describe('parseRoute', () => {
+  it('reads an adopt code', () => {
+    expect(parseRoute('#/adopt/abc')).toEqual({ name: 'adoptCode', code: 'abc' });
+  });
+
+  it('reads the spar routes', () => {
+    expect(parseRoute('#/spar/pet/x1')).toEqual({ name: 'spar', petId: 'x1' });
+    expect(parseRoute('#/spar/abc')).toEqual({ name: 'sparCode', code: 'abc' });
+    expect(parseRoute('#/spar/pet/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/spar/pet/x1/extra')).toEqual({ name: 'home' });
+  });
+
+  it('drops punctuation a tapped link picked up after the code', () => {
+    expect(parseRoute('#/adopt/CODE_x-1).')).toEqual({ name: 'adoptCode', code: 'CODE_x-1' });
+    expect(parseRoute('#/spar/CODE_x-1).')).toEqual({ name: 'sparCode', code: 'CODE_x-1' });
+    expect(parseRoute('#/adopt/CODE"')).toEqual({ name: 'adoptCode', code: 'CODE' });
+    expect(parseRoute('#/spar/CODE!')).toEqual({ name: 'sparCode', code: 'CODE' });
+    expect(parseRoute('#/adopt/).')).toEqual({ name: 'home' });
+  });
+
+  it('reads a pet id', () => {
+    expect(parseRoute('#/pet/x1')).toEqual({ name: 'pet', id: 'x1' });
+  });
+
+  it('reads the plain routes', () => {
+    expect(parseRoute('#/meadow')).toEqual({ name: 'meadow' });
+    expect(parseRoute('#/adopt')).toEqual({ name: 'adopt' });
+    expect(parseRoute('#/settings')).toEqual({ name: 'settings' });
+    expect(parseRoute('#/share/x1')).toEqual({ name: 'share', id: 'x1' });
+    expect(parseRoute('#/')).toEqual({ name: 'home' });
+  });
+
+  it('reads the dev gallery in dev builds', () => {
+    expect(parseRoute('#/dev/sprites')).toEqual({ name: 'devSprites' });
+  });
+
+  it('sends unknown or malformed hashes home', () => {
+    expect(parseRoute('#/nope')).toEqual({ name: 'home' });
+    expect(parseRoute('')).toEqual({ name: 'home' });
+    expect(parseRoute('#/pet/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/pet/x1/extra')).toEqual({ name: 'home' });
+  });
+});

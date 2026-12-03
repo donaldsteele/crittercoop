@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { isEggReady, moodOf, advance } from './needs';
+import type { Egg, Genes, Needs, Pet, PetEntry } from './types';
+
+const H = 3_600_000;
+const T0 = 1_000_000_000_000;
+
+const genes = (traits: [number, number] = [0, 0]): Genes => ({
+  speciesId: 1, formId: 0, patternId: 0, size: 'normal', traits, favFood: 0, hatedFood: 1,
+  favGame: 0, fear: 0, habit: 0, speech: 0, quirk: 0,
+});
+
+function entry(over: {
+  needs?: Partial<Needs>; place?: 'coop' | 'meadow'; sleeping?: boolean;
+  traits?: [number, number]; careScore?: number;
+} = {}): PetEntry {
+  const pet: Pet = {
+    id: 'abcdef0123456789', name: 'Pip', seed: 1, genes: genes(over.traits), stats: { brawn: 1, speed: 1, wits: 1, charm: 1 },
+    stage: 'baby', bornAt: T0, coopAgeMs: 0, careScore: over.careScore ?? 0,
+    origin: { coopId: 'c0ffee00', coopName: 'Test', how: 'hatched' }, lineage: [],
+  };
+  return {
+    pet,
+    life: {
+      needs: { hunger: 100, fun: 100, energy: 100, ...over.needs },
+      place: over.place ?? 'coop', updatedAt: T0, lastCareAt: T0, sleeping: over.sleeping ?? false,
+    },
+  };
+}
+
+describe('advance', () => {
+  it('hunger drops 6 per hour', () => {
+    const out = advance(entry(), T0 + 2 * H);
+    expect(out.life.needs.hunger).toBeCloseTo(88);
+    expect(out.life.updatedAt).toBe(T0 + 2 * H);
+  });
+
+  it('greedy gets hungry faster', () => {
+    const out = advance(entry({ traits: [1, 0] }), T0 + 2 * H);
+    expect(out.life.needs.hunger).toBeCloseTo(84.4);
+  });
+
+  it('needs floor at 0 after 3 days', () => {
+    const out = advance(entry(), T0 + 72 * H);
+    expect(out.life.needs).toEqual({ hunger: 0, fun: 0, energy: 0 });
+  });
+
+  it('does not mutate its input', () => {
+    const e = entry();
+    const snapshot = structuredClone(e);
+    advance(e, T0 + 5 * H);
+    expect(e).toEqual(snapshot);
+  });
+
+  it('meadow freezes needs and age', () => {
+    const e = entry({ place: 'meadow' });
+    const out = advance(e, T0 + 120 * H);
+    expect(out.life.needs).toEqual(e.life.needs);
+    expect(out.pet.coopAgeMs).toBe(0);
+    expect(out.life.updatedAt).toBe(T0 + 120 * H);
+  });
+
+  it('backward clock changes nothing', () => {
+    const e = entry();
+    expect(advance(e, T0 - H)).toEqual(e);
+    expect(advance(e, T0)).toEqual(e);
+    expect(advance(e, T0 - H).life.updatedAt).toBe(T0);
+  });
+
+  it('sleep restores energy and wakes at full', () => {
+    const out = advance(entry({ sleeping: true, needs: { energy: 40 } }), T0 + 4 * H);
+    expect(out.life.sleeping).toBe(false);
+    expect(out.life.needs.energy).toBeCloseTo(96);
+  });
+
+  it('sleeping slows hunger and leaves fun alone', () => {
+    const out = advance(entry({ sleeping: true, needs: { energy: 0 } }), T0 + 2 * H);
+    expect(out.life.sleeping).toBe(true);
+    expect(out.life.needs.energy).toBeCloseTo(40);
+    expect(out.life.needs.hunger).toBeCloseTo(94);
+    expect(out.life.needs.fun).toBe(100);
+  });
+
+  it('coopAgeMs accrues only in the coop', () => {
+    expect(advance(entry(), T0 + 3 * H).pet.coopAgeMs).toBe(3 * H);
+    expect(advance(entry({ place: 'meadow' }), T0 + 3 * H).pet.coopAgeMs).toBe(0);
+  });
+
+  it('neglect lowers careScore', () => {
+    const out = advance(entry({ needs: { hunger: 6 } }), T0 + 10 * H);
+    expect(out.pet.careScore).toBe(-9);
+  });
+
+  it('careScore clamps to i16', () => {
+    const out = advance(entry({ needs: { hunger: 0 }, careScore: -32760 }), T0 + 20 * H);
+    expect(out.pet.careScore).toBe(-32768);
+  });
+
+  it('no runaways in M1', () => {
+    expect(advance(entry(), T0 + 120 * H).life.ranAwayAt).toBeUndefined();
+  });
+});
+
+describe('moodOf', () => {
+  const avg = (a: number): Needs => ({ hunger: a, fun: a, energy: a });
+  it('thresholds', () => {
+    expect(moodOf(avg(70))).toBe('happy');
+    expect(moodOf(avg(69.9))).toBe('ok');
+    expect(moodOf(avg(40))).toBe('ok');
+    expect(moodOf(avg(15))).toBe('sad');
+    expect(moodOf(avg(14.9))).toBe('miserable');
+  });
+});
+
+describe('isEggReady', () => {
+  const egg = (over: Partial<Egg>): Egg => ({
+    id: 'e1', speciesId: 1, parents: [], hatchSeed: 1,
+    origin: { coopId: 'c0ffee00', coopName: 'Test', how: 'egg' }, incubating: false, arrivedAt: T0, ...over,
+  });
+  it('is ready only when incubating and hatchAt has passed', () => {
+    expect(isEggReady(egg({}), T0 + H)).toBe(false);
+    expect(isEggReady(egg({ incubating: true, hatchAt: T0 + 10 }), T0 + 9)).toBe(false);
+    expect(isEggReady(egg({ incubating: true, hatchAt: T0 + 10 }), T0 + 10)).toBe(true);
+  });
+});

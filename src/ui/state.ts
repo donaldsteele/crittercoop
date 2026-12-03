@@ -1,0 +1,211 @@
+import { signal } from '@preact/signals';
+import { newCoop, tick } from '../core/coop';
+import type { CoopEvent } from '../core/coop';
+import { browserEnv } from '../core/env';
+import type { Env } from '../core/env';
+import type { CoopState, OpResult } from '../core/types';
+import { preloadSprites } from '../render/petRenderer';
+import { preloadSparArt } from '../render/sparArt';
+import type { SaveFile } from '../store/save';
+import { loadSave, requestPersistence, writeSave } from '../store/save';
+import { announceSaved, onOtherTabSaved } from '../store/tabs';
+
+export const coop = signal<CoopState | null>(null);
+/**
+ * Anything but 'ok' means nothing is written this session. 'unavailable': storage is blocked. 'corrupt': the stored
+ * save can't be read and must be kept as it is. 'newer': a newer version saved it.
+ */
+export const storage = signal<'ok' | 'unavailable' | 'corrupt' | 'newer'>('ok');
+export const lastEvents = signal<CoopEvent[]>([]);
+/** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
+export const onboarding = signal(true);
+
+const TICK_MS = 15_000;
+/** A tick with no events is only saved if nothing was saved for this long, so idle tabs don't write and broadcast every tick. */
+const TICK_SAVE_MS = 60_000;
+/** Writes tried per save when other tabs keep saving first (each stale write reloads and re-applies the op). */
+const WRITE_ATTEMPTS = 3;
+
+let env: Env = browserEnv;
+/** Revision of the save this tab last loaded or wrote; the base for the next write. */
+let revision = 0;
+/** Game-clock time of this tab's last successful save. */
+let lastSavedAt = -Infinity;
+/** Ops, saves and reloads run one at a time so each write starts from the latest revision. */
+let queue: Promise<unknown> = Promise.resolve();
+let stopLoops: (() => void) | undefined;
+
+function enqueue<T>(job: () => Promise<T>): Promise<T> {
+  const run = queue.then(job);
+  queue = run.catch(() => {});
+  return run;
+}
+
+/** The game clock and randomness, for building spar payloads that change nothing in the coop. */
+export function gameEnv(): Env {
+  return env;
+}
+
+/** The current time from the game clock. */
+export function now(): number {
+  return env.now();
+}
+
+/**
+ * Save `next`. On a stale write, reload the other tab's save, re-apply `redo` to it and try again, up to
+ * WRITE_ATTEMPTS writes in all. If every attempt is stale, the change stays in memory for the next save.
+ */
+async function persist<T>(next: CoopState, result: OpResult<T>, redo: (c: CoopState) => OpResult<T>): Promise<OpResult<T>> {
+  let current = result;
+  let toWrite = next;
+  for (let attempt = 1; ; attempt++) {
+    if (storage.value !== 'ok') return current;
+    const w = await writeSave(toWrite, revision, env.now());
+    if (w.ok) {
+      saved(w.revision);
+      return current;
+    }
+    if (w.reason !== 'stale') {
+      storage.value = w.reason;
+      return current;
+    }
+    if (attempt >= WRITE_ATTEMPTS) return current;
+    const loaded = await loadSave();
+    if (loaded.status !== 'ok' && loaded.status !== 'empty') {
+      storage.value = loaded.status;
+      return current;
+    }
+    const base = loaded.status === 'ok' ? loaded.save.coop : null;
+    revision = loaded.status === 'ok' ? loaded.save.revision : 0;
+    const retry = base ? redo(base) : current;
+    if (!retry.ok) {
+      coop.value = base;
+      return retry;
+    }
+    coop.value = retry.coop;
+    current = retry;
+    toWrite = retry.coop;
+  }
+}
+
+function saved(rev: number): void {
+  revision = rev;
+  lastSavedAt = env.now();
+  announceSaved(rev);
+}
+
+export function runOp<T>(op: (c: CoopState, env: Env) => OpResult<T>): Promise<OpResult<T>> {
+  return applyOp(op, () => true);
+}
+
+function applyOp<T>(op: (c: CoopState, env: Env) => OpResult<T>, shouldSave: () => boolean): Promise<OpResult<T>> {
+  return enqueue(async () => {
+    const current = coop.value;
+    if (!current) return { ok: false, error: 'no-coop' };
+    const result = op(current, env);
+    if (!result.ok) return result;
+    coop.value = result.coop;
+    if (!shouldSave()) return result;
+    return persist(result.coop, result, (c) => op(c, env));
+  });
+}
+
+/** Make the first coop. If another tab saved a coop meanwhile, that one is kept instead. */
+export function createCoop(name: string): Promise<OpResult> {
+  return enqueue(async () => {
+    const result = newCoop(name, env);
+    if (!result.ok) return result;
+    coop.value = result.coop;
+    return persist(result.coop, result, (c) => ({ ok: true, coop: c }));
+  });
+}
+
+/** What a backup exports: the current coop at the revision this tab last saw. */
+export function currentSave(): SaveFile | null {
+  const c = coop.value;
+  return c ? { schema: 1, revision, savedAt: env.now(), coop: c } : null;
+}
+
+/** Replace the whole coop (restoring a backup). Saved like any op, so it lands on the latest revision; never over a newer save. `saved` is false when the write did not land (storage unavailable). */
+export function replaceCoop(next: CoopState): Promise<OpResult<{ saved: boolean }>> {
+  return enqueue(async () => {
+    if (storage.value === 'newer') return { ok: false, error: 'newer' };
+    const before = revision;
+    coop.value = next;
+    await persist(next, { ok: true, coop: next }, () => ({ ok: true, coop: next }));
+    return { ok: true, coop: coop.value ?? next, saved: revision !== before };
+  });
+}
+
+/** Advance time: needs, hatching, the daily treat. */
+export function runTick(): Promise<OpResult> {
+  if (storage.value === 'newer') return Promise.resolve({ ok: false, error: 'newer' });
+  return applyOp(
+    (c, e) => {
+      const r = tick(c, e);
+      lastEvents.value = r.events;
+      return { ok: true, coop: r.coop };
+    },
+    () => lastEvents.value.length > 0 || env.now() - lastSavedAt >= TICK_SAVE_MS,
+  );
+}
+
+function reload(rev: number): Promise<void> {
+  return enqueue(async () => {
+    if (storage.value !== 'ok' || rev <= revision) return;
+    const loaded = await loadSave();
+    if (loaded.status === 'ok') {
+      coop.value = loaded.save.coop;
+      revision = loaded.save.revision;
+    } else if (loaded.status !== 'empty') {
+      storage.value = loaded.status;
+    }
+  });
+}
+
+function startLoops(): () => void {
+  const onVisible = (): void => {
+    if (document.visibilityState === 'visible') void runTick();
+  };
+  const timer = setInterval(onVisible, TICK_MS);
+  document.addEventListener('visibilitychange', onVisible);
+  const unsubscribe = onOtherTabSaved((rev) => void reload(rev));
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', onVisible);
+    unsubscribe();
+  };
+}
+
+export async function boot(bootEnv: Env = browserEnv): Promise<void> {
+  resetState();
+  env = bootEnv;
+  const loaded = await loadSave();
+  if (loaded.status === 'ok') {
+    coop.value = loaded.save.coop;
+    revision = loaded.save.revision;
+  } else if (loaded.status !== 'empty') {
+    storage.value = loaded.status;
+  }
+  onboarding.value = coop.value === null || Object.keys(coop.value.pets).length === 0;
+  if (storage.value === 'newer') return;
+  void requestPersistence();
+  preloadSprites().catch(() => {}); // a missing sprite only leaves a blank canvas
+  preloadSparArt().catch(() => {}); // likewise for spar icons and arena props
+  stopLoops = startLoops();
+  void runTick();
+}
+
+/** Stop the loops and forget all state. Used by boot and by tests. */
+export function resetState(): void {
+  stopLoops?.();
+  stopLoops = undefined;
+  coop.value = null;
+  storage.value = 'ok';
+  lastEvents.value = [];
+  onboarding.value = true;
+  revision = 0;
+  lastSavedAt = -Infinity;
+  queue = Promise.resolve();
+  env = browserEnv;
+}

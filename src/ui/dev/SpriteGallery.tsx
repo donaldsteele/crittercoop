@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { HABITS, SPECIES } from '../../data';
+import type { SpeciesDef } from '../../data';
+import type { Egg, PetEntry, Size } from '../../core/types';
+import { FRAME_ORDER, loadSpriteSheet } from '../../render/sprites';
+import type { IndexedSprite } from '../../render/sprites';
+import { paintFrame } from '../../render/recolor';
+import { drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
+import { drawOverlay } from '../../render/overlays';
+import type { OverlayKey } from '../../render/habits';
+import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
+import type { ArenaProp } from '../../render/sparArt';
+
+// Dev-only page (#/dev/sprites): every species × form × pattern × frame, and every
+// size × habit animated, so the art can be checked at phone scale.
+
+const SCALE = 4;
+const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
+const OVERLAYS: readonly OverlayKey[] = ['heart', 'zzz', 'sparkle', 'note'];
+const BG = '#cfe7e0';
+const INK = '#3d2b40';
+
+function fakeEntry(species: SpeciesDef, formId: number, patternId: number, size: Size, habit: number, seed: number): PetEntry {
+  return {
+    pet: {
+      id: `dev-${species.key}-${seed}`, name: 'Dev', seed, stage: 'adult',
+      genes: {
+        speciesId: species.id, formId, patternId, size, traits: [1, 2],
+        favFood: 1, hatedFood: 2, favGame: 0, fear: 0, habit, speech: 0, quirk: 0,
+      },
+      stats: { brawn: 50, speed: 50, wits: 50, charm: 50 },
+      bornAt: 0, coopAgeMs: 0, careScore: 0, lineage: [],
+      origin: { coopId: 'dev', coopName: 'Dev', how: 'hatched' },
+    },
+    life: { needs: { hunger: 100, fun: 100, energy: 100 }, place: 'coop', updatedAt: 0, lastCareAt: 0, sleeping: false },
+  };
+}
+
+function fakeEgg(species: SpeciesDef, hatching: boolean): Egg {
+  return {
+    id: `dev-egg-${species.key}`, speciesId: species.id, parents: [], hatchSeed: 0,
+    origin: { coopId: 'dev', coopName: 'Dev', how: 'hatched' },
+    incubating: hatching, arrivedAt: 0,
+    ...(hatching ? { hatchAt: 0 } : {}), // hatchAt in the past: drawEgg shows the crack frame
+  };
+}
+
+function setup(canvas: HTMLCanvasElement | null, w: number, h: number): CanvasRenderingContext2D | null {
+  if (!canvas) return null;
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  return ctx;
+}
+
+/** Static grid: rows are forms; columns are the six frames, then idle0 with each pattern. */
+function FrameGrid({ species, sheet }: { species: SpeciesDef; sheet: IndexedSprite }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const cell = 16 * SCALE + 8;
+  const patterns = species.patterns.filter((p) => p.key !== 'none');
+  useEffect(() => {
+    const ctx = setup(ref.current, cell * (FRAME_ORDER.length + patterns.length), cell * species.forms.length);
+    if (!ctx) return;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    species.forms.forEach((form, row) => {
+      const cells = [
+        ...FRAME_ORDER.map((_, f) => paintFrame(sheet, f, form, species.patterns[0]!)),
+        ...patterns.map((p) => paintFrame(sheet, 0, form, p)),
+      ];
+      cells.forEach((img, col) => ctx.drawImage(img, col * cell + 4, row * cell + 4, 16 * SCALE, 16 * SCALE));
+    });
+  }, [species, sheet]);
+  return (
+    <figure>
+      <canvas ref={ref} />
+      <figcaption>
+        Rows: {species.forms.map((f) => f.name).join(', ')}. Columns: {FRAME_ORDER.join(', ')}, then idle0 with{' '}
+        {patterns.map((p) => p.name).join(', ')}.
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Animated grid: rows are sizes, columns are habits; forms and patterns rotate across cells. */
+function HabitGrid({ species }: { species: SpeciesDef }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const cell = 16 * (SCALE + 1) + 32;
+  useEffect(() => {
+    const ctx = setup(ref.current, cell * HABITS.length + cell, cell * SIZES.length);
+    if (!ctx) return;
+    const pets = SIZES.flatMap((size, row) => HABITS.map((h, col) => ({
+      entry: fakeEntry(species, species.forms[col % species.forms.length]!.id, species.patterns[(row + col) % species.patterns.length]!.id, size, h.id, 1000 * (row * 8 + col)),
+      x: col * cell + 16, y: row * cell + 28,
+    })));
+    const eggs = [fakeEgg(species, false), fakeEgg(species, true)];
+    let raf = 0;
+    const frame = (t: number) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      for (const p of pets) drawPet(ctx, p.entry, p.x, p.y, SCALE, t, false);
+      eggs.forEach((egg, i) => drawEgg(ctx, egg, HABITS.length * cell + 16, i * cell + 28, SCALE, t));
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [species]);
+  return (
+    <figure>
+      <canvas ref={ref} />
+      <figcaption>
+        Rows: {SIZES.join(', ')}. Columns: {HABITS.map((h) => h.name).join(', ')}, then the egg (wobbling, hatching).
+      </figcaption>
+    </figure>
+  );
+}
+
+function OverlayStrip() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = setup(ref.current, OVERLAYS.length * 48, 48);
+    if (!ctx) return;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    OVERLAYS.forEach((k, i) => drawOverlay(ctx, k, i * 48 + 8, 8, SCALE));
+  }, []);
+  return (
+    <figure>
+      <canvas ref={ref} />
+      <figcaption>Overlays: {OVERLAYS.join(', ')}.</figcaption>
+    </figure>
+  );
+}
+
+/** Spar figures drop the default side margin so the strips fit a 390 px phone. */
+const SPAR_FIGURE = { margin: '8px 0' };
+
+/** Spar icons at 4× (top row) and 3× (bottom row). */
+function SparIconStrip() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const cell = 8 * SCALE + 8;
+  useEffect(() => {
+    const ctx = setup(ref.current, SPAR_ICONS.length * cell, cell + 8 * 3 + 8);
+    if (!ctx) return;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    SPAR_ICONS.forEach((icon, i) => {
+      drawSparIcon(ctx, icon, i * cell + 4, 4, SCALE);
+      drawSparIcon(ctx, icon, i * cell + 8, cell + 4, 3);
+    });
+  }, []);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas ref={ref} />
+      <figcaption>Spar icons at 4× and 3×: {SPAR_ICONS.join(', ')}.</figcaption>
+    </figure>
+  );
+}
+
+const ARENA_W = 144;
+const ARENA_H = 84;
+
+/** The arena with one event prop (or none), animated, shown at 2×. */
+function ArenaView({ prop }: { prop: ArenaProp | null }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = setup(ref.current, ARENA_W, ARENA_H);
+    if (!ctx) return;
+    let raf = 0;
+    const frame = (t: number) => {
+      drawArena(ctx, ARENA_W, ARENA_H, prop, t, false);
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [prop]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas ref={ref} style={{ width: `${ARENA_W * 2}px`, imageRendering: 'pixelated' }} />
+      <figcaption>Arena: {prop ?? 'no event'}.</figcaption>
+    </figure>
+  );
+}
+
+function SparSection() {
+  return (
+    <section>
+      <h2>Spar</h2>
+      <SparIconStrip />
+      {[null, ...ARENA_PROPS].map((prop) => <ArenaView key={prop ?? 'none'} prop={prop} />)}
+    </section>
+  );
+}
+
+export function SpriteGallery() {
+  const [sheets, setSheets] = useState<Map<string, IndexedSprite> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([
+      preloadSprites(),
+      preloadSparArt(),
+      ...SPECIES.map(async (s) => [s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)] as const),
+    ])
+      .then(([, , ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
+      .catch((e: unknown) => setError(String(e)));
+  }, []);
+
+  return (
+    <main style={{ background: '#fff4e0', color: INK, padding: '16px', fontFamily: 'monospace' }}>
+      <h1>Sprite gallery</h1>
+      {error && <p role="alert">{error}</p>}
+      {!sheets && !error && <p>Loading sprites…</p>}
+      {sheets && (
+        <>
+          <OverlayStrip />
+          <SparSection />
+          {SPECIES.map((s) => (
+            <section key={s.key}>
+              <h2>{s.name}</h2>
+              <FrameGrid species={s} sheet={sheets.get(s.key)!} />
+              <HabitGrid species={s} />
+            </section>
+          ))}
+        </>
+      )}
+    </main>
+  );
+}

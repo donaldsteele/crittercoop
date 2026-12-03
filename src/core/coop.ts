@@ -1,0 +1,238 @@
+import { FOODS, SPECIES, TUNING } from '../data';
+import { feed, pat, playBall, toggleRest } from './care';
+import type { CareResult, Reaction } from './care';
+import { newCoopId, newEggId, newPetId } from './env';
+import type { Env } from './env';
+import { rollChild, shortIdOf } from './generate';
+import { hash32, hexToBytes } from './hash';
+import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName } from './names';
+import { advance, isEggReady } from './needs';
+import { encodeShareCode } from './sharecode';
+import type { SharePayload, ShareKind } from './sharecode';
+import type {
+  CoopState, Egg, EggId, Needs, OpResult, ParentRef, Pet, PetEntry, PetId, Place, RegistryEntry,
+} from './types';
+
+export type CoopEvent = { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number };
+
+const DAY_MS = 86_400_000;
+const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
+const STARTERS = SPECIES.filter((s) => s.starter);
+
+const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
+const pickIndex = (env: Env, n: number): number => (env.randomU32() >>> 0) % n;
+const fullNeeds = (v: number): Needs => ({ hunger: v, fun: v, energy: v });
+
+export function dayIndex(now: number): number {
+  return Math.floor(now / DAY_MS);
+}
+
+export function coopCount(coop: CoopState): number {
+  return Object.values(coop.pets).filter((e) => e.life.place === 'coop').length;
+}
+
+const hasRoom = (coop: CoopState): boolean => coopCount(coop) < TUNING.coopSlots;
+const incubatingCount = (eggs: Egg[]): number => eggs.filter((e) => e.incubating).length;
+
+/** Add or update one registry entry. A known entry keeps its parents unless new ones are given. */
+function registerRef(registry: Record<string, RegistryEntry>, ref: ParentRef, parents: string[]): Record<string, RegistryEntry> {
+  const prev = registry[ref.shortId];
+  const keep = parents.length === 0 && prev ? prev.parents : parents;
+  return { ...registry, [ref.shortId]: { shortId: ref.shortId, name: ref.name, speciesId: ref.speciesId, parents: keep } };
+}
+
+const refOf = (pet: Pet): ParentRef => ({ shortId: shortIdOf(pet.id), speciesId: pet.genes.speciesId, name: pet.name });
+
+/** Register a pet and its lineage parents. */
+function registerPet(registry: Record<string, RegistryEntry>, pet: Pet): Record<string, RegistryEntry> {
+  let next = registry;
+  for (const parent of pet.lineage) next = registerRef(next, parent, []);
+  return registerRef(next, refOf(pet), pet.lineage.map((p) => p.shortId));
+}
+
+function withEntry(coop: CoopState, entry: PetEntry): CoopState {
+  return { ...coop, pets: { ...coop.pets, [entry.pet.id]: entry } };
+}
+
+export function newCoop(name: string, env: Env): OpResult {
+  const coopName = sanitizeName(name, COOP_NAME_MAX);
+  if (coopName === '') return fail('bad-name');
+  const now = env.now();
+  const coopId = newCoopId(env);
+  const egg: Egg = {
+    id: newEggId(env),
+    speciesId: STARTERS[pickIndex(env, STARTERS.length)]!.id,
+    parents: [],
+    hatchSeed: env.randomU32() >>> 0,
+    origin: { coopId, coopName, how: 'hatched' },
+    incubating: true,
+    hatchAt: now + TUNING.hatchMs,
+    arrivedAt: now,
+  };
+  const inventory: Record<number, number> = {};
+  for (const f of SPECIAL_FOODS) inventory[f.id] = TUNING.starterFoodEach;
+  return {
+    ok: true,
+    coop: {
+      coopId, coopName, createdAt: now, pets: {}, eggs: [egg], adoptedEggIds: [], registry: {},
+      inventory, lastTreatDay: dayIndex(now), settings: { muted: false },
+      rivals: [], sparSeen: [], sparDay: 0, sparRewardsToday: 0,
+    },
+  };
+}
+
+export function tick(coop: CoopState, env: Env): { coop: CoopState; events: CoopEvent[] } {
+  const now = env.now();
+  const events: CoopEvent[] = [];
+  const pets: Record<PetId, PetEntry> = {};
+  for (const [id, entry] of Object.entries(coop.pets)) pets[id] = advance(entry, now);
+  let next: CoopState = { ...coop, pets };
+
+  const waiting: Egg[] = [];
+  for (const egg of coop.eggs) {
+    if (!isEggReady(egg, now)) {
+      waiting.push(egg);
+      continue;
+    }
+    const pet = rollChild({ id: newPetId(env), egg, now });
+    const place: Place = hasRoom(next) ? 'coop' : 'meadow';
+    next = withEntry(next, {
+      pet, life: { needs: fullNeeds(100), place, updatedAt: now, lastCareAt: now, sleeping: false },
+    });
+    next = { ...next, registry: registerPet(next.registry, pet) };
+    events.push({ type: 'hatched', petId: pet.id, place });
+  }
+
+  const free = TUNING.incubatorSlots - incubatingCount(waiting);
+  const toStart = new Set(
+    waiting.filter((e) => !e.incubating).sort((a, b) => a.arrivedAt - b.arrivedAt).slice(0, Math.max(0, free)),
+  );
+  next = {
+    ...next,
+    eggs: waiting.map((e) => (toStart.has(e) ? { ...e, incubating: true, hatchAt: now + TUNING.hatchMs } : e)),
+  };
+
+  const today = dayIndex(now);
+  if (today > coop.lastTreatDay && SPECIAL_FOODS.length > 0) {
+    const foodId = SPECIAL_FOODS[pickIndex(env, SPECIAL_FOODS.length)]!.id;
+    next = {
+      ...next,
+      inventory: { ...next.inventory, [foodId]: (next.inventory[foodId] ?? 0) + 1 },
+      lastTreatDay: today,
+    };
+    events.push({ type: 'treat', foodId });
+  }
+  return { coop: next, events };
+}
+
+export function movePet(coop: CoopState, petId: PetId, place: Place, env: Env): OpResult {
+  const entry = coop.pets[petId];
+  if (!entry) return fail('no-pet');
+  if (entry.life.place === place) return { ok: true, coop };
+  if (place === 'coop' && !hasRoom(coop)) return fail('coop-full');
+  const now = env.now();
+  const advanced = advance(entry, now);
+  return { ok: true, coop: withEntry(coop, { ...advanced, life: { ...advanced.life, place, updatedAt: now } }) };
+}
+
+export function adopt(
+  coop: CoopState, p: SharePayload, env: Env,
+): OpResult<{ placed: 'coop' | 'meadow' | 'incubator' | 'basket'; petId?: PetId; eggId?: EggId }> {
+  const own = p.senderCoopId === coop.coopId;
+  const now = env.now();
+
+  if (p.kind === 'copy') {
+    if (coop.pets[p.pet.id] || own) return fail('already-have');
+    const place: Place = hasRoom(coop) ? 'coop' : 'meadow';
+    const entry: PetEntry = {
+      pet: { ...p.pet, origin: { coopId: p.senderCoopId, coopName: p.senderCoopName, how: 'copy' } },
+      life: { needs: fullNeeds(TUNING.adoptedNeeds), place, updatedAt: now, lastCareAt: now, sleeping: false },
+    };
+    const next = withEntry(coop, entry);
+    return { ok: true, coop: { ...next, registry: registerPet(next.registry, p.pet) }, placed: place, petId: p.pet.id };
+  }
+
+  if (own) return fail('own-egg');
+  const eggId = p.eggId;
+  if (eggId === undefined) throw new Error('egg share without an eggId');
+  if (coop.adoptedEggIds.includes(eggId)) return fail('already-adopted');
+  const incubating = incubatingCount(coop.eggs) < TUNING.incubatorSlots;
+  const egg: Egg = {
+    id: eggId,
+    speciesId: p.pet.genes.speciesId,
+    parents: [{ genes: p.pet.genes, ref: refOf(p.pet) }],
+    hatchSeed: hash32('egg', hexToBytes(eggId), hexToBytes(coop.coopId)),
+    origin: { coopId: p.senderCoopId, coopName: p.senderCoopName, how: 'egg' },
+    incubating,
+    ...(incubating ? { hatchAt: now + TUNING.hatchMs } : {}),
+    arrivedAt: now,
+  };
+  return {
+    ok: true,
+    coop: {
+      ...coop,
+      eggs: [...coop.eggs, egg],
+      adoptedEggIds: [...coop.adoptedEggIds, eggId],
+      registry: registerPet(coop.registry, p.pet),
+    },
+    placed: incubating ? 'incubator' : 'basket',
+    eggId,
+  };
+}
+
+export function makeShare(coop: CoopState, petId: PetId, kind: ShareKind, env: Env): { coop: CoopState; code: string } {
+  const entry = coop.pets[petId];
+  if (!entry) throw new Error(`no pet ${petId}`);
+  const advanced = advance(entry, env.now());
+  const payload: SharePayload = { kind, pet: advanced.pet, senderCoopId: coop.coopId, senderCoopName: coop.coopName };
+  if (kind === 'egg') payload.eggId = newEggId(env);
+  return { coop: withEntry(coop, advanced), code: encodeShareCode(payload) };
+}
+
+/** Look up a pet that can be cared for: it must exist and be in the Coop. */
+function carable(coop: CoopState, petId: PetId): PetEntry | string {
+  const entry = coop.pets[petId];
+  if (!entry) return 'no-pet';
+  if (entry.life.place === 'meadow') return 'in-meadow';
+  return entry;
+}
+
+export function feedPet(coop: CoopState, petId: PetId, foodId: number, env: Env): OpResult<{ reaction: Reaction }> {
+  const entry = carable(coop, petId);
+  if (typeof entry === 'string') return fail(entry);
+  const basic = FOODS.find((f) => f.id === foodId)?.basic === true;
+  const have = coop.inventory[foodId] ?? 0;
+  if (!basic && have <= 0) return fail('no-food');
+  const r = feed(entry, foodId, env.now());
+  let next = withEntry(coop, r.entry);
+  if (!basic && (r.reaction === 'love' || r.reaction === 'yum')) {
+    next = { ...next, inventory: { ...next.inventory, [foodId]: have - 1 } };
+  }
+  return { ok: true, coop: next, reaction: r.reaction };
+}
+
+export function carePet(
+  coop: CoopState, petId: PetId, action: 'pat' | 'ball' | 'rest', env: Env,
+): OpResult<{ reaction: Reaction }> {
+  const entry = carable(coop, petId);
+  if (typeof entry === 'string') return fail(entry);
+  const now = env.now();
+  const r: CareResult = action === 'pat' ? pat(entry, now) : action === 'ball' ? playBall(entry, now) : toggleRest(entry, now);
+  return { ok: true, coop: withEntry(coop, r.entry), reaction: r.reaction };
+}
+
+export function renamePet(coop: CoopState, petId: PetId, name: string): OpResult {
+  const entry = coop.pets[petId];
+  if (!entry) return fail('no-pet');
+  const clean = sanitizeName(name, PET_NAME_MAX);
+  if (clean === '') return fail('bad-name');
+  const pet = { ...entry.pet, name: clean };
+  const next = withEntry(coop, { ...entry, pet });
+  return { ok: true, coop: { ...next, registry: registerPet(next.registry, pet) } };
+}
+
+export function renameCoop(coop: CoopState, name: string): OpResult {
+  const coopName = sanitizeName(name, COOP_NAME_MAX);
+  if (coopName === '') return fail('bad-name');
+  return { ok: true, coop: { ...coop, coopName } };
+}

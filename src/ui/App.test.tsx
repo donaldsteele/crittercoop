@@ -1,0 +1,49 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
+import { clear, get, set } from 'idb-keyval';
+import { testEnv } from '../core/env';
+import { resetSaveStore, saveStore } from '../store/db';
+import { App } from './App';
+import { boot, resetState, storage } from './state';
+
+afterEach(() => cleanup());
+
+test('renders the game title', () => {
+  render(<App />);
+  expect(screen.getByText('Critter Coop')).toBeTruthy();
+});
+
+describe('a stored save that cannot be read', () => {
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); // jsdom has no canvas
+    resetState();
+    resetSaveStore();
+    await clear(saveStore());
+    location.hash = '';
+  });
+
+  afterEach(() => resetState());
+
+  it('says so instead of the private-browsing banner, offers the raw save, and never writes over it', async () => {
+    const junk = { schema: 1, coop: { pets: 'oops' } };
+    await set('save', junk, saveStore());
+    await boot(testEnv(Date.UTC(2026, 2, 14), 1));
+    expect(storage.value).toBe('corrupt');
+    let blob: Blob | undefined;
+    URL.createObjectURL = vi.fn((b: Blob | MediaSource) => {
+      blob = b as Blob;
+      return 'blob:x';
+    });
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    render(<App />);
+    expect(screen.getByText("Your saved coop couldn't be read. Nothing has been changed.")).toBeTruthy();
+    expect(screen.queryByText(/private browsing/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Download my save' }));
+    await waitFor(() => expect(blob).toBeTruthy());
+    expect(JSON.parse(await blob!.text())).toEqual({ app: 'crittercoop', ...junk });
+    expect(await get('save', saveStore())).toEqual(junk);
+  });
+});

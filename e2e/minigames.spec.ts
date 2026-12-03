@@ -107,7 +107,10 @@ test('Hop runs to the end with the keyboard', async ({ browser }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('img', { name: 'Hop, score 0' })).toBeVisible();
 
+  const over = page.getByRole('heading', { name: 'Hop over!' });
   for (let i = 0; i < 5; i++) {
+    // The game can end early (three bumps, or a pet that gives up): Space would then press the focused Done.
+    if (await over.isVisible()) break;
     await page.keyboard.press('Space');
     await page.clock.runFor(1500);
   }

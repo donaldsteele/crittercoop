@@ -5,9 +5,9 @@ import { decodeShareCode } from '../../core/sharecode';
 import type { SharePayload } from '../../core/sharecode';
 import type { CoopState } from '../../core/types';
 import { isIosSafari, isStandalone } from '../../platform/install';
-import { applyUpdate } from '../../platform/sw';
 import { NavBar } from '../components/NavBar';
 import { PetPreviewCard } from '../components/PetPreviewCard';
+import { UpdateButton } from '../components/UpdateButton';
 import { PixelButton } from '../components/PixelButton';
 import { navigate } from '../router';
 import { adoptLink, stashPendingAdopt, useCopyLink } from '../sharing';
@@ -22,10 +22,6 @@ function adoptError(error: string, p: SharePayload): string {
   if (error === 'already-adopted') return "You've already adopted this egg.";
   if (error === 'own-egg') return "That's your own egg!";
   return "Couldn't adopt right now. Try again.";
-}
-
-function update(): void {
-  void applyUpdate().then(() => location.reload());
 }
 
 /** There's a coop here: one tap adopts. */
@@ -104,7 +100,7 @@ export function AdoptLinkScreen({ code, c }: { code: string; c: CoopState | null
         ) : (
           <div class="stack">
             <p role="alert">{NEWER}</p>
-            <PixelButton onClick={update}>Update</PixelButton>
+            <UpdateButton />
           </div>
         )
       ) : (

@@ -6,7 +6,7 @@ export const COOP_NAME_MAX = 16;
 /** Fold accents, drop anything outside NAME_CHARSET and collapse runs of spaces. */
 function keepCharset(input: string): string {
   let kept = '';
-  for (const ch of input.normalize('NFD').replace(/[̀-ͯ]/g, '')) {
+  for (const ch of input.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) {
     if (NAME_CHARSET.includes(ch)) kept += ch;
   }
   return kept.replace(/ {2,}/g, ' ');

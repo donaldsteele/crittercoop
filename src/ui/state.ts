@@ -16,10 +16,14 @@ export const lastEvents = signal<CoopEvent[]>([]);
 export const onboarding = signal(true);
 
 const TICK_MS = 15_000;
+/** A tick with no events is only saved if nothing was saved for this long, so idle tabs don't write and broadcast every tick. */
+const TICK_SAVE_MS = 60_000;
 
 let env: Env = browserEnv;
 /** Revision of the save this tab last loaded or wrote; the base for the next write. */
 let revision = 0;
+/** Game-clock time of this tab's last successful save. */
+let lastSavedAt = -Infinity;
 /** Ops, saves and reloads run one at a time so each write starts from the latest revision. */
 let queue: Promise<unknown> = Promise.resolve();
 let stopLoops: (() => void) | undefined;
@@ -68,16 +72,22 @@ async function persist<T>(next: CoopState, result: OpResult<T>, redo: (c: CoopSt
 
 function saved(rev: number): void {
   revision = rev;
+  lastSavedAt = env.now();
   announceSaved(rev);
 }
 
 export function runOp<T>(op: (c: CoopState, env: Env) => OpResult<T>): Promise<OpResult<T>> {
+  return applyOp(op, () => true);
+}
+
+function applyOp<T>(op: (c: CoopState, env: Env) => OpResult<T>, shouldSave: () => boolean): Promise<OpResult<T>> {
   return enqueue(async () => {
     const current = coop.value;
     if (!current) return { ok: false, error: 'no-coop' };
     const result = op(current, env);
     if (!result.ok) return result;
     coop.value = result.coop;
+    if (!shouldSave()) return result;
     return persist(result.coop, result, (c) => op(c, env));
   });
 }
@@ -95,11 +105,14 @@ export function createCoop(name: string): Promise<OpResult> {
 /** Advance time: needs, hatching, the daily treat. */
 export function runTick(): Promise<OpResult> {
   if (storage.value === 'newer') return Promise.resolve({ ok: false, error: 'newer' });
-  return runOp((c, e) => {
-    const r = tick(c, e);
-    lastEvents.value = r.events;
-    return { ok: true, coop: r.coop };
-  });
+  return applyOp(
+    (c, e) => {
+      const r = tick(c, e);
+      lastEvents.value = r.events;
+      return { ok: true, coop: r.coop };
+    },
+    () => lastEvents.value.length > 0 || env.now() - lastSavedAt >= TICK_SAVE_MS,
+  );
 }
 
 function reload(rev: number): Promise<void> {
@@ -156,6 +169,7 @@ export function resetState(): void {
   lastEvents.value = [];
   onboarding.value = true;
   revision = 0;
+  lastSavedAt = -Infinity;
   queue = Promise.resolve();
   env = browserEnv;
 }

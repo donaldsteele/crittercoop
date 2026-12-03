@@ -6,7 +6,7 @@ import type { CoopState } from '../core/types';
 import { TUNING } from '../data';
 import { resetSaveStore, saveStore } from '../store/db';
 import { loadSave, writeSave } from '../store/save';
-import { boot, coop, createCoop, resetState, runOp, storage } from './state';
+import { boot, coop, createCoop, resetState, runOp, runTick, storage } from './state';
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -95,6 +95,32 @@ describe('state', () => {
     await boot(testEnv(T0, 1));
     expect(storage.value).toBe('newer');
     expect(coop.value).toBeNull();
+  });
+
+  it('a quiet tick is saved at most once a minute, but a hatch is saved at once', async () => {
+    const env = testEnv(T0, 1);
+    await boot(env);
+    await createCoop('Moon barn'); // saved: revision 1
+    const storedRevision = async (): Promise<number> => {
+      const s = await loadSave();
+      return s.status === 'ok' ? s.save.revision : -1;
+    };
+    env.advance(15_000);
+    await runTick();
+    expect(await storedRevision()).toBe(1);
+    env.advance(30_000);
+    await runTick();
+    expect(await storedRevision()).toBe(1);
+    env.advance(15_000); // 60 s since the last save
+    await runTick();
+    expect(await storedRevision()).toBe(2);
+    env.advance(TUNING.hatchMs - 90_000); // 30 s before the egg is due
+    await runTick();
+    expect(await storedRevision()).toBe(3);
+    env.advance(30_000); // the egg is due, only 30 s after the last save
+    await runTick();
+    expect(Object.keys(coop.value?.pets ?? {})).toHaveLength(1);
+    expect(await storedRevision()).toBe(4);
   });
 
   it('the tick loop hatches the egg on schedule while visible', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feed, pat, playBall, toggleRest } from './care';
+import { feed, pat, playBall, playGame, toggleRest } from './care';
 import type { Genes, Needs, Pet, PetEntry } from './types';
 
 const H = 3_600_000;
@@ -108,6 +108,23 @@ describe('playBall', () => {
     const r = playBall(entry(), T0);
     expect(r.reaction).toBe('happy');
     expect(r.entry.life.needs).toEqual({ hunger: 35, fun: 65, energy: 70 });
+  });
+});
+
+describe('playGame', () => {
+  it('playGame clamps needs and counts as care', () => {
+    const r = playGame(entry({ needs: { hunger: 4, fun: 40, energy: 8 } }), T0, { fun: 70, energy: -12, hunger: -6 });
+    expect(r.reaction).toBe('happy');
+    expect(r.changed).toBe(true);
+    expect(r.entry.life.needs).toEqual({ hunger: 0, fun: 100, energy: 0 });
+    expect(r.entry.life.lastCareAt).toBe(T0);
+    expect(r.entry.pet.careScore).toBe(1);
+  });
+  it('playGame applies decay first on a stale entry', () => {
+    const r = playGame(entry({ needs: { hunger: 50, fun: 60, energy: 80 } }), T0 + 2 * H, { fun: 20, energy: -12, hunger: -6 });
+    expect(r.entry.life.needs).toEqual({ hunger: 50 - 12 - 6, fun: 60 - 10 + 20, energy: 80 - 8 - 12 });
+    expect(r.entry.life.updatedAt).toBe(T0 + 2 * H);
+    expect(r.entry.pet.careScore).toBe(0);
   });
 });
 

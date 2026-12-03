@@ -62,6 +62,12 @@ const patch = (coop: CoopState, id: PetId, life: Partial<CoopState['pets'][strin
   ...coop, pets: { ...coop.pets, [id]: { ...coop.pets[id]!, life: { ...coop.pets[id]!.life, ...life } } },
 });
 
+/** `coop` with one pet's Charm set, so a test doesn't depend on the rolled stat. */
+const withCharm = (coop: CoopState, charm: number, id: PetId = MINE): CoopState => {
+  const e = coop.pets[id]!;
+  return { ...coop, pets: { ...coop.pets, [id]: { ...e, pet: { ...e.pet, stats: { ...e.pet.stats, charm } } } } };
+};
+
 function apply(coop: CoopState, env: Env, input: Parameters<typeof applySpar>[1]) {
   const r = applySpar(coop, input, env);
   if (!r.ok) throw new Error(r.error);
@@ -232,6 +238,44 @@ describe('applySpar', () => {
     expect(again.result.key).toBe(first.result.key);
     // the friend's view of the same fight (sides swapped) is a repeat too
     expect(apply(first.coop, env, { mode: 'friend', mine: theirs, theirs: mine }).repeat).toBe(true);
+  });
+
+  it('a friend spar gives my pet +1 Charm', () => {
+    const { coop: c0, env, fr } = setup();
+    const coop = withCharm(c0, 20);
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const theirs = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    const r = apply(coop, env, { mode: 'friend', mine, theirs });
+    expect(r.coop.pets[MINE]!.pet.stats.charm).toBe(21);
+    expect(r.coop.pets[MINE]!.life.train).toEqual({ day: dayIndex(env.now()), points: 0, charm: 1 });
+    expect(r.coop.pets[MINE]!.life.needs).toMatchObject({ fun: 50 + TUNING.sparFun, energy: 80 - TUNING.sparEnergy });
+    expect(r.coop.pets[FRIEND]).toBeUndefined();
+    // The fight itself is unchanged: Charm is trained after the sim, from the payloads as they were.
+    expect(r.result).toEqual(simulateSpar(mine, theirs));
+  });
+
+  it('a rival spar gives my pet +1 Charm, practice gives none, and a replay gives none', () => {
+    const { coop: c0, env, fr } = setup();
+    const coop = withCharm(withCharm(c0, 20), 20, MATE);
+    const t1 = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    const friend = apply(coop, env, { mode: 'friend', mine: makeSparPayload(coop, MINE, PLAN, env), theirs: t1 });
+    const opp = opponentPayload({ pet: t1.pet, senderCoopId: t1.senderCoopId, senderCoopName: t1.senderCoopName }, env);
+    const rival = apply(rested(friend.coop), env, { mode: 'rival', mine: makeSparPayload(friend.coop, MINE, PLAN, env), theirs: opp });
+    expect(rival.coop.pets[MINE]!.pet.stats.charm).toBe(22);
+
+    const a = makeSparPayload(coop, MINE, PLAN, env);
+    const b = makeSparPayload(coop, MATE, PLAN, env);
+    const pr = apply(coop, env, { mode: 'practice', mine: a, theirs: b, myOtherPetId: MATE });
+    expect(pr.coop.pets[MINE]!.pet.stats.charm).toBe(20);
+    expect(pr.coop.pets[MATE]!.pet.stats.charm).toBe(20);
+    expect(pr.coop.pets[MINE]!.life.train).toBeUndefined();
+
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const theirs = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    const first = apply(coop, env, { mode: 'friend', mine, theirs });
+    const replay = apply(first.coop, env, { mode: 'friend', mine, theirs });
+    expect(replay.repeat).toBe(true);
+    expect(replay.coop.pets[MINE]!.pet.stats.charm).toBe(21);
   });
 
   it('solo modes refuse tired or sleeping pets at Start', () => {

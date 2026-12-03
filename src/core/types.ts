@@ -26,7 +26,11 @@ export interface PetLife {
   spar?: { w: number; l: number; ribbons: number };
   /** The trip this pet is on, if any (M2). */
   away?: Expedition;
+  /** Training use for one UTC day (M3); absent until first used. */
+  train?: TrainRecord;
 }
+/** `day` = UTC day index; `points` = stat points gained that day; `charm` = Charm gained that day; `last` = the last finished game session id. */
+export interface TrainRecord { day: number; points: number; charm: number; last?: string }
 export type ExpeditionKind = 'explore' | 'search';
 export type StepKind = 'encounter' | 'aside' | 'fear' | 'find' | 'home' | 'search' | 'win' | 'lose';
 /** `at` = ms after startedAt, 0 < at <= endsAt - startedAt. */
@@ -62,6 +66,6 @@ export interface CoopState {
   /** Expedition fields (M2): optional in the type. */
   trinkets?: Record<number, number>; reports?: ExpeditionReport[]; runawayArmedAt?: number;
 }
-/** Why a pet can't explore or spar right now. Both share one check, in this order (see `readiness`). */
+/** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';
 export type OpResult<T = {}> = ({ ok: true; coop: CoopState } & T) | { ok: false; error: string };

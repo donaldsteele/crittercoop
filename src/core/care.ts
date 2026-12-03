@@ -68,6 +68,15 @@ export function playBall(entry: PetEntry, now: number): CareResult {
   );
 }
 
+/** A finished mini-game: needs move by `delta` (energy and hunger deltas are negative), clamped, as care for Fun. */
+export function playGame(entry: PetEntry, now: number, delta: Needs): CareResult {
+  const e = advance(entry, now);
+  const n = e.life.needs;
+  return applyCare(
+    e, now, { hunger: n.hunger + delta.hunger, fun: n.fun + delta.fun, energy: n.energy + delta.energy }, 'fun', 'happy',
+  );
+}
+
 export function toggleRest(entry: PetEntry, now: number): CareResult {
   const e = advance(entry, now);
   if (e.life.sleeping) {

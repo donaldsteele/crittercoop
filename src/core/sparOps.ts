@@ -1,5 +1,5 @@
 import { FOODS, TUNING } from '../data';
-import { dayIndex } from './coop';
+import { dayIndex } from './day';
 import type { Env } from './env';
 import { hash32 } from './hash';
 import { advance, readiness } from './needs';
@@ -8,6 +8,7 @@ import { SPAR_SIM_VERSION, decodeAnyCode, encodeSparCode } from './sharecode';
 import type { Plan, SparPayload } from './sharecode';
 import { pickPlan, sideOf, simulateSpar } from './spar';
 import type { SparResult } from './spar';
+import { trainCharm } from './training';
 import type { ActivityRefusal, CoopId, CoopState, OpResult, Pet, PetEntry, PetId, Rival } from './types';
 
 export type SparMode = 'friend' | 'practice' | 'rival';
@@ -161,6 +162,8 @@ export function applySpar(
     // The second practice pet is the opponent: it won when mine lost, and never earns a ribbon.
     pets[id] = withNeeds(pets[id]!, now, i === 0 ? won : !won, i === 0 && ribbon);
   });
+  // A social fight (friend or rival) trains my pet's Charm; practice doesn't.
+  if (mode !== 'practice') pets[myIds[0]!] = trainCharm(pets[myIds[0]!]!, now).entry;
 
   const today = dayIndex(now);
   const used = coop.sparDay === today ? coop.sparRewardsToday ?? 0 : 0;

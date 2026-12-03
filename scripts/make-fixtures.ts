@@ -68,7 +68,7 @@ function shareCodesV1(): { code: string; payload: SharePayload }[] {
   const payloads: SharePayload[] = [
     { kind: 'copy', pet: fox, senderCoopId: 'c0ffee01', senderCoopName: 'Moon barn' },
     { kind: 'copy', pet: owl, senderCoopId: 'c0ffee01', senderCoopName: 'Moon barn' },
-    { kind: 'copy', pet: axolotl, senderCoopId: '00000000', senderCoopName: '' },
+    { kind: 'copy', pet: axolotl, senderCoopId: '00000000', senderCoopName: 'Q' },
     { kind: 'egg', pet: dragon, senderCoopId: 'ffffffff', senderCoopName: 'The Dragon Den 7', eggId: '0e0e0e0e0e0e' },
     { kind: 'copy', pet: slime, senderCoopId: '5eed5eed', senderCoopName: 'Goo-Goo Garden' },
     { kind: 'egg', pet: mossling, senderCoopId: 'abcdef12', senderCoopName: 'Mossy Hollow', eggId: 'e66e66e66e66' },

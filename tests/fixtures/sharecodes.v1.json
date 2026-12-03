@@ -92,7 +92,7 @@
     }
   },
   {
-    "code": "AQD_7t3Mu6oAAAAAAAMDAgEAAAEvChMCBgMCBgQBExMKC3__AAGHrQAAAAAISprinkleAAAAPuE",
+    "code": "AQD_7t3Mu6oAAAAAAAMDAgEAAAEvChMCBgMCBgQBExMKC3__AAGHrQAAAAAISprinkleAUAAAF2E",
     "payload": {
       "kind": "copy",
       "pet": {
@@ -128,13 +128,13 @@
         "careScore": 32767,
         "origin": {
           "coopId": "00000000",
-          "coopName": "",
+          "coopName": "Q",
           "how": "copy"
         },
         "lineage": []
       },
       "senderCoopId": "00000000",
-      "senderCoopName": ""
+      "senderCoopName": "Q"
     }
   },
   {

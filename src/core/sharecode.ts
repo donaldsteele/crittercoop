@@ -29,8 +29,14 @@ function writeHex(w: ByteWriter, hex: string, bytes: number, what: string): void
   w.bytes(hexToBytes(hex));
 }
 
-function writeName(w: ByteWriter, raw: string, max: number): void {
+function writeId8(w: ByteWriter, id: number, what: string): void {
+  if (!Number.isInteger(id) || id < 0 || id > 255) throw new Error(`${what} must be an integer 0..255`);
+  w.u8(id);
+}
+
+function writeName(w: ByteWriter, raw: string, max: number, what: string, required: boolean): void {
   const name = sanitizeName(raw, max);
+  if (required && name === '') throw new Error(`${what} is empty after sanitizing`);
   w.u8(name.length);
   let acc = 0;
   let bits = 0;
@@ -48,9 +54,10 @@ function writeName(w: ByteWriter, raw: string, max: number): void {
 class Corrupt extends Error {}
 class Newer extends Error {}
 
-function readName(r: ByteReader, max: number): string {
+/** Reads a name; only the canonical (already sanitized) form is accepted. */
+function readName(r: ByteReader, max: number, required: boolean): string {
   const len = r.u8();
-  if (len > max) throw new Corrupt();
+  if (len > max || (required && len === 0)) throw new Corrupt();
   const packed = r.bytes(Math.ceil((len * 6) / 8));
   let name = '';
   let acc = 0;
@@ -64,7 +71,7 @@ function readName(r: ByteReader, max: number): string {
     bits -= 6;
     name += NAME_CHARSET[(acc >>> bits) & 63];
   }
-  if ((acc & ((1 << bits) - 1)) !== 0) throw new Corrupt();
+  if ((acc & ((1 << bits) - 1)) !== 0 || sanitizeName(name, max) !== name) throw new Corrupt();
   return name;
 }
 
@@ -72,6 +79,7 @@ export function encodeShareBytes(p: SharePayload): Uint8Array {
   const { pet } = p;
   const g = pet.genes;
   if (pet.lineage.length > 2) throw new Error('at most 2 parents');
+  if ((p.kind === 'egg') !== (p.eggId !== undefined)) throw new Error('an egg share needs an eggId, a copy share must not have one');
   const w = new ByteWriter();
   w.u8(VERSION);
   w.u8(KINDS.indexOf(p.kind));
@@ -79,22 +87,22 @@ export function encodeShareBytes(p: SharePayload): Uint8Array {
   writeHex(w, p.senderCoopId, 4, 'coop id');
   w.u8((p.eggId !== undefined ? 1 : 0) | (pet.lineage.length << 1));
   if (p.eggId !== undefined) writeHex(w, p.eggId, 6, 'egg id');
-  w.u8(g.speciesId);
-  w.u8(g.formId);
-  w.u8(g.patternId);
+  writeId8(w, g.speciesId, 'species id');
+  writeId8(w, g.formId, 'form id');
+  writeId8(w, g.patternId, 'pattern id');
   w.u8(SIZES.indexOf(g.size) | (pet.stage === 'adult' ? 4 : 0));
   w.u32(pet.seed >>> 0);
-  for (const id of [...g.traits, g.favFood, g.hatedFood, g.favGame, g.fear, g.habit, g.speech, g.quirk]) w.u8(id);
+  for (const id of [...g.traits, g.favFood, g.hatedFood, g.favGame, g.fear, g.habit, g.speech, g.quirk]) writeId8(w, id, 'gene id');
   for (const v of [pet.stats.brawn, pet.stats.speed, pet.stats.wits, pet.stats.charm]) w.u8(clamp(v, 0, 100));
   w.i16(clamp(pet.careScore, -0x8000, 0x7fff));
   w.u32(clamp((pet.bornAt - EPOCH_MS) / MINUTE_MS, 0, U32_MAX));
   w.u32(clamp(pet.coopAgeMs / MINUTE_MS, 0, U32_MAX));
-  writeName(w, pet.name, PET_NAME_MAX);
-  writeName(w, p.senderCoopName, COOP_NAME_MAX);
+  writeName(w, pet.name, PET_NAME_MAX, 'pet name', true);
+  writeName(w, p.senderCoopName, COOP_NAME_MAX, 'coop name', true);
   for (const parent of pet.lineage) {
     writeHex(w, parent.shortId, 4, 'parent short id');
-    w.u8(parent.speciesId);
-    writeName(w, parent.name, PET_NAME_MAX);
+    writeId8(w, parent.speciesId, 'parent species id');
+    writeName(w, parent.name, PET_NAME_MAX, 'parent name', false);
   }
   w.u16(0);
   const body = w.finish();
@@ -118,6 +126,7 @@ function parse(bytes: Uint8Array): SharePayload {
   const flags = r.u8();
   const parentCount = (flags >>> 1) & 3;
   if (flags & 0xf8 || parentCount > 2) throw new Newer();
+  if ((kind === 'egg') !== ((flags & 1) === 1)) throw new Corrupt();
   const eggId = flags & 1 ? bytesToHex(r.bytes(6)) : undefined;
   const speciesId = r.u8();
   const formId = r.u8();
@@ -132,11 +141,11 @@ function parse(bytes: Uint8Array): SharePayload {
   const careScore = r.i16();
   const bornAt = EPOCH_MS + r.u32() * MINUTE_MS;
   const coopAgeMs = r.u32() * MINUTE_MS;
-  const name = readName(r, PET_NAME_MAX);
-  const senderCoopName = readName(r, COOP_NAME_MAX);
+  const name = readName(r, PET_NAME_MAX, true);
+  const senderCoopName = readName(r, COOP_NAME_MAX, true);
   const lineage: ParentRef[] = [];
   for (let i = 0; i < parentCount; i++) {
-    lineage.push({ shortId: bytesToHex(r.bytes(4)), speciesId: r.u8(), name: readName(r, PET_NAME_MAX) });
+    lineage.push({ shortId: bytesToHex(r.bytes(4)), speciesId: r.u8(), name: readName(r, PET_NAME_MAX, false) });
   }
   if (r.u16() !== 0) throw new Newer();
   if (r.remaining !== 2) throw new Corrupt();

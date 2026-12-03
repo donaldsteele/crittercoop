@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fixtures from '../../tests/fixtures/sharecodes.v1.json';
 import { TRAITS, getSpecies } from '../data';
 import { crc16, fromBase64Url, toBase64Url } from './bytes';
+import { NAME_CHARSET } from './names';
 import { decodeShareCode, encodeShareBytes, encodeShareCode, extractCode, shareUrl } from './sharecode';
 import type { SharePayload } from './sharecode';
 import type { Pet } from './types';
@@ -44,14 +45,44 @@ function expected(p: SharePayload): SharePayload {
   };
 }
 
-/** Change one byte of a valid encoding, recompute the CRC, and return the code. */
-function patched(p: SharePayload, at: number, value: number): string {
-  const b = encodeShareBytes(p);
-  b[at] = value;
+/** Recompute the trailing CRC of `b` (in place) and return the code. */
+function withCrc(b: Uint8Array): string {
   const c = crc16(b.subarray(0, b.length - 2));
   b[b.length - 2] = c >>> 8;
   b[b.length - 1] = c & 0xff;
   return toBase64Url(b);
+}
+
+/** Change one byte of a valid encoding, recompute the CRC, and return the code. */
+function patched(p: SharePayload, at: number, value: number): string {
+  const b = encodeShareBytes(p);
+  b[at] = value;
+  return withCrc(b);
+}
+
+// Offsets in `copy`'s encoding (no egg ID): pet name length at 44, "Biscuit" packed in 45..50,
+// coop name length at 51, "Moon barn" packed in 52..58.
+const PET_NAME_AT = 44;
+const COOP_NAME_AT = 51;
+
+/** Overwrite character `index` of the packed name whose length byte is at `lenAt`. */
+function setNameChar(b: Uint8Array, lenAt: number, index: number, ch: string): void {
+  const code = NAME_CHARSET.indexOf(ch);
+  for (let i = 0; i < 6; i++) {
+    const bit = index * 6 + i;
+    const byte = lenAt + 1 + (bit >> 3);
+    const mask = 0x80 >> (bit & 7);
+    b[byte] = code & (0x20 >> i) ? b[byte]! | mask : b[byte]! & ~mask;
+  }
+}
+
+/** Replace the name whose length byte is at `lenAt` (and spans `packed` bytes) with an empty one. */
+function emptyNameAt(b: Uint8Array, lenAt: number, packed: number): string {
+  const out = new Uint8Array(b.length - packed);
+  out.set(b.subarray(0, lenAt));
+  out[lenAt] = 0;
+  out.set(b.subarray(lenAt + 1 + packed), lenAt + 1);
+  return withCrc(out);
 }
 
 describe('bytes', () => {
@@ -172,6 +203,69 @@ describe('share code v1', () => {
   it('set must-be-zero flag bits are newer-version', () => {
     expect(decodeShareCode(patched(copy, 12, 0x08))).toEqual({ ok: false, error: 'newer-version' });
     expect(decodeShareCode(patched(copy, 16, 0x08))).toEqual({ ok: false, error: 'newer-version' });
+  });
+
+  it('version 0 and kind 2 are corrupt', () => {
+    expect(decodeShareCode(patched(copy, 0, 0))).toEqual({ ok: false, error: 'corrupt' });
+    expect(decodeShareCode(patched(copy, 1, 2))).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('kind and egg-id flag must agree', () => {
+    expect(decodeShareCode(patched(copy, 1, 1))).toEqual({ ok: false, error: 'corrupt' });
+    expect(decodeShareCode(patched(copy, 12, 0x01))).toEqual({ ok: false, error: 'corrupt' });
+    const egg: SharePayload = { ...copy, kind: 'egg', eggId: 'fedcba987654' };
+    expect(decodeShareCode(patched(egg, 1, 0))).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('encoder rejects kind and eggId that disagree', () => {
+    expect(() => encodeShareBytes({ ...copy, kind: 'egg' })).toThrow();
+    expect(() => encodeShareBytes({ ...copy, eggId: 'fedcba987654' })).toThrow();
+  });
+
+  it('the setNameChar helper edits the right character', () => {
+    const b = encodeShareBytes(copy);
+    setNameChar(b, PET_NAME_AT, 0, 'M');
+    const r = decodeShareCode(withCrc(b));
+    expect(r.ok && r.payload.pet.name).toBe('Miscuit');
+  });
+
+  it('non-canonical names are corrupt', () => {
+    const lead = encodeShareBytes(copy);
+    setNameChar(lead, PET_NAME_AT, 0, ' ');
+    expect(decodeShareCode(withCrc(lead))).toEqual({ ok: false, error: 'corrupt' });
+    const trail = encodeShareBytes(copy);
+    setNameChar(trail, PET_NAME_AT, 6, ' ');
+    expect(decodeShareCode(withCrc(trail))).toEqual({ ok: false, error: 'corrupt' });
+    const double = encodeShareBytes(copy);
+    setNameChar(double, COOP_NAME_AT, 5, ' ');
+    expect(decodeShareCode(withCrc(double))).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('non-canonical parent name is corrupt', () => {
+    const p: SharePayload = { ...copy, pet: pet({ lineage: [{ shortId: '89abcdef', speciesId: 1, name: 'Mum' }] }) };
+    const b = encodeShareBytes(p);
+    // Parent: short ID 59..62, species 63, name length 64.
+    setNameChar(b, 64, 0, ' ');
+    expect(decodeShareCode(withCrc(b))).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('empty pet or coop name is corrupt; empty parent name is allowed', () => {
+    expect(decodeShareCode(emptyNameAt(encodeShareBytes(copy), PET_NAME_AT, 6))).toEqual({ ok: false, error: 'corrupt' });
+    expect(decodeShareCode(emptyNameAt(encodeShareBytes(copy), COOP_NAME_AT, 7))).toEqual({ ok: false, error: 'corrupt' });
+    const p: SharePayload = { ...copy, pet: pet({ lineage: [{ shortId: '89abcdef', speciesId: 1, name: '!!' }] }) };
+    const r = decodeShareCode(encodeShareCode(p));
+    expect(r.ok && r.payload.pet.lineage[0]!.name).toBe('');
+  });
+
+  it('encoder rejects empty pet or coop names and out-of-range IDs', () => {
+    expect(() => encodeShareBytes({ ...copy, pet: pet({ name: '🦊' }) })).toThrow();
+    expect(() => encodeShareBytes({ ...copy, senderCoopName: '  ' })).toThrow();
+    expect(() => encodeShareBytes({ ...copy, pet: pet({ genes: { ...pet().genes, speciesId: 256 } }) })).toThrow();
+    expect(() => encodeShareBytes({ ...copy, pet: pet({ genes: { ...pet().genes, quirk: 300 } }) })).toThrow();
+    expect(() => encodeShareBytes({ ...copy, pet: pet({ genes: { ...pet().genes, traits: [3, -1] } }) })).toThrow();
+    expect(() =>
+      encodeShareBytes({ ...copy, pet: pet({ lineage: [{ shortId: '89abcdef', speciesId: 999, name: 'Mum' }] }) }),
+    ).toThrow();
   });
 
   it('species 200 is unknown-content', () => {

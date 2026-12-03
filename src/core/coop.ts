@@ -196,10 +196,20 @@ export function adopt(
 export function makeShare(coop: CoopState, petId: PetId, kind: ShareKind, env: Env): { coop: CoopState; code: string } {
   const entry = coop.pets[petId];
   if (!entry) throw new Error(`no pet ${petId}`);
+  if (entry.life.ranAwayAt !== undefined) throw new Error(`pet ${petId} ran away`);
   const advanced = advance(entry, env.now());
   const payload: SharePayload = { kind, pet: advanced.pet, senderCoopId: coop.coopId, senderCoopName: coop.coopName };
   if (kind === 'egg') payload.eggId = newEggId(env);
   return { coop: withEntry(coop, advanced), code: encodeShareCode(payload) };
+}
+
+/**
+ * A coop read back from a backup: the runaway clock is re-armed on its first tick, so a restored coop gets the same
+ * fresh grace period as an updated one rather than running everyone away at once.
+ */
+export function restoredCoop(c: CoopState): CoopState {
+  const { runawayArmedAt: _armed, ...rest } = c;
+  return rest;
 }
 
 /** 'ran-away' or 'away' for a pet that isn't here to be cared for or moved; null otherwise. */

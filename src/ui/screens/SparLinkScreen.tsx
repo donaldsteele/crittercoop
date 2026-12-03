@@ -64,6 +64,7 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
       fail(sparErrorText(mine.pet.name, r.error));
       return false;
     }
+    clearLockedSpar(); // a lock never outlives a friend fight, whichever plan was used
     setMessage(null);
     setPhase({ step: 'fight', petId: mine.pet.id, fight: r.fight, myCode });
     return true;
@@ -94,7 +95,7 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
     const watch = async (): Promise<void> => {
       if (busy) return;
       sfx.play('tap');
-      if (await fight(locked.payload, null)) clearLockedSpar();
+      await fight(locked.payload, null);
     };
     return (
       <>

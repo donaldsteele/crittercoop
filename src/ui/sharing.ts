@@ -118,8 +118,8 @@ export function clearLockedSpar(): void {
 }
 
 /**
- * The saved lock, if it is fresh, decodes, and belongs to a pet of this coop. A stale or unusable lock is
- * forgotten.
+ * The saved lock, if it is fresh, decodes, and belongs to a pet in this coop's Coop (not the Meadow).
+ * A stale or unusable lock is forgotten.
  */
 export function loadLockedSpar(coop: CoopState, now: number): (LockedSpar & { payload: SparPayload }) | null {
   let raw: string | null;
@@ -135,7 +135,7 @@ export function loadLockedSpar(coop: CoopState, now: number): (LockedSpar & { pa
     if (now - lock.lockedAt > LOCKED_SPAR_TTL_MS) throw new Error('expired');
     const d = decodeAnyCode(lock.code);
     if (!d.ok || d.kind !== 'spar' || d.payload.senderCoopId !== coop.coopId || d.payload.pet.id !== lock.petId) throw new Error('not ours');
-    if (!coop.pets[lock.petId]) throw new Error('no pet');
+    if (coop.pets[lock.petId]?.life.place !== 'coop') throw new Error('pet not in the Coop');
     return { code: lock.code, petId: lock.petId, lockedAt: lock.lockedAt, payload: d.payload };
   } catch {
     clearLockedSpar();

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
-import { adopt, makeShare, newCoop, tick } from '../../core/coop';
+import { adopt, makeShare, movePet, newCoop, tick } from '../../core/coop';
 import { testEnv } from '../../core/env';
 import { decodeAnyCode, encodeSparCode, extractLink } from '../../core/sharecode';
 import { makeSparPayload } from '../../core/sparOps';
@@ -303,6 +303,46 @@ describe('locked friend plans', () => {
     expect(screen.getByText('This starts a different fight from the one your friend saw.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByText(`Pick a pet to spar with ${friend.pet.name}`)).toBeTruthy();
+  });
+
+  it('a fight with a different plan also drops the lock', async () => {
+    const { id, pet } = await bootWithCoop();
+    const friend = friendSparCode();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    await lockFriendPlan();
+    navigate(`#/spar/${friend.code}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick a different plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(pet.name) }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock plan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
+    expect(localStorage.getItem(LOCKED_SPAR_KEY)).toBeNull();
+  });
+
+  it('forgets a lock whose pet went to the Meadow', async () => {
+    const { id } = await bootWithCoop();
+    await addSecondPet(); // the coop still has a pet to pick
+    const friend = friendSparCode();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    await lockFriendPlan();
+    await runOp((c, e) => movePet(c, id, 'meadow', e));
+    navigate(`#/spar/${friend.code}`);
+    expect(await screen.findByText(`Pick a pet to spar with ${friend.pet.name}`)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Watch with your locked plan/ })).toBeNull();
+    expect(localStorage.getItem(LOCKED_SPAR_KEY)).toBeNull();
+  });
+
+  it('forgets a malformed lock', async () => {
+    await bootWithCoop();
+    const friend = friendSparCode();
+    localStorage.setItem(LOCKED_SPAR_KEY, '{not json');
+    navigate(`#/spar/${friend.code}`);
+    render(<App />);
+    expect(await screen.findByText(`Pick a pet to spar with ${friend.pet.name}`)).toBeTruthy();
+    expect(localStorage.getItem(LOCKED_SPAR_KEY)).toBeNull();
   });
 
   it('forgets a lock older than 30 minutes', async () => {

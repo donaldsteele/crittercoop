@@ -82,3 +82,38 @@ test('Match plays to the end offline with the keyboard', async ({ browser }) => 
   expect(Number((await left.textContent())!.replace(/\D/g, ''))).toBeLessThan(6);
   expect(failed).toEqual([]);
 });
+
+test('Hop runs to the end with the keyboard', async ({ browser }) => {
+  const page = await freshPage(browser);
+  const context = page.context();
+  await onboard(page, 'Hop barn');
+  const { name } = await petHeader(page);
+
+  // Offline, from the cache, like a player with no signal.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBeGreaterThan(0);
+  const failed: string[] = [];
+  page.on('requestfailed', (r) => failed.push(r.url()));
+  await context.setOffline(true);
+  await page.goto('/#/');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Hop barn' })).toBeVisible();
+
+  // The pet, Play, Play Hop, and Enter starts it (Start has focus).
+  await page.locator('.pet-chip', { hasText: name }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Play Hop' }).click();
+  await expect(page.getByRole('button', { name: 'Start' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('img', { name: 'Hop, score 0' })).toBeVisible();
+
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Space');
+    await page.clock.runFor(1500);
+  }
+  await page.clock.runFor('00:45');
+
+  await expect(page.getByRole('heading', { name: 'Hop over!' })).toBeVisible();
+  await expect(page.getByText(/^(Brawn \+\d|No training this time\.)$/)).toBeVisible();
+  expect(failed).toEqual([]);
+});

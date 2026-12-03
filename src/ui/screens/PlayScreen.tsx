@@ -14,13 +14,17 @@ import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { GameShell } from '../games/GameShell';
 import type { GameViewProps } from '../games/GameShell';
+import { HopGame } from '../games/HopGame';
 import { MatchGame } from '../games/MatchGame';
+import { SnackCatchGame } from '../games/SnackCatchGame';
 import { gameName, playRefusalText, statName } from '../playText';
 import { navigate } from '../router';
 import { now, runOp } from '../state';
 
-/** The playable games. Snack Catch and Hop are listed but not playable yet. */
-const VIEWS: Partial<Record<GameKey, (v: GameViewProps) => JSX.Element>> = {
+/** Each game's view, played inside the GameShell. */
+const VIEWS: Record<GameKey, (v: GameViewProps) => JSX.Element> = {
+  'snack-catch': (v) => <SnackCatchGame {...v} />,
+  hop: (v) => <HopGame {...v} />,
   match: (v) => <MatchGame {...v} />,
 };
 const ICONS: Record<GameKey, GameSprite> = { 'snack-catch': 'berry', hop: 'log', match: 'card' };
@@ -29,7 +33,6 @@ function GameCard({ game, entry, blocked, onPlay }: { game: GameKey; entry: PetE
   const info = GAME_INFO[game];
   const name = gameName(game);
   const favourite = entry.pet.genes.favGame === info.id;
-  const playable = VIEWS[game] !== undefined;
   return (
     <section class="panel notch game-pick" aria-labelledby={`game-${info.id}`}>
       <div class="game-pick-head">
@@ -41,7 +44,7 @@ function GameCard({ game, entry, blocked, onPlay }: { game: GameKey; entry: PetE
         {favourite && <span class="rare fave">Favourite</span>}
       </div>
       <p>{info.blurb}</p>
-      <PixelButton disabled={blocked || !playable} aria-describedby={blocked ? 'play-why' : undefined} onClick={onPlay}>
+      <PixelButton disabled={blocked} aria-describedby={blocked ? 'play-why' : undefined} onClick={onPlay}>
         Play {name}
       </PixelButton>
     </section>
@@ -102,11 +105,10 @@ function Picker({ c, entry, onPick }: { c: CoopState; entry: PetEntry; onPick(ga
 export function PlayScreen({ c, id }: { c: CoopState; id: string }) {
   const entry = c.pets[id];
   const [game, setGame] = useState<GameKey | null>(null);
-  const view = game ? VIEWS[game] : undefined;
-  if (entry && game && view) {
+  if (entry && game) {
     return (
       <main class="screen">
-        <GameShell c={c} entry={entry} game={game} view={view} onExit={() => setGame(null)} />
+        <GameShell c={c} entry={entry} game={game} view={VIEWS[game]} onExit={() => setGame(null)} />
       </main>
     );
   }

@@ -231,14 +231,14 @@ describe('GameShell (with Match)', () => {
   it('the tab going hidden pauses the game', async () => {
     await openPlay();
     startMatch();
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
     try {
       act(() => {
         document.dispatchEvent(new Event('visibilitychange'));
       });
       expect(screen.getByText('Paused')).toBeTruthy();
     } finally {
-      delete (document as { visibilityState?: string }).visibilityState;
+      delete (document as { hidden?: boolean }).hidden;
     }
   });
 
@@ -416,5 +416,112 @@ describe('accessibility, sounds and leaving mid-game', () => {
     expect(await screen.findByRole('button', { name: 'Play' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Card / })).toBeNull();
     expect(await savedCoop()).toEqual(before);
+  });
+});
+
+describe('Snack Catch and Hop', () => {
+  const canvasLabel = (): string => screen.getByRole('img').getAttribute('aria-label')!;
+
+  it('Snack Catch and Hop show their control hints and start on Enter', async () => {
+    await openPlay();
+    const games = [
+      ['Snack Catch', 'Move with ← → or A D, or drag.'],
+      ['Hop', 'Hop with Space or ↑, or tap.'],
+    ] as const;
+    for (const [name, hint] of games) {
+      const play = screen.getByRole<HTMLButtonElement>('button', { name: `Play ${name}` });
+      expect(play.disabled).toBe(false);
+      fireEvent.click(play);
+      expect(screen.getByRole('heading', { name })).toBeTruthy();
+      expect(screen.getByText(hint)).toBeTruthy();
+      fireEvent.keyDown(window, { key: 'Enter' });
+      expect(await screen.findByText('Score: 0')).toBeTruthy();
+      expect(canvasLabel()).toBe(`${name}, score 0`);
+      fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+      expect(screen.getByRole('heading', { name: /^What should/ })).toBeTruthy();
+    }
+  });
+
+  it('Escape pauses and Resume continues', async () => {
+    await openPlay();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Play Snack Catch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(hudTime()).toBe('Time: 30');
+    frames(2_100);
+    expect(hudTime()).toBe('Time: 28');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText('Paused')).toBeTruthy();
+    frames(10_000);
+    expect(hudTime()).toBe('Time: 28');
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    frames(3_000);
+    expect(hudTime()).toBe('Time: 25');
+  });
+
+  it('a hidden tab pauses the game', async () => {
+    await openPlay();
+    fireEvent.click(screen.getByRole('button', { name: 'Play Hop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    try {
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(screen.getByText('Paused')).toBeTruthy();
+    } finally {
+      delete (document as { hidden?: boolean }).hidden;
+    }
+  });
+
+  it('Space hops: the jump sound plays and the page does not scroll', async () => {
+    const play = vi.spyOn(sfx, 'play');
+    await openPlay();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Play Hop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    frames(100);
+    expect(fireEvent.keyDown(window, { key: ' ' })).toBe(false); // default prevented
+    frames(50);
+    expect(play.mock.calls.filter(([name]) => name === 'jump')).toHaveLength(1);
+  });
+
+  it('Space on a focused HUD button presses it instead of hopping', async () => {
+    await openPlay();
+    fireEvent.click(screen.getByRole('button', { name: 'Play Hop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const pause = screen.getByRole('button', { name: 'Pause' });
+    expect(fireEvent.keyDown(pause, { key: ' ' })).toBe(true); // not prevented, so the button still gets its click
+  });
+
+  it('Hop announces a bump with the hearts left, and plays bump', async () => {
+    const play = vi.spyOn(sfx, 'play');
+    await openPlay();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Play Hop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const live = screen.getByTestId('hop-live');
+    expect(live.getAttribute('role')).toBe('status');
+    expect(live.textContent).toBe('');
+    frames(4_000); // standing still, the first obstacle (at 1.5 s) reaches the pet
+    expect(live.textContent).toBe('Bump! 2 hearts left.');
+    expect(play.mock.calls.filter(([name]) => name === 'bump')).toHaveLength(1);
+  });
+
+  it('a pet that gave up gets tap, not win, when the result is saved', async () => {
+    const play = vi.spyOn(sfx, 'play');
+    await openPlay();
+    forced.giveUp = 1_000;
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true }))); // no banner: straight to the result
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Play Hop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    play.mockClear();
+    frames(1_100);
+    vi.useRealTimers();
+    await within(await screen.findByRole('list', { name: 'Hop results' })).findByText('No training this time.');
+    const names = play.mock.calls.map(([name]) => name);
+    expect(names).not.toContain('win');
+    expect(names.at(-1)).toBe('tap');
   });
 });

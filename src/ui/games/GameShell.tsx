@@ -11,7 +11,7 @@ import { prefersReducedMotion } from '../components/PixelCanvas';
 import { finishErrorText, gameName, gaveUpText, outcomeLines, playRefusalText } from '../playText';
 import { gameEnv, now, runOp } from '../state';
 import { GameResultCard } from './GameResultCard';
-import { isPauseKey } from './keys';
+import { fromControl, isPauseKey } from './keys';
 
 export interface GameViewProps {
   entry: PetEntry; seed: number; giveUp: number | null; running: boolean; reducedMotion: boolean;
@@ -32,9 +32,6 @@ type Phase =
   | { name: 'playing'; paused: boolean }
   | { name: 'gave-up' }
   | { name: 'result'; lines: string[] | null };
-
-const isControl = (t: EventTarget | null): boolean =>
-  t instanceof HTMLElement && t.closest('button, a, input, textarea, select') !== null;
 
 /**
  * One game, from Ready through playing (and paused) to the result card. Quitting, or leaving the screen, before the
@@ -87,7 +84,7 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
     const result = { sessionId: s.sessionId, gameId: GAME_INFO[game].id, score, gaveUp };
     const r = await runOp((c, env) => finishGame(c, pet.id, result, env));
     if (!alive.current) return;
-    sfx.play(r.ok ? 'win' : 'error');
+    sfx.play(r.ok ? (gaveUp ? 'tap' : 'win') : 'error'); // no fanfare for a pet that gave up
     const petName = latest.current.entry.pet.name;
     const lines = r.ok ? outcomeLines(petName, game, { ...r.outcome, score }) : [finishErrorText(petName, r.error)];
     // Only while this session's result card is still showing (not after Play again).
@@ -118,7 +115,7 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
       pause();
     };
     const onVisibility = (): void => {
-      if (document.visibilityState === 'hidden') pause();
+      if (document.hidden) pause();
     };
     window.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', onVisibility);
@@ -133,7 +130,7 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
     if (phase.name !== 'ready') return;
     startBtn.current?.focus();
     const onKey = (e: KeyboardEvent): void => {
-      if ((e.key === 'Enter' || e.key === ' ') && !isControl(e.target)) {
+      if ((e.key === 'Enter' || e.key === ' ') && !fromControl(e)) {
         e.preventDefault();
         start();
       }

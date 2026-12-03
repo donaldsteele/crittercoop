@@ -19,12 +19,21 @@ function form(id: number, key: string, name: string, rare: boolean, c: Cols): Fo
   };
 }
 
-// Pattern pixels are filled in by Task 11.
-function patterns(names: readonly [string, string][]): PatternDef[] {
+type Px = readonly (readonly [number, number])[];
+
+/** Pattern pixels are [x, y] on the 16×16 sprite (see art/sprites/<key>.txt, frame idle0). */
+function patterns(defs: readonly (readonly [string, string, Px])[]): PatternDef[] {
   return [
     { id: 0, key: 'none', name: 'None', pixels: [] },
-    ...names.map(([key, name], i) => ({ id: i + 1, key, name, pixels: [] as const })),
+    ...defs.map(([key, name, pixels], i) => ({ id: i + 1, key, name, pixels })),
   ];
+}
+
+/** Every [x, y] in the inclusive box. */
+function box(x0: number, y0: number, x1: number, y1: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push([x, y]);
+  return out;
 }
 
 export const SPECIES: readonly SpeciesDef[] = [
@@ -36,27 +45,39 @@ export const SPECIES: readonly SpeciesDef[] = [
       form(3, 'shadow', 'Shadow', false, [1, 14, 15, 5, 7, 2, 0, 13]),
       form(4, 'starlight', 'Starlight', true, [0, 13, 15, 6, 1, 2, 2, 8]),
     ],
-    patterns: patterns([['socks', 'Socks'], ['blaze', 'Blaze'], ['tips-spots', 'Tips and Spots']]),
+    patterns: patterns([
+      ['socks', 'Socks', [[3, 13], [12, 13], [3, 14], [5, 14], [10, 14], [12, 14]]],
+      ['blaze', 'Blaze', box(7, 4, 8, 7)],
+      ['tips-spots', 'Tips and Spots', [[2, 2], [2, 3], [3, 3], [13, 2], [13, 3], [12, 3], [4, 5], [10, 4], [11, 7], [4, 12], [11, 13]]],
+    ]),
   },
   {
     id: 2, key: 'owl', name: 'Owl', kind: 'real', starter: true,
     forms: [
-      form(1, 'barn', 'Barn', false, [0, 3, 2, 4, 1, 2, 4, 8]),
-      form(2, 'snowy', 'Snowy', false, [0, 15, 2, 9, 1, 2, 14, 10]),
+      form(1, 'barn', 'Barn', false, [0, 7, 2, 4, 1, 2, 4, 8]),
+      form(2, 'snowy', 'Snowy', false, [0, 15, 2, 7, 1, 2, 14, 10]),
       form(3, 'night', 'Night', false, [1, 14, 13, 5, 7, 15, 0, 9]),
       form(4, 'aurora', 'Aurora', true, [0, 9, 10, 13, 1, 2, 12, 6]),
     ],
-    patterns: patterns([['speckles', 'Speckles'], ['bars', 'Bars'], ['mask', 'Mask']]),
+    patterns: patterns([
+      ['speckles', 'Speckles', [[4, 4], [11, 4], [7, 5], [10, 10], [1, 11], [6, 11], [14, 12], [9, 12], [5, 13]]],
+      ['bars', 'Bars', [...box(4, 11, 11, 11), ...box(5, 13, 10, 13)]],
+      ['mask', 'Mask', [...box(3, 6, 6, 6), ...box(9, 6, 12, 6), [3, 7], [6, 7], [9, 7], [12, 7], [3, 8], [6, 8], [9, 8], [12, 8]]],
+    ]),
   },
   {
     id: 3, key: 'axolotl', name: 'Axolotl', kind: 'real', starter: true,
     forms: [
       form(1, 'pink', 'Pink', false, [0, 6, 2, 5, 1, 2, 5, 15]),
       form(2, 'golden', 'Golden', false, [0, 8, 2, 7, 1, 2, 4, 3]),
-      form(3, 'wild', 'Wild', false, [1, 14, 3, 11, 7, 15, 0, 9]),
+      form(3, 'wild', 'Wild', false, [0, 11, 3, 14, 1, 2, 0, 9]),
       form(4, 'galaxy', 'Galaxy', true, [0, 13, 15, 6, 1, 2, 9, 7]),
     ],
-    patterns: patterns([['freckles', 'Freckles'], ['stripe', 'Stripe'], ['gill-tips', 'Gill Tips']]),
+    patterns: patterns([
+      ['freckles', 'Freckles', [[5, 4], [10, 4], [6, 5], [9, 5], [4, 7], [11, 7], [4, 12], [11, 12]]],
+      ['stripe', 'Stripe', box(7, 4, 8, 7)],
+      ['gill-tips', 'Gill Tips', [[0, 2], [1, 2], [0, 3], [0, 6], [0, 8], [15, 2], [14, 2], [15, 3], [15, 6], [15, 8]]],
+    ]),
   },
   {
     id: 4, key: 'dragon', name: 'Baby Dragon', kind: 'fantasy', starter: true,
@@ -66,7 +87,11 @@ export const SPECIES: readonly SpeciesDef[] = [
       form(3, 'storm', 'Storm', false, [1, 14, 15, 13, 7, 2, 0, 9]),
       form(4, 'crystal', 'Crystal', true, [0, 9, 10, 13, 1, 2, 15, 6]),
     ],
-    patterns: patterns([['belly-bands', 'Belly Bands'], ['spines', 'Spines'], ['wing-dots', 'Wing Dots']]),
+    patterns: patterns([
+      ['belly-bands', 'Belly Bands', [...box(6, 12, 9, 12), ...box(6, 14, 9, 14)]],
+      ['spines', 'Spines', [[4, 3], [6, 3], [9, 3], [11, 3], [7, 4], [8, 4]]],
+      ['wing-dots', 'Wing Dots', [[1, 10], [14, 10], [2, 12], [13, 12]]],
+    ]),
   },
   {
     id: 5, key: 'slime', name: 'Slime', kind: 'fantasy', starter: true,
@@ -76,17 +101,25 @@ export const SPECIES: readonly SpeciesDef[] = [
       form(3, 'honey', 'Honey', false, [1, 7, 8, 4, 0, 2, 3, 2]),
       form(4, 'cosmic', 'Cosmic', true, [0, 13, 14, 6, 15, 2, 8, 9]),
     ],
-    patterns: patterns([['bubbles', 'Bubbles'], ['swirl', 'Swirl'], ['core', 'Core']]),
+    patterns: patterns([
+      ['bubbles', 'Bubbles', [[9, 6], [11, 8], [3, 12], [12, 12], [6, 13], [10, 13]]],
+      ['swirl', 'Swirl', [[7, 6], [8, 6], [9, 6], [10, 7], [10, 8], [9, 8], [8, 8], [8, 7]]],
+      ['core', 'Core', [...box(5, 13, 10, 13), [7, 14], [8, 14]]],
+    ]),
   },
   {
     id: 6, key: 'mossling', name: 'Mossling', kind: 'fantasy', starter: true,
     forms: [
       form(1, 'meadow', 'Meadow', false, [0, 11, 12, 6, 1, 2, 8, 3]),
       form(2, 'fern', 'Fern', false, [1, 9, 10, 11, 1, 2, 12, 8]),
-      form(3, 'toadstool', 'Toadstool', false, [1, 14, 3, 5, 7, 2, 2, 11]),
+      form(3, 'toadstool', 'Toadstool', false, [0, 5, 3, 6, 1, 2, 2, 11]),
       form(4, 'blossom', 'Blossom', true, [0, 12, 8, 6, 1, 2, 5, 13]),
     ],
-    patterns: patterns([['clover', 'Clover'], ['lichen', 'Lichen'], ['sprouts', 'Sprouts']]),
+    patterns: patterns([
+      ['clover', 'Clover', [[11, 6], [10, 7], [12, 7], [11, 8], [5, 6], [4, 7], [6, 7], [5, 8]]],
+      ['lichen', 'Lichen', [[3, 7], [2, 8], [4, 8], [8, 5], [7, 6], [12, 5], [13, 7], [12, 8]]],
+      ['sprouts', 'Sprouts', [[5, 4], [10, 4], [3, 5], [12, 5], [2, 7], [13, 7]]],
+    ]),
   },
 ];
 

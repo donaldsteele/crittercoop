@@ -109,7 +109,7 @@ export const GAME_TUNING: Record<GameKey, GameTuning> = {
 };
 
 export const SNACK_RULES = {
-  fieldW: 120, fieldH: 96, catchY: 80, petSpeed: 90, catchRadius: 10, minX: 8, maxX: 112,
+  fieldW: 120, fieldH: 96, catchY: 80, petSpeed: 90, catchRadius: 7, minX: 8, maxX: 112,
   firstAt: 600, gapStart: 900, gapEnd: 450, fallStart: 40, fallEnd: 70, lastSpawnBeforeEnd: 1500,
   pebbleChance: 0.15, pebbleFromMs: 10_000, starChance: 0.05, starPoints: 3, pebblePenalty: 1,
 } as const;

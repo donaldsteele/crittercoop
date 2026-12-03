@@ -2,11 +2,13 @@ import { FEARS } from './fears';
 import { FOODS } from './foods';
 import { GAMES } from './games';
 import { HABITS } from './habits';
+import { PLACES } from './places';
 import { QUIRKS } from './quirks';
 import { SPECIES } from './species';
 import { SPAR_EVENTS } from './spar';
 import { SPEECH_STYLES } from './speech';
 import { TRAITS } from './traits';
+import { TRINKETS } from './trinkets';
 
 export { PALETTE } from './palette';
 export { ROLE_ORDER, ROLE_KEY_RGB } from './roles';
@@ -26,7 +28,14 @@ export type { HabitDef, HabitKey } from './habits';
 export { SPEECH_STYLES } from './speech';
 export type { SpeechKey, SpeechStyleDef } from './speech';
 export { NAME_SUGGESTIONS } from './names';
-export { TUNING } from './tuning';
+export { TUNING, PLACE_TUNING, EXP_TRAIT_EFFECTS } from './tuning';
+export type { PlaceTuning, ExpTraitEffect } from './tuning';
+export { PLACES, HIDEOUT_PLACE_IDS, getPlace } from './places';
+export type { PlaceDef, PlaceKey } from './places';
+export { TRINKETS } from './trinkets';
+export type { TrinketDef } from './trinkets';
+export { ENCOUNTERS, ASIDES, FEAR_LINES, FIND_LINES, HOME_LINES, SEARCH_LINES, FOUND_LINES, NOTE_LINES, fillStory } from './stories';
+export type { EncounterDef, StatKey } from './stories';
 export { SPAR_EVENTS, SPAR_PLAN_LEANS, SPAR_TRAIT_EFFECTS, SPAR_TUNING } from './spar';
 export type { SparEventDef, SparTraitEffect } from './spar';
 
@@ -41,6 +50,8 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   speechStyles: SPEECH_STYLES,
   quirks: QUIRKS,
   sparEvents: SPAR_EVENTS,
+  places: PLACES,
+  trinkets: TRINKETS,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };

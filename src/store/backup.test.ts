@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { backupFileName, exportBackup, parseBackup } from './backup';
+import m2Json from '../../tests/fixtures/save.m2.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -20,6 +21,12 @@ describe('backup', () => {
     const text = exportBackup(save);
     expect(JSON.parse(text).app).toBe('crittercoop');
     expect(parseBackup(text)).toEqual({ ok: true, save });
+  });
+
+  it('an M2 backup round-trips', () => {
+    const m2 = JSON.parse(JSON.stringify(m2Json)) as SaveFile;
+    expect(m2.coop.runawayArmedAt).toBeDefined();
+    expect(parseBackup(exportBackup(m2))).toEqual({ ok: true, save: m2 });
   });
 
   it('backupFileName uses the UTC date', () => {

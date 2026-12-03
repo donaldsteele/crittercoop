@@ -21,6 +21,17 @@ describe('parseRoute', () => {
     expect(parseRoute('#/adopt/).')).toEqual({ name: 'home' });
   });
 
+  it('reads the note route', () => {
+    expect(parseRoute('#/note/abc')).toEqual({ name: 'note', id: 'abc' });
+    expect(parseRoute('#/note/')).toEqual({ name: 'home' });
+  });
+
+  it('reads the quest route', () => {
+    expect(parseRoute('#/quest/abc')).toEqual({ name: 'quest', id: 'abc' });
+    expect(parseRoute('#/quest/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/quest/abc/extra')).toEqual({ name: 'home' });
+  });
+
   it('reads a pet id', () => {
     expect(parseRoute('#/pet/x1')).toEqual({ name: 'pet', id: 'x1' });
   });

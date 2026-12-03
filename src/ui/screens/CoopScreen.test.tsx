@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { testEnv } from '../../core/env';
+import { startExpedition } from '../../core/expeditionOps';
 import { TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
@@ -65,5 +66,47 @@ describe('CoopScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sound on' }));
     await waitFor(() => expect(coop.value!.settings.muted).toBe(true));
     expect(screen.getByRole('button', { name: 'Sound off' })).toBeTruthy();
+  });
+
+  it('an away pet leaves the scene, its chip counts down, and its return brings a toast and the report', async () => {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    onboarding.value = false;
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    render(<App />);
+    expect(screen.getByRole('img', { name: `The coop, with ${pet.name}` })).toBeTruthy();
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, pet.id, 1, e));
+    });
+    expect(screen.getByRole('img', { name: 'The coop' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: new RegExp(pet.name) })).toBeNull();
+    expect(screen.getByRole('button', { name: new RegExp(`^${pet.name} · back in \\d+:\\d\\d$`) })).toBeTruthy();
+
+    env.advance(coop.value!.pets[pet.id]!.life.away!.endsAt - env.now());
+    await act(async () => {
+      await runTick();
+    });
+    expect(await screen.findByText(`${pet.name} is back from Mossy Woods!`)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: `${pet.name} is back!` })).toBeTruthy();
+    expect(screen.getByRole('img', { name: `The coop, with ${pet.name}` })).toBeTruthy();
+  });
+
+  it('a pet that ran away leaves a note chip', async () => {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    onboarding.value = false;
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    env.advance(TUNING.runawayAfterMs + 1000);
+    await runTick();
+    render(<App />);
+    expect(coop.value!.pets[pet.id]!.life.ranAwayAt).toBeDefined();
+    expect(screen.getByRole('link', { name: `${pet.name}'s note` }).getAttribute('href')).toBe(`#/note/${pet.id}`);
+    expect(screen.getByRole('img', { name: 'The coop' })).toBeTruthy();
   });
 });

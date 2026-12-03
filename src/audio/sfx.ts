@@ -1,5 +1,5 @@
 export type SfxName = 'tap' | 'feed' | 'love' | 'yuck' | 'hatch' | 'play' | 'sleep' | 'error'
-  | 'clash' | 'whoosh' | 'cheer';
+  | 'clash' | 'whoosh' | 'cheer' | 'depart' | 'return';
 
 /** [frequency Hz, duration ms] notes, played one after another on a square wave. */
 type Note = readonly [number, number];
@@ -15,6 +15,8 @@ const TUNES: Record<SfxName, readonly Note[]> = {
   clash: [[392, 25], [147, 35], [110, 70]], // two pets meet
   whoosh: [[1397, 25], [1047, 25], [784, 30], [587, 40]], // a quick move or dodge
   cheer: [[523, 60], [659, 60], [784, 60], [659, 50], [784, 60], [1047, 160]], // the crowd, at the end
+  depart: [[392, 70], [523, 70], [659, 70], [784, 140]], // a pet sets off: rising
+  return: [[784, 70], [659, 70], [523, 70], [392, 140]], // a pet comes home: falling
 };
 const VOLUME = 0.05;
 

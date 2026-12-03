@@ -111,6 +111,8 @@ export function refusalText(name: string, reason: SparRefusal | string): string 
   if (reason === 'asleep') return `${name} is asleep`;
   if (reason === 'tired') return `${name} is too tired to spar`;
   if (reason === 'in-meadow') return `${name} is resting in the Meadow`;
+  if (reason === 'away') return `${name} is away exploring`;
+  if (reason === 'ran-away') return `${name} ran away`;
   if (reason === 'no-pet') return "That pet isn't here.";
   return "Couldn't spar right now. Try again.";
 }

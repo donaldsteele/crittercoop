@@ -6,14 +6,17 @@ import type { Env } from './env';
 import { rollChild, shortIdOf } from './generate';
 import { hash32, hexToBytes } from './hash';
 import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName } from './names';
+import { checkRunaways, settleReturns } from './expeditionOps';
 import { advance, isEggReady } from './needs';
 import { encodeShareCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
 import type {
-  CoopState, Egg, EggId, Needs, OpResult, ParentRef, Pet, PetEntry, PetId, Place, RegistryEntry,
+  CoopState, Egg, EggId, ExpeditionKind, Needs, OpResult, ParentRef, Pet, PetEntry, PetId, Place, RegistryEntry,
 } from './types';
 
-export type CoopEvent = { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number };
+export type CoopEvent =
+  | { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number }
+  | { type: 'returned'; petId: PetId; reportId: string; kind: ExpeditionKind } | { type: 'ran-away'; petId: PetId };
 
 const DAY_MS = 86_400_000;
 const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
@@ -76,20 +79,26 @@ export function newCoop(name: string, env: Env): OpResult {
     coop: {
       coopId, coopName, createdAt: now, pets: {}, eggs: [egg], adoptedEggIds: [], registry: {},
       inventory, lastTreatDay: dayIndex(now), settings: { muted: false },
-      rivals: [], sparSeen: [], sparDay: 0, sparRewardsToday: 0,
+      rivals: [], sparSeen: [], sparDay: 0, sparRewardsToday: 0, trinkets: {}, reports: [],
     },
   };
 }
 
+/**
+ * Advance time. Order matters: trips that ended come home first (at their endsAt), then runaways are decided from
+ * that settled coop, then every pet catches up to now, then eggs (including ones just brought home) and the treat.
+ */
 export function tick(coop: CoopState, env: Env): { coop: CoopState; events: CoopEvent[] } {
   const now = env.now();
-  const events: CoopEvent[] = [];
+  const settled = settleReturns(coop, now, env);
+  const runaways = checkRunaways(settled.coop, now);
+  const events: CoopEvent[] = [...settled.events, ...runaways.events];
   const pets: Record<PetId, PetEntry> = {};
-  for (const [id, entry] of Object.entries(coop.pets)) pets[id] = advance(entry, now);
-  let next: CoopState = { ...coop, pets };
+  for (const [id, entry] of Object.entries(runaways.coop.pets)) pets[id] = advance(entry, now);
+  let next: CoopState = { ...runaways.coop, pets };
 
   const waiting: Egg[] = [];
-  for (const egg of coop.eggs) {
+  for (const egg of next.eggs) {
     if (!isEggReady(egg, now)) {
       waiting.push(egg);
       continue;
@@ -125,14 +134,18 @@ export function tick(coop: CoopState, env: Env): { coop: CoopState; events: Coop
   return { coop: next, events };
 }
 
+/** Move a pet between the Coop and the Meadow. Bringing one into the Coop counts as care for the runaway clock. */
 export function movePet(coop: CoopState, petId: PetId, place: Place, env: Env): OpResult {
   const entry = coop.pets[petId];
   if (!entry) return fail('no-pet');
+  const busy = busyReason(entry);
+  if (busy) return fail(busy);
   if (entry.life.place === place) return { ok: true, coop };
   if (place === 'coop' && !hasRoom(coop)) return fail('coop-full');
   const now = env.now();
   const advanced = advance(entry, now);
-  return { ok: true, coop: withEntry(coop, { ...advanced, life: { ...advanced.life, place, updatedAt: now } }) };
+  const life = { ...advanced.life, place, updatedAt: now, ...(place === 'coop' ? { lastCareAt: now } : {}) };
+  return { ok: true, coop: withEntry(coop, { ...advanced, life }) };
 }
 
 export function adopt(
@@ -183,18 +196,35 @@ export function adopt(
 export function makeShare(coop: CoopState, petId: PetId, kind: ShareKind, env: Env): { coop: CoopState; code: string } {
   const entry = coop.pets[petId];
   if (!entry) throw new Error(`no pet ${petId}`);
+  if (entry.life.ranAwayAt !== undefined) throw new Error(`pet ${petId} ran away`);
   const advanced = advance(entry, env.now());
   const payload: SharePayload = { kind, pet: advanced.pet, senderCoopId: coop.coopId, senderCoopName: coop.coopName };
   if (kind === 'egg') payload.eggId = newEggId(env);
   return { coop: withEntry(coop, advanced), code: encodeShareCode(payload) };
 }
 
-/** Look up a pet that can be cared for: it must exist and be in the Coop. */
+/**
+ * A coop read back from a backup: the runaway clock is re-armed on its first tick, so a restored coop gets the same
+ * fresh grace period as an updated one rather than running everyone away at once.
+ */
+export function restoredCoop(c: CoopState): CoopState {
+  const { runawayArmedAt: _armed, ...rest } = c;
+  return rest;
+}
+
+/** 'ran-away' or 'away' for a pet that isn't here to be cared for or moved; null otherwise. */
+function busyReason(entry: PetEntry): 'ran-away' | 'away' | null {
+  if (entry.life.ranAwayAt !== undefined) return 'ran-away';
+  if (entry.life.away) return 'away';
+  return null;
+}
+
+/** Look up a pet that can be cared for: it must exist, be in the Coop, and be home. */
 function carable(coop: CoopState, petId: PetId): PetEntry | string {
   const entry = coop.pets[petId];
   if (!entry) return 'no-pet';
   if (entry.life.place === 'meadow') return 'in-meadow';
-  return entry;
+  return busyReason(entry) ?? entry;
 }
 
 export function feedPet(coop: CoopState, petId: PetId, foodId: number, env: Env): OpResult<{ reaction: Reaction }> {

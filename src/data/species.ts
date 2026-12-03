@@ -121,6 +121,90 @@ export const SPECIES: readonly SpeciesDef[] = [
       ['sprouts', 'Sprouts', [[5, 4], [10, 4], [3, 5], [12, 5], [2, 7], [13, 7]]],
     ]),
   },
+  {
+    id: 7, key: 'red-panda', name: 'Red Panda', kind: 'real', starter: false,
+    forms: [
+      form(1, 'rust', 'Rust', false, [0, 4, 2, 1, 1, 2, 3, 7]),
+      form(2, 'cocoa', 'Cocoa', false, [0, 3, 2, 1, 1, 2, 4, 14]),
+      form(3, 'snow', 'Snow', false, [0, 15, 2, 14, 1, 2, 13, 13]),
+      form(4, 'sunset', 'Sunset', true, [0, 5, 8, 13, 1, 2, 7, 4]),
+    ],
+    patterns: patterns([
+      ['mask', 'Mask', [[3, 5], [5, 5], [8, 5], [10, 5], [4, 6], [9, 6]]],
+      ['ringtail', 'Ringtail', [[12, 9], [13, 9], [12, 11], [13, 11], [12, 13], [13, 13]]],
+      ['socks', 'Socks', [[3, 14], [4, 14], [5, 14], [8, 14], [9, 14], [10, 14]]],
+    ]),
+  },
+  {
+    id: 8, key: 'hedgehog', name: 'Hedgehog', kind: 'real', starter: false,
+    forms: [
+      form(1, 'brown', 'Brown', false, [0, 3, 2, 1, 1, 2, 4, 8]),
+      form(2, 'cream', 'Cream', false, [0, 8, 2, 3, 1, 2, 7, 3]),
+      form(3, 'cinnamon', 'Cinnamon', false, [0, 4, 3, 1, 1, 2, 7, 8]),
+      form(4, 'frosted', 'Frosted', true, [0, 15, 2, 13, 1, 2, 9, 10]),
+    ],
+    patterns: patterns([
+      ['tipped', 'Tipped', [[3, 2], [7, 2], [8, 2], [12, 2], [2, 4], [13, 4]]],
+      ['belly', 'Belly', box(5, 10, 10, 12)],
+      ['freckles', 'Freckles', [[4, 6], [11, 6], [3, 7], [12, 7], [5, 8], [10, 8]]],
+    ]),
+  },
+  {
+    id: 9, key: 'penguin', name: 'Penguin', kind: 'real', starter: false,
+    forms: [
+      form(1, 'classic', 'Classic', false, [0, 14, 2, 4, 1, 2, 7, 8]),
+      form(2, 'rockhopper', 'Rockhopper', false, [0, 14, 2, 5, 1, 2, 8, 7]),
+      form(3, 'fairy', 'Fairy', false, [0, 9, 2, 6, 1, 2, 15, 10]),
+      form(4, 'iceglow', 'Iceglow', true, [0, 13, 15, 10, 1, 2, 9, 15]),
+    ],
+    patterns: patterns([
+      ['crest', 'Crest', [[4, 3], [5, 3], [10, 3], [11, 3]]],
+      ['bib', 'Bib', box(6, 8, 9, 11)],
+      ['flipper-tips', 'Flipper Tips', [[1, 9], [1, 10], [14, 9], [14, 10]]],
+    ]),
+  },
+  {
+    id: 10, key: 'phoenix', name: 'Phoenix', kind: 'fantasy', starter: false,
+    forms: [
+      form(1, 'flame', 'Flame', false, [0, 4, 8, 7, 1, 2, 6, 5]),
+      form(2, 'dawn', 'Dawn', false, [0, 6, 8, 7, 1, 2, 2, 4]),
+      form(3, 'ash', 'Ash', false, [1, 14, 15, 3, 7, 15, 4, 13]),
+      form(4, 'solar', 'Solar', true, [0, 7, 2, 4, 1, 2, 8, 5]),
+    ],
+    patterns: patterns([
+      ['crest', 'Crest', [[7, 1], [8, 1], [7, 2], [8, 2], [3, 2], [12, 2]]],
+      ['wing-bars', 'Wing Bars', [[1, 9], [2, 9], [1, 10], [2, 10], [13, 9], [14, 9], [13, 10], [14, 10]]],
+      ['ember-dots', 'Ember Dots', [[5, 8], [10, 8], [6, 10], [9, 12], [7, 12]]],
+    ]),
+  },
+  {
+    id: 11, key: 'jackalope', name: 'Jackalope', kind: 'fantasy', starter: false,
+    forms: [
+      form(1, 'hare', 'Hare', false, [0, 3, 2, 7, 1, 2, 4, 8]),
+      form(2, 'snowshoe', 'Snowshoe', false, [0, 2, 15, 7, 1, 2, 14, 8]),
+      form(3, 'dusk', 'Dusk', false, [1, 14, 13, 7, 7, 15, 15, 6]),
+      form(4, 'moonlit', 'Moonlit', true, [0, 13, 15, 8, 1, 2, 2, 9]),
+    ],
+    patterns: patterns([
+      ['antler-tips', 'Antler Tips', [[6, 1], [9, 1], [7, 2], [8, 2]]],
+      ['socks', 'Socks', [[2, 14], [3, 14], [4, 14], [11, 14], [12, 14], [13, 14]]],
+      ['spots', 'Spots', [[4, 5], [11, 5], [6, 6], [3, 11], [9, 10], [12, 12]]],
+    ]),
+  },
+  {
+    id: 12, key: 'griffin', name: 'Griffin', kind: 'fantasy', starter: false,
+    forms: [
+      form(1, 'golden', 'Golden', false, [0, 7, 2, 4, 1, 2, 3, 3]),
+      form(2, 'storm', 'Storm', false, [0, 14, 15, 7, 1, 2, 13, 9]),
+      form(3, 'sandstone', 'Sandstone', false, [0, 3, 8, 4, 1, 2, 7, 7]),
+      form(4, 'celestial', 'Celestial', true, [0, 13, 15, 7, 1, 2, 8, 9]),
+    ],
+    patterns: patterns([
+      ['wing-bars', 'Wing Bars', [[1, 9], [2, 9], [1, 10], [2, 10], [13, 9], [14, 9], [13, 10], [14, 10]]],
+      ['mane', 'Mane', [[1, 4], [2, 4], [13, 4], [14, 4], [1, 5], [2, 5], [13, 5], [14, 5]]],
+      ['talons', 'Talons', [[3, 14], [4, 14], [5, 14], [10, 14], [11, 14], [12, 14]]],
+    ]),
+  },
 ];
 
 export function getSpecies(id: number): SpeciesDef | undefined {

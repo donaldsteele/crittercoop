@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { isEggReady, moodOf, advance } from './needs';
-import type { Egg, Genes, Needs, Pet, PetEntry } from './types';
+import { TUNING } from '../data';
+import type { Egg, Expedition, Genes, Needs, Pet, PetEntry } from './types';
 
 const H = 3_600_000;
 const T0 = 1_000_000_000_000;
+
+const trip = (startedAt: number, endsAt: number): Expedition => ({
+  id: 'abcdef012345', kind: 'explore', placeId: 1, startedAt, endsAt, seed: 1, steps: [], loot: { foods: {} }, fearHit: false,
+});
 
 const genes = (traits: [number, number] = [0, 0]): Genes => ({
   speciesId: 1, formId: 0, patternId: 0, size: 'normal', traits, favFood: 0, hatedFood: 1,
@@ -96,8 +101,34 @@ describe('advance', () => {
     expect(out.pet.careScore).toBe(-32768);
   });
 
-  it('no runaways in M1', () => {
+  it('advance never sets ranAwayAt', () => {
+    expect(TUNING.runawayEnabled).toBe(true);
     expect(advance(entry(), T0 + 120 * H).life.ranAwayAt).toBeUndefined();
+  });
+
+  it('a ran-away pet is frozen', () => {
+    const e = entry({ needs: { hunger: 40, fun: 30, energy: 20 }, careScore: 5 });
+    const ran: PetEntry = { ...e, life: { ...e.life, ranAwayAt: T0 } };
+    const out = advance(ran, T0 + 120 * H);
+    expect(out.life.needs).toEqual(ran.life.needs);
+    expect(out.pet.coopAgeMs).toBe(0);
+    expect(out.pet.careScore).toBe(5);
+    expect(out.life.ranAwayAt).toBe(T0);
+    expect(out.life.updatedAt).toBe(T0 + 120 * H);
+  });
+
+  it('an away pet drains at the away rate until endsAt, then at the normal rate', () => {
+    const e = entry({ sleeping: true });
+    const away: PetEntry = { ...e, life: { ...e.life, away: trip(T0, T0 + 2 * H) } };
+    const mid = advance(away, T0 + 2 * H);
+    expect(mid.life.needs.hunger).toBeCloseTo(100 - 6 * TUNING.awayNeedsFactor * 2);
+    expect(mid.life.needs.fun).toBeCloseTo(100 - 5 * TUNING.awayNeedsFactor * 2); // awake: fun drains too
+    expect(mid.life.sleeping).toBe(false);
+    const past = advance(away, T0 + 3 * H);
+    expect(past.life.needs.hunger).toBeCloseTo(100 - 6 * TUNING.awayNeedsFactor * 2 - 6);
+    // Advancing in steps across endsAt gives the same result.
+    expect(advance(advance(away, T0 + H), T0 + 3 * H).life.needs.hunger).toBeCloseTo(past.life.needs.hunger);
+    expect(advance(mid, T0 + 3 * H).life.needs.hunger).toBeCloseTo(past.life.needs.hunger);
   });
 });
 

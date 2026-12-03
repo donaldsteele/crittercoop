@@ -82,7 +82,9 @@ export function ShareScreen({ c, id }: { c: CoopState; id: string }) {
           <header class="screen-head">
             <h2>Share {entry.pet.name}</h2>
           </header>
-          {made ? (
+          {entry.life.ranAwayAt !== undefined ? (
+            <p>{entry.pet.name} ran away.</p>
+          ) : made ? (
             <ShareLink pet={entry.pet} made={made} onBack={() => setMade(null)} />
           ) : (
             <Choices pet={entry.pet} onPick={(k) => void pick(k)} />

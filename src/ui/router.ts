@@ -3,11 +3,12 @@ import { signal } from '@preact/signals';
 export type Route =
   | { name: 'home' } | { name: 'pet'; id: string } | { name: 'meadow' } | { name: 'adopt' }
   | { name: 'adoptCode'; code: string } | { name: 'share'; id: string } | { name: 'settings' }
-  | { name: 'spar'; petId: string } | { name: 'sparCode'; code: string } | { name: 'devSprites' };
+  | { name: 'spar'; petId: string } | { name: 'sparCode'; code: string } | { name: 'quest'; id: string } | { name: 'note'; id: string }
+  | { name: 'devSprites' };
 
 /**
  * Hash routes: `#/pet/<id>`, `#/meadow`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`,
- * `#/spar/pet/<petId>` and `#/spar/<code>`. Anything else is home.
+ * `#/spar/pet/<petId>`, `#/spar/<code>`, `#/quest/<id>` and `#/note/<id>`. Anything else is home.
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/');
@@ -24,6 +25,8 @@ export function parseRoute(hash: string): Route {
   }
   if (first === 'pet') return { name: 'pet', id: second };
   if (first === 'share') return { name: 'share', id: second };
+  if (first === 'quest') return { name: 'quest', id: second };
+  if (first === 'note') return { name: 'note', id: second };
   if (first === 'adopt' || first === 'spar') {
     // A tapped link can pick up the punctuation after it ("…CODE)."), as pasted text can.
     const code = second.replace(/[^A-Za-z0-9_-]+$/, '');

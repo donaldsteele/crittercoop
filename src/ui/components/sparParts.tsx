@@ -39,7 +39,7 @@ export async function runSpar(
 export function sparErrorText(name: string, error: string): Message {
   if (error === 'own-code' || error === 'wrong-reply') return friendCodeText(error);
   if (error === 'used-code') return { text: USED_CODE };
-  if (error === 'asleep' || error === 'tired' || error === 'in-meadow' || error === 'no-pet') return { text: refusalText(name, error) };
+  if (['asleep', 'tired', 'in-meadow', 'away', 'ran-away', 'no-pet'].includes(error)) return { text: refusalText(name, error) };
   return { text: CANT_SPAR };
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import { renameCoop } from '../../core/coop';
+import { renameCoop, restoredCoop } from '../../core/coop';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { CoopState } from '../../core/types';
 import { installPrompt, isIosSafari, isStandalone } from '../../platform/install';
@@ -141,7 +141,7 @@ function Restore() {
   };
   const confirm = async (): Promise<void> => {
     if (!pending) return;
-    const r = await replaceCoop(pending.coop);
+    const r = await replaceCoop(restoredCoop(pending.coop));
     setPending(null);
     if (r.ok) {
       sfx.play('tap');

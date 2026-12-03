@@ -9,7 +9,7 @@ import type { Plan, SparPayload } from './sharecode';
 import { sideOf, simulateSpar } from './spar';
 import { applySpar, canSpar, checkFriendCode, makeSparPayload, opponentPayload } from './sparOps';
 import type { SparMode } from './sparOps';
-import type { CoopState, PetId } from './types';
+import type { CoopState, Expedition, PetId } from './types';
 
 const T0 = Date.UTC(2026, 11, 2, 10, 0, 0);
 const DAY = 86_400_000;
@@ -77,6 +77,12 @@ describe('canSpar', () => {
       ...coop, pets: { ...coop.pets, [MINE]: { ...coop.pets[MINE]!, life: { ...coop.pets[MINE]!.life, ...patch } } },
     });
     expect(canSpar(at({ place: 'meadow' }), MINE, T0)).toEqual({ ok: false, reason: 'in-meadow' });
+    const away: Expedition = {
+      id: 'abcdef012345', kind: 'explore', placeId: 1, startedAt: T0, endsAt: T0 + DAY, seed: 1, steps: [], loot: { foods: {} }, fearHit: false,
+    };
+    expect(canSpar(at({ ranAwayAt: T0 }), MINE, T0)).toEqual({ ok: false, reason: 'ran-away' });
+    expect(canSpar(at({ ranAwayAt: T0, away: { ...away, kind: 'search' } }), MINE, T0)).toEqual({ ok: false, reason: 'ran-away' });
+    expect(canSpar(at({ away }), MINE, T0)).toEqual({ ok: false, reason: 'away' });
     expect(canSpar(at({ sleeping: true }), MINE, T0)).toEqual({ ok: false, reason: 'asleep' });
     expect(canSpar(at({ needs: { hunger: 100, fun: 100, energy: TUNING.sparMinEnergy - 1 } }), MINE, T0)).toEqual({ ok: false, reason: 'tired' });
     expect(canSpar(at({ needs: { hunger: 100, fun: 100, energy: TUNING.sparMinEnergy } }), MINE, T0)).toEqual({ ok: true });
@@ -245,6 +251,11 @@ describe('applySpar', () => {
     expect(apply(patch(coop, MINE, { sleeping: true }), env, { mode: 'friend', mine, theirs }).repeat).toBe(false);
     // Still refused: a pet that left the Coop or is gone.
     expect(applySpar(patch(coop, MINE, { place: 'meadow' }), { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'in-meadow' });
+    expect(applySpar(patch(coop, MINE, { ranAwayAt: T0 }), { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'ran-away' });
+    const away: Expedition = {
+      id: 'abcdef012345', kind: 'explore', placeId: 1, startedAt: T0, endsAt: T0 + DAY, seed: 1, steps: [], loot: { foods: {} }, fearHit: false,
+    };
+    expect(applySpar(patch(coop, MINE, { away }), { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'away' });
     const { [MINE]: _gone, ...rest } = coop.pets;
     expect(applySpar({ ...coop, pets: rest }, { mode: 'friend', mine, theirs }, env)).toEqual({ ok: false, error: 'no-pet' });
   });

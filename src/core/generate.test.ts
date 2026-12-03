@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASIC_FOOD_ID, FOODS, TRAITS, getSpecies } from '../data';
+import { BASIC_FOOD_ID, FOODS, SPECIES, TRAITS, getSpecies } from '../data';
 import { rollChild, rollPet, shortIdOf } from './generate';
 import { sanitizeName } from './names';
 import type { Egg, Origin, ParentRef } from './types';
@@ -16,9 +16,8 @@ describe('rollPet', () => {
   it('invariants hold over 2,000 seeds', () => {
     const rollable = new Set(TRAITS.filter((t) => t.rollable).map((t) => t.id));
     const basic = new Set(FOODS.filter((f) => f.basic).map((f) => f.id));
-    for (let seed = 1; seed <= 2000; seed++) {
-      const speciesId = (seed % 2) + 1;
-      const sp = getSpecies(speciesId)!;
+    for (const sp of SPECIES) for (let seed = 1; seed <= 2000; seed++) {
+      const speciesId = sp.id;
       const pet = rollPet({ ...base, speciesId, seed });
       const g = pet.genes;
       expect(g.traits[0]).not.toBe(g.traits[1]);
@@ -40,6 +39,10 @@ describe('rollPet', () => {
       expect(pet.bornAt).toBe(1000);
       expect(sanitizeName(pet.name, 12)).toBe(pet.name);
     }
+  });
+
+  it('starters are still the original six', () => {
+    expect(SPECIES.filter((s) => s.starter).map((s) => s.id)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('uses the given name, otherwise suggests one', () => {

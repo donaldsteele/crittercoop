@@ -1,6 +1,6 @@
 import { get, update } from 'idb-keyval';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
-import type { CoopState } from '../core/types';
+import type { CoopState, StepKind } from '../core/types';
 import { saveStore } from './db';
 
 export const SAVE_SCHEMA = 1;
@@ -56,18 +56,33 @@ const isPet = (p: unknown): boolean =>
   (p.stage === 'baby' || p.stage === 'adult') && isTime(p.bornAt) && isTime(p.coopAgeMs) && isTime(p.careScore) &&
   isOrigin(p.origin) && isArrayOf(p.lineage, isParentRef);
 const isSparRecord = (r: unknown): boolean => r === undefined || (isObject(r) && isCount(r.w) && isCount(r.l) && isCount(r.ribbons));
+const STEP_KINDS: readonly StepKind[] = ['encounter', 'aside', 'fear', 'find', 'home', 'search', 'win', 'lose'];
+const isCountMap = (v: unknown): boolean => isObject(v) && Object.values(v).every(isCount);
+const isLoot = (l: unknown): boolean =>
+  isObject(l) && isObject(l.foods) && Object.entries(l.foods).every(([k, n]) => /^\d+$/.test(k) && isCount(n)) &&
+  (l.eggSpeciesId === undefined || isId8(l.eggSpeciesId)) && (l.trinketId === undefined || isId8(l.trinketId));
+const isExpedition = (x: unknown): boolean =>
+  isObject(x) && isHex12(x.id) && (x.kind === 'explore' || x.kind === 'search') && isId8(x.placeId) &&
+  isTime(x.startedAt) && isTime(x.endsAt) && x.endsAt >= x.startedAt && isTime(x.seed) && isBool(x.fearHit) &&
+  isArrayOf(x.steps, (st) =>
+    isObject(st) && isTime(st.at) && st.at >= 0 && st.at <= (x.endsAt as number) - (x.startedAt as number) &&
+    STEP_KINDS.includes(st.kind as StepKind) && isString(st.text)) &&
+  isLoot(x.loot);
+const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Record<string, unknown>).petId) &&
+  isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen) &&
+  ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
-  isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar);
+  isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
-  isOptTime(e.hatchAt) && isTime(e.arrivedAt) &&
+  isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&
   isArrayOf(e.parents, (x) => isObject(x) && isGenes(x.genes) && isParentRef(x.ref));
 const isRegistryEntry = (r: unknown): boolean =>
   isObject(r) && isString(r.shortId) && isString(r.name) && isId8(r.speciesId) && isArrayOf(r.parents, isString);
 
-/** Every field the app reads, checked deeply. Spar fields are filled in or filtered by `migrate` instead. */
+/** Every field the app reads, checked deeply. Spar and M2 fields are filled in or filtered by `migrate` instead. */
 function isValidCoop(c: Record<string, unknown>): boolean {
   const pets = c.pets;
   const settings = c.settings;
@@ -77,7 +92,9 @@ function isValidCoop(c: Record<string, unknown>): boolean {
     isArrayOf(c.eggs, isEgg) && isArrayOf(c.adoptedEggIds, isString) &&
     isObject(c.registry) && Object.values(c.registry).every(isRegistryEntry) &&
     isObject(c.inventory) && Object.values(c.inventory).every(isCount) &&
-    isObject(settings) && isBool(settings.muted) && isOptTime(settings.lastBackupAt)
+    isObject(settings) && isBool(settings.muted) && isOptTime(settings.lastBackupAt) &&
+    (c.trinkets === undefined || isCountMap(c.trinkets)) && (c.reports === undefined || isArrayOf(c.reports, isReport)) &&
+    isOptTime(c.runawayArmedAt)
   );
 }
 
@@ -99,6 +116,9 @@ export function migrate(raw: unknown): SaveFile {
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,
       sparRewardsToday: isCount(c.sparRewardsToday) ? c.sparRewardsToday : 0,
+      // M2 fields. runawayArmedAt, PetLife.away and Egg.foundIn stay absent until set.
+      trinkets: c.trinkets ?? {},
+      reports: c.reports ?? [],
     },
   };
 }

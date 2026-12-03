@@ -3,6 +3,7 @@ import { sfx } from '../../audio/sfx';
 import type { SfxName } from '../../audio/sfx';
 import type { Reaction } from '../../core/care';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
+import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
 import { hash32 } from '../../core/hash';
 import { PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import { advance } from '../../core/needs';
@@ -12,16 +13,20 @@ import { say, speechContextFor } from '../../core/speech';
 import type { SpeechContext } from '../../core/speech';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING, getSpecies } from '../../data';
+import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawPet, sizeScale } from '../../render/petRenderer';
+import { AwayPanel } from '../components/AwayPanel';
 import { FoodPicker } from '../components/FoodPicker';
 import { NavBar } from '../components/NavBar';
 import { NeedsBars } from '../components/NeedsBars';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas, prefersReducedMotion } from '../components/PixelCanvas';
+import { ReportCard } from '../components/ReportCard';
 import { drawBackdrop } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { TraitCard } from '../components/TraitCard';
+import { exploreRefusalText } from '../questText';
 import { navigate } from '../router';
 import { refusalText } from '../sparText';
 import { now, runOp } from '../state';
@@ -116,6 +121,10 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const [picking, setPicking] = useState(false);
   const inMeadow = life.place === 'meadow';
   const asleep = life.sleeping;
+  const status = petStatus(stored);
+  const ranAway = status === 'ran-away' || status === 'searching';
+  /** Away on a trip, or gone: no care, no moving, no spar or quest. */
+  const gone = status !== 'home';
   const latest = useRef(stored);
   latest.current = stored;
 
@@ -147,15 +156,27 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     const e = latest.current;
     const size = SPRITE * sizeScale(e.pet.genes.size, BASE);
     drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced);
-    drawPet(ctx, e, Math.round((W - size) / 2), GROUND_Y + BASE * 2 - size, BASE, t, reduced);
+    // An empty spot while the pet is out: the signpost for a trip, its note if it ran away.
+    const s = petStatus(e);
+    if (s === 'ran-away') drawExpeditionIcon(ctx, 'note', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 3 - 16 * BASE, BASE);
+    else if (s !== 'home') drawExpeditionIcon(ctx, 'signpost', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 2 - 16 * BASE, BASE);
+    else drawPet(ctx, e, Math.round((W - size) / 2), GROUND_Y + BASE * 2 - size, BASE, t, reduced);
   };
 
   const coopFull = coopCount(c) >= TUNING.coopSlots;
   const spar = canSpar(c, id, now());
-  // In the Meadow the resting line below already says why Spar is off.
-  const sparWhy = !spar.ok && !inMeadow ? refusalText(pet.name, spar.reason) : null;
+  const quest = canExplore(c, id, now());
+  // In the Meadow, or for a pet that ran away, the line below the bars already says why.
+  const quiet = inMeadow || status === 'ran-away';
+  const sparWhy = !spar.ok && !quiet ? refusalText(pet.name, spar.reason) : null;
+  const questText = !quest.ok && !quiet ? exploreRefusalText(pet.name, quest.reason) : null;
+  // When both say the same thing (asleep, away), one line covers both buttons.
+  const questWhy = questText !== sparWhy ? questText : null;
+  const questDescribedBy = quest.ok ? undefined : questWhy ? 'quest-why' : 'spar-why';
+  const report = unseenReports(c).find((r) => r.petId === id);
   return (
     <>
+      {report && <ReportCard key={report.id} report={report} />}
       <section class="pet-card panel notch">
         <header class="screen-head">
           <NameHeader key={pet.name} entry={entry} />
@@ -165,21 +186,30 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           type="button"
           class="pet-stage"
           aria-label={`Pat ${pet.name}`}
-          disabled={inMeadow}
+          disabled={inMeadow || gone}
           onClick={() => void care('pat')}
         >
           <PixelCanvas width={W} height={H} label={pet.name} class="scene notch" draw={draw} />
         </button>
-        <SpeechBubble name={pet.name} text={line.text} context={line.context} />
+        {life.away ? (
+          <AwayPanel name={pet.name} trip={life.away} />
+        ) : (
+          !ranAway && <SpeechBubble name={pet.name} text={line.text} context={line.context} />
+        )}
         <NeedsBars needs={life.needs} />
         {inMeadow && (
           <p class="hint" id="spar-why">
             {pet.name} is resting in the Meadow.
           </p>
         )}
-        <div class="actions">
+        {status === 'ran-away' && (
+          <p class="hint" id="spar-why">
+            {pet.name} ran away. <a href={`#/note/${id}`}>Read the note</a>
+          </p>
+        )}
+        <div class={ranAway ? 'actions' : 'actions five'}>
           <PixelButton
-            disabled={inMeadow || asleep}
+            disabled={inMeadow || asleep || gone}
             aria-expanded={picking}
             onClick={() => {
               sfx.play('tap');
@@ -188,15 +218,25 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           >
             Feed
           </PixelButton>
-          <PixelButton disabled={inMeadow || asleep} onClick={() => void care('ball')}>
+          <PixelButton disabled={inMeadow || asleep || gone} onClick={() => void care('ball')}>
             Play
           </PixelButton>
-          <PixelButton disabled={inMeadow} onClick={() => void care('rest')}>
+          <PixelButton disabled={inMeadow || gone} onClick={() => void care('rest')}>
             {asleep ? 'Wake' : 'Rest'}
           </PixelButton>
-          <PixelButton onClick={() => navigate(`#/share/${id}`)}>Share</PixelButton>
+          <PixelButton
+            disabled={!quest.ok}
+            aria-describedby={questDescribedBy}
+            onClick={() => {
+              sfx.play('tap');
+              navigate(`#/quest/${id}`);
+            }}
+          >
+            Quest
+          </PixelButton>
+          {!ranAway && <PixelButton onClick={() => navigate(`#/share/${id}`)}>Share</PixelButton>}
         </div>
-        {picking && !asleep && !inMeadow && (
+        {picking && !asleep && !inMeadow && !gone && (
           <FoodPicker
             inventory={c.inventory}
             onPick={(foodId) => {
@@ -222,7 +262,12 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
             {sparWhy}
           </p>
         )}
-        <PixelButton variant="plain" disabled={inMeadow && coopFull} onClick={() => void move()}>
+        {questWhy && (
+          <p class="hint" id="quest-why">
+            {questWhy}
+          </p>
+        )}
+        <PixelButton variant="plain" disabled={(inMeadow && coopFull) || gone} onClick={() => void move()}>
           {inMeadow ? (coopFull ? `Your coop is full (${TUNING.coopSlots}/${TUNING.coopSlots})` : 'To Coop') : 'To Meadow'}
         </PixelButton>
       </section>

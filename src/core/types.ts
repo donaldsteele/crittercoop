@@ -1,9 +1,10 @@
+import type { StatKey } from '../data/stories';
 export type PetId = string;
 export type CoopId = string;
 export type EggId = string;
 export type Stage = 'baby' | 'adult';
 export type Size = 'small' | 'normal' | 'chonky';
-export interface Stats { brawn: number; speed: number; wits: number; charm: number } // 0..100
+export type Stats = Record<StatKey, number>; // 0..100
 export interface Genes {
   speciesId: number; formId: number; patternId: number; size: Size;
   traits: [number, number]; favFood: number; hatedFood: number; favGame: number;
@@ -20,15 +21,33 @@ export interface Needs { hunger: number; fun: number; energy: number }
 export type Place = 'coop' | 'meadow';
 export interface PetLife {
   needs: Needs; place: Place; updatedAt: number; lastCareAt: number;
-  sleeping: boolean; lastPatAt?: number; ranAwayAt?: number; // ranAwayAt reserved for M2
+  sleeping: boolean; lastPatAt?: number; ranAwayAt?: number; // set only by checkRunaways (M2)
   /** Spar record; absent until the first spar. `ribbons` counts friend and rival wins only. */
   spar?: { w: number; l: number; ribbons: number };
+  /** The trip this pet is on, if any (M2). */
+  away?: Expedition;
+}
+export type ExpeditionKind = 'explore' | 'search';
+export type StepKind = 'encounter' | 'aside' | 'fear' | 'find' | 'home' | 'search' | 'win' | 'lose';
+/** `at` = ms after startedAt, 0 < at <= endsAt - startedAt. */
+export interface ExpeditionStep { at: number; kind: StepKind; text: string }
+export interface Loot { foods: Record<number, number>; eggSpeciesId?: number; trinketId?: number }
+export interface Expedition {
+  id: string; kind: ExpeditionKind; placeId: number; startedAt: number; endsAt: number; seed: number;
+  steps: ExpeditionStep[]; loot: Loot; fearHit: boolean;
+}
+export interface ExpeditionReport extends Expedition {
+  petId: PetId; petName: string; seen: boolean;
+  /** The trip found an egg but the basket was full, so it was left behind (M2). */
+  eggSkipped?: boolean;
 }
 export interface PetEntry { pet: Pet; life: PetLife }
 export interface EggParent { genes: Genes; ref: ParentRef }
 export interface Egg {
   id: EggId; speciesId: number; parents: EggParent[]; hatchSeed: number;
   origin: Origin; incubating: boolean; hatchAt?: number; arrivedAt: number;
+  /** Place id; expedition eggs only (M2). */
+  foundIn?: number;
 }
 export interface RegistryEntry { shortId: string; name: string; speciesId: number; parents: string[] }
 /** A friend's pet you have sparred; `code` is the last spar code received, kept for its pet snapshot. */
@@ -40,5 +59,9 @@ export interface CoopState {
   lastTreatDay: number; settings: { muted: boolean; lastBackupAt?: number };
   /** Spar fields: optional in the type, always filled in by `migrate`. */
   rivals?: Rival[]; sparSeen?: string[]; sparDay?: number; sparRewardsToday?: number;
+  /** Expedition fields (M2): optional in the type. */
+  trinkets?: Record<number, number>; reports?: ExpeditionReport[]; runawayArmedAt?: number;
 }
+/** Why a pet can't explore or spar right now. Both share one check, in this order (see `readiness`). */
+export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';
 export type OpResult<T = {}> = ({ ok: true; coop: CoopState } & T) | { ok: false; error: string };

@@ -21,6 +21,10 @@ export class SaveError extends Error {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isString = (v: unknown): v is string => typeof v === 'string';
+const isRival = (v: unknown): boolean =>
+  isObject(v) && isString(v.code) && isString(v.petId) && isString(v.name) && isString(v.coopName) &&
+  isCount(v.speciesId) && isCount(v.w) && isCount(v.l) && typeof v.lastAt === 'number' && Number.isFinite(v.lastAt);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
 export function migrate(raw: unknown): SaveFile {
@@ -39,8 +43,8 @@ export function migrate(raw: unknown): SaveFile {
     ...file,
     coop: {
       ...c,
-      rivals: Array.isArray(c.rivals) ? c.rivals : [],
-      sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen : [],
+      rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],
+      sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,
       sparRewardsToday: isCount(c.sparRewardsToday) ? c.sparRewardsToday : 0,
     },

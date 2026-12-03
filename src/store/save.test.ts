@@ -82,6 +82,16 @@ describe('save', () => {
     expect(migrate(JSON.parse(JSON.stringify(save)))).toEqual(save);
   });
 
+  it('migrate drops malformed rivals and sparSeen entries', () => {
+    const good = { code: 'c', petId: 'p', name: 'n', speciesId: 1, coopName: 'k', lastAt: 5, w: 1, l: 0 };
+    const raw = JSON.parse(JSON.stringify({ schema: 1, revision: 1, savedAt: 1, coop: makeCoop() }));
+    raw.coop.rivals = [null, 7, {}, { ...good, w: 'x' }, good];
+    raw.coop.sparSeen = ['a:b', null, 3, {}];
+    const { coop } = migrate(raw);
+    expect(coop.rivals).toEqual([good]);
+    expect(coop.sparSeen).toEqual(['a:b']);
+  });
+
   it('the v1 save fixture loads unchanged', async () => {
     const fixture: unknown = JSON.parse(JSON.stringify(fixtureJson));
     expect(migrate(fixture)).toEqual(fixture);

@@ -266,9 +266,34 @@ describe('applySpar', () => {
   });
 });
 
-describe('modes', () => {
-  it('SparMode is the three modes', () => {
-    const modes: SparMode[] = ['friend', 'practice', 'rival'];
-    expect(modes).toHaveLength(3);
+describe('hardening', () => {
+  it('friend and rival modes refuse a payload from your own coop', () => {
+    const { coop, env } = setup();
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const own = makeSparPayload(coop, MATE, PLAN, env);
+    expect(applySpar(coop, { mode: 'friend', mine, theirs: own }, env)).toEqual({ ok: false, error: 'own-code' });
+    expect(applySpar(coop, { mode: 'rival', mine, theirs: own }, env)).toEqual({ ok: false, error: 'own-code' });
+  });
+
+  it('practice needs a matching coop-mate opponent', () => {
+    const { coop, env, fr } = setup();
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const mate = makeSparPayload(coop, MATE, PLAN, env);
+    const foreign = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    const bad = { ok: false, error: 'bad-opponent' };
+    expect(applySpar(coop, { mode: 'practice', mine, theirs: mate }, env)).toEqual(bad);
+    expect(applySpar(coop, { mode: 'practice', mine, theirs: mate, myOtherPetId: FRIEND }, env)).toEqual(bad);
+    expect(applySpar(coop, { mode: 'practice', mine, theirs: foreign, myOtherPetId: FRIEND }, env)).toEqual(bad);
+    expect(applySpar(coop, { mode: 'practice', mine, theirs: mine, myOtherPetId: MINE }, env)).toEqual(bad);
+  });
+
+  it('a replayed practice fight changes nothing', () => {
+    const { coop, env } = setup();
+    const a = makeSparPayload(coop, MINE, PLAN, env);
+    const b = makeSparPayload(coop, MATE, PLAN, env);
+    const first = apply(coop, env, { mode: 'practice', mine: a, theirs: b, myOtherPetId: MATE });
+    const again = apply(first.coop, env, { mode: 'practice', mine: a, theirs: b, myOtherPetId: MATE });
+    expect(again.repeat).toBe(true);
+    expect(again.coop).toEqual(first.coop);
   });
 });

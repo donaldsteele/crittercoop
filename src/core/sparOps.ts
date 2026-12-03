@@ -118,9 +118,13 @@ export function applySpar(
 
   const myIds: PetId[] = [mine.pet.id];
   if (mode === 'practice') {
-    const other = input.myOtherPetId ?? theirs.pet.id;
-    if (other === mine.pet.id) return { ok: false, error: 'no-pet' };
+    const other = input.myOtherPetId;
+    if (other === undefined || theirs.pet.id !== other || theirs.senderCoopId !== coop.coopId || other === mine.pet.id) {
+      return { ok: false, error: 'bad-opponent' };
+    }
     myIds.push(other);
+  } else if (theirs.senderCoopId === coop.coopId) {
+    return { ok: false, error: 'own-code' };
   }
   for (const id of myIds) {
     const c = canSpar(coop, id, now);

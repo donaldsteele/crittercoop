@@ -1,0 +1,225 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { sfx } from '../../audio/sfx';
+import type { SfxName } from '../../audio/sfx';
+import type { Reaction } from '../../core/care';
+import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
+import { hash32 } from '../../core/hash';
+import { PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
+import { advance } from '../../core/needs';
+import { createRng } from '../../core/rng';
+import { say, speechContextFor } from '../../core/speech';
+import type { SpeechContext } from '../../core/speech';
+import type { CoopState, PetEntry } from '../../core/types';
+import { TUNING, getSpecies } from '../../data';
+import { drawPet, sizeScale } from '../../render/petRenderer';
+import { FoodPicker } from '../components/FoodPicker';
+import { NavBar } from '../components/NavBar';
+import { NeedsBars } from '../components/NeedsBars';
+import { PixelButton } from '../components/PixelButton';
+import { PixelCanvas, prefersReducedMotion } from '../components/PixelCanvas';
+import { drawBackdrop } from '../components/Scene';
+import { SoundToggle } from '../components/SoundToggle';
+import { SpeechBubble } from '../components/SpeechBubble';
+import { TraitCard } from '../components/TraitCard';
+import { navigate } from '../router';
+import { now, runOp } from '../state';
+
+const SPEAK_EVERY_MS = 20_000;
+const W = 120;
+const H = 90;
+const GROUND_Y = 76;
+const BASE = 3;
+const SPRITE = 16;
+
+const SOUNDS: Record<Reaction, SfxName> = {
+  yum: 'feed', love: 'love', yuck: 'yuck', full: 'error', happy: 'play', sleepy: 'sleep', awake: 'tap', 'too-tired': 'error',
+};
+const SIZE_NAMES = { small: 'Small', normal: 'Normal', chonky: 'Chonky' } as const;
+
+function NameHeader({ entry }: { entry: PetEntry }) {
+  const { pet } = entry;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(pet.name);
+  const species = getSpecies(pet.genes.speciesId)?.name ?? 'Critter';
+  if (editing) {
+    const save = async (e: Event): Promise<void> => {
+      e.preventDefault();
+      const name = sanitizeName(draft, PET_NAME_MAX);
+      if (name && name !== pet.name) await runOp((c) => renamePet(c, pet.id, name));
+      setEditing(false);
+    };
+    return (
+      <form class="rename" onSubmit={save}>
+        <input
+          class="pixel-input notch"
+          aria-label="Pet name"
+          value={draft}
+          maxLength={PET_NAME_MAX}
+          autocomplete="off"
+          autofocus
+          onInput={(e) => {
+            const el = e.currentTarget;
+            const clean = sanitizeTyping(el.value, PET_NAME_MAX);
+            if (el.value !== clean) el.value = clean;
+            setDraft(clean);
+          }}
+          onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}
+        />
+        <PixelButton type="submit" disabled={!sanitizeName(draft, PET_NAME_MAX)}>
+          Save
+        </PixelButton>
+      </form>
+    );
+  }
+  return (
+    <div>
+      <button
+        type="button"
+        class="name-btn"
+        aria-label={`Rename ${pet.name}`}
+        onClick={() => {
+          setDraft(pet.name);
+          setEditing(true);
+        }}
+      >
+        {pet.name}
+      </button>
+      <p class="sub">
+        {species} · {SIZE_NAMES[pet.genes.size]}
+      </p>
+    </div>
+  );
+}
+
+/** Speech: a greeting on open, reaction lines on care, and a mood line every 20 s after the last line. */
+function useSpeech(entry: PetEntry) {
+  const rng = useMemo(() => createRng(hash32('speech', entry.pet.seed, now())), [entry.pet.id]);
+  const [line, setLine] = useState(() => ({ context: 'greet' as SpeechContext, text: say(entry.pet, 'greet', rng), n: 0 }));
+  const latest = useRef(entry);
+  latest.current = entry;
+  const speak = (context: SpeechContext): void =>
+    setLine((l) => ({ context, text: say(latest.current.pet, context, rng), n: l.n + 1 }));
+  useEffect(() => {
+    const timer = setInterval(() => speak(speechContextFor(advance(latest.current, now()))), SPEAK_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [line.n]);
+  return { line, speak };
+}
+
+function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
+  const entry = advance(stored, now());
+  const { pet, life } = entry;
+  const id = pet.id;
+  const { line, speak } = useSpeech(entry);
+  const [picking, setPicking] = useState(false);
+  const inMeadow = life.place === 'meadow';
+  const asleep = life.sleeping;
+  const latest = useRef(stored);
+  latest.current = stored;
+
+  const care = async (action: 'pat' | 'ball' | 'rest' | number): Promise<void> => {
+    const r = await runOp((s, env) =>
+      typeof action === 'number' ? feedPet(s, id, action, env) : carePet(s, id, action, env),
+    );
+    if (!r.ok) {
+      sfx.play('error');
+      return;
+    }
+    speak(r.reaction);
+    sfx.play(action === 'pat' && r.reaction === 'happy' ? 'love' : SOUNDS[r.reaction]);
+  };
+
+  const move = async (): Promise<void> => {
+    const r = await runOp((s, env) => movePet(s, id, inMeadow ? 'coop' : 'meadow', env));
+    if (!r.ok) {
+      sfx.play('error');
+      return;
+    }
+    sfx.play('tap');
+    if (!inMeadow) navigate('#/');
+  };
+
+  const draw = (ctx: CanvasRenderingContext2D): void => {
+    const t = now();
+    const reduced = prefersReducedMotion();
+    const e = latest.current;
+    const size = SPRITE * sizeScale(e.pet.genes.size, BASE);
+    drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced);
+    drawPet(ctx, e, Math.round((W - size) / 2), GROUND_Y + BASE * 2 - size, BASE, t, reduced);
+  };
+
+  const coopFull = coopCount(c) >= TUNING.coopSlots;
+  return (
+    <>
+      <section class="pet-card panel notch">
+        <header class="screen-head">
+          <NameHeader key={pet.name} entry={entry} />
+          <SoundToggle muted={c.settings.muted} />
+        </header>
+        <button
+          type="button"
+          class="pet-stage"
+          aria-label={`Pat ${pet.name}`}
+          disabled={inMeadow}
+          onClick={() => void care('pat')}
+        >
+          <PixelCanvas width={W} height={H} label={pet.name} class="scene notch" draw={draw} />
+        </button>
+        <SpeechBubble name={pet.name} text={line.text} context={line.context} />
+        <NeedsBars needs={life.needs} />
+        {inMeadow && <p class="hint">{pet.name} is resting in the Meadow.</p>}
+        <div class="actions">
+          <PixelButton
+            disabled={inMeadow || asleep}
+            aria-expanded={picking}
+            onClick={() => {
+              sfx.play('tap');
+              setPicking(!picking);
+            }}
+          >
+            Feed
+          </PixelButton>
+          <PixelButton disabled={inMeadow || asleep} onClick={() => void care('ball')}>
+            Play
+          </PixelButton>
+          <PixelButton disabled={inMeadow} onClick={() => void care('rest')}>
+            {asleep ? 'Wake' : 'Rest'}
+          </PixelButton>
+          <PixelButton onClick={() => navigate(`#/share/${id}`)}>Share</PixelButton>
+        </div>
+        {picking && !asleep && !inMeadow && (
+          <FoodPicker
+            inventory={c.inventory}
+            onPick={(foodId) => {
+              setPicking(false);
+              void care(foodId);
+            }}
+            onClose={() => setPicking(false)}
+          />
+        )}
+        <PixelButton variant="plain" disabled={inMeadow && coopFull} onClick={() => void move()}>
+          {inMeadow ? (coopFull ? `Your coop is full (${TUNING.coopSlots}/${TUNING.coopSlots})` : 'To Coop') : 'To Meadow'}
+        </PixelButton>
+      </section>
+      <TraitCard pet={pet} homeCoopId={c.coopId} />
+    </>
+  );
+}
+
+/** One pet: needs, care buttons, speech and its trait card. */
+export function PetScreen({ c, id }: { c: CoopState; id: string }) {
+  const stored = c.pets[id];
+  return (
+    <main class="screen">
+      {stored ? (
+        <PetView c={c} stored={stored} />
+      ) : (
+        <>
+          <p>That pet isn't here.</p>
+          <a href="#/">Back to the coop</a>
+        </>
+      )}
+      <NavBar current="pet" />
+    </main>
+  );
+}

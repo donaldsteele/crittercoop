@@ -111,6 +111,8 @@ a { color: var(--plum); }
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
+  padding: 8px 0 4px;
+  background: var(--bg); /* content scrolling under the sticky bar must not show through its gaps */
 }
 .navbar a {
   min-height: 44px;
@@ -141,3 +143,100 @@ a { color: var(--plum); }
 @media (prefers-reduced-motion: reduce) {
   .wobble { animation: none; }
 }
+
+/* Screen header: title on the left, small controls on the right. */
+.screen-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.screen-head h2, .name-btn { text-transform: uppercase; letter-spacing: 1px; }
+.sub { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; }
+.hint { font-size: 16px; opacity: 0.8; }
+.sound-btn { min-height: 44px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+
+/* Scenes: a pixel canvas stretched to the column width. */
+.pixel-canvas.scene { display: block; width: 100%; height: auto; }
+
+.toast {
+  position: fixed;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  width: min(440px, calc(100% - 32px));
+  padding: 10px 12px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--deep-plum);
+  background: var(--butter);
+}
+
+.egg-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-weight: 700; }
+.badge { padding: 4px 10px; font-size: 14px; font-weight: 700; color: var(--cream); background: var(--dusk); }
+
+.pet-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pet-chip {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--plum);
+  background: var(--cream);
+  cursor: pointer;
+}
+.pet-chip:focus-visible, .name-btn:focus-visible, .pet-stage:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* Pet screen: the cream "screen" card from the approved mockup. */
+.pet-card { display: flex; flex-direction: column; gap: 10px; }
+.name-btn {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink);
+  background: none;
+  cursor: pointer;
+  text-decoration: underline dotted var(--dusk);
+  text-underline-offset: 4px;
+}
+.rename { display: flex; gap: 8px; flex: 1; }
+.pet-stage { display: block; padding: 0; border: 0; background: none; cursor: pointer; }
+.pet-stage:disabled { cursor: default; }
+
+.speech { padding: 8px 10px; font-size: 16px; color: var(--ink); background: var(--sand); }
+
+.needs { display: grid; gap: 6px; }
+.bar-row { display: flex; align-items: center; gap: 8px; }
+.bar-row > span { width: 72px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.segs { display: flex; flex: 1; gap: 3px; }
+.segs i { display: block; flex: 1; height: 12px; background: var(--sand); }
+.segs.orange i.on { background: var(--orange); }
+.segs.rose i.on { background: var(--rose); }
+.segs.teal i.on { background: var(--teal); }
+.segs.lavender i.on { background: var(--lavender); }
+
+.actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.actions .pixel-btn { padding: 8px 4px; }
+
+
+/* Trait card, laid out like the pet-variety mockup. */
+.trait-card { display: flex; flex-direction: column; gap: 8px; font-size: 16px; }
+.looks { display: flex; align-items: center; gap: 8px; font-size: 14px; opacity: 0.85; }
+.rare { padding: 1px 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--lavender); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 2px 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--plum); }
+.rows { display: grid; gap: 2px; margin: 0; }
+.rows > div { display: flex; gap: 8px; }
+.rows dt { width: 72px; flex: none; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; line-height: 1.7; }
+.rows dd { margin: 0; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.stat { display: flex; align-items: center; gap: 6px; }
+.stat > span { width: 52px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.stat .segs i { height: 8px; }
+.from { font-size: 14px; font-weight: 700; }
+
+.scene-panel { padding: 8px; }
+.food-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; background: var(--sand); }
+.food-picker .pixel-btn { padding: 6px 8px; font-size: 15px; }
+.food-picker .hint { grid-column: 1 / -1; }

@@ -5,9 +5,9 @@ import type { Egg, PetEntry } from '../../core/types';
 import { getSpecies } from '../../data';
 import { drawEgg, drawPet } from '../../render/petRenderer';
 import { PixelButton } from '../components/PixelButton';
-import { PixelCanvas } from '../components/PixelCanvas';
+import { PixelCanvas, prefersReducedMotion } from '../components/PixelCanvas';
 import { navigate } from '../router';
-import { coop, createCoop, now, onboarding, runOp, runTick } from '../state';
+import { coop, createCoop, lastEvents, now, onboarding, runOp, runTick } from '../state';
 
 const SCALE = 4;
 const SPRITE = 16;
@@ -20,9 +20,8 @@ function cleanInput(e: Event, max: number): string {
   return clean;
 }
 
-const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-function countdown(ms: number): string {
+/** m:ss until an egg hatches. */
+export function countdown(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
@@ -93,6 +92,7 @@ function GreetStep({ entry }: { entry: PetEntry }) {
     e.preventDefault();
     if (!name) return;
     if (name !== entry.pet.name) await runOp((c) => renamePet(c, entry.pet.id, name));
+    lastEvents.value = []; // the greeting already announced the hatch; no Coop toast for it
     onboarding.value = false;
     navigate(`#/pet/${entry.pet.id}`);
   };
@@ -102,7 +102,7 @@ function GreetStep({ entry }: { entry: PetEntry }) {
         width={SPRITE * SCALE}
         height={SPRITE * SCALE}
         label={shown}
-        draw={(ctx) => drawPet(ctx, entry, 0, 0, SCALE - 1, now(), reducedMotion())}
+        draw={(ctx) => drawPet(ctx, entry, 0, 0, SCALE - 1, now(), prefersReducedMotion())}
       />
       <h2>Say hi to {shown}!</h2>
       <label for="pet-name">Name</label>

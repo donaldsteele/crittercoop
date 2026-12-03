@@ -6,7 +6,8 @@ import type { IndexedSprite } from './sprites';
 
 // Sheets are hand-built: frame f of every sheet is filled with role 1 (outline), except the adult
 // mask frames, which hold one pattern pixel each at (n, n) for pattern n. The dragon has no adult sheet,
-// the griffin no Baby sheet, and the Wyrmlotl's own egg fails to load.
+// the griffin no Baby sheet, and the Wyrmlotl's own egg fails to load. Every species has its art now, so the
+// test injects a pending species (Sunjelly) to prove that pending art is never requested or drawn.
 const sheet = (size: number, frames: number): IndexedSprite => ({
   w: size, h: size,
   frames: Array.from({ length: frames }, (_, f) => {
@@ -27,6 +28,7 @@ const loadSpriteSheet = vi.fn(async (url: string, w: number, h: number) => {
   loaded.set(url, s);
   return s;
 });
+vi.mock('./artPending', () => ({ ART_PENDING: new Set(['sunjelly']) }));
 vi.mock('./sprites', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sprites')>()), loadSpriteSheet }));
 
 interface Painted { sprite: IndexedSprite; frame: number; pattern: PatternDef; width: number; height: number }
@@ -73,7 +75,7 @@ beforeEach(() => { paintFrame.mockClear(); drawOverlay.mockClear(); });
 
 describe('adult art loading', () => {
   it('preloads /sprites/<key>-adult.png at 24×24 for every species in ADULT_ART, and no other', () => {
-    expect(loads.filter(([url]) => url.endsWith('-adult.png'))).toEqual(ADULT_ART.map((key) => [`/sprites/${key}-adult.png`, 24, 24]));
+    expect(loads.filter(([url]) => url.endsWith('-adult.png'))).toEqual(ADULT_ART.filter((key) => !ART_PENDING.has(key)).map((key) => [`/sprites/${key}-adult.png`, 24, 24]));
   });
 
   it('a failed adult load leaves the species without adult art, and the preload still resolves', () => {
@@ -82,7 +84,8 @@ describe('adult art loading', () => {
   });
 
   it('requests no sheet for a species whose art is pending', () => {
-    expect(ART_PENDING.size).toBeGreaterThan(0);
+    expect([...ART_PENDING]).toEqual(['sunjelly']); // injected above
+    expect(ADULT_ART).toContain('sunjelly'); // so the adult filter is exercised too
     for (const key of ART_PENDING) {
       expect(loads.filter(([url]) => [`/sprites/${key}.png`, `/sprites/${key}-adult.png`, `/sprites/${key}-egg.png`].includes(url)), key).toEqual([]);
     }
@@ -117,14 +120,16 @@ describe('eggs', () => {
   };
 
   it('preloads /sprites/<key>-egg.png at 16×16 for every hybrid with art (EGG_ART), and no other', () => {
-    expect(EGG_ART).toEqual(['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope', 'puddleguin', 'rustgriff']);
+    // Every hybrid but the injected pending Sunjelly (art.test pins the real list to all eight).
+    expect(EGG_ART).toEqual(['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope', 'puddleguin', 'rustgriff', 'bogalotl']);
     expect(loads.filter(([url]) => url.endsWith('-egg.png'))).toEqual(EGG_ART.map((key) => [`/sprites/${key}-egg.png`, 16, 16]));
   });
 
   it('a hybrid egg draws from its own sheet, any other egg from the shared egg', () => {
     expect(drawnSheet('emberfox')).toBe(loaded.get('/sprites/emberfox-egg.png'));
     expect(drawnSheet('fox')).toBe(loaded.get('/sprites/egg.png'));
-    expect(drawnSheet('sunjelly')).toBe(loaded.get('/sprites/egg.png')); // pending art: shared egg
+    expect(drawnSheet('bogalotl')).toBe(loaded.get('/sprites/bogalotl-egg.png'));
+    expect(drawnSheet('sunjelly')).toBe(loaded.get('/sprites/egg.png')); // pending art (injected): shared egg
   });
 
   it('a hybrid whose own egg fails to load draws the shared egg', () => {

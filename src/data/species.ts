@@ -305,35 +305,39 @@ export const SPECIES: readonly SpeciesDef[] = [
     ]),
   },
   {
-    // Normal forms mix slime mint, berry, honey + phoenix flame, dawn, ash.
+    // Slime jelly dome with a phoenix flame crest and a sun core, ember specks floating inside (light = the
+    // jelly's base, accent = the crest's heart and the embers, extra = the flames and the core). Flare is an orange
+    // jelly with rose flames, Dawn a rose jelly with orange flames, Honey a gold jelly, Corona lavender with a gold
+    // and orange corona.
     id: 19, key: 'sunjelly', name: 'Sunjelly', kind: 'hybrid', starter: false,
     forms: [
-      form(1, 'flare', 'Flare', false, [0, 4, 8, 9, 1, 2, 6, 2]),
+      form(1, 'flare', 'Flare', false, [0, 4, 8, 7, 1, 2, 9, 5]),
       form(2, 'dawn', 'Dawn', false, [0, 5, 6, 7, 1, 2, 2, 4]),
-      form(3, 'honey', 'Honey', false, [1, 7, 8, 3, 0, 2, 3, 13]),
-      form(4, 'corona', 'Corona', true, [0, 15, 8, 7, 1, 2, 4, 5]),
+      form(3, 'honey', 'Honey', false, [1, 7, 8, 5, 0, 2, 13, 4]),
+      form(4, 'corona', 'Corona', true, [0, 13, 15, 7, 1, 2, 8, 4]),
     ],
-    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
     patterns: patterns([
-      ['core', 'Core', []],
-      ['ember-dots', 'Ember Dots', []],
-      ['swirl', 'Swirl', []],
+      ['core', 'Core', [...box(5, 13, 10, 13), [7, 14], [8, 14]]],
+      ['ember-dots', 'Ember Dots', [[6, 7], [9, 6], [1, 11], [13, 11], [3, 13]]],
+      ['swirl', 'Swirl', [[7, 6], [8, 6], [9, 6], [10, 7], [10, 8], [9, 8], [8, 8], [8, 7]]],
     ]),
   },
   {
-    // Normal forms mix axolotl pink, golden, wild + mossling meadow, fern, toadstool.
+    // Axolotl body with mossy gills, moss patches on the crown and a tiny toadstool on its head (light = the
+    // belly, accent = the gills and the moss, extra = the toadstool cap). Bog is a leaf-green axolotl with teal
+    // moss, Fern a teal one with sprout moss, Peach a pink one with leaf moss and an orange cap, Glowcap lavender
+    // with a gold glowing cap.
     id: 20, key: 'bogalotl', name: 'Bogalotl', kind: 'hybrid', starter: false,
     forms: [
-      form(1, 'bog', 'Bog', false, [0, 11, 12, 5, 1, 2, 8, 15]),
-      form(2, 'fern', 'Fern', false, [1, 9, 10, 7, 1, 2, 12, 3]),
-      form(3, 'peach', 'Peach', false, [0, 5, 3, 14, 1, 2, 2, 9]),
-      form(4, 'glowcap', 'Glowcap', true, [0, 13, 8, 6, 1, 2, 12, 9]),
+      form(1, 'bog', 'Bog', false, [0, 11, 3, 9, 1, 2, 8, 5]),
+      form(2, 'fern', 'Fern', false, [1, 9, 10, 12, 1, 2, 8, 5]),
+      form(3, 'peach', 'Peach', false, [0, 6, 2, 11, 1, 2, 12, 4]),
+      form(4, 'glowcap', 'Glowcap', true, [0, 13, 8, 12, 1, 2, 6, 7]),
     ],
-    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
     patterns: patterns([
-      ['clover', 'Clover', []],
-      ['gill-tips', 'Gill Tips', []],
-      ['sprouts', 'Sprouts', []],
+      ['clover', 'Clover', [[5, 4], [4, 5], [6, 5], [10, 4], [9, 5], [11, 5], [4, 10]]],
+      ['gill-tips', 'Gill Tips', [[1, 3], [14, 3], [1, 6], [2, 6], [13, 6], [14, 6], [1, 8], [14, 8]]],
+      ['sprouts', 'Sprouts', [[7, 4], [9, 4], [4, 11], [11, 11], [2, 12], [13, 12]]],
     ]),
   },
 ];

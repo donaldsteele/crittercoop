@@ -9,7 +9,7 @@ import { ADULT_ART, ART_PENDING, EGG_ART } from './petRenderer';
 
 const root = new URL('../../public/', import.meta.url);
 
-// Hybrids in ART_PENDING (petRenderer) have no sheets yet, so the sheet tests skip them.
+// Species in ART_PENDING (petRenderer) would have no sheets yet, so the sheet tests skip them. It is empty now.
 const WITH_ART = SPECIES.filter((s) => !ART_PENDING.has(s.key));
 
 function readPng(path: string): PNG {
@@ -47,6 +47,11 @@ describe('pet sprite sheets', () => {
       .map((f) => f.slice(0, -'.txt'.length));
     expect(grids.length).toBeGreaterThan(0);
     expect([...grids].sort()).toEqual([...EGG_ART].sort());
+  });
+
+  it('every species has its art, so every hybrid has its own egg', () => {
+    expect([...ART_PENDING]).toEqual([]);
+    expect(EGG_ART).toEqual(SPECIES.filter((s) => s.kind === 'hybrid').map((s) => s.key));
   });
 
   it.each(EGG_ART)('each hybrid egg sheet is 48×16, outlined in every frame, and not the shared egg: %s', (key) => {
@@ -154,7 +159,7 @@ describe('game sprites', () => {
   });
 });
 
-// Every species has adult art, apart from the pending hybrids.
+// Every species has adult art (none is pending any more).
 const ADULT_DONE = WITH_ART.map((s) => s.key);
 const OUTLINE = 1, EYE = 5, SHINE = 6, PATTERN = 7;
 

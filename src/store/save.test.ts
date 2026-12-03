@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
+import fixtureJson from '../../tests/fixtures/save.v1.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import type { CoopState } from '../core/types';
@@ -69,7 +69,7 @@ describe('save', () => {
   });
 
   it('the v1 save fixture loads unchanged', async () => {
-    const fixture = JSON.parse(readFileSync('tests/fixtures/save.v1.json', 'utf8'));
+    const fixture: unknown = JSON.parse(JSON.stringify(fixtureJson));
     expect(migrate(fixture)).toEqual(fixture);
     const { set } = await import('idb-keyval');
     await set('save', fixture, saveStore());

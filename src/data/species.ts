@@ -238,35 +238,36 @@ export const SPECIES: readonly SpeciesDef[] = [
     ]),
   },
   {
-    // Normal forms mix mossling meadow, fern, toadstool + hedgehog brown, cream, cinnamon.
+    // Hedgehog body whose spines end in mossling sprouts and a thistle flower (accent = the sprouts and
+    // green spine streaks, extra = the thistle brush). Thistle is a brown hedgehog gone green with a purple
+    // thistle, Briar a teal fern coat with a briar rose, Burr a cinnamon coat with a butter bloom.
     id: 15, key: 'thistlehog', name: 'Thistlehog', kind: 'hybrid', starter: false,
     forms: [
-      form(1, 'thistle', 'Thistle', false, [0, 11, 12, 1, 1, 2, 8, 8]),
-      form(2, 'briar', 'Briar', false, [1, 9, 10, 3, 1, 2, 12, 3]),
-      form(3, 'burr', 'Burr', false, [0, 5, 3, 1, 1, 2, 2, 8]),
-      form(4, 'bloomspine', 'Bloomspine', true, [0, 15, 2, 6, 1, 2, 5, 12]),
+      form(1, 'thistle', 'Thistle', false, [0, 11, 3, 12, 1, 2, 8, 13]),
+      form(2, 'briar', 'Briar', false, [1, 9, 8, 12, 1, 2, 6, 5]),
+      form(3, 'burr', 'Burr', false, [0, 4, 3, 11, 1, 2, 5, 8]),
+      form(4, 'bloomspine', 'Bloomspine', true, [0, 15, 2, 12, 1, 2, 5, 6]),
     ],
-    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
     patterns: patterns([
-      ['flower-tips', 'Flower Tips', []],
-      ['belly', 'Belly', []],
-      ['lichen', 'Lichen', []],
+      ['flower-tips', 'Flower Tips', [[6, 1], [7, 1], [8, 1], [9, 1], [7, 2], [8, 2], [1, 2], [2, 2], [13, 2], [14, 2]]],
+      ['belly', 'Belly', box(5, 11, 10, 13)],
+      ['lichen', 'Lichen', [[4, 4], [11, 4], [3, 5], [12, 5], [2, 7], [14, 7], [2, 10], [13, 11]]],
     ]),
   },
   {
-    // Normal forms mix owl barn, snowy, night + jackalope hare, snowshoe, dusk.
+    // Owl body with long jackalope ears and small antlers (accent = beak and feet, extra = the antlers).
+    // Hazel is a hare-brown owl, Snowdrift a snowy owl with snowshoe ears, Twilight a night owl with dusk ears.
     id: 16, key: 'hootalope', name: 'Hootalope', kind: 'hybrid', starter: false,
     forms: [
-      form(1, 'hazel', 'Hazel', false, [0, 3, 2, 4, 1, 2, 7, 8]),
+      form(1, 'hazel', 'Hazel', false, [0, 3, 2, 4, 1, 2, 4, 7]),
       form(2, 'snowdrift', 'Snowdrift', false, [0, 15, 2, 7, 1, 2, 14, 8]),
-      form(3, 'twilight', 'Twilight', false, [1, 14, 13, 7, 7, 15, 0, 6]),
-      form(4, 'starhorn', 'Starhorn', true, [0, 13, 15, 8, 1, 2, 12, 6]),
+      form(3, 'twilight', 'Twilight', false, [1, 14, 13, 7, 7, 15, 15, 8]),
+      form(4, 'starhorn', 'Starhorn', true, [0, 13, 15, 6, 1, 2, 2, 8]),
     ],
-    // Pattern pixels are filled in from idle0 when the hybrid's art lands.
     patterns: patterns([
-      ['antler-tips', 'Antler Tips', []],
-      ['speckles', 'Speckles', []],
-      ['mask', 'Mask', []],
+      ['antler-tips', 'Antler Tips', [[5, 1], [10, 1], [5, 2], [10, 2]]],
+      ['speckles', 'Speckles', [[4, 5], [11, 5], [7, 6], [1, 11], [14, 12], [10, 11], [6, 12], [9, 13], [5, 13]]],
+      ['mask', 'Mask', [...box(3, 7, 6, 7), ...box(9, 7, 12, 7), [3, 8], [6, 8], [9, 8], [12, 8], [3, 9], [6, 9], [9, 9], [12, 9]]],
     ]),
   },
   {

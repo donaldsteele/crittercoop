@@ -91,7 +91,7 @@ describe('adult art loading', () => {
 
   it('a pending species draws nothing', () => {
     const { ctx, drawn } = fakeCtx();
-    drawPetStill(ctx, entry('thistlehog', 'baby'), 0, 0, 2);
+    drawPetStill(ctx, entry('puddleguin', 'baby'), 0, 0, 2);
     expect(drawn).toHaveLength(0);
   });
 
@@ -117,14 +117,14 @@ describe('eggs', () => {
   };
 
   it('preloads /sprites/<key>-egg.png at 16×16 for every hybrid with art (EGG_ART), and no other', () => {
-    expect(EGG_ART).toEqual(['emberfox', 'wyrmlotl']);
+    expect(EGG_ART).toEqual(['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope']);
     expect(loads.filter(([url]) => url.endsWith('-egg.png'))).toEqual(EGG_ART.map((key) => [`/sprites/${key}-egg.png`, 16, 16]));
   });
 
   it('a hybrid egg draws from its own sheet, any other egg from the shared egg', () => {
     expect(drawnSheet('emberfox')).toBe(loaded.get('/sprites/emberfox-egg.png'));
     expect(drawnSheet('fox')).toBe(loaded.get('/sprites/egg.png'));
-    expect(drawnSheet('thistlehog')).toBe(loaded.get('/sprites/egg.png')); // pending art: shared egg
+    expect(drawnSheet('puddleguin')).toBe(loaded.get('/sprites/egg.png')); // pending art: shared egg
   });
 
   it('a hybrid whose own egg fails to load draws the shared egg', () => {

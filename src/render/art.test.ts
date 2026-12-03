@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { PALETTE, SNACK_FACES, SPECIES } from '../data';
@@ -40,8 +40,13 @@ describe('pet sprite sheets', () => {
   });
 
   // Spec 5.9 (PF13): every hybrid has its own egg, drawn by hand in role key colours like the shared egg.
-  it('the renderer fetches an own egg for exactly the hybrids with art (EGG_ART)', () => {
-    expect([...EGG_ART].sort()).toEqual(WITH_ART.filter((s) => s.kind === 'hybrid').map((s) => s.key).sort());
+  // Checked against the grid files on disk, not against EGG_ART's own definition.
+  it('every art/sprites/eggs/*.txt is an EGG_ART key, and every EGG_ART key has a grid file', () => {
+    const grids = readdirSync(new URL('../../art/sprites/eggs/', import.meta.url))
+      .filter((f) => f.endsWith('.txt'))
+      .map((f) => f.slice(0, -'.txt'.length));
+    expect(grids.length).toBeGreaterThan(0);
+    expect([...grids].sort()).toEqual([...EGG_ART].sort());
   });
 
   it.each(EGG_ART)('each hybrid egg sheet is 48×16, outlined in every frame, and not the shared egg: %s', (key) => {

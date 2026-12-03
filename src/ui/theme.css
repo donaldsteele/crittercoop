@@ -546,3 +546,59 @@ button.journal-tile[aria-expanded='true'] { background: var(--butter); }
 .journal-trinkets .unfound { color: var(--dusk); }
 /* "Trinkets" fills a 320 px screen's tab at 15px; a size down leaves it room. */
 @media (max-width: 359px) { .journal-tabs a { font-size: 14px; } }
+
+/* Journal family: the pet list, and a tree of cards two to a line. */
+.pixel-canvas.family-art { flex: none; width: 48px; height: 48px; }
+.family-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.family-pet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 4px 10px 4px 4px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: var(--sand);
+  cursor: pointer;
+}
+.family-pet:active { transform: translateY(2px); }
+.family-pet-info { display: flex; flex-direction: column; min-width: 0; }
+.family-pet-name { font-size: 17px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.2; overflow-wrap: anywhere; }
+.family-pet-info .sub { font-size: 13px; }
+.family-tree { display: flex; flex-direction: column; gap: 8px; }
+.family-tree h3:focus { outline: none; }
+.family-tree h4 { margin: 4px 0 0; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }
+.family-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.family-row > li { display: flex; min-width: 0; }
+.family-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 4px 8px;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  color: var(--plum);
+  background: var(--cream);
+}
+a.family-card { background: var(--sand); }
+a.family-card:active { transform: translateY(2px); }
+.family-card.root { align-self: center; width: calc(50% - 3px); background: var(--butter); }
+.family-card.unknown { justify-content: center; color: var(--dusk); }
+.family-card-name { max-width: 100%; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; overflow-wrap: anywhere; }
+.family-card.unknown .family-card-name { font-size: 18px; }
+.family-card-species { max-width: 100%; font-size: 12px; overflow-wrap: anywhere; }
+.family-tag { padding: 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--plum); background: var(--sprout); }
+.family-groups { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.family-group { display: flex; flex-direction: column; gap: 4px; }
+.family-group-name { font-size: 14px; font-weight: 700; }
+/* Inside the card: the notch clip-path would cut off an outline drawn outside it. */
+.family-pet:focus-visible, a.family-card:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }

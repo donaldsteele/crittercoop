@@ -1,14 +1,19 @@
 import { useState } from 'preact/hooks';
-import { discoveredSpeciesIds, metCount, recipeRows, trinketGroups, trinketsFound } from '../../core/journal';
-import type { CoopState } from '../../core/types';
+import { discoveredSpeciesIds, familyTree, metCount, recipeRows, trinketGroups, trinketsFound } from '../../core/journal';
+import { shortIdOf } from '../../core/generate';
+import type { CoopState, PetEntry } from '../../core/types';
 import { RECIPES, SPECIES, TRINKETS, getSpecies } from '../../data';
 import type { SpeciesDef } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawSilhouette, drawSpeciesEgg, drawSpeciesStill, hasAdultArt } from '../../render/petRenderer';
+import { FamilyTree, PetStill, speciesNameOf } from '../components/FamilyTree';
 import { NavBar } from '../components/NavBar';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { recipeCountText } from '../combineText';
-import { foundOnText, kindText, recipeRowText, speciesCountText, trinketCountText, trinketText } from '../journalText';
+import {
+  ALL_TREES, NOT_IN_JOURNAL, NO_PETS, YOUR_PETS, foundOnText, kindText, recipeRowText, speciesCountText, trinketCountText, trinketText,
+} from '../journalText';
+import { navigate } from '../router';
 import type { JournalTab } from '../router';
 
 const TABS: { tab: JournalTab; label: string; hash: string }[] = [
@@ -154,8 +159,54 @@ function TrinketsTab({ c }: { c: CoopState }) {
   );
 }
 
+/** Every pet, the Coop's first and then the Meadow's, each by name; each opens its family tree. */
+function FamilyList({ c }: { c: CoopState }) {
+  const rank = (e: PetEntry): number => (e.life.place === 'coop' ? 0 : 1);
+  const pets = Object.values(c.pets).sort((a, b) => rank(a) - rank(b) || a.pet.name.localeCompare(b.pet.name));
+  return (
+    <>
+      <h3 id="family-list-head">{YOUR_PETS}</h3>
+      {pets.length === 0 ? (
+        <p class="hint">{NO_PETS}</p>
+      ) : (
+        <ul class="family-list" aria-labelledby="family-list-head">
+          {pets.map((e) => (
+            <li key={e.pet.id}>
+              <button type="button" class="family-pet notch" onClick={() => navigate(`#/journal/family/${shortIdOf(e.pet.id)}`)}>
+                <PetStill entry={e} />
+                <span class="family-pet-info">
+                  {/* The space keeps the button's name readable: "Hoot Owl". */}
+                  <strong class="family-pet-name">{e.pet.name}</strong>{' '}
+                  <span class="sub">{speciesNameOf(e.pet.genes.speciesId)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** The pet list, or with `focus` (a short ID) that pet's family tree. */
+function FamilyTab({ c, focus }: { c: CoopState; focus?: string }) {
+  if (focus === undefined) return <FamilyList c={c} />;
+  const root = familyTree(c, focus);
+  if (root?.kind !== 'known') {
+    return (
+      <>
+        <p>{NOT_IN_JOURNAL}</p>
+        <a class="pixel-btn notch plain" href="#/journal/family">
+          {ALL_TREES}
+        </a>
+      </>
+    );
+  }
+  return <FamilyTree c={c} root={root} />;
+}
+
 /** The Journal: species met, secret recipes, trinkets and family trees. Opened from the Coop header. */
-export function JournalScreen({ c, tab }: { c: CoopState; tab: JournalTab; focus?: string }) {
+export function JournalScreen({ c, tab, focus }: { c: CoopState; tab: JournalTab; focus?: string }) {
   return (
     <main class="screen">
       <h2>Journal</h2>
@@ -170,7 +221,7 @@ export function JournalScreen({ c, tab }: { c: CoopState; tab: JournalTab; focus
         {tab === 'species' && <SpeciesTab c={c} />}
         {tab === 'recipes' && <RecipesTab c={c} />}
         {tab === 'trinkets' && <TrinketsTab c={c} />}
-        {tab === 'family' && <h3>Your pets</h3>}
+        {tab === 'family' && <FamilyTab c={c} focus={focus} />}
       </div>
       <NavBar current="journal" />
     </main>

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { RecipeRow, TrinketRow } from '../core/journal';
 import { RECIPES, TRINKETS } from '../data';
-import { foundOnText, kindText, recipeRowText, speciesCountText, trinketCountText, trinketText } from './journalText';
+import {
+  NOT_IN_JOURNAL, UNKNOWN_TEXT, WILD_TEXT, familyHeading, foundOnText, kindText, parentsOfText, recipeRowText, speciesCountText,
+  trinketCountText, trinketText,
+} from './journalText';
 
 const AT = Date.UTC(2026, 2, 14);
 
@@ -47,5 +50,22 @@ describe('journalText', () => {
 
   it('dates a found recipe', () => {
     expect(foundOnText(AT)).toBe(`Found ${new Date(AT).toLocaleDateString()}`);
+  });
+});
+
+describe('family copy', () => {
+  it('familyHeading', () => {
+    expect(familyHeading('Hoot')).toBe("Hoot's family");
+    expect(familyHeading('Moss Puff')).toBe("Moss Puff's family");
+  });
+
+  it('parentsOfText names a group in the Grandparents row', () => {
+    expect(parentsOfText('Umber')).toBe("Umber's parents");
+  });
+
+  it('the fixed lines', () => {
+    expect(WILD_TEXT).toBe('Hatched from a wild egg.');
+    expect(UNKNOWN_TEXT).toBe('Unknown');
+    expect(NOT_IN_JOURNAL).toBe("This pet isn't in your Journal.");
   });
 });

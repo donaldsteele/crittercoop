@@ -38,3 +38,25 @@ export function trinketText(row: TrinketRow): string {
 export function foundOnText(at: number): string {
   return `Found ${new Date(at).toLocaleDateString()}`;
 }
+
+// Family trees.
+
+export function familyHeading(name: string): string {
+  return `${name}'s family`;
+}
+
+export const WILD_TEXT = 'Hatched from a wild egg.';
+export const UNKNOWN_TEXT = 'Unknown';
+export const NOT_IN_JOURNAL = "This pet isn't in your Journal.";
+export const YOUR_PETS = 'Your pets';
+export const NO_PETS = 'No pets yet.';
+export const ALL_TREES = 'All family trees';
+export const PARENTS = 'Parents';
+export const GRANDPARENTS = 'Grandparents';
+export const UNKNOWN_SPECIES = 'Unknown species';
+export const YOURS = 'Yours';
+
+/** The name of one parent's group in the Grandparents row. */
+export function parentsOfText(name: string): string {
+  return `${name}'s parents`;
+}

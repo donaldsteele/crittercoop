@@ -8,7 +8,7 @@ import { TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, createCoop, onboarding, replaceCoop, resetState, runOp, runTick } from '../state';
+import { boot, coop, createCoop, onboarding, replaceCoop, resetState, runOp, runTick } from '../state';
 
 const m5 = JSON.parse(JSON.stringify(m5Json)) as { savedAt: number; coop: CoopState };
 
@@ -140,11 +140,136 @@ describe('JournalScreen', () => {
     for (const el of unfound) expect(el.classList.contains('unfound')).toBe(true);
   });
 
-  it('the family tab lists your pets', async () => {
+  it('the family list shows every pet, Coop first', async () => {
     await m5Coop();
     await openJournal('#/journal/family');
     expect(screen.getByRole('heading', { name: 'Journal' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Your pets' })).toBeTruthy();
+    const list = screen.getByRole('list', { name: 'Your pets' });
+    const buttons = within(list).getAllByRole('button');
+    // The Coop's pets by name, then the Meadow's by name; each button names its pet and species.
+    const coopNames = Object.values(coop.value!.pets).filter((e) => e.life.place === 'coop').map((e) => e.pet.name).sort((a, b) => a.localeCompare(b));
+    expect(coopNames).toEqual(expect.arrayContaining(['Cinder', 'Hoot', 'Sorrel']));
+    const meadow = ['Button', 'Ember', 'Frill', 'Sesame', 'Umber', 'Wib', 'Yarrow'];
+    expect(buttons.map((b) => b.querySelector('.family-pet-name')!.textContent)).toEqual([...coopNames, ...meadow]);
+    expect(buttons[buttons.length - 1]!.textContent).toContain('Yarrow');
+    expect(buttons[buttons.length - 1]!.textContent).toContain('Slime');
+    fireEvent.click(within(list).getByRole('button', { name: /^Umber/ }));
+    await waitFor(() => expect(location.hash).toBe('#/journal/family/504e24fe'));
+    expect(screen.getByRole('heading', { name: "Umber's family" })).toBeTruthy();
+  });
+
+  it('with no pets the family list says so', async () => {
+    await m5Coop();
+    await runOp((c) => ({ ok: true, coop: { ...c, pets: {} } }));
+    await openJournal('#/journal/family');
+    expect(screen.getByText('No pets yet.')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Your pets' })).toBeNull();
+  });
+
+  it("a two-parent pet's tree shows both parents", async () => {
+    await m5Coop();
+    // Sorrel, given Hoot (owl) and Frill (axolotl) as parents; both are in the registry and both are your wild pets.
+    await runOp((c) => {
+      const id = Object.keys(c.pets).find((k) => c.pets[k]!.pet.name === 'Sorrel')!;
+      const entry = c.pets[id]!;
+      const lineage = [{ shortId: '5ea15ea1', speciesId: 2, name: 'Hoot' }, { shortId: '5a0a5a0a', speciesId: 3, name: 'Frill' }];
+      return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...entry, pet: { ...entry.pet, lineage } } } } };
+    });
+    await openJournal('#/journal/family/5f0c5f0c');
+    expect(screen.getByRole('heading', { name: "Sorrel's family" })).toBeTruthy();
+    const root = screen.getByRole('group', { name: 'Sorrel, Fox' });
+    expect(within(root).getByText('Yours')).toBeTruthy();
+    const parents = screen.getByRole('list', { name: 'Parents' });
+    const links = within(parents).getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('aria-label'))).toEqual(['Hoot, Owl', 'Frill, Axolotl']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['#/journal/family/5ea15ea1', '#/journal/family/5a0a5a0a']);
+    for (const a of links) expect(within(a).getByText('Yours')).toBeTruthy();
+    // Both parents hatched from wild eggs, so there is no Grandparents row.
+    expect(screen.queryByRole('heading', { name: 'Grandparents' })).toBeNull();
+    expect(screen.queryByText('Hatched from a wild egg.')).toBeNull();
+    expect(screen.getByRole('link', { name: 'All family trees' }).getAttribute('href')).toBe('#/journal/family');
+  });
+
+  it('a wild pet says so', async () => {
+    await m5Coop();
+    await openJournal('#/journal/family/5f0c5f0c');
+    expect(screen.getByRole('heading', { name: "Sorrel's family" })).toBeTruthy();
+    expect(screen.getByText('Hatched from a wild egg.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Parents' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Grandparents' })).toBeNull();
+  });
+
+  it('an ancestor with no known parents shows Unknown', async () => {
+    await m5Coop();
+    // Yarrow's parents: Button (a registry entry with no parents) and a short ID the registry doesn't hold.
+    await runOp((c) => {
+      const id = Object.keys(c.pets).find((k) => c.pets[k]!.pet.name === 'Yarrow')!;
+      const entry = c.pets[id]!;
+      const lineage = [...entry.pet.lineage, { shortId: 'deadbeef', speciesId: 1, name: 'Ghost' }];
+      return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...entry, pet: { ...entry.pet, lineage } } } } };
+    });
+    await openJournal('#/journal/family/be059b51');
+    const parents = screen.getByRole('list', { name: 'Parents' });
+    const button = within(parents).getByRole('link', { name: 'Button, Mossling' });
+    expect(within(button).queryByText('Yours')).toBeNull();
+    // The missing entry is an Unknown card, not a link.
+    const unknown = within(parents).getByRole('img', { name: 'Unknown' });
+    expect(unknown.closest('a')).toBeNull();
+    expect(within(parents).queryByText('Ghost')).toBeNull();
+    // Button's parents aren't known: the Grandparents row shows one Unknown under Button's name.
+    expect(screen.getByRole('heading', { name: 'Grandparents' })).toBeTruthy();
+    const group = screen.getByRole('list', { name: "Button's parents" });
+    expect(within(group).getAllByRole('img', { name: 'Unknown' })).toHaveLength(1);
+    expect(within(group).queryByRole('link')).toBeNull();
+  });
+
+  it('four grandparents sit under their parents, and an unknown species is named so', async () => {
+    await m5Coop();
+    // Sorrel's parents are Umber (Ember × Wib) and Yarrow (Button × Zed, a species this app doesn't know).
+    await runOp((c) => {
+      const byName = (n: string) => Object.keys(c.pets).find((k) => c.pets[k]!.pet.name === n)!;
+      const sorrel = c.pets[byName('Sorrel')]!;
+      const yarrow = c.pets[byName('Yarrow')]!;
+      const pets = {
+        ...c.pets,
+        [sorrel.pet.id]: { ...sorrel, pet: { ...sorrel.pet, lineage: [{ shortId: '504e24fe', speciesId: 14, name: 'Umber' }, { shortId: 'be059b51', speciesId: 5, name: 'Yarrow' }] } },
+        [yarrow.pet.id]: { ...yarrow, pet: { ...yarrow.pet, lineage: [...yarrow.pet.lineage, { shortId: 'abcd0001', speciesId: 99, name: 'Zed' }] } },
+      };
+      const registry = { ...c.registry, abcd0001: { shortId: 'abcd0001', name: 'Zed', speciesId: 99, parents: [] } };
+      return { ok: true, coop: { ...c, pets, registry } };
+    });
+    await openJournal('#/journal/family/5f0c5f0c');
+    const parents = within(screen.getByRole('list', { name: 'Parents' })).getAllByRole('link');
+    expect(parents.map((a) => a.getAttribute('aria-label'))).toEqual(['Umber, Wyrmlotl', 'Yarrow, Slime']);
+    const umber = within(screen.getByRole('list', { name: "Umber's parents" })).getAllByRole('link');
+    expect(umber.map((a) => a.getAttribute('aria-label'))).toEqual(['Ember, Baby Dragon', 'Wib, Axolotl']);
+    const yarrow = within(screen.getByRole('list', { name: "Yarrow's parents" })).getAllByRole('link');
+    expect(yarrow.map((a) => a.getAttribute('aria-label'))).toEqual(['Button, Mossling', 'Zed, Unknown species']);
+    expect(within(yarrow[1]!).getByText('Unknown species')).toBeTruthy();
+  });
+
+  it('tapping a parent re-roots the tree', async () => {
+    await m5Coop();
+    await openJournal('#/journal/family/504e24fe');
+    expect(screen.getByRole('heading', { name: "Umber's family" })).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: 'Ember, Baby Dragon' }));
+    await waitFor(() => expect(location.hash).toBe('#/journal/family/5d4a5d4a'));
+    const heading = screen.getByRole('heading', { name: "Ember's family" });
+    expect(screen.queryByRole('heading', { name: "Umber's family" })).toBeNull();
+    expect(screen.getByText('Hatched from a wild egg.')).toBeTruthy();
+    // Focus moves to the new heading, since the tapped link is gone.
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('an unknown focus shows the not-in-journal text', async () => {
+    await m5Coop();
+    await openJournal('#/journal/family/zzzzzzzz');
+    expect(screen.getByText("This pet isn't in your Journal.")).toBeTruthy();
+    const back = screen.getByRole('link', { name: 'All family trees' });
+    expect(back.getAttribute('href')).toBe('#/journal/family');
+    fireEvent.click(back);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Your pets' })).toBeTruthy());
   });
 
   it('the tab row marks the current tab, and the navbar marks Coop on every journal tab', async () => {

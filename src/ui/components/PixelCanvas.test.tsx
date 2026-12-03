@@ -84,3 +84,21 @@ describe('PixelCanvas pointer', () => {
     expect(calls).toEqual([['down', 20, 15], ['up', 0, 0]]);
   });
 });
+
+describe('PixelCanvas label', () => {
+  it('a named canvas is an image with that name', () => {
+    const { container } = render(<PixelCanvas width={16} height={16} label="Owl baby" draw={() => {}} />);
+    const el = container.querySelector('canvas')!;
+    expect(el.getAttribute('role')).toBe('img');
+    expect(el.getAttribute('aria-label')).toBe('Owl baby');
+    expect(el.hasAttribute('aria-hidden')).toBe(false);
+  });
+
+  it('an empty label makes the canvas decorative: hidden, with no role or name', () => {
+    const { container } = render(<PixelCanvas width={16} height={16} label="" draw={() => {}} />);
+    const el = container.querySelector('canvas')!;
+    expect(el.getAttribute('aria-hidden')).toBe('true');
+    expect(el.hasAttribute('role')).toBe(false);
+    expect(el.hasAttribute('aria-label')).toBe(false);
+  });
+});

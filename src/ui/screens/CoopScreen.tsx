@@ -63,7 +63,12 @@ export function CoopScreen({ c }: { c: CoopState }) {
             {inCoop.length}/{TUNING.coopSlots} pets
           </p>
         </div>
-        <SoundToggle muted={c.settings.muted} />
+        <div class="head-btns">
+          <a href="#/journal" class="pixel-btn notch plain sound-btn" onClick={() => sfx.play('tap')}>
+            Journal
+          </a>
+          <SoundToggle muted={c.settings.muted} />
+        </div>
       </header>
       {needsBackup && (
         <Banner>

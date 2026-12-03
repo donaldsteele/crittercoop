@@ -11,6 +11,7 @@ import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
 import { AdoptScreen } from './screens/AdoptScreen';
 import { CombineScreen } from './screens/CombineScreen';
 import { CoopScreen } from './screens/CoopScreen';
+import { JournalScreen } from './screens/JournalScreen';
 import { NewerSave } from './screens/NewerSave';
 import { Onboarding } from './screens/Onboarding';
 import { MeadowScreen } from './screens/MeadowScreen';
@@ -47,6 +48,7 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'play') return <PlayScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'note') return <NoteScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'combine') return <CombineScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'journal') return <JournalScreen c={c} tab={route.tab} focus={route.focus} />;
   if (route.name === 'spar') return <SparScreen key={route.petId} c={c} petId={route.petId} />;
   return <CoopScreen c={c} />;
 }

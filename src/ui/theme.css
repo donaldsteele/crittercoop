@@ -490,3 +490,59 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .combine-result h3 { font-size: 22px; }
 .combine-back { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
 .combine-back .pixel-btn { padding: 8px 6px; }
+
+/* Journal: the tab row, species tiles and details, recipe rows and trinket lists. */
+.head-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.journal-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.journal-tabs a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--plum);
+  background: var(--cream);
+}
+.journal-tabs a[aria-current='page'] { color: var(--cream); background: var(--plum); }
+.journal-body { display: flex; flex-direction: column; gap: 10px; }
+.journal-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.journal-grid > li { display: flex; min-width: 0; }
+.journal-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 2px;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--plum);
+  background: var(--cream);
+}
+button.journal-tile { cursor: pointer; }
+button.journal-tile[aria-expanded='true'] { background: var(--butter); }
+.journal-tile-name { max-width: 100%; overflow-wrap: anywhere; }
+.pixel-canvas.journal-art { flex: none; width: 48px; height: 48px; }
+.pixel-canvas.journal-art.adult { width: 72px; height: 72px; }
+.journal-details { display: flex; flex-direction: column; gap: 6px; }
+.journal-stages { display: flex; align-items: flex-end; justify-content: center; gap: 12px; }
+.journal-recipes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.journal-recipe { display: flex; align-items: center; gap: 10px; padding: 4px 10px 4px 4px; background: var(--cream); }
+.journal-recipe > div { min-width: 0; }
+.journal-recipe-text { font-weight: 700; overflow-wrap: anywhere; }
+.journal-place { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--cream); }
+.journal-place h3 { display: flex; align-items: center; gap: 8px; }
+.pixel-canvas.journal-icon { flex: none; width: 32px; height: 32px; }
+.journal-trinkets { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin: 0; padding: 0 0 0 40px; list-style: none; font-size: 16px; }
+.journal-trinkets .unfound { color: var(--dusk); }
+/* "Trinkets" fills a 320 px screen's tab at 15px; a size down leaves it room. */
+@media (max-width: 359px) { .journal-tabs a { font-size: 14px; } }

@@ -20,6 +20,7 @@ const STORAGE_TEXT = {
   unavailable: "Can't save in this browser",
   corrupt: "Your saved coop couldn't be read",
   newer: 'Saved by a newer version',
+  outdated: 'Updated in another tab. Reload to keep playing.',
 } as const;
 
 function CoopName({ name }: { name: string }) {

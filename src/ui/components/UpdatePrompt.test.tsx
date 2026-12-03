@@ -33,7 +33,7 @@ describe('UpdatePrompt', () => {
   it('offers a manual Reload when another tab updated', () => {
     sw.updatedElsewhere.value = true;
     render(<UpdatePrompt />);
-    expect(screen.getByText('Critter Coop was updated in another tab.')).toBeTruthy();
+    expect(screen.getByText('Critter Coop was updated in another tab. Reload to keep playing.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
   });
 });

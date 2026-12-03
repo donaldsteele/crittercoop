@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
-import { newCoop, renameCoop, tick } from '../core/coop';
+import { feedPet, newCoop, renameCoop, tick } from '../core/coop';
 import { testEnv } from '../core/env';
 import type { CoopState } from '../core/types';
 import { TUNING } from '../data';
 import { resetSaveStore, saveStore } from '../store/db';
 import { loadSave, writeSave } from '../store/save';
-import { boot, coop, replaceCoop, createCoop, resetState, runOp, runTick, storage } from './state';
+import { boot, coop, replaceCoop, createCoop, freezeForUpdate, resetState, runOp, runTick, storage } from './state';
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -167,5 +167,51 @@ describe('state', () => {
     const r = await replaceCoop({ ...coop.value!, coopName: 'Other' });
     expect(r.ok && r.saved).toBe(false);
     expect(coop.value!.coopName).toBe('Other');
+  });
+  it('an outdated tab neither ticks nor saves', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const env = testEnv(T0, 1);
+      await boot(env);
+      await createCoop('Moon barn');
+      env.advance(TUNING.hatchMs);
+      await runTick(); // hatched and saved
+      const storedRevision = async (): Promise<number> => {
+        const s = await loadSave();
+        return s.status === 'ok' ? s.save.revision : -1;
+      };
+      // Control: a tab that is not outdated saves a quiet tick within a minute.
+      const start = await storedRevision();
+      env.advance(60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(async () => expect(await storedRevision()).toBe(start + 1));
+
+      const rev = await storedRevision();
+      const before = coop.value;
+      const petId = Object.keys(before!.pets)[0]!;
+      freezeForUpdate();
+      freezeForUpdate(); // idempotent
+      expect(storage.value).toBe('outdated');
+      expect(await runOp((c, e) => feedPet(c, petId, 0, e))).toEqual({ ok: false, error: 'outdated' });
+      expect(coop.value).toBe(before);
+      expect(await runTick()).toEqual({ ok: false, error: 'outdated' });
+      expect(await replaceCoop({ ...before!, coopName: 'Other' })).toEqual({ ok: false, error: 'outdated' });
+      expect(await createCoop('Sun barn')).toEqual({ ok: false, error: 'outdated' });
+      expect(coop.value).toBe(before);
+      env.advance(60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(coop.value).toBe(before);
+      expect(await storedRevision()).toBe(rev);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('freezing under a newer save keeps the newer-save block', async () => {
+    const { set } = await import('idb-keyval');
+    await set('save', { schema: 2, revision: 1, savedAt: 1, coop: starterCoop() }, saveStore());
+    await boot(testEnv(T0, 1));
+    freezeForUpdate();
+    expect(storage.value).toBe('newer');
   });
 });

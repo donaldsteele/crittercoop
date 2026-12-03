@@ -12,7 +12,7 @@ import type { SaveFile } from '../../store/save';
 import m5Json from '../../../tests/fixtures/save.m5.json';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, coop, storage, createCoop, onboarding, resetState, runOp, runTick } from '../state';
+import { boot, coop, storage, createCoop, freezeForUpdate, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 const DAY = 86_400_000;
@@ -135,6 +135,20 @@ describe('SettingsScreen restore', () => {
     expect(await screen.findByText("Restored for now, but this device can't save. Back up again soon.")).toBeTruthy();
     expect(coop.value!.coopName).toBe('Other barn');
     expect(screen.queryByText('Backup restored.')).toBeNull();
+  });
+
+  it('an outdated tab says so and restores nothing', async () => {
+    await setup();
+    const before = coop.value;
+    freezeForUpdate();
+    navigate('#/settings');
+    render(<App />);
+    expect(screen.getByText(/^Updated in another tab\. Reload to keep playing\. · Version /)).toBeTruthy();
+    expect(screen.queryByText(/newer Critter Coop/)).toBeNull();
+    paste(backupText({ ...before!, coopName: 'Other barn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText("Couldn't restore that backup. Your coop is unchanged.")).toBeTruthy();
+    expect(coop.value).toBe(before);
   });
 
   it('cancelling the confirmation keeps the coop', async () => {

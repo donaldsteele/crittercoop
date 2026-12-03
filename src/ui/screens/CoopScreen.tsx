@@ -1,71 +1,18 @@
 import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import type { SfxName } from '../../audio/sfx';
-import type { CoopEvent } from '../../core/coop';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
 import { timeLeft } from '../../core/expedition';
 import type { CoopState } from '../../core/types';
-import { FOODS, TUNING } from '../../data';
+import { TUNING } from '../../data';
 import { Banner } from '../components/Banner';
 import { NavBar } from '../components/NavBar';
 import { ReportCard } from '../components/ReportCard';
 import { Scene } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
-import { driftText } from '../growthText';
-import { placeName } from '../questText';
+import { useEventToast } from '../eventToast';
 import { navigate } from '../router';
-import { lastEvents, now, runTick } from '../state';
+import { now, runTick } from '../state';
 import { countdown } from './Onboarding';
-
-const TOAST_MS = 5000;
-/** The last event batch shown, so returning to the Coop doesn't repeat a toast. */
-let shownEvents: CoopEvent[] | null = null;
-
-function eventText(e: CoopEvent, c: CoopState): string {
-  if (e.type === 'treat') return `A treat arrived: ${FOODS.find((f) => f.id === e.foodId)?.name ?? 'a snack'}!`;
-  const name = c.pets[e.petId]?.pet.name ?? 'A pet';
-  if (e.type === 'returned') {
-    if (e.kind === 'search') return `You found ${name}!`;
-    const report = c.reports?.find((r) => r.id === e.reportId);
-    return `${name} is back from ${report ? placeName(report.placeId) : 'a trip'}!`;
-  }
-  if (e.type === 'ran-away') return `${name} ran away and left a note.`;
-  if (e.type === 'grew') return `${name} grew up!`;
-  if (e.type === 'drifted') return driftText(name, e.to);
-  if (e.type === 'hatched') {
-    return e.place === 'meadow' ? `${name} hatched! The coop is full, so they're resting in the Meadow.` : `${name} hatched!`;
-  }
-  return e satisfies never;
-}
-
-/** One sound for a batch of events: the most notable one wins. */
-export function eventSound(events: CoopEvent[]): SfxName {
-  const has = (type: CoopEvent['type']): boolean => events.some((e) => e.type === type);
-  if (has('hatched')) return 'hatch';
-  if (has('grew')) return 'grow';
-  if (has('ran-away')) return 'error';
-  if (has('returned')) return 'return';
-  if (has('drifted')) return 'tap';
-  return 'feed';
-}
-
-/** A short-lived message for new coop events (hatches, treats, returns, runaways, growing up and drift), with a sound. */
-function useToast(c: CoopState): string | null {
-  const events = lastEvents.value;
-  const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => {
-    if (events === shownEvents || events.length === 0) return;
-    shownEvents = events;
-    setMessage(events.map((e) => eventText(e, c)).join(' '));
-    sfx.play(eventSound(events));
-  }, [events]);
-  useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(() => setMessage(null), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [message]);
-  return message;
-}
 
 /**
  * The current time, ticking every second while something is due (`dueAt` is finite), and a game tick as soon as it
@@ -87,7 +34,7 @@ export function useClock(dueAt: number): number {
 
 /** Home: the coop scene with its wandering pets and incubating eggs. */
 export function CoopScreen({ c }: { c: CoopState }) {
-  const toast = useToast(c);
+  const toast = useEventToast(c);
   const inCoop = Object.values(c.pets).filter((e) => e.life.place === 'coop');
   const home = inCoop.filter((e) => petStatus(e) === 'home');
   const notes = inCoop.filter((e) => petStatus(e) === 'ran-away');

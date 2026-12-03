@@ -16,6 +16,10 @@ export const coop = signal<CoopState | null>(null);
  * save can't be read and must be kept as it is. 'newer': a newer version saved it.
  */
 export const storage = signal<'ok' | 'unavailable' | 'corrupt' | 'newer'>('ok');
+/**
+ * Coop events (hatches, growing up, drift, returns, runaways, treats) that no screen has shown yet. Each tick adds its
+ * events; the Coop and pet pages toast them and clear the list, so an event is shown once, wherever the player is.
+ */
 export const lastEvents = signal<CoopEvent[]>([]);
 /** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
 export const onboarding = signal(true);
@@ -137,17 +141,23 @@ export function replaceCoop(next: CoopState): Promise<OpResult<{ saved: boolean 
   });
 }
 
-/** Advance time: needs, hatching, the daily treat. */
-export function runTick(): Promise<OpResult> {
-  if (storage.value === 'newer') return Promise.resolve({ ok: false, error: 'newer' });
-  return applyOp(
-    (c, e) => {
-      const r = tick(c, e);
-      lastEvents.value = r.events;
-      return { ok: true, coop: r.coop };
-    },
-    () => lastEvents.value.length > 0 || env.now() - lastSavedAt >= TICK_SAVE_MS,
-  );
+/** Advance time: needs, hatching, the daily treat. Its events join the unseen ones in lastEvents. */
+export async function runTick(): Promise<OpResult> {
+  if (storage.value === 'newer') return { ok: false, error: 'newer' };
+  // The events of the op's last run: a stale write re-runs it on the reloaded coop, which replaces them.
+  let fresh: CoopEvent[] = [];
+  try {
+    return await applyOp(
+      (c, e) => {
+        const r = tick(c, e);
+        fresh = r.events;
+        return { ok: true, coop: r.coop };
+      },
+      () => fresh.length > 0 || env.now() - lastSavedAt >= TICK_SAVE_MS,
+    );
+  } finally {
+    if (fresh.length > 0) lastEvents.value = [...lastEvents.value, ...fresh];
+  }
 }
 
 function reload(rev: number): Promise<void> {

@@ -26,6 +26,7 @@ import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { TraitCard } from '../components/TraitCard';
 import { REACTION_SOUNDS } from '../careSounds';
+import { useEventToast } from '../eventToast';
 import { growsUpText, stageName } from '../growthText';
 import { PET_CANVASES, feetY, petBase } from '../layout';
 import { exploreRefusalText } from '../questText';
@@ -284,11 +285,17 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   );
 }
 
-/** One pet: needs, care buttons, speech and its trait card. */
+/** One pet: needs, care buttons, speech and its trait card, and a toast for new coop events (growing up, drift...). */
 export function PetScreen({ c, id }: { c: CoopState; id: string }) {
   const stored = c.pets[id];
+  const toast = useEventToast(c);
   return (
     <main class="screen">
+      {toast && (
+        <p class="toast notch" role="status">
+          {toast}
+        </p>
+      )}
       {stored ? (
         <PetView c={c} stored={stored} />
       ) : (

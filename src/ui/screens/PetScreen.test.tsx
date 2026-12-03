@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
+import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
 import type { PetEntry } from '../../core/types';
@@ -8,7 +9,7 @@ import { DRIFT_TRAITS, FOODS, GAMES, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
+import { boot, coop, createCoop, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 const HOUR = 3_600_000;
@@ -224,6 +225,45 @@ describe('PetScreen', () => {
     const { id } = await openPet();
     await edit(id, (e) => ({ ...e, pet: { ...e.pet, coopAgeMs: TUNING.babyToAdultMs } }));
     await waitFor(() => expect(screen.queryByText(/Grows up in about/)).toBeNull());
+  });
+
+  it('growing up while on the pet page toasts there, once', async () => {
+    const { env, id, pet } = await openPet(0);
+    // The hatch toast from before the page opened is shown here and cleared.
+    expect((await screen.findByRole('status')).textContent).toBe(`${pet.name} hatched!`);
+    expect(lastEvents.value).toEqual([]);
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, coopAgeMs: TUNING.babyToAdultMs - 60_000 } }));
+    const play = vi.spyOn(sfx, 'play');
+    env.advance(2 * 60_000);
+    await act(async () => {
+      await runTick();
+    });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(`${pet.name} grew up!`));
+    expect(play).toHaveBeenCalledWith('grow');
+    expect(lastEvents.value).toEqual([]);
+    // Shown once: the Coop does not toast it again.
+    play.mockClear();
+    act(() => navigate('#/'));
+    await screen.findByRole('img', { name: /^The coop/ });
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(play).not.toHaveBeenCalledWith('grow');
+  });
+
+  it('events from a tick on another screen wait for the next Coop or pet page', async () => {
+    const { env, id, pet } = await openPet(0);
+    await screen.findByRole('status'); // the hatch toast
+    await edit(id, (e) => ({ ...e, pet: { ...e.pet, coopAgeMs: TUNING.babyToAdultMs - 60_000 } }));
+    act(() => navigate('#/settings'));
+    await screen.findByRole('heading', { name: /settings/i });
+    env.advance(2 * 60_000);
+    await act(async () => {
+      await runTick();
+      await runTick(); // a second, empty tick does not drop the unseen event
+    });
+    expect(lastEvents.value).toEqual([{ type: 'grew', petId: id }]);
+    act(() => navigate(`#/pet/${id}`));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(`${pet.name} grew up!`));
+    expect(lastEvents.value).toEqual([]);
   });
 
   it('an aloof chip is labelled "Aloof, shaped by care"', async () => {

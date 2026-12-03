@@ -8,7 +8,7 @@ import type { PetEntry } from '../../core/types';
 import { DRIFT_TRAITS, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
-import { eventSound } from './CoopScreen';
+import { eventSound } from '../eventToast';
 import { boot, coop, createCoop, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);

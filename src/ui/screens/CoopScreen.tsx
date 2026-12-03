@@ -30,6 +30,7 @@ function eventText(e: CoopEvent, c: CoopState): string {
   }
   if (e.type === 'ran-away') return `${name} ran away and left a note.`;
   if (e.type === 'grew') return `${name} grew up!`;
+  if (e.type === 'drifted') return `${name} seems a little different lately.`;
   return e.place === 'meadow' ? `${name} hatched! The coop is full, so they're resting in the Meadow.` : `${name} hatched!`;
 }
 

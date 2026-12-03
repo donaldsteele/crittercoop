@@ -154,3 +154,58 @@ describe('isEggReady', () => {
     expect(isEggReady(egg({ incubating: true, hatchAt: T0 + 10 }), T0 + 10)).toBe(true);
   });
 });
+
+describe('neglect for drift', () => {
+  const adult = (e: PetEntry, neglectMs = 0): PetEntry => ({
+    pet: { ...e.pet, stage: 'adult' },
+    life: { ...e.life, drift: { windowStart: 0, neglectMs, pampers: 0, neglectDays: 0, pamperDays: 0 } },
+  });
+
+  it('an adult with a record collects neglect ms exactly', () => {
+    // Hunger 60 at 6/h reaches 0 after 10 h; Fun and Energy stay above 0 for 15 h.
+    const start = adult(entry({ needs: { hunger: 60 } }));
+    const once = advance(start, T0 + 15 * H);
+    expect(Math.abs(once.life.drift!.neglectMs - 5 * H)).toBeLessThanOrEqual(1);
+    let split = start;
+    for (let i = 1; i <= 3600; i++) split = advance(split, T0 + i * 15_000);
+    expect(split.life.updatedAt).toBe(T0 + 15 * H);
+    expect(Math.abs(split.life.drift!.neglectMs - 5 * H)).toBeLessThanOrEqual(1);
+    // careScore behaves exactly as it does without a record.
+    const plain = advance(entry({ needs: { hunger: 60 } }), T0 + 15 * H);
+    expect(once.pet.careScore).toBe(plain.pet.careScore);
+    expect(once.pet.careScore).toBe(-5);
+  });
+
+  it('a pet without a record collects nothing', () => {
+    const out = advance(entry({ needs: { hunger: 0 } }), T0 + 5 * H);
+    expect(out.life.drift).toBeUndefined();
+  });
+
+  it('while asleep only hunger counts as neglect', () => {
+    // Fun at 0 while asleep is not neglect; Energy refills in 5 h (0 to 100 at 20/h), then the pet wakes with Fun at 0.
+    const asleep = adult(entry({ needs: { hunger: 100, fun: 0, energy: 0 }, sleeping: true }));
+    const out = advance(asleep, T0 + 4 * H);
+    expect(out.life.sleeping).toBe(true);
+    expect(out.life.drift!.neglectMs).toBe(0);
+    const woke = advance(asleep, T0 + 7 * H);
+    expect(woke.life.sleeping).toBe(false);
+    expect(Math.abs(woke.life.drift!.neglectMs - 2 * H)).toBeLessThanOrEqual(1);
+    // Hunger 3 at 3/h asleep reaches 0 after 1 h: the next 2 h asleep are neglect.
+    const hungry = advance(adult(entry({ needs: { hunger: 3, fun: 100, energy: 0 }, sleeping: true })), T0 + 3 * H);
+    expect(Math.abs(hungry.life.drift!.neglectMs - 2 * H)).toBeLessThanOrEqual(1);
+  });
+
+  it('awkward fractional rates leave neglect below 1 ms when no need reached 0', () => {
+    // Greedy + lazy: hunger 7.8/h, fun 6/h, energy 2.8/h. Hunger 39 reaches exactly 0 at 5 h.
+    let e = adult(entry({ needs: { hunger: 39 }, traits: [1, 2] }));
+    const steps = [0.7, 1.3, 0.11, 0.89, 1.0 / 3, 1.0 / 7, 0.517];
+    let at = T0;
+    for (const s of steps) {
+      at += s * H;
+      e = advance(e, at);
+    }
+    at = T0 + 5 * H;
+    e = advance(e, at);
+    expect(e.life.drift!.neglectMs).toBeLessThan(1);
+  });
+});

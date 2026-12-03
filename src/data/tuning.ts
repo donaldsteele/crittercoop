@@ -65,7 +65,25 @@ export const TUNING = {
   // Growth (M4)
   babyToAdultMs: 259_200_000,
   growStatBonus: 2,
+  // Trait drift (M4)
+  driftWindowMs: 86_400_000,
+  driftNeglectMs: 43_200_000,
+  driftPamperAt: 80,
+  driftPamperGapMs: 1_800_000,
+  driftPampersPerDay: 8,
+  driftStreakDays: 2,
+  driftChance: 0.5,
+  driftCooldownMs: 259_200_000,
+  driftMaxWindows: 7,
 } as const;
+
+export type DriftKind = 'aloof' | 'clingy';
+
+/** The trait each drift gives (a trait id) and the trait keys it replaces first, in order (M4). */
+export const DRIFT_TRAITS: Record<DriftKind, { id: number; replaces: readonly string[] }> = {
+  aloof: { id: 21, replaces: ['clingy', 'cuddly', 'cheerful', 'gentle', 'chatty', 'playful'] },
+  clingy: { id: 22, replaces: ['aloof', 'shy', 'grumpy', 'proud', 'sneaky', 'brave'] },
+};
 
 export interface PlaceTuning {
   durationMs: number; encounters: number; difficulty: number; eggChance: number; trinketChance: number;

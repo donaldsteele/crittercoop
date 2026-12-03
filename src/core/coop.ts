@@ -8,6 +8,7 @@ import { hash32, hexToBytes } from './hash';
 import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName } from './names';
 import { dayIndex } from './day';
 import { checkRunaways, settleReturns } from './expeditionOps';
+import { settleDrift } from './drift';
 import { growUp } from './growth';
 import { advance, isEggReady } from './needs';
 import { encodeShareCode } from './sharecode';
@@ -20,7 +21,7 @@ import type {
 export type CoopEvent =
   | { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number }
   | { type: 'returned'; petId: PetId; reportId: string; kind: ExpeditionKind } | { type: 'ran-away'; petId: PetId }
-  | { type: 'grew'; petId: PetId };
+  | { type: 'grew'; petId: PetId } | { type: 'drifted'; petId: PetId; from: number; to: number };
 
 const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
 const STARTERS = SPECIES.filter((s) => s.starter);
@@ -88,7 +89,8 @@ export function newCoop(name: string, env: Env): OpResult {
 /**
  * Advance time. Order matters: trips that ended come home first (at their endsAt), then runaways are decided from
  * that settled coop, then every pet catches up to now, then babies with enough Coop time grow up (wherever they are,
- * in pet-ID order), then eggs (including ones just brought home) and the treat.
+ * in pet-ID order), then adults settle trait drift (also in pet-ID order, after every pet has grown, so all `grew`
+ * events come before all `drifted` ones), then eggs (including ones just brought home) and the treat.
  */
 export function tick(coop: CoopState, env: Env): { coop: CoopState; events: CoopEvent[] } {
   const now = env.now();
@@ -102,6 +104,11 @@ export function tick(coop: CoopState, env: Env): { coop: CoopState; events: Coop
     if (!grown.grew) continue;
     pets[id] = grown.entry;
     events.push({ type: 'grew', petId: id });
+  }
+  for (const id of Object.keys(pets).sort()) {
+    const r = settleDrift(pets[id]!, runaways.coop.coopId);
+    pets[id] = r.entry;
+    if (r.change) events.push({ type: 'drifted', ...r.change });
   }
   let next: CoopState = { ...runaways.coop, pets };
 

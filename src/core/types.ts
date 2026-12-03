@@ -28,6 +28,25 @@ export interface PetLife {
   away?: Expedition;
   /** Training use for one UTC day (M3); absent until first used. */
   train?: TrainRecord;
+  /** Care history for trait drift (M4); absent for babies. */
+  drift?: DriftRecord;
+}
+/** Care history for trait drift (M4). Present only for Adults. Coop-time fields are pet.coopAgeMs values. */
+export interface DriftRecord {
+  /** coopAgeMs where the current Coop day began. */
+  windowStart: number;
+  /** ms with any need at 0 since windowStart (may exceed a day after a long gap). */
+  neglectMs: number;
+  /** Counted pampers in the current Coop day. */
+  pampers: number;
+  /** Wall-clock time of the last counted pamper. */
+  lastPamperAt?: number;
+  /** Consecutive neglected Coop days. */
+  neglectDays: number;
+  /** Consecutive pampered Coop days. */
+  pamperDays: number;
+  /** coopAgeMs at the end of the Coop day that drifted. */
+  lastDriftAt?: number;
 }
 /** `day` = UTC day index; `points` = stat points gained that day; `charm` = Charm gained that day; `last` = the last finished game session id. */
 export interface TrainRecord { day: number; points: number; charm: number; last?: string }

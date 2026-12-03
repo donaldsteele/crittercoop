@@ -6,11 +6,13 @@ import {
   adopt, carePet, coopCount, dayIndex, feedPet, makeShare, movePet, newCoop, renameCoop, renamePet, tick,
 } from './coop';
 import { testEnv } from './env';
+import { freshDrift } from './drift';
 import { startExpedition } from './expeditionOps';
 import { shortIdOf } from './generate';
+import { hash32 } from './hash';
 import { decodeShareCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
-import type { CoopState, OpResult, PetId } from './types';
+import type { CoopState, DriftRecord, OpResult, PetEntry, PetId } from './types';
 
 const T0 = Date.UTC(2026, 11, 2, 10, 0, 0);
 const MIN = 60_000;
@@ -573,5 +575,162 @@ describe('growth', () => {
     // The stale-write retry re-runs the op on the coop it loaded, so it comes out the same.
     const retry = tick(home.coop, env);
     expect(retry.coop.pets[petId]).toEqual(once.coop.pets[petId]);
+  });
+});
+
+describe('drift', () => {
+  const H = 3_600_000;
+  const ADULT = TUNING.babyToAdultMs;
+  const ALOOF = 21;
+  type Ticked = ReturnType<typeof tick>;
+  const drifted = (events: Ticked['events']) => events.filter((e) => e.type === 'drifted');
+  const coopIdOf = (i: number): string => (hash32('test-coop', i) >>> 0).toString(16).padStart(8, '0');
+
+  /** The coop's pet made a fresh adult, with Coop time just past growing up and no drift record yet. */
+  function asAdult(coop: CoopState, petId: PetId): CoopState {
+    const e = coop.pets[petId]!;
+    return { ...coop, pets: { ...coop.pets, [petId]: { ...e, pet: { ...e.pet, stage: 'adult', coopAgeMs: ADULT } } } };
+  }
+
+  /**
+   * A grown adult that gets one pat every 24 h and nothing else: cared for, so it never runs away, but its bowl stays
+   * empty and Fun is back at 0 within 2 h. `before[d]` is the coop going into day d's tick.
+   */
+  function emptyBowls(seed: number, days: number) {
+    const { coop, env, petId } = hatchedCoop(seed);
+    const first = tick(asAdult(coop, petId), env);
+    expect(first.coop.pets[petId]!.life.drift).toEqual(freshDrift(ADULT));
+    let c = first.coop;
+    const before: CoopState[] = [];
+    const ticks: Ticked[] = [];
+    for (let d = 0; d < days; d++) {
+      before.push(c);
+      env.advance(DAY);
+      const t = tick(c, env);
+      ticks.push(t);
+      c = ok(carePet(t.coop, petId, 'pat', env));
+    }
+    return { env, petId, before, ticks, traits: coop.pets[petId]!.pet.genes.traits };
+  }
+
+  it('days with empty bowls can make an adult aloof', () => {
+    let found = false;
+    for (let seed = 1; seed <= 30 && !found; seed++) {
+      const run = emptyBowls(seed, 6);
+      expect(run.ticks.every((t) => !t.events.some((e) => e.type === 'ran-away'))).toBe(true);
+      const at = run.ticks.findIndex((t) => drifted(t.events).length > 0);
+      if (at < 0) continue;
+      found = true;
+      // Day 0 starts with full needs, so the first neglected days are 1 and 2: the earliest roll is on day 2.
+      expect(at).toBeGreaterThanOrEqual(2);
+      const pet = run.ticks[at]!.coop.pets[run.petId]!;
+      const slot = pet.pet.genes.traits.indexOf(ALOOF);
+      expect(slot).toBeGreaterThanOrEqual(0);
+      expect(drifted(run.ticks[at]!.events)).toEqual([
+        { type: 'drifted', petId: run.petId, from: run.traits[slot], to: ALOOF },
+      ]);
+      expect(pet.life.drift!.lastDriftAt).toBe(pet.pet.coopAgeMs);
+      expect(run.ticks.flatMap((t) => drifted(t.events))).toHaveLength(1);
+    }
+    expect(found).toBe(true);
+  });
+
+  it('a retried or second-tab tick drifts the same way, whatever the env seed or a later now in the same day', () => {
+    let checked = false;
+    for (let seed = 1; seed <= 30 && !checked; seed++) {
+      const run = emptyBowls(seed, 6);
+      const at = run.ticks.findIndex((t) => drifted(t.events).length > 0);
+      if (at < 0) continue;
+      checked = true;
+      const now = run.env.now() - (5 - at) * DAY;
+      const a = tick(run.before[at]!, testEnv(now, 999));
+      const b = tick(run.before[at]!, testEnv(now + 7 * H, 123_456));
+      expect(drifted(a.events)).toEqual(drifted(run.ticks[at]!.events));
+      expect(drifted(b.events)).toEqual(drifted(a.events));
+      const [pa, pb] = [a.coop.pets[run.petId]!, b.coop.pets[run.petId]!];
+      expect(pb.pet.genes).toEqual(pa.pet.genes);
+      const judged = ({ neglectMs: _n, ...rest }: DriftRecord) => rest;
+      expect(judged(pb.life.drift!)).toEqual(judged(pa.life.drift!));
+    }
+    expect(checked).toBe(true);
+  });
+
+  it('a Meadow adult never drifts', () => {
+    const { coop, env, petId } = hatchedCoop(60);
+    const first = tick(asAdult(coop, petId), env);
+    let c = ok(movePet(first.coop, petId, 'meadow', env));
+    for (let d = 0; d < 10; d++) {
+      env.advance(DAY);
+      const t = tick(c, env);
+      expect(drifted(t.events)).toEqual([]);
+      c = t.coop;
+    }
+    expect(c.pets[petId]!.life.drift).toEqual(freshDrift(ADULT));
+  });
+
+  it('growing up creates the record on the same tick', () => {
+    const { coop, env, petId } = hatchedCoop(61);
+    let c = coop;
+    for (let i = 0; i < 6; i++) {
+      env.advance(12 * H);
+      const t = tick(c, env);
+      const e = t.coop.pets[petId]!;
+      const grew = t.events.some((ev) => ev.type === 'grew');
+      expect(e.life.drift === undefined).toBe(e.pet.stage === 'baby');
+      if (grew) expect(e.life.drift).toEqual(freshDrift(ADULT));
+      c = ok(feedPet(t.coop, petId, BASIC_FOOD_ID, env));
+    }
+    expect(c.pets[petId]!.pet.stage).toBe('adult');
+  });
+
+  /** save.v1.json's two pets, brought up to its savedAt, with `over` applied to each (keyed by sorted position). */
+  function savedPair(over: [(e: PetEntry) => PetEntry, (e: PetEntry) => PetEntry]) {
+    const save = migrate(structuredClone(saveV1));
+    const ids = Object.keys(save.coop.pets).sort();
+    const pets: CoopState['pets'] = {};
+    // Stored in reverse order, so insertion order is not pet-ID order.
+    for (const [k, id] of [...ids.entries()].reverse()) {
+      const e = save.coop.pets[id]!;
+      const at = { ...e, life: { ...e.life, updatedAt: save.savedAt, lastCareAt: save.savedAt } };
+      pets[id] = over[k]!(at);
+    }
+    return { coop: { ...save.coop, pets }, ids, now: save.savedAt };
+  }
+
+  /** An adult whose second neglected day closes on the next tick, so it rolls for aloof. */
+  const aboutToRoll = (e: PetEntry): PetEntry => ({
+    pet: { ...e.pet, stage: 'adult', coopAgeMs: ADULT + 2 * DAY },
+    life: {
+      ...e.life,
+      drift: { ...freshDrift(ADULT + DAY), neglectMs: DAY, neglectDays: 1 },
+    },
+  });
+  const dueToGrow = (e: PetEntry): PetEntry => ({ ...e, pet: { ...e.pet, coopAgeMs: 100 * H } });
+
+  it('every grew event comes before every drifted event, each in pet-ID order', () => {
+    const { coop, ids, now } = savedPair([aboutToRoll, dueToGrow]);
+    let found = false;
+    for (let i = 0; i < 40 && !found; i++) {
+      const r = tick({ ...coop, coopId: coopIdOf(i) }, testEnv(now, 1));
+      const ev = r.events.filter((e) => e.type === 'grew' || e.type === 'drifted');
+      if (drifted(ev).length === 0) continue;
+      found = true;
+      expect(ev.map((e) => [e.type, e.petId])).toEqual([['grew', ids[1]], ['drifted', ids[0]]]);
+      // The pet that just grew gets a fresh record, so it cannot drift on the same tick.
+      expect(r.coop.pets[ids[1]!]!.life.drift).toEqual(freshDrift(100 * H));
+    }
+    expect(found).toBe(true);
+  });
+
+  it('drifted events come in pet-ID order, whatever order the pets were stored in', () => {
+    const { coop, ids, now } = savedPair([aboutToRoll, aboutToRoll]);
+    let found = false;
+    for (let i = 0; i < 80 && !found; i++) {
+      const r = tick({ ...coop, coopId: coopIdOf(i) }, testEnv(now, 1));
+      if (drifted(r.events).length < 2) continue;
+      found = true;
+      expect(drifted(r.events).map((e) => e.petId)).toEqual(ids);
+    }
+    expect(found).toBe(true);
   });
 });

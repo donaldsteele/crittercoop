@@ -52,7 +52,7 @@ function registerPet(registry: Record<string, RegistryEntry>, pet: Pet): Record<
   return registerRef(next, refOf(pet), pet.lineage.map((p) => p.shortId));
 }
 
-function withEntry(coop: CoopState, entry: PetEntry): CoopState {
+export function withEntry(coop: CoopState, entry: PetEntry): CoopState {
   return { ...coop, pets: { ...coop.pets, [entry.pet.id]: entry } };
 }
 

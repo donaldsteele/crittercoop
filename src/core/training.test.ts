@@ -78,6 +78,16 @@ describe('trainCharm', () => {
     expect(next.entry.life.train).toEqual({ day: 11, points: 0, charm: 1 });
   });
 
+  it('trainCharm on a backward clock keeps today\'s use', () => {
+    const e = entry({ charm: 30 }, { day: 10, points: 3, charm: 2 });
+    const r = trainCharm(e, D10 - DAY);
+    expect(r.gained).toBe(0);
+    expect(r.entry).toEqual(e);
+    const one = trainCharm(entry({ charm: 30 }, { day: 10, points: 3, charm: 1 }), D10 - DAY);
+    expect(one.gained).toBe(1);
+    expect(one.entry.life.train).toEqual({ day: 10, points: 3, charm: 2 });
+  });
+
   it('trainCharm stops at the cap, and never touches lastCareAt', () => {
     const e = entry({ charm: TUNING.statTrainCap });
     const r = trainCharm(e, D10);

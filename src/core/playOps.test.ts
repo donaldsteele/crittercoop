@@ -202,6 +202,15 @@ describe('finishGame', () => {
     expect(finishGame(coop, 'ffffffffffff', match(TIER2), env)).toEqual({ ok: false, error: 'no-pet' });
   });
 
+  it('a finished game counts as care even when every need is already at its clamp', () => {
+    const { coop, env, petId, now } = setup({ needs: { hunger: 0, fun: 100, energy: 0 } });
+    const r = ok(finishGame(coop, petId, match(TIER2), env));
+    const e = r.coop.pets[petId]!;
+    expect(e.life.needs).toEqual({ hunger: 0, fun: 100, energy: 0 });
+    expect(e.life.lastCareAt).toBe(now);
+    expect(r.outcome).toMatchObject({ fun: 0, gained: 3, repeat: false });
+  });
+
   it('a tired pet still finishes the game it started', () => {
     const { coop, env, petId } = setup({ needs: { hunger: 50, fun: 40, energy: 5 } });
     const r = ok(finishGame(coop, petId, match(TIER2), env));

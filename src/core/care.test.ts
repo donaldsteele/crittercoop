@@ -120,6 +120,16 @@ describe('playGame', () => {
     expect(r.entry.life.lastCareAt).toBe(T0);
     expect(r.entry.pet.careScore).toBe(1);
   });
+  it('playGame at the clamps still counts as care', () => {
+    const e = entry({ needs: { hunger: 0, fun: 100, energy: 0 } });
+    const r = playGame(e, T0, { fun: 20, energy: -12, hunger: -6 });
+    expect(r.changed).toBe(true);
+    expect(r.reaction).toBe('happy');
+    expect(r.entry.life.needs).toEqual({ hunger: 0, fun: 100, energy: 0 });
+    expect(r.entry.life.lastCareAt).toBe(T0);
+    expect(r.entry.pet.careScore).toBe(0); // Fun was not below 50
+    expect(r.funBefore).toBe(100);
+  });
   it('playGame applies decay first on a stale entry', () => {
     const r = playGame(entry({ needs: { hunger: 50, fun: 60, energy: 80 } }), T0 + 2 * H, { fun: 20, energy: -12, hunger: -6 });
     expect(r.entry.life.needs).toEqual({ hunger: 50 - 12 - 6, fun: 60 - 10 + 20, energy: 80 - 8 - 12 });

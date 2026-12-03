@@ -1,10 +1,11 @@
 import { GAME_INFO, TUNING, gameKeyOf } from '../data';
 import type { StatKey } from '../data/stories';
 import { playGame } from './care';
+import { withEntry } from './coop';
 import type { Env } from './env';
 import { gameTier, playEffects } from './games/common';
 import type { GameResult } from './games/common';
-import { advance, readiness } from './needs';
+import { readiness } from './needs';
 import { todayRecord, trainStat, trainingLeft } from './training';
 import type { ActivityRefusal, CoopState, OpResult, PetEntry, PetId } from './types';
 
@@ -20,10 +21,6 @@ export interface PlayOutcome {
 
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 const SESSION_ID = /^[0-9a-f]{12}$/;
-
-function withEntry(coop: CoopState, entry: PetEntry): CoopState {
-  return { ...coop, pets: { ...coop.pets, [entry.pet.id]: entry } };
-}
 
 export function canPlay(coop: CoopState, petId: PetId, now: number): { ok: true } | { ok: false; reason: PlayRefusal } {
   return readiness(coop.pets[petId], now, TUNING.playMinEnergy);
@@ -66,7 +63,6 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
   const energyDelta = -Math.round(TUNING.gameEnergy * fx.energyMul);
   const hungerDelta = -TUNING.gameHunger;
 
-  const funBefore = advance(entry, now).life.needs.fun;
   const r = playGame(entry, now, { fun: funDelta, energy: energyDelta, hunger: hungerDelta });
 
   const points = score === 0 ? 0 : 1 + tier;
@@ -79,7 +75,7 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
   const train = { ...rec, points: rec.points + gained, last: sessionId };
   const next: PetEntry = { pet: trained.pet, life: { ...r.entry.life, train } };
   const outcome: PlayOutcome = {
-    stat, points, gained, limit, fun: next.life.needs.fun - funBefore, favourite: fav, gaveUp, repeat: false,
+    stat, points, gained, limit, fun: next.life.needs.fun - r.funBefore, favourite: fav, gaveUp, repeat: false,
     trainingLeft: Math.max(0, TUNING.trainPointsPerDay - train.points),
   };
   return { ok: true, coop: withEntry(coop, next), outcome };

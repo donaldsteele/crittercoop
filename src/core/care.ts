@@ -68,13 +68,19 @@ export function playBall(entry: PetEntry, now: number): CareResult {
   );
 }
 
-/** A finished mini-game: needs move by `delta` (energy and hunger deltas are negative), clamped, as care for Fun. */
-export function playGame(entry: PetEntry, now: number, delta: Needs): CareResult {
+/**
+ * A finished mini-game: needs move by `delta` (energy and hunger deltas are negative), clamped, as care for Fun.
+ * A finished game always counts as care, even when every need was already at its clamp. `funBefore` is the Fun of
+ * the entry advanced to `now`, the baseline for the Fun actually gained.
+ */
+export function playGame(entry: PetEntry, now: number, delta: Needs): CareResult & { funBefore: number } {
   const e = advance(entry, now);
   const n = e.life.needs;
-  return applyCare(
+  const r = applyCare(
     e, now, { hunger: n.hunger + delta.hunger, fun: n.fun + delta.fun, energy: n.energy + delta.energy }, 'fun', 'happy',
   );
+  const cared = r.changed ? r.entry : { ...e, life: { ...e.life, lastCareAt: now } };
+  return { entry: cared, reaction: 'happy', changed: true, funBefore: n.fun };
 }
 
 export function toggleRest(entry: PetEntry, now: number): CareResult {

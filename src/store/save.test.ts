@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import fixtureJson from '../../tests/fixtures/save.v1.json';
 import m2Json from '../../tests/fixtures/save.m2.json';
+import m3Json from '../../tests/fixtures/save.m3.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import type { CoopState } from '../core/types';
@@ -131,6 +132,11 @@ describe('save', () => {
     expect(migrate(m2)).toEqual(m2);
   });
 
+  it('the M3 save fixture loads unchanged', () => {
+    const m3: unknown = JSON.parse(JSON.stringify(m3Json));
+    expect(migrate(m3)).toEqual(m3);
+  });
+
   it('migrate keeps M2 data that is already there', () => {
     const m2 = JSON.parse(JSON.stringify(m2Json)) as SaveFile;
     const kept = migrate(JSON.parse(JSON.stringify(m2)));
@@ -158,6 +164,13 @@ describe('migrate validates every field', () => {
   const broken = (change: (s: Raw) => void): Raw => {
     const s = JSON.parse(JSON.stringify(fixtureJson)) as Raw;
     change(s);
+    return s;
+  };
+  /** A deep copy of the M3 fixture, whose pets carry (or lack) a train record. */
+  const brokenM3 = (change: (train: Raw) => unknown): Raw => {
+    const s = JSON.parse(JSON.stringify(m3Json)) as Raw;
+    const trained = Object.values(s.coop.pets as Record<string, Raw>).find((e) => e.life.train !== undefined)!;
+    trained.life.train = change(trained.life.train);
     return s;
   };
   const firstPet = (s: Raw): Raw => Object.values(s.coop.pets as Record<string, Raw>)[0]!;
@@ -222,6 +235,23 @@ describe('migrate validates every field', () => {
     ['coopName not a string', (s) => { s.coop.coopName = null; }],
     ['savedAt not finite', (s) => { s.savedAt = null; }],
   ];
+
+  const m3cases: [string, (train: Raw) => unknown][] = [
+    ['train day -1', (t) => ({ ...t, day: -1 })],
+    ["train points 'x'", (t) => ({ ...t, points: 'x' })],
+    ['train charm 1.5', (t) => ({ ...t, charm: 1.5 })],
+    ["train last 'zz'", (t) => ({ ...t, last: 'zz' })],
+    ['train is an array', () => []],
+  ];
+
+  it.each(m3cases)('M3: %s is invalid', (_name, change) => {
+    expect(() => migrate(brokenM3(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it('M3: a well-formed train, with or without last, is accepted', () => {
+    expect(() => migrate(brokenM3((t) => ({ day: t.day, points: 0, charm: 0 })))).not.toThrow();
+    expect(() => migrate(brokenM3((t) => t))).not.toThrow();
+  });
 
   it.each(m2cases)('M2: %s is invalid', (_name, change) => {
     const s = JSON.parse(JSON.stringify(m2Json)) as Raw;

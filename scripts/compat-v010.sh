@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Runs v0.1.0's own decoder against the M2 code fixtures: new-species codes must come back as
-# 'unknown-content' ("This pet needs a newer Critter Coop"), never a crash or a misread.
+# Runs v0.1.0's own code against the M2 and M3 fixtures: new-species codes must come back as
+# 'unknown-content' ("This pet needs a newer Critter Coop"), never a crash or a misread, and an M3 save
+# (pets with a training record) must restore. Runs every tests/compat/*.compat.ts.
 # Needs the v0.1.0 tag (CI checks out with fetch-depth: 0).
 set -euo pipefail
 
@@ -11,13 +12,15 @@ trap cleanup EXIT
 
 git -C "$root" worktree add --detach "$tmp" v0.1.0
 mkdir -p "$tmp/tests/fixtures"
-cp "$root"/tests/fixtures/sharecodes.m2.json "$root"/tests/fixtures/spar.m2.json "$tmp/tests/fixtures/"
-# The compat file lives in tests/compat/ (typechecked there); here it becomes src/compat.test.ts, so
+cp "$root"/tests/fixtures/sharecodes.m2.json "$root"/tests/fixtures/spar.m2.json "$root"/tests/fixtures/save.m3.json "$tmp/tests/fixtures/"
+# The compat files live in tests/compat/ (typechecked there); here each becomes src/compat-<name>.test.ts, so
 # its relative imports are rewritten to match.
-sed -e "s#'../../src/#'./#" -e "s#'../fixtures/#'../tests/fixtures/#" \
-  "$root/tests/compat/v010-reads-m2.compat.ts" > "$tmp/src/compat.test.ts"
-grep -q "'./core/sharecode'" "$tmp/src/compat.test.ts"
+for f in "$root"/tests/compat/*.compat.ts; do
+  out="$tmp/src/compat-$(basename "$f" .compat.ts).test.ts"
+  sed -e "s#'../../src/#'./#" -e "s#'../fixtures/#'../tests/fixtures/#" "$f" > "$out"
+  grep -q "'\./" "$out"
+done
 
 cd "$tmp"
 npm ci --no-audit --prefer-offline
-npx vitest run src/compat.test.ts
+npx vitest run src/compat-*.test.ts

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import saveV1 from '../../tests/fixtures/save.v1.json';
 import { BASIC_FOOD_ID, FOODS, TUNING } from '../data';
+import { migrate } from '../store/save';
 import {
   adopt, carePet, coopCount, dayIndex, feedPet, makeShare, movePet, newCoop, renameCoop, renamePet, tick,
 } from './coop';
 import { testEnv } from './env';
+import { startExpedition } from './expeditionOps';
 import { shortIdOf } from './generate';
 import { decodeShareCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
@@ -397,5 +400,162 @@ describe('renaming and days', () => {
     expect(dayIndex(0)).toBe(0);
     expect(dayIndex(DAY - 1)).toBe(0);
     expect(dayIndex(DAY)).toBe(1);
+  });
+});
+
+describe('growth', () => {
+  const H = 3_600_000;
+  const ADULT = TUNING.babyToAdultMs;
+  type Ticked = ReturnType<typeof tick>;
+  const grewIds = (events: Ticked['events']): string[] =>
+    events.flatMap((e) => (e.type === 'grew' ? [e.petId] : []));
+
+  /** Tick every 12 h with a chow feed after each tick, so the pet never runs away. Returns each step's tick. */
+  function homeSteps(start: CoopState, env: ReturnType<typeof testEnv>, petId: PetId, steps: number) {
+    let coop = start;
+    const ticks: Ticked[] = [];
+    for (let i = 0; i < steps; i++) {
+      env.advance(12 * H);
+      const t = tick(coop, env);
+      ticks.push(t);
+      coop = ok(feedPet(t.coop, petId, BASIC_FOOD_ID, env));
+    }
+    return { coop, ticks };
+  }
+
+  it('a hatched pet grows after 72 h at home, with a grew event', () => {
+    const { coop, env, petId } = hatchedCoop(40);
+    const before = coop.pets[petId]!.pet;
+    const { coop: after, ticks } = homeSteps(coop, env, petId, 8);
+    const grewAt = ticks.map((t) => grewIds(t.events));
+    expect(grewAt).toEqual([[], [], [], [], [], [petId], [], []]);
+    const atGrowth = ticks[5]!.coop.pets[petId]!.pet;
+    expect(atGrowth.coopAgeMs).toBe(ADULT);
+    expect(ticks[4]!.coop.pets[petId]!.pet.stage).toBe('baby');
+    expect(atGrowth.stage).toBe('adult');
+    const bonus = TUNING.growStatBonus;
+    expect(atGrowth.stats).toEqual({
+      brawn: before.stats.brawn + bonus, speed: before.stats.speed + bonus,
+      wits: before.stats.wits + bonus, charm: before.stats.charm + bonus,
+    });
+    expect(after.pets[petId]!.pet.stats).toEqual(atGrowth.stats);
+  });
+
+  it('Meadow time does not count', () => {
+    const { coop, env, petId } = hatchedCoop(41);
+    const home = homeSteps(coop, env, petId, 4);
+    expect(home.coop.pets[petId]!.pet.coopAgeMs).toBe(48 * H);
+    const resting = ok(movePet(home.coop, petId, 'meadow', env));
+    env.advance(48 * H);
+    const meadow = tick(resting, env);
+    expect(grewIds(meadow.events)).toEqual([]);
+    expect(meadow.coop.pets[petId]!.pet.stage).toBe('baby');
+    expect(meadow.coop.pets[petId]!.pet.coopAgeMs).toBe(48 * H);
+    const back = ok(movePet(meadow.coop, petId, 'coop', env));
+    const again = homeSteps(back, env, petId, 2);
+    expect(again.ticks.map((t) => grewIds(t.events))).toEqual([[], [petId]]);
+    expect(again.coop.pets[petId]!.pet.stage).toBe('adult');
+  });
+
+  it('trip time counts', () => {
+    const { coop, env, petId } = hatchedCoop(42);
+    // A 3 h trip at once, then a 1.5 h trip after the first 12 h step.
+    const first = startExpedition(coop, petId, 3, env);
+    if (!first.ok) throw new Error(first.error);
+    let c = first.coop;
+    const ticks: Ticked[] = [];
+    for (let i = 0; i < 6; i++) {
+      env.advance(12 * H);
+      const t = tick(c, env);
+      ticks.push(t);
+      c = ok(feedPet(t.coop, petId, BASIC_FOOD_ID, env));
+      if (i === 0) {
+        const second = startExpedition(c, petId, 2, env);
+        if (!second.ok) throw new Error(second.error);
+        c = second.coop;
+      }
+    }
+    expect(ticks.map((t) => t.events.filter((e) => e.type === 'returned').length)).toEqual([1, 1, 0, 0, 0, 0]);
+    expect(ticks.map((t) => grewIds(t.events))).toEqual([[], [], [], [], [], [petId]]);
+    expect(ticks[5]!.coop.pets[petId]!.pet.coopAgeMs).toBe(ADULT);
+  });
+
+  it('a pet away on a trip grows on time', () => {
+    const { coop, env, petId } = hatchedCoop(43);
+    const home = homeSteps(coop, env, petId, 5);
+    env.advance(11 * H);
+    const fed = ok(feedPet(tick(home.coop, env).coop, petId, BASIC_FOOD_ID, env));
+    const e = fed.pets[petId]!;
+    const rested = { ...fed, pets: { ...fed.pets, [petId]: { ...e, life: { ...e.life, needs: { ...e.life.needs, energy: 100 } } } } };
+    const trip = startExpedition(rested, petId, 3, env);
+    if (!trip.ok) throw new Error(trip.error);
+    env.advance(H);
+    const t = tick(trip.coop, env);
+    expect(grewIds(t.events)).toEqual([petId]);
+    expect(t.coop.pets[petId]!.life.away).toBeDefined();
+    expect(t.coop.pets[petId]!.pet.stage).toBe('adult');
+  });
+
+  it('a v0.1.0 pet with 100 h of Coop time grows on the first tick', () => {
+    const save = migrate(structuredClone(saveV1));
+    const ids = Object.keys(save.coop.pets).sort();
+    const [old, young] = [ids[0]!, ids[1]!];
+    const oldEntry = save.coop.pets[old]!;
+    save.coop.pets[old] = { ...oldEntry, pet: { ...oldEntry.pet, coopAgeMs: 100 * H } };
+    expect(save.coop.pets[young]!.pet.coopAgeMs).toBe(0);
+    const env = testEnv(save.savedAt, 1);
+    const r = tick(save.coop, env);
+    expect(grewIds(r.events)).toEqual([old]);
+    for (const [id, e] of Object.entries(r.coop.pets)) {
+      expect(e.pet.stage).toBe(e.pet.coopAgeMs >= ADULT ? 'adult' : 'baby');
+      expect(e.pet.stage).toBe(id === old ? 'adult' : 'baby');
+    }
+    const s = oldEntry.pet.stats;
+    const b = TUNING.growStatBonus;
+    expect(r.coop.pets[old]!.pet.stats).toEqual({ brawn: s.brawn + b, speed: s.speed + b, wits: s.wits + b, charm: s.charm + b });
+  });
+
+  it('grew events come in pet-ID order, whatever order the pets were stored in', () => {
+    const save = migrate(structuredClone(saveV1));
+    const ids = Object.keys(save.coop.pets).sort();
+    const pets: CoopState['pets'] = {};
+    for (const id of [...ids].reverse()) {
+      const e = save.coop.pets[id]!;
+      pets[id] = { ...e, pet: { ...e.pet, coopAgeMs: 100 * H } };
+    }
+    const r = tick({ ...save.coop, pets }, testEnv(save.savedAt, 1));
+    expect(grewIds(r.events)).toEqual(ids);
+    expect(r.events.filter((e) => e.type === 'grew')).toHaveLength(ids.length);
+  });
+
+  it('a copy adopted into the Meadow with 80 h of Coop time grows on the next tick', () => {
+    const env = testEnv(T0, 44);
+    let coop = ok(newCoop('Coop', env));
+    for (let i = 0; i < 4; i++) coop = ok(adopt(coop, donor(500 + i, 'copy'), env));
+    const p = donor(510, 'copy');
+    const old = { ...p, pet: { ...p.pet, coopAgeMs: 80 * H } };
+    const r = adopt(coop, old, env);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.placed).toBe('meadow');
+    expect(r.coop.pets[p.pet.id]!.pet.stage).toBe('baby');
+    env.advance(MIN);
+    const t = tick(r.coop, env);
+    expect(grewIds(t.events)).toEqual([p.pet.id]);
+    expect(t.coop.pets[p.pet.id]!.pet.stage).toBe('adult');
+    expect(t.coop.pets[p.pet.id]!.life.place).toBe('meadow');
+  });
+
+  it('tick twice at the same now grows once', () => {
+    const { coop, env, petId } = hatchedCoop(45);
+    const home = homeSteps(coop, env, petId, 5);
+    env.advance(12 * H);
+    const once = tick(home.coop, env);
+    expect(grewIds(once.events)).toEqual([petId]);
+    const twice = tick(once.coop, env);
+    expect(grewIds(twice.events)).toEqual([]);
+    expect(twice.coop.pets[petId]).toEqual(once.coop.pets[petId]);
+    // The stale-write retry re-runs the op on the coop it loaded, so it comes out the same.
+    const retry = tick(home.coop, env);
+    expect(retry.coop.pets[petId]).toEqual(once.coop.pets[petId]);
   });
 });

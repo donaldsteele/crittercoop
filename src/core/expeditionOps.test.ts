@@ -460,7 +460,8 @@ describe('runaways', () => {
     to(env, exp.endsAt + RUN - 1);
     const r1 = tick(c, env);
     c = r1.coop;
-    expect(tripTypes(r1.events)).toEqual(['returned']);
+    // 72 h of Coop time since `rested` reset the clock at 70 h: it grows up on the same tick it comes home.
+    expect(tripTypes(r1.events)).toEqual(['returned', 'grew']);
     expect(lifeOf(c, petId).ranAwayAt).toBeUndefined();
     to(env, exp.endsAt + RUN + MIN);
     const r2 = tick(c, env);
@@ -549,7 +550,10 @@ describe('startSearch', () => {
     expect('away' in life).toBe(false);
     expect(life.needs).toEqual({ hunger: 60, fun: 60, energy: 60 });
     expect(life.lastCareAt).toBe(exp.endsAt);
-    expect(r.events).toEqual([{ type: 'returned', petId, reportId: exp.id, kind: 'search' }]);
+    // It ran away at exactly 72 h of Coop time, so it grows up as soon as it is found, not while it was gone.
+    expect(r.coop.pets[petId]!.pet.stage).toBe('adult');
+    expect(searching.pets[petId]!.pet.stage).toBe('baby');
+    expect(r.events).toEqual([{ type: 'returned', petId, reportId: exp.id, kind: 'search' }, { type: 'grew', petId }]);
     expect(unseenReports(r.coop).map((x) => x.kind)).toEqual(['search']);
     expect(petStatus(r.coop.pets[petId]!)).toBe('home');
     // Home again, with a fresh runaway clock from endsAt.

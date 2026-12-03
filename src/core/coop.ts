@@ -8,6 +8,7 @@ import { hash32, hexToBytes } from './hash';
 import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName } from './names';
 import { dayIndex } from './day';
 import { checkRunaways, settleReturns } from './expeditionOps';
+import { growUp } from './growth';
 import { advance, isEggReady } from './needs';
 import { encodeShareCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
@@ -18,7 +19,8 @@ import type {
 
 export type CoopEvent =
   | { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number }
-  | { type: 'returned'; petId: PetId; reportId: string; kind: ExpeditionKind } | { type: 'ran-away'; petId: PetId };
+  | { type: 'returned'; petId: PetId; reportId: string; kind: ExpeditionKind } | { type: 'ran-away'; petId: PetId }
+  | { type: 'grew'; petId: PetId };
 
 const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
 const STARTERS = SPECIES.filter((s) => s.starter);
@@ -85,7 +87,8 @@ export function newCoop(name: string, env: Env): OpResult {
 
 /**
  * Advance time. Order matters: trips that ended come home first (at their endsAt), then runaways are decided from
- * that settled coop, then every pet catches up to now, then eggs (including ones just brought home) and the treat.
+ * that settled coop, then every pet catches up to now, then babies with enough Coop time grow up (wherever they are,
+ * in pet-ID order), then eggs (including ones just brought home) and the treat.
  */
 export function tick(coop: CoopState, env: Env): { coop: CoopState; events: CoopEvent[] } {
   const now = env.now();
@@ -94,6 +97,12 @@ export function tick(coop: CoopState, env: Env): { coop: CoopState; events: Coop
   const events: CoopEvent[] = [...settled.events, ...runaways.events];
   const pets: Record<PetId, PetEntry> = {};
   for (const [id, entry] of Object.entries(runaways.coop.pets)) pets[id] = advance(entry, now);
+  for (const id of Object.keys(pets).sort()) {
+    const grown = growUp(pets[id]!);
+    if (!grown.grew) continue;
+    pets[id] = grown.entry;
+    events.push({ type: 'grew', petId: id });
+  }
   let next: CoopState = { ...runaways.coop, pets };
 
   const waiting: Egg[] = [];

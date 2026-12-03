@@ -62,8 +62,9 @@ export const TUNING = {
   sparRewardsPerDay: 3,
   rivalsMax: 12,
   sparSeenMax: 50,
-  // M4 (unused in M1)
+  // Growth (M4)
   babyToAdultMs: 259_200_000,
+  growStatBonus: 2,
 } as const;
 
 export interface PlaceTuning {

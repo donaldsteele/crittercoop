@@ -144,7 +144,7 @@ export function adopt(
     if (coop.pets[p.pet.id] || own) return fail('already-have');
     const place: Place = hasRoom(coop) ? 'coop' : 'meadow';
     const entry: PetEntry = {
-      pet: p.pet,
+      pet: { ...p.pet, origin: { coopId: p.senderCoopId, coopName: p.senderCoopName, how: 'copy' } },
       life: { needs: fullNeeds(TUNING.adoptedNeeds), place, updatedAt: now, lastCareAt: now, sleeping: false },
     };
     const next = withEntry(coop, entry);

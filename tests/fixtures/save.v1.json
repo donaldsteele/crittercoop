@@ -93,7 +93,7 @@
           "origin": {
             "coopId": "abcdef12",
             "coopName": "Mossy Hollow",
-            "how": "hatched"
+            "how": "copy"
           },
           "lineage": []
         },

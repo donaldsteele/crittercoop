@@ -166,6 +166,17 @@ describe('adopt', () => {
     expect(adopt(coop, otherId, env)).toEqual({ ok: false, error: 'already-have' });
   });
 
+  it('an adopted copy takes its origin from the sender, not from the payload pet', () => {
+    const { coop, env } = hatchedCoop(6);
+    const p = donor(301, 'copy');
+    const lying: SharePayload = {
+      ...p, senderCoopId: 'abcdef12', senderCoopName: 'Mossy Hollow',
+      pet: { ...p.pet, origin: { coopId: '00000000', coopName: 'Elsewhere', how: 'hatched' } },
+    };
+    const r = ok(adopt(coop, lying, env));
+    expect(r.pets[p.pet.id]!.pet.origin).toEqual({ coopId: 'abcdef12', coopName: 'Mossy Hollow', how: 'copy' });
+  });
+
   it('two coops adopting one egg code hatch different pets of the same species', () => {
     const p = donor(400, 'egg');
     const a = hatchedCoop(7, 'Alpha');

@@ -14,7 +14,7 @@ vi.mock('../render/expeditionArt', () => ({ preloadExpeditionArt: async () => {}
 vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
 const { preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
-const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, tapBox } = await import('./layout');
+const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, sceneLane, tapBox } = await import('./layout');
 type Key = keyof typeof PET_CANVASES;
 
 beforeAll(async () => { await preloadSprites(); });
@@ -106,6 +106,53 @@ describe('PET_CANVASES', () => {
     }
   });
 
+  it('Coop lanes are disjoint and fill the width for 1 to 4 pets', () => {
+    const { w } = PET_CANVASES.scene;
+    for (let count = 1; count <= TUNING.coopSlots; count++) {
+      const lanes = Array.from({ length: count }, (_, i) => sceneLane(i, count));
+      expect(lanes[0]!.x, `${count}`).toBe(0);
+      for (let i = 1; i < count; i++) expect(lanes[i]!.x, `${count} lane ${i}`).toBeGreaterThanOrEqual(lanes[i - 1]!.x + lanes[i - 1]!.w);
+      expect(lanes[count - 1]!.x + lanes[count - 1]!.w, `${count}`).toBeLessThanOrEqual(w);
+    }
+  });
+
+  it('every pet, baby or adult, of every size gene fits its lane in a full Coop', () => {
+    const lane = sceneLane(0, TUNING.coopSlots);
+    for (const stage of ['baby', 'adult'] as const) {
+      for (const size of SIZES) expect(drawnSize(pet(stage, size), 'scene'), `${stage} ${size}`).toBeLessThanOrEqual(lane.w);
+    }
+  });
+
+  it('growing up never looks like shrinking in the Coop', () => {
+    for (const size of SIZES) {
+      expect(drawnSize(pet('adult', size), 'scene'), size).toBeGreaterThanOrEqual(drawnSize(pet('baby', size), 'scene'));
+    }
+    // A full coop of four adults: each wanders in its own lane, so at any wander position no two overlap.
+    expect(drawnSize(pet('adult', 'normal'), 'scene')).toBeGreaterThan(drawnSize(normalBaby, 'scene'));
+  });
+
+  it('Coop tap targets are at least 44 CSS px and stay inside their lanes, so they never overlap', () => {
+    expect((SCENE_MIN_TAP * NARROWEST_SCENE_CSS) / PET_CANVASES.scene.w).toBeGreaterThanOrEqual(MIN_TAP_CSS);
+    for (let count = 1; count <= TUNING.coopSlots; count++) {
+      for (let i = 0; i < count; i++) {
+        const lane = sceneLane(i, count);
+        for (const stage of ['baby', 'adult'] as const) {
+          for (const size of SIZES) {
+            const s = drawnSize(pet(stage, size), 'scene');
+            for (const x of [lane.x, lane.x + (lane.w - s) / 2, lane.x + lane.w - s]) { // left edge, middle, right edge
+              const box = tapBox(x, 50, s, lane);
+              const label = `${count}/${i} ${stage} ${size} at ${x}`;
+              expect(box.w, label).toBeGreaterThanOrEqual(SCENE_MIN_TAP);
+              expect(box.h, label).toBeGreaterThanOrEqual(SCENE_MIN_TAP);
+              expect(box.x, label).toBeGreaterThanOrEqual(lane.x);
+              expect(box.x + box.w, label).toBeLessThanOrEqual(lane.x + lane.w);
+            }
+          }
+        }
+      }
+    }
+  });
+
   it('a tap target grows evenly about the sprite and never shrinks it', () => {
     const grow = (SCENE_MIN_TAP - 32) / 2;
     expect(tapBox(10, 20, 32)).toEqual({ x: 10 - grow, y: 20 - grow, w: SCENE_MIN_TAP, h: SCENE_MIN_TAP });
@@ -136,9 +183,10 @@ describe('babies look the same as before', () => {
     expect(spriteSize(normalBaby, PET_CANVASES.pet.base)).toBe(48);
   });
 
-  it('babies keep their M3 size on every canvas', () => {
+  it('babies keep their M3 size on every canvas (in the Coop, all but chonky)', () => {
     // M3 bases. The Scene doubled its resolution in the same CSS width, and the Meadow and preview canvases
-    // are shown at the same CSS px per canvas px as in M3, so each is the M3 size on screen.
+    // are shown at the same CSS px per canvas px as in M3, so each is the M3 size on screen. PF1 is relaxed
+    // for the Coop only, where a chonky baby must fit its lane and stay no bigger than its adult self.
     const m3: Record<Key, { base: number; res: number }> = {
       scene: { base: 2, res: 2 }, pet: { base: 3, res: 1 }, meadow: { base: 3, res: 1 },
       preview: { base: 3, res: 1 }, sparFight: { base: 2, res: 1 }, sparResult: { base: 3, res: 1 },
@@ -146,13 +194,16 @@ describe('babies look the same as before', () => {
     for (const key of KEYS) {
       for (const size of SIZES) {
         const baby = pet('baby', size);
+        if (key === 'scene' && size === 'chonky') continue;
         expect(drawnSize(baby, key), `${key} ${size}`).toBe(m3[key].res * 16 * sizeScale(size, m3[key].base));
       }
     }
-    // Chonky stays 1.5x a normal baby in the Scene and small stays half: zooming keeps sizeScale's steps.
+    // Small stays half a normal baby in the Coop: zooming keeps sizeScale's steps. A chonky baby is drawn
+    // unzoomed at the largest base that fits its lane: 64 px (M3: 96), as big as a normal baby.
     expect(petScale(normalBaby, 'scene')).toEqual({ base: 2, zoom: SCENE_ZOOM });
-    expect(drawnSize(pet('baby', 'chonky'), 'scene')).toBe(96);
     expect(drawnSize(pet('baby', 'small'), 'scene')).toBe(32);
+    expect(petScale(pet('baby', 'chonky'), 'scene')).toEqual({ base: 3, zoom: 1 });
+    expect(drawnSize(pet('baby', 'chonky'), 'scene')).toBe(64);
   });
 
   it('an adult still waiting for its art draws at baby size', () => {

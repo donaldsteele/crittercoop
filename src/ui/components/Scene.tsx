@@ -2,8 +2,8 @@ import type { Egg, PetEntry } from '../../core/types';
 import { PALETTE } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawEgg, drawPet } from '../../render/petRenderer';
-import { PET_CANVASES, drawnSize, feetY, petScale, tapBox } from '../layout';
-import type { PetScale } from '../layout';
+import { PET_CANVASES, drawnSize, feetY, petScale, sceneLane, tapBox } from '../layout';
+import type { Lane, PetScale } from '../layout';
 import { now } from '../state';
 import { wanderX } from '../wander';
 import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
@@ -62,15 +62,19 @@ export function drawBackdrop(
 const { w: W, h: H, ground: GROUND_Y, base: BASE } = PET_CANVASES.scene;
 const SPRITE = 16;
 
-interface Placed { entry: PetEntry; x: number; y: number; size: number; scale: PetScale }
+interface Placed { entry: PetEntry; x: number; y: number; size: number; scale: PetScale; lane: Lane }
 
-/** Where each pet stands at `tMs`. Sleeping pets (and everyone, with reduced motion) stay put. */
+/**
+ * Where each pet stands at `tMs`: each wanders inside its own lane, so no two pets overlap. Sleeping pets (and
+ * everyone, with reduced motion) stay put.
+ */
 function place(pets: PetEntry[], tMs: number, reducedMotion: boolean): Placed[] {
   return pets.map((entry, i) => {
     const size = drawnSize(entry.pet, 'scene');
     const still = reducedMotion || entry.life.sleeping;
-    const x = wanderX(entry.pet.seed, still ? 0 : tMs, W, size);
-    return { entry, x, y: feetY('scene', i) - size, size, scale: petScale(entry.pet, 'scene') }; // later pets stand nearer
+    const lane = sceneLane(i, pets.length);
+    const x = lane.x + wanderX(entry.pet.seed, still ? 0 : tMs, lane.w, size);
+    return { entry, x, y: feetY('scene', i) - size, size, scale: petScale(entry.pet, 'scene'), lane }; // later pets stand nearer
   });
 }
 
@@ -140,7 +144,7 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote }: Props) {
     const hit = place(pets, now(), prefersReducedMotion())
       .reverse() // front-most first
       .find((p) => {
-        const box = tapBox(p.x, p.y, p.size); // at least 44 CSS px, even for a small baby on a narrow screen
+        const box = tapBox(p.x, p.y, p.size, p.lane); // at least 44 CSS px, even for a small baby on a narrow screen
         return x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h;
       });
     if (hit) {

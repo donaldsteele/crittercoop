@@ -45,7 +45,7 @@ export function feetY(key: PetCanvasKey, row = 0): number {
 /** Canvases drawn with drawPet, whose hops, peeks and overlays reach outside the sprite. */
 const MOVES: Record<PetCanvasKey, boolean> = { scene: true, pet: true, meadow: false, preview: true, sparFight: false, sparResult: false };
 
-/** The widest an adult may be: a quarter of the Scene, so a full coop of adults stands side by side. */
+/** The widest a fitted pet may be: in the Scene, the narrowest lane (a full coop), so every pet fits its lane. */
 function roomW(key: PetCanvasKey): number {
   const { w } = PET_CANVASES[key];
   if (key === 'scene') return w / TUNING.coopSlots;
@@ -74,9 +74,11 @@ export function reach(pet: Pet, b: number): Reach {
 }
 
 /** True when the pet at base `b` fits the canvas: no wider than its room, and top to toe (with reach) inside. */
-function fits(pet: Pet, key: PetCanvasKey, b: number): boolean {
-  const size = spriteSize(pet, b);
+function fits(pet: Pet, key: PetCanvasKey, b: number, zoom = 1): boolean {
+  const size = zoom * spriteSize(pet, b);
   const r = MOVES[key] ? reach(pet, b) : { up: 0, down: 0 };
+  r.up *= zoom;
+  r.down *= zoom;
   const lastRow = key === 'scene' ? TUNING.coopSlots - 1 : 0;
   return size <= roomW(key) && feetY(key) - size - r.up >= 0 && feetY(key, lastRow) + r.down <= PET_CANVASES[key].h;
 }
@@ -103,7 +105,14 @@ export interface PetScale { base: number; zoom: number }
 export function petScale(pet: Pet, key: PetCanvasKey): PetScale {
   const c = PET_CANVASES[key];
   const zoom = key === 'scene' ? SCENE_ZOOM : 1;
-  if (!c.fit || !drawsAdultArt(pet)) return { base: c.base / zoom, zoom };
+  const m3: PetScale = { base: c.base / zoom, zoom };
+  if (!c.fit) return m3;
+  if (!drawsAdultArt(pet)) {
+    // PF1 is relaxed in the Coop only: a baby too wide for its lane (a chonky one) is drawn unzoomed at the
+    // largest base that fits, so it is never bigger than it will be as an adult.
+    if (key !== 'scene' || fits(pet, key, m3.base, zoom)) return m3;
+    return { base: largest(c.base, (b) => fits(pet, key, b)), zoom: 1 };
+  }
   const normal: Pet = { ...pet, genes: { ...pet.genes, size: 'normal' } };
   return { base: largest(largest(c.base, (b) => fits(normal, key, b)), (b) => fits(pet, key, b)), zoom: 1 };
 }
@@ -137,9 +146,21 @@ export const SCENE_MIN_TAP = Math.ceil((MIN_TAP_CSS * PET_CANVASES.scene.w) / NA
 
 export interface Box { x: number; y: number; w: number; h: number }
 
-/** A pet's tap target in the Scene: its sprite box, grown evenly about its centre to at least SCENE_MIN_TAP. */
-export function tapBox(x: number, y: number, size: number): Box {
+/**
+ * A pet's tap target in the Scene: its sprite box, grown evenly about its centre to at least SCENE_MIN_TAP,
+ * then slid back inside its lane (if given), so no two pets' targets overlap.
+ */
+export function tapBox(x: number, y: number, size: number, lane?: Lane): Box {
   const side = Math.max(size, SCENE_MIN_TAP);
   const grow = (side - size) / 2;
-  return { x: x - grow, y: y - grow, w: side, h: side };
+  const bx = lane ? Math.min(lane.x + lane.w - side, Math.max(lane.x, x - grow)) : x - grow;
+  return { x: bx, y: y - grow, w: side, h: side };
+}
+
+export interface Lane { x: number; w: number }
+
+/** Pet `i` of `count` in the Scene wanders only inside its own lane, an equal slice of the width (PF12b). */
+export function sceneLane(i: number, count: number): Lane {
+  const w = PET_CANVASES.scene.w / count;
+  return { x: i * w, w };
 }

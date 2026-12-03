@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../tests/fixtures/spar.v1.json';
-import { FEARS, SPAR_EVENTS, SPAR_TUNING, TRAITS } from '../data';
+import { FEARS, SPAR_EVENTS, SPAR_TRAIT_EFFECTS, SPAR_TUNING, TRAITS } from '../data';
 import { createRng } from './rng';
 import type { Rng } from './rng';
-import { decodeAnyCode } from './sharecode';
+import { decodeAnyCode, encodeSparCode } from './sharecode';
 import type { Move, Plan, SparPayload } from './sharecode';
-import { pickPlan, sideOf, simulateSpar } from './spar';
+import { V1_EVENT_COUNT, pickPlan, sideOf, simulateSpar } from './spar';
 import type { SparResult } from './spar';
 import type { Pet, Stats } from './types';
 
@@ -57,7 +57,7 @@ describe('simulateSpar: rounds', () => {
       for (const mb of MOVES) {
         const [x, y] = pair({ plan: same(ma) }, { plan: same(mb) });
         const r = simulateSpar(x, y);
-        expect(r.a).toBe(x);
+        expect(r.a.nonce).toBe(x.nonce);
         const round = r.rounds[0]!;
         expect(round.moves).toEqual([ma, mb]);
         if (ma === mb) {
@@ -345,8 +345,9 @@ describe('simulateSpar: determinism', () => {
       const r = simulateSpar(x, y);
       expect(simulateSpar(y, x)).toEqual(r);
       expect(simulateSpar(x, y)).toEqual(r);
-      expect(sideOf(r, x)).toBe(r.a === x ? 'a' : 'b');
-      expect(sideOf(r, y)).toBe(r.a === y ? 'a' : 'b');
+      const xFirst = (x.nonce >>> 0) < (y.nonce >>> 0);
+      expect(sideOf(r, x)).toBe(xFirst ? 'a' : 'b');
+      expect(sideOf(r, y)).toBe(xFirst ? 'b' : 'a');
     }
   });
 
@@ -354,11 +355,88 @@ describe('simulateSpar: determinism', () => {
     const lo = payload({ id: 'ffffffffffff', nonce: 5 });
     const hi = payload({ id: '000000000000', nonce: 0x90000000 });
     const r = simulateSpar(hi, lo);
-    expect(r.a).toBe(lo);
+    expect(r.a.pet.id).toBe('ffffffffffff');
     expect(r.key).toBe('00000005:90000000');
     const p1 = payload({ id: '0000000000ff', nonce: 9 });
     const p2 = payload({ id: '000000000100', nonce: 9 });
-    expect(simulateSpar(p2, p1).a).toBe(p1);
+    expect(simulateSpar(p2, p1).a.pet.id).toBe('0000000000ff');
+  });
+
+  it('is symmetric for equal nonces with different pet IDs', () => {
+    for (let n = 0; n < 50; n++) {
+      const x = payload({ id: '00000000000a', nonce: n, plan: ['pounce', 'trick', 'guard'], traits: ['clumsy', 'dramatic'] });
+      const y = payload({ id: '00000000000b', nonce: n, plan: ['trick', 'trick', 'pounce'], traits: ['sleepy', 'brave'] });
+      const r = simulateSpar(x, y);
+      expect(simulateSpar(y, x)).toEqual(r);
+      expect(r.a.pet.id).toBe('00000000000a');
+    }
+  });
+
+  it('is symmetric for equal nonce and pet ID with different coop names', () => {
+    for (let n = 0; n < 50; n++) {
+      const x = { ...payload({ nonce: n, plan: ['guard', 'guard', 'trick'] }), senderCoopName: 'Moon barn' };
+      const y = { ...payload({ nonce: n, plan: ['pounce', 'trick', 'trick'], stats: { brawn: 90 } }), senderCoopName: 'Sun barn' };
+      const r = simulateSpar(x, y);
+      expect(simulateSpar(y, x)).toEqual(r);
+      expect(r.a.senderCoopName).toBe('Moon barn'); // the lower encoded bytes
+    }
+  });
+
+  it('normalises raw payloads through their code, so phones cannot diverge', () => {
+    for (let n = 0; n < 50; n += 2) {
+      const raw = payload({ id: 'ABCDEF012345', nonce: n, stats: { brawn: 70.6, speed: 140, wits: -3, charm: 49.5 }, plan: same('pounce') });
+      raw.pet.bornAt += 29_000;
+      raw.pet.coopAgeMs = 1234.5;
+      const rawOpp = payload({ id: 'bbbbbbbbbbbb', nonce: n + 1, plan: same('trick') });
+      const decode = (p: SparPayload): SparPayload => {
+        const d = decodeAnyCode(encodeSparCode(p));
+        if (!d.ok || d.kind !== 'spar') throw new Error('no round-trip');
+        return d.payload;
+      };
+      const r = simulateSpar(raw, rawOpp);
+      expect(r).toEqual(simulateSpar(decode(raw), decode(rawOpp)));
+      expect(r.a.pet.id).toBe('abcdef012345');
+      expect(r.a.pet.stats).toEqual({ brawn: 71, speed: 100, wits: 0, charm: 50 });
+      expect(sideOf(r, raw)).toBe('a');
+    }
+  });
+
+  it('rejects payloads that cannot be encoded', () => {
+    const [x, y] = pair({}, {});
+    expect(() => simulateSpar({ ...x, simVersion: 2 }, y)).toThrow();
+    expect(() => simulateSpar({ ...x, plan: ['pounce', 'guard', 'kick'] as unknown as Plan }, y)).toThrow();
+  });
+});
+
+describe('sim v1 frozen tables', () => {
+  // Spar sim v1 is frozen from the first public deploy and the golden fixtures depend on these.
+  // Changing any value here changes v1 fights: it requires simVersion 2, never an edit to v1.
+  it('draws events from the first 6 rows, whose fears are fixed', () => {
+    expect(V1_EVENT_COUNT).toBe(6);
+    expect(SPAR_EVENTS.slice(0, V1_EVENT_COUNT).map((e) => [e.id, e.key, e.fearKey])).toEqual([
+      [1, 'thunderclap', 'thunder'],
+      [2, 'lights-flicker', 'the-dark'],
+      [3, 'splash', 'water'],
+      [4, 'crowd-roars', 'loud-noises'],
+      [5, 'beetle', 'bugs'],
+      [6, 'spooky-mist', 'ghosts'],
+    ]);
+  });
+
+  it('pins the trait effects and tuning numbers', () => {
+    expect(SPAR_TRAIT_EFFECTS).toEqual({
+      brave: { fearImmune: true, moveBonus: { move: 'pounce', amount: 10 } },
+      sneaky: { moveBonus: { move: 'trick', amount: 15 } },
+      proud: { moveBonus: { move: 'guard', amount: 15 } },
+      energetic: { round1Bonus: 10 },
+      playful: { round1Bonus: 10 },
+      grumpy: { afterLossBrawn: 10 },
+      clumsy: { trips: true },
+      sleepy: { dozes: true },
+      dreamy: { dozes: true },
+      dramatic: { dramatic: true },
+    });
+    expect(SPAR_TUNING).toEqual({ critGap: 30, sameMoveLuck: 50, finaleLuck: 60, dramaticBonus: 10, tripChance: 0.25, dozeChance: 0.25 });
   });
 
   it('sideOf finds a decoded copy of the payload', () => {

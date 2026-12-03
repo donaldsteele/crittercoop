@@ -36,8 +36,22 @@ export default defineConfig({
   ],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   test: {
-    environment: 'jsdom',
     setupFiles: ['fake-indexeddb/auto'],
-    include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
+    projects: [
+      // src/core and src/data are pure (no DOM), so they skip the per-file jsdom setup.
+      {
+        extends: true,
+        test: { name: 'pure', environment: 'node', include: ['src/core/**/*.test.ts', 'src/data/**/*.test.ts'] },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
+          exclude: ['src/core/**', 'src/data/**'],
+        },
+      },
+    ],
   },
 });

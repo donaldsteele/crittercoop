@@ -1,6 +1,7 @@
 // Spar (offline fight) content and tuning. Spar sim v1 is frozen from the first public deploy:
 // once released, never change a number here that the v1 simulation reads. Retuning means a new
 // simulation version (selected by the code's simVersion byte) with its own table.
+// src/core/spar.test.ts ("sim v1 frozen tables") pins every value the v1 sim reads.
 
 type SparMove = 'pounce' | 'guard' | 'trick';
 

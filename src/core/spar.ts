@@ -3,7 +3,7 @@ import type { SparTraitEffect } from '../data';
 import { hash32, hexToBytes } from './hash';
 import { createRng } from './rng';
 import type { Rng } from './rng';
-import { MOVES, SPAR_SIM_VERSION, encodeSparBytes } from './sharecode';
+import { MOVES, SPAR_SIM_VERSION, decodeAnyCode, encodeSparBytes, encodeSparCode } from './sharecode';
 import type { Move, Plan, SparPayload } from './sharecode';
 import type { Pet, Stats } from './types';
 
@@ -25,7 +25,10 @@ export interface SparBeat {
   points?: [number, number];
 }
 export interface SparResult {
-  /** Canonical order (spec §11): lower nonce first, then lower pet ID, then lower encoded bytes. */
+  /**
+   * The normalised (encoded and decoded) payloads in canonical order (spec §11): lower nonce first,
+   * then lower pet ID, then lower encoded bytes.
+   */
   a: SparPayload; b: SparPayload;
   rounds: { moves: [EffMove, EffMove]; points: [number, number] }[];
   points: [number, number]; finale: boolean; winner: 'a' | 'b';
@@ -34,6 +37,12 @@ export interface SparResult {
   /** `${lowNonceHex8}:${highNonceHex8}`, the once-only key for applying a fight's effects. */
   key: string;
 }
+
+/**
+ * Sim v1 draws its arena event uniformly from the first 6 rows of SPAR_EVENTS. Frozen: appending
+ * events must not change v1 fights; a larger pool needs simVersion 2.
+ */
+export const V1_EVENT_COUNT = 6;
 
 type SideKey = 'a' | 'b';
 type Round = 1 | 2 | 3;
@@ -102,8 +111,20 @@ function compareSides(x: SparPayload, y: SparPayload): number {
 
 const hex8 = (n: number): string => (n >>> 0).toString(16).padStart(8, '0');
 
-export function simulateSpar(x: SparPayload, y: SparPayload): SparResult {
-  for (const p of [x, y]) if (p.simVersion !== SPAR_SIM_VERSION) throw new Error(`unsupported spar sim version ${p.simVersion}`);
+/**
+ * Round-trips a payload through its spar code, so the sim only ever sees what a code can carry
+ * (rounded and clamped stats, lowercase IDs, sanitized names) and both phones get identical inputs.
+ */
+function normalise(p: SparPayload): SparPayload {
+  if (p.simVersion !== SPAR_SIM_VERSION) throw new Error(`unsupported spar sim version ${p.simVersion}`);
+  const d = decodeAnyCode(encodeSparCode(p));
+  if (!d.ok || d.kind !== 'spar') throw new Error(`spar payload does not round-trip: ${d.ok ? d.kind : d.error}`);
+  return d.payload;
+}
+
+export function simulateSpar(rawX: SparPayload, rawY: SparPayload): SparResult {
+  const x = normalise(rawX);
+  const y = normalise(rawY);
   const [a, b] = compareSides(x, y) <= 0 ? [x, y] : [y, x];
   const seed = hash32('spar-v1', a.nonce >>> 0, b.nonce >>> 0, hexToBytes(a.pet.id), hexToBytes(b.pet.id));
   const rng = createRng(seed);
@@ -113,7 +134,7 @@ export function simulateSpar(x: SparPayload, y: SparPayload): SparResult {
   const log: SparBeat[] = [];
 
   // 1-2: the arena event and its round.
-  const event = SPAR_EVENTS[rng.int(SPAR_EVENTS.length)]!;
+  const event = SPAR_EVENTS[rng.int(V1_EVENT_COUNT)]!;
   const eventRound = rng.range(1, 3) as Round;
 
   const totals: [number, number] = [0, 0];
@@ -254,7 +275,7 @@ export function simulateSpar(x: SparPayload, y: SparPayload): SparResult {
   };
 }
 
-/** Which side `mine` (the same object, or an equal decoded copy) ended up on. */
+/** Which side `mine` (the payload passed in, or an equal decoded copy) ended up on. */
 export function sideOf(r: SparResult, mine: SparPayload): 'a' | 'b' {
   if (r.a === mine) return 'a';
   if (r.b === mine) return 'b';

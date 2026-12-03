@@ -16,7 +16,7 @@ import { CANT_SPAR, MessageLine, PlanPicker, SparCodePanel, runSpar, sparErrorTe
 import type { Fight, Message } from '../components/sparParts';
 import { navigate } from '../router';
 import { clearLockedSpar, loadLockedSpar, saveLockedSpar } from '../sharing';
-import { friendCodeText, refusalText } from '../sparText';
+import { friendCodeText, lockedCodeHint, refusalText } from '../sparText';
 import { gameEnv, now } from '../state';
 
 const NO_CAMERA = 'Camera not available. Paste the link instead.';
@@ -91,7 +91,8 @@ type Pick = { mode: 'friend' } | { mode: 'practice' | 'rival'; id: PetId | null 
 type Phase =
   | { step: 'plan' }
   | { step: 'locked'; mine: SparPayload; code: string }
-  | { step: 'fight' | 'result'; fight: Fight };
+  /** `shown`: after a friend fight, your locked code and the friend's coop name, in case they have not scanned it. */
+  | { step: 'fight' | 'result'; fight: Fight; shown?: { code: string; friend: string } };
 
 const MODES: { mode: SparMode; title: string; blurb: string }[] = [
   { mode: 'friend', title: 'Friend nearby', blurb: 'Swap codes' },
@@ -185,19 +186,21 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
     }
   };
 
-  const fightFriend = async (raw: string, mine: SparPayload): Promise<void> => {
+  const fightFriend = async (raw: string, mine: SparPayload, myCode: string): Promise<void> => {
     if (busy) return;
     const link = extractLink(raw);
     if (!link) return fail({ text: NOT_A_LINK });
-    const checked = checkFriendCode(c, link.code);
+    const checked = checkFriendCode(c, link.code, mine.nonce);
     if (!checked.ok) return fail(friendCodeText(checked.error));
     setBusy(true);
-    const r = await runSpar((s, env) => applySpar(s, { mode: 'friend', mine, theirs: checked.payload, theirCode: link.code }, env));
+    const r = await runSpar((s, env) =>
+      applySpar(s, { mode: 'friend', mine, theirs: checked.payload, theirCode: link.code, lockedNonce: mine.nonce }, env),
+    );
     setBusy(false);
     if (!r.ok) return fail(sparErrorText(pet.name, r.error));
     clearLockedSpar();
     setMessage(null);
-    setPhase({ step: 'fight', fight: r.fight });
+    setPhase({ step: 'fight', fight: r.fight, shown: { code: myCode, friend: checked.payload.senderCoopName } });
   };
 
   const fightSolo = async (): Promise<void> => {
@@ -244,9 +247,17 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
 
   let body;
   if (phase.step === 'fight') {
-    body = <SparFight result={phase.fight.result} mySide={phase.fight.mySide} onDone={() => setPhase({ step: 'result', fight: phase.fight })} />;
+    body = <SparFight result={phase.fight.result} mySide={phase.fight.mySide} onDone={() => setPhase({ ...phase, step: 'result' })} />;
   } else if (phase.step === 'result') {
-    body = <SparResultCard {...phase.fight} onRematch={rematch} onDone={done} />;
+    body = (
+      <SparResultCard {...phase.fight} onRematch={rematch} onDone={done}>
+        {phase.shown && (
+          <SparCodePanel code={phase.shown.code}>
+            <p>{lockedCodeHint(phase.shown.friend)}</p>
+          </SparCodePanel>
+        )}
+      </SparResultCard>
+    );
   } else if (phase.step === 'locked') {
     body = (
       <>
@@ -254,7 +265,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
         <SparCodePanel code={phase.code}>
           <p>Show this to your friend, then scan theirs.</p>
         </SparCodePanel>
-        <FriendCodeInput onCode={(raw) => void fightFriend(raw, phase.mine)} />
+        <FriendCodeInput onCode={(raw) => void fightFriend(raw, phase.mine, phase.code)} />
         <MessageLine message={message} />
         <PixelButton
           variant="plain"

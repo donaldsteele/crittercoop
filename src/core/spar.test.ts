@@ -39,7 +39,7 @@ function payload(b: Build = {}): SparPayload {
     origin: { coopId: 'aaaaaaaa', coopName: 'Home', how: 'copy' },
     lineage: [],
   };
-  return { pet, senderCoopId: 'aaaaaaaa', senderCoopName: 'Home', plan: b.plan ?? ['pounce', 'pounce', 'pounce'], nonce: b.nonce ?? 1, simVersion: 1 };
+  return { pet, senderCoopId: 'aaaaaaaa', senderCoopName: 'Home', plan: b.plan ?? ['pounce', 'pounce', 'pounce'], nonce: b.nonce ?? 1, simVersion: 1, replyTo: 0 };
 }
 
 /** Two payloads in a known canonical order: `a` gets nonce n, `b` gets n + 1. */
@@ -567,6 +567,16 @@ describe('spar.v1.json golden fixtures', () => {
       const { a: _a, b: _b, ...rest } = simulateSpar(x, y);
       expect(rest).toEqual(f.result);
     }
+  });
+
+  it('include openers (replyTo 0) and replies (replyTo = the other side’s nonce)', () => {
+    const pairs = (fixtures as unknown as SparFixture[]).map((f) => f.codes.map((c) => {
+      const d = decodeAnyCode(c);
+      if (!d.ok || d.kind !== 'spar') throw new Error(`fixture code does not decode as spar: ${c}`);
+      return d.payload;
+    }));
+    expect(pairs.some(([x, y]) => x!.replyTo === 0 && y!.replyTo === 0)).toBe(true);
+    expect(pairs.some(([x, y]) => x!.replyTo === 0 && y!.replyTo === x!.nonce)).toBe(true);
   });
 
   it('cover a finale, a fear flinch, a trip, a doze, a critical and a stand-off', () => {

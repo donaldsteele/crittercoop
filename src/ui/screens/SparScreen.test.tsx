@@ -63,11 +63,11 @@ function friendCoop(): { coop: CoopState; env: ReturnType<typeof testEnv> } {
   return { coop: tick(made.coop, env).coop, env };
 }
 
-/** A friend's spar code, locked with the plan Pounce, Guard, Trick. */
-function friendSparCode() {
+/** A friend's spar code, locked with the plan Pounce, Guard, Trick: an opener, or a reply to `replyTo`. */
+function friendSparCode(replyTo = 0) {
   const { coop: c, env } = friendCoop();
   const pet = Object.values(c.pets)[0]!.pet;
-  const payload = makeSparPayload(c, pet.id, ['pounce', 'guard', 'trick'], env);
+  const payload = makeSparPayload(c, pet.id, ['pounce', 'guard', 'trick'], env, replyTo);
   return { code: encodeSparCode(payload), payload, pet };
 }
 
@@ -104,6 +104,15 @@ async function lockFriendPlan(): Promise<string> {
   const link = await screen.findByTestId('spar-link');
   return link.textContent!.trim();
 }
+
+/** The payload behind a spar link shown on screen. */
+function sparPayloadOf(link: string) {
+  const d = decodeAnyCode(extractLink(link)!.code);
+  if (!d.ok || d.kind !== 'spar') throw new Error('bad spar link');
+  return d.payload;
+}
+
+const WRONG_REPLY = 'This code answers a different plan. Swap new codes to spar.';
 
 function pasteLink(text: string): void {
   fireEvent.input(screen.getByLabelText('Paste link'), { target: { value: text } });
@@ -239,6 +248,42 @@ describe('SparScreen', () => {
     expect(coop.value!.rivals!.map((r) => r.petId)).toEqual([friend.pet.id]);
   });
 
+  it('keeps your locked code on the friend result, in case they have not scanned it yet', async () => {
+    const { id } = await bootWithCoop();
+    const friend = friendSparCode();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    const link = await lockFriendPlan();
+    expect(sparPayloadOf(link).replyTo).toBe(0); // a lock made here is an opener
+    pasteLink(friend.code);
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
+    expect(screen.getByText("If Sunny barn hasn't scanned yours yet, show them this.")).toBeTruthy();
+    expect(screen.getByTestId('spar-link').textContent!.trim()).toBe(link);
+  });
+
+  it('fights a reply to your locked plan', async () => {
+    const { id } = await bootWithCoop();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    const mine = sparPayloadOf(await lockFriendPlan());
+    const reply = friendSparCode(mine.nonce);
+    pasteLink(reply.code);
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
+    expect(coop.value!.sparSeen).toEqual([simulateSpar(mine, reply.payload).key]);
+  });
+
+  it('refuses a reply to a different plan', async () => {
+    const { id } = await bootWithCoop();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    const mine = sparPayloadOf(await lockFriendPlan());
+    pasteLink(friendSparCode((mine.nonce + 1) >>> 0).code);
+    expect(await screen.findByText(WRONG_REPLY)).toBeTruthy();
+    expect(coop.value!.sparSeen ?? []).toEqual([]);
+  });
+
   it('a repeat fight shows the replay message and changes nothing', async () => {
     const { id } = await bootWithCoop();
     const friend = friendSparCode();
@@ -289,7 +334,47 @@ describe('locked friend plans', () => {
     expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
     expect(coop.value!.sparSeen).toEqual([simulateSpar(mine.payload, friend.payload).key]);
     expect(localStorage.getItem(LOCKED_SPAR_KEY)).toBeNull();
-    expect(screen.queryByText(/so they can watch too/)).toBeNull();
+    // Your locked code stays on the result, in case the friend has not scanned it yet.
+    expect(screen.getByText("If Sunny barn hasn't scanned yours yet, show them this.")).toBeTruthy();
+    expect(screen.getByTestId('spar-link').textContent!.trim()).toBe(link);
+  });
+
+  it("the camera opening the friend's reply to your lock plays that fight at once", async () => {
+    const { id } = await bootWithCoop();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    const link = await lockFriendPlan();
+    const mine = sparPayloadOf(link);
+    const reply = friendSparCode(mine.nonce);
+
+    navigate(`#/spar/${reply.code}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
+    expect(coop.value!.sparSeen).toEqual([simulateSpar(mine, reply.payload).key]);
+    expect(localStorage.getItem(LOCKED_SPAR_KEY)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pick a different plan' })).toBeNull();
+    expect(screen.getByTestId('spar-link').textContent!.trim()).toBe(link);
+  });
+
+  it('a reply opened with no lock is refused', async () => {
+    await bootWithCoop();
+    const reply = friendSparCode(0x1234abcd);
+    navigate(`#/spar/${reply.code}`);
+    render(<App />);
+    expect(await screen.findByText(WRONG_REPLY)).toBeTruthy();
+    expect(screen.queryByText(/Pick a pet to spar with/)).toBeNull();
+    expect(coop.value!.sparSeen ?? []).toEqual([]);
+  });
+
+  it('a reply opened with a different lock is refused and keeps the lock', async () => {
+    const { id } = await bootWithCoop();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    const mine = sparPayloadOf(await lockFriendPlan());
+    navigate(`#/spar/${friendSparCode((mine.nonce + 1) >>> 0).code}`);
+    expect(await screen.findByText(WRONG_REPLY)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Watch with your locked plan/ })).toBeNull();
+    expect(localStorage.getItem(LOCKED_SPAR_KEY)).not.toBeNull();
   });
 
   it('picking a different plan warns that the friend saw another fight', async () => {
@@ -400,6 +485,8 @@ describe('SparLinkScreen', () => {
     expect(screen.getByText('Show your code to Sunny barn so they can watch too.')).toBeTruthy();
     const link = screen.getByTestId('spar-link').textContent!;
     expect(extractLink(link)?.route).toBe('spar');
+    // The code answers the friend's opener.
+    expect(sparPayloadOf(link).replyTo).toBe(friend.payload.nonce);
     expect(coop.value!.sparSeen).toHaveLength(1);
   });
 

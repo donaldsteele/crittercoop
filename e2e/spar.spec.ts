@@ -69,20 +69,33 @@ test('two offline devices spar by link and see the same fight, then a practice s
   const bResult = await readResult(b);
   await expect(b.getByText('Show your code to Sunny barn so they can watch too.')).toBeVisible();
 
-  // 5. A's camera opens B's link in the same tab; A watches with its locked plan.
+  // 5. B's code is a reply to A's lock. Without the lock, A can't fight it.
   const bLink = (await b.getByTestId('spar-link').textContent())!.trim();
+  const LOCK_KEY = 'crittercoop.lockedSpar';
+  const lock = await a.evaluate((k) => localStorage.getItem(k), LOCK_KEY);
+  expect(lock).not.toBeNull();
+  await a.evaluate((k) => localStorage.removeItem(k), LOCK_KEY);
   await a.goto(bLink);
-  await a.getByRole('button', { name: /Watch with your locked plan/ }).click();
+  await expect(a.getByText('This code answers a different plan. Swap new codes to spar.')).toBeVisible();
+  await expect(a.getByText(/Pick a pet to spar with/)).toHaveCount(0);
+
+  // 6. With the lock back, A's camera opens B's reply and the fight plays at once with the locked plan.
+  await a.evaluate(([k, v]) => localStorage.setItem(k!, v!), [LOCK_KEY, lock]);
+  await a.goto(`/#/pet/${aPetId}`);
+  await a.goto(bLink);
   await expect(a.getByTestId('narration')).toBeVisible();
   await a.getByRole('button', { name: 'Skip' }).click();
   const aResult = await readResult(a);
+  // A's locked code stays on the result, in case B never scanned it.
+  await expect(a.getByText("If Moon barn hasn't scanned yours yet, show them this.")).toBeVisible();
+  await expect(a.getByTestId('spar-link')).toHaveText(aLink);
 
-  // 6. Same winner, same points in every round.
+  // 7. Same winner, same points in every round.
   expect(aResult.winner).toBe(bResult.winner);
   expect(aResult.rounds).toEqual(bResult.rounds);
   expect(aResult.rounds).toHaveLength(3);
 
-  // 7. Still offline: B sends A a copy of its pet, and A practises with its two pets.
+  // 8. Still offline: B sends A a copy of its pet, and A practises with its two pets.
   await b.goto(`/#/pet/${bPetId}`);
   await b.getByRole('button', { name: 'Share' }).click();
   await b.getByRole('button', { name: /Send a copy/ }).click();

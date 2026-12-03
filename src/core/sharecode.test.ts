@@ -290,11 +290,12 @@ describe('share code v1', () => {
 describe('spar codes (kind 2)', () => {
   const spar: SparPayload = {
     pet: pet(), senderCoopId: 'c0ffee00', senderCoopName: 'Moon barn',
-    plan: ['trick', 'guard', 'pounce'], nonce: 0xfedcba98, simVersion: 1,
+    plan: ['trick', 'guard', 'pounce'], nonce: 0xfedcba98, simVersion: 1, replyTo: 0x01234567,
   };
-  // Offsets counted back from the end of a spar encoding: plan, nonce (4), simVersion, reserved (2), CRC (2).
-  const PLAN_FROM_END = 10;
-  const SIM_FROM_END = 5;
+  // Offsets counted back from the end of a spar encoding: plan, nonce (4), simVersion, replyTo (4), reserved (2), CRC (2).
+  const PLAN_FROM_END = 14;
+  const SIM_FROM_END = 9;
+  const REPLY_FROM_END = 8;
   // Offsets from the start, as in a copy code: kind 1, flags 12, species 13.
   const KIND_AT = 1;
   const FLAGS_AT = 12;
@@ -319,6 +320,24 @@ describe('spar codes (kind 2)', () => {
     expect(r.payload.pet.origin).toEqual({ coopId: 'c0ffee00', coopName: 'Moon barn', how: 'copy' });
   });
 
+  it('round-trips replyTo: 0 for an opener, any u32 for a reply', () => {
+    for (const replyTo of [0, 1, 0x01234567, 0xffffffff]) {
+      const r = decodeAnyCode(encodeSparCode({ ...spar, replyTo }));
+      expect(r.ok && r.kind === 'spar' && r.payload.replyTo).toBe(replyTo);
+    }
+  });
+
+  it('writes replyTo big-endian after simVersion, before the reserved u16', () => {
+    const b = encodeSparBytes(spar);
+    expect(Array.from(b.subarray(b.length - REPLY_FROM_END, b.length - 4))).toEqual([0x01, 0x23, 0x45, 0x67]);
+  });
+
+  it('encoder rejects a replyTo that is not a u32', () => {
+    expect(() => encodeSparBytes({ ...spar, replyTo: -1 })).toThrow();
+    expect(() => encodeSparBytes({ ...spar, replyTo: 2 ** 32 })).toThrow();
+    expect(() => encodeSparBytes({ ...spar, replyTo: 0.5 })).toThrow();
+  });
+
   it('round-trips nonce 0 and 0xffffffff', () => {
     for (const nonce of [0, 0xffffffff]) {
       const r = decodeAnyCode(encodeSparCode({ ...spar, nonce }));
@@ -326,13 +345,13 @@ describe('spar codes (kind 2)', () => {
     }
   });
 
-  it('is the copy layout with kind 2, then plan, nonce and simVersion before reserved and CRC', () => {
+  it('is the copy layout with kind 2, then plan, nonce, simVersion and replyTo before reserved and CRC', () => {
     const s = encodeSparBytes(spar);
     const c = encodeShareBytes({ kind: 'copy', pet: spar.pet, senderCoopId: spar.senderCoopId, senderCoopName: spar.senderCoopName });
-    expect(s.length).toBe(c.length + 6);
+    expect(s.length).toBe(c.length + 10);
     expect(s[KIND_AT]).toBe(2);
     expect(Array.from(s.subarray(2, c.length - 4))).toEqual(Array.from(c.subarray(2, c.length - 4)));
-    expect(Array.from(s.subarray(c.length - 4, c.length + 2))).toEqual([0b00_01_10, 0xfe, 0xdc, 0xba, 0x98, 1]);
+    expect(Array.from(s.subarray(c.length - 4, c.length + 6))).toEqual([0b00_01_10, 0xfe, 0xdc, 0xba, 0x98, 1, 0x01, 0x23, 0x45, 0x67]);
     expect(Array.from(s.subarray(s.length - 4, s.length - 2))).toEqual([0, 0]);
   });
 
@@ -408,7 +427,7 @@ describe('spar codes (kind 2)', () => {
       senderCoopName: 'Abcdefghijklmnop',
     };
     const bytes = encodeSparBytes(worst);
-    expect(bytes.length).toBe(107);
+    expect(bytes.length).toBe(111);
     expect(bytes.length).toBeLessThanOrEqual(120);
     const r = decodeAnyCode(encodeSparCode(worst));
     expect(r.ok && r.kind).toBe('spar');

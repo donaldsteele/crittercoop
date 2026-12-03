@@ -108,11 +108,41 @@ describe('payloads and codes', () => {
   it('checkFriendCode', () => {
     const { coop, env, fr } = setup();
     const theirs = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
-    expect(checkFriendCode(coop, encodeSparCode(theirs))).toEqual({ ok: true, payload: theirs });
-    expect(checkFriendCode(coop, encodeSparCode(makeSparPayload(coop, MINE, PLAN, env)))).toEqual({ ok: false, error: 'own-code' });
+    expect(checkFriendCode(coop, encodeSparCode(theirs), null)).toEqual({ ok: true, payload: theirs });
+    expect(checkFriendCode(coop, encodeSparCode(makeSparPayload(coop, MINE, PLAN, env)), null)).toEqual({ ok: false, error: 'own-code' });
     const copy = encodeShareCode({ kind: 'copy', pet: theirs.pet, senderCoopId: theirs.senderCoopId, senderCoopName: 'x' });
-    expect(checkFriendCode(coop, copy)).toEqual({ ok: false, error: 'not-spar' });
-    expect(checkFriendCode(coop, 'nonsense')).toEqual({ ok: false, error: 'corrupt' });
+    expect(checkFriendCode(coop, copy, null)).toEqual({ ok: false, error: 'not-spar' });
+    expect(checkFriendCode(coop, 'nonsense', null)).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('makeSparPayload makes an opener (replyTo 0) unless given the nonce it answers', () => {
+    const { coop, env } = setup();
+    expect(makeSparPayload(coop, MINE, PLAN, env).replyTo).toBe(0);
+    const reply = makeSparPayload(coop, MINE, PLAN, env, 0xabcdef01);
+    expect(reply.replyTo).toBe(0xabcdef01);
+    expect(decodeAnyCode(encodeSparCode(reply))).toEqual({ ok: true, kind: 'spar', payload: reply });
+  });
+
+  it('opponentPayload is always an opener', () => {
+    const { env, fr } = setup();
+    const src = { pet: fr.coop.pets[FRIEND]!.pet, senderCoopId: fr.coop.coopId, senderCoopName: 'Mossy Hollow' };
+    expect(opponentPayload(src, env).replyTo).toBe(0);
+  });
+
+  it('checkFriendCode: an opener is accepted with or without a lock', () => {
+    const { coop, fr } = setup();
+    const opener = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    expect(checkFriendCode(coop, encodeSparCode(opener), null)).toEqual({ ok: true, payload: opener });
+    expect(checkFriendCode(coop, encodeSparCode(opener), 1234)).toEqual({ ok: true, payload: opener });
+  });
+
+  it('checkFriendCode: a reply needs the matching locked nonce, else wrong-reply', () => {
+    const { coop, env, fr } = setup();
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const reply = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env, mine.nonce);
+    expect(checkFriendCode(coop, encodeSparCode(reply), mine.nonce)).toEqual({ ok: true, payload: reply });
+    expect(checkFriendCode(coop, encodeSparCode(reply), null)).toEqual({ ok: false, error: 'wrong-reply' });
+    expect(checkFriendCode(coop, encodeSparCode(reply), (mine.nonce + 1) >>> 0)).toEqual({ ok: false, error: 'wrong-reply' });
   });
 });
 
@@ -230,6 +260,43 @@ describe('applySpar', () => {
     // A new code from the friend is fine.
     const next = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
     expect(apply(first.coop, env, { mode: 'friend', mine: fresh, theirs: next }).repeat).toBe(false);
+  });
+
+  it('friend mode: a reply fights only the locked payload it answers', () => {
+    const { coop, env, fr } = setup();
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const reply = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env, mine.nonce);
+    // No lock, or a different lock: refused, nothing changes.
+    expect(applySpar(coop, { mode: 'friend', mine, theirs: reply }, env)).toEqual({ ok: false, error: 'wrong-reply' });
+    expect(applySpar(coop, { mode: 'friend', mine, theirs: reply, lockedNonce: null }, env)).toEqual({ ok: false, error: 'wrong-reply' });
+    expect(applySpar(coop, { mode: 'friend', mine, theirs: reply, lockedNonce: (mine.nonce + 1) >>> 0 }, env)).toEqual({ ok: false, error: 'wrong-reply' });
+    // The lock matches but the fight would use a different payload of mine: refused too.
+    const other = makeSparPayload(coop, MINE, PLAN, env);
+    expect(applySpar(coop, { mode: 'friend', mine: other, theirs: reply, lockedNonce: mine.nonce }, env)).toEqual({ ok: false, error: 'wrong-reply' });
+    // With the matching lock it fights.
+    expect(apply(coop, env, { mode: 'friend', mine, theirs: reply, lockedNonce: mine.nonce }).repeat).toBe(false);
+  });
+
+  it('friend mode: an opener fights with or without a lock', () => {
+    const { coop, env, fr } = setup();
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const opener = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    expect(apply(coop, env, { mode: 'friend', mine, theirs: opener, lockedNonce: null }).repeat).toBe(false);
+    expect(apply(coop, env, { mode: 'friend', mine, theirs: opener, lockedNonce: mine.nonce }).repeat).toBe(false);
+  });
+
+  it('replyTo is not a sim input: the same fight with any replyTo has the same result', () => {
+    const { coop, env, fr } = setup();
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const theirs = makeSparPayload(fr.coop, FRIEND, PLAN, fr.env);
+    // Everything but the echoed payloads (which carry replyTo) must match.
+    const fight = (x: SparPayload, y: SparPayload) => {
+      const { a: _a, b: _b, ...rest } = simulateSpar(x, y);
+      return rest;
+    };
+    const base = fight(mine, theirs);
+    expect(fight(mine, { ...theirs, replyTo: mine.nonce })).toEqual(base);
+    expect(fight({ ...mine, replyTo: 7 }, { ...theirs, replyTo: 0xffffffff })).toEqual(base);
   });
 
   it('rivals: friend upserts by pet id with the latest code, capped at 12', () => {

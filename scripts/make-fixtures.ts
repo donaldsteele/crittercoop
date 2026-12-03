@@ -2,7 +2,8 @@
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Fixture files are committed and must not be regenerated once a format has shipped; add new
 // sections (and new files) below instead of changing existing ones.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FEARS, TRAITS, getSpecies } from '../src/data';
@@ -129,8 +130,9 @@ function sparV1(): SparFixture[] {
     if (fear) pet.genes = { ...pet.genes, fear: fearIdOf(fear) };
     return pet;
   };
-  const spar = (pet: Pet, coopId: string, coopName: string, plan: Plan, nonce: number): SparPayload =>
-    ({ pet, senderCoopId: coopId, senderCoopName: coopName, plan, nonce, simVersion: 1 });
+  /** `replyTo` is 0 for an opener, or the nonce of the code answered. It is not a sim input. */
+  const spar = (pet: Pet, coopId: string, coopName: string, plan: Plan, nonce: number, replyTo = 0): SparPayload =>
+    ({ pet, senderCoopId: coopId, senderCoopName: coopName, plan, nonce, simVersion: 1, replyTo });
 
   /** Encode both sides, decode them back and fight: exactly what two phones do. */
   const fight = (name: string, x: SparPayload, y: SparPayload): SparFixture & { full: SparResult } => {
@@ -167,30 +169,30 @@ function sparV1(): SparFixture[] {
 
   return [
     strip(fight('plain opening', spar(fox, 'c0ffee01', 'Moon barn', ['pounce', 'guard', 'trick'], 0x00000001), spar(axolotl, '00000000', 'Q', ['trick', 'trick', 'guard'], 0xfffffffe))),
-    strip(fight('equal nonces order by pet id', spar(owl, 'abcdef12', 'Mossy Hollow', ['trick', 'trick', 'trick'], 0x12345678), spar(fox, 'c0ffee01', 'Moon barn', ['guard', 'pounce', 'guard'], 0x12345678))),
+    strip(fight('equal nonces order by pet id', spar(owl, 'abcdef12', 'Mossy Hollow', ['trick', 'trick', 'trick'], 0x12345678), spar(fox, 'c0ffee01', 'Moon barn', ['guard', 'pounce', 'guard'], 0x12345678, 0x12345678))),
     search('critical and stand-off', 0x1000, (n) => [
       spar(dragon, 'ffffffff', 'The Dragon Den 7', ['pounce', 'pounce', 'pounce'], n),
-      spar(moss, 'abcdef12', 'Abcdefghijklmnop', ['trick', 'trick', 'guard'], n + 1),
+      spar(moss, 'abcdef12', 'Abcdefghijklmnop', ['trick', 'trick', 'guard'], n + 1, n),
     ], (r) => has(r, 'score.critical') && has(r, 'score.standoff')),
     search('fear flinch', 0x2000, (n) => [
       spar(slime, '5eed5eed', 'Goo-Goo Garden', ['guard', 'trick', 'pounce'], n),
-      spar(fox, 'c0ffee01', 'Moon barn', ['trick', 'guard', 'guard'], n + 1),
+      spar(fox, 'c0ffee01', 'Moon barn', ['trick', 'guard', 'guard'], n + 1, n),
     ], (r) => has(r, 'moment.fear')),
     search('brave holds steady', 0x3000, (n) => [
       spar(owl, 'abcdef12', 'Mossy Hollow', ['pounce', 'trick', 'guard'], n),
-      spar(dragon, 'ffffffff', 'The Dragon Den 7', ['pounce', 'guard', 'trick'], n + 1),
+      spar(dragon, 'ffffffff', 'The Dragon Den 7', ['pounce', 'guard', 'trick'], n + 1, n),
     ], (r) => has(r, 'moment.brave-steady')),
     search('clumsy trip', 0x4000, (n) => [
       spar(axolotl, '00000000', 'Q', ['pounce', 'pounce', 'pounce'], n),
-      spar(owl, 'abcdef12', 'Mossy Hollow', ['guard', 'trick', 'pounce'], n + 1),
+      spar(owl, 'abcdef12', 'Mossy Hollow', ['guard', 'trick', 'pounce'], n + 1, n),
     ], (r) => has(r, 'moment.trip') && has(r, 'moment.grumpy')),
     search('doze and dramatic finale', 0x5000, (n) => [
       spar(slime, '5eed5eed', 'Goo-Goo Garden', ['trick', 'guard', 'trick'], n),
-      spar(moss, 'abcdef12', 'Abcdefghijklmnop', ['guard', 'trick', 'trick'], n + 1),
+      spar(moss, 'abcdef12', 'Abcdefghijklmnop', ['guard', 'trick', 'trick'], n + 1, n),
     ], (r) => has(r, 'moment.doze') && r.finale && has(r, 'moment.dramatic')),
     search('finale tie-break', 0x6000, (n) => [
       spar(fox, 'c0ffee01', 'Moon barn', ['guard', 'guard', 'guard'], n),
-      spar({ ...fox, id: 'a1b2c3d4e5f7', name: 'Pom Pom Two' }, 'c0ffee02', 'Sun barn', ['guard', 'guard', 'guard'], n + 1),
+      spar({ ...fox, id: 'a1b2c3d4e5f7', name: 'Pom Pom Two' }, 'c0ffee02', 'Sun barn', ['guard', 'guard', 'guard'], n + 1, n),
     ], (r) => has(r, 'finale.tie-break')),
   ];
 }
@@ -199,4 +201,21 @@ function sparV1(): SparFixture[] {
 
 writeFixture('tests/fixtures/sharecodes.v1.json', shareCodesV1());
 writeFixture('tests/fixtures/save.v1.json', saveV1());
-writeFixture('tests/fixtures/spar.v1.json', sparV1());
+/**
+ * The spar sim must never change: when spar.v1.json already exists, every fight keeps its exact result
+ * (only the codes may change, e.g. when replyTo was added before the first deploy).
+ */
+function sameSparResults(next: SparFixture[]): SparFixture[] {
+  const path = resolve(ROOT, 'tests/fixtures/spar.v1.json');
+  if (!existsSync(path)) return next;
+  const old = JSON.parse(readFileSync(path, 'utf8')) as SparFixture[];
+  if (old.length !== next.length) throw new Error(`spar.v1.json has ${old.length} fights, the new set ${next.length}`);
+  next.forEach((f, i) => {
+    const was = old[i]!;
+    if (was.name !== f.name || !isDeepStrictEqual(was.result, f.result)) throw new Error(`spar fixture result changed: ${f.name}`);
+  });
+  console.log(`spar.v1.json: all ${next.length} results unchanged`);
+  return next;
+}
+
+writeFixture('tests/fixtures/spar.v1.json', sameSparResults(sparV1()));

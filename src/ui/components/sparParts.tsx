@@ -37,7 +37,7 @@ export async function runSpar(
 
 /** An error from a spar op, in words. */
 export function sparErrorText(name: string, error: string): Message {
-  if (error === 'own-code') return friendCodeText('own-code');
+  if (error === 'own-code' || error === 'wrong-reply') return friendCodeText(error);
   if (error === 'used-code') return { text: USED_CODE };
   if (error === 'asleep' || error === 'tired' || error === 'in-meadow' || error === 'no-pet') return { text: refusalText(name, error) };
   return { text: CANT_SPAR };

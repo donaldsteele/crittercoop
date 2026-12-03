@@ -15,10 +15,11 @@ export type DecodeResult =
   | { ok: true; payload: SharePayload }
   | { ok: false; error: DecodeError };
 
-// Spar codes (kind 2): the copy body, then plan u8, nonce u32 and simVersion u8, then reserved and CRC.
+// Spar codes (kind 2): the copy body, then plan u8, nonce u32, simVersion u8 and replyTo u32, then reserved and CRC.
+// replyTo is 0 for an opener; a reply carries the nonce of the locked code it answers. It is not a sim input.
 export type Move = 'pounce' | 'guard' | 'trick';
 export type Plan = [Move, Move, Move];
-export interface SparPayload { pet: Pet; senderCoopId: CoopId; senderCoopName: string; plan: Plan; nonce: number; simVersion: number }
+export interface SparPayload { pet: Pet; senderCoopId: CoopId; senderCoopName: string; plan: Plan; nonce: number; simVersion: number; replyTo: number }
 export type AnyDecodeResult =
   | { ok: true; kind: ShareKind; payload: SharePayload }
   | { ok: true; kind: 'spar'; payload: SparPayload }
@@ -140,11 +141,13 @@ export function encodeSparBytes(p: SparPayload): Uint8Array {
   if (codes.some((c) => c < 0)) throw new Error('unknown move in plan');
   if (!Number.isInteger(p.nonce) || p.nonce < 0 || p.nonce > U32_MAX) throw new Error('nonce must be a u32');
   if (p.simVersion !== SPAR_SIM_VERSION) throw new Error(`simVersion must be ${SPAR_SIM_VERSION}`);
+  if (!Number.isInteger(p.replyTo) || p.replyTo < 0 || p.replyTo > U32_MAX) throw new Error('replyTo must be a u32');
   const w = new ByteWriter();
   writeBody(w, SPAR_KIND, p.pet, p.senderCoopId, p.senderCoopName);
   w.u8(codes[0]! | (codes[1]! << 2) | (codes[2]! << 4));
   w.u32(p.nonce);
   w.u8(p.simVersion);
+  w.u32(p.replyTo);
   return finishCode(w);
 }
 
@@ -196,7 +199,7 @@ function parse(bytes: Uint8Array, allowSpar: boolean): Parsed {
   for (let i = 0; i < parentCount; i++) {
     lineage.push({ shortId: bytesToHex(r.bytes(4)), speciesId: r.u8(), name: readName(r, PET_NAME_MAX, false) });
   }
-  let spar: { plan: Plan; nonce: number; simVersion: number } | undefined;
+  let spar: { plan: Plan; nonce: number; simVersion: number; replyTo: number } | undefined;
   if (kind === 'spar') {
     const planByte = r.u8();
     if (planByte & 0xc0) throw new Newer();
@@ -206,7 +209,7 @@ function parse(bytes: Uint8Array, allowSpar: boolean): Parsed {
     const simVersion = r.u8();
     if (simVersion === 0) throw new Corrupt();
     if (simVersion > SPAR_SIM_VERSION) throw new Newer();
-    spar = { plan: plan as Plan, nonce, simVersion };
+    spar = { plan: plan as Plan, nonce, simVersion, replyTo: r.u32() };
   }
   if (r.u16() !== 0) throw new Newer();
   if (r.remaining !== 2) throw new Corrupt();

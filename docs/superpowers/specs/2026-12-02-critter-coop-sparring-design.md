@@ -126,7 +126,8 @@ Personality-weighted, seeded plan picking, used by the button and by solo oppone
   - 1 byte: the plan, as 3 moves × 2 bits (0 = Pounce, 1 = Guard, 2 = Trick; 3 is invalid → `corrupt`).
   - 4 bytes: the nonce, random per locked plan.
   - 1 byte: the simulation version (1).
-- The worst case is the copy worst case + 6 bytes, which must stay ≤ 120 bytes; the test asserts it.
+  - 4 bytes: replyTo, 0 for an opener or the nonce of the code being answered (added in the final review; see §11).
+- The worst case is the copy worst case + 10 bytes, which must stay ≤ 120 bytes; the test asserts it.
 - **URL:** `https://crittercoop.com/#/spar/<code>`.
 - An older app that sees an unknown kind index must already report `newer-version`, never `corrupt`. The T5 decoder treats an unknown kind as `corrupt`, so that branch must change to `newer-version` before the first deploy, with a test.
 - **`adopt` rejects** `spar` payloads with the error `not-adoptable`. The Adopt screen says "That's a spar code. Open it from Spar."
@@ -247,9 +248,27 @@ These lock what the golden fixtures freeze. Where §11 differs from an earlier s
   - **plan u8**: bits 0–1 = round 1, bits 2–3 = round 2, bits 4–5 = round 3. Any move value of 3 → `corrupt`. Bits 6–7 set → `newer-version`.
   - **nonce u32**: big-endian, the ByteWriter default.
   - **simVersion u8**: 0 → `corrupt`; >1 → `newer-version`.
+  - **replyTo u32**: big-endian. 0 for an opener; otherwise the nonce of the locked code this code answers. Any value is valid. It is **not** a sim input: it never feeds the seed, the side order (except through the encoded-bytes tie-break, which only applies to identical nonces and pet IDs) or any roll.
 - Then the reserved `u16 = 0` and the CRC, exactly as in copy codes.
 - **Decoder change before the first deploy:** an unknown kind index gives `newer-version`, not `corrupt`.
-- The worst-case size test asserts that a spar code with 2 parents and maximum-length names is ≤ 120 bytes.
+- The worst-case size test asserts that a spar code with 2 parents and maximum-length names is ≤ 120 bytes (it is 111).
+
+**Openers and replies (amendment, final review, 2026-12-02; before the first deploy)**
+- **Producing replyTo.** A code locked on the Spar screen before any exchange is an **opener** (replyTo 0). On a spar link (`#/spar/<code>`), when you answer a friend's code by picking a pet and locking a new plan, your new code is a **reply**: replyTo = the friend's nonce. Practice and rival opponents are always openers.
+- **Receiving rules** (in core: `checkFriendCode(coop, code, lockedNonce)` and `applySpar`'s `lockedNonce`, where `lockedNonce` is the nonce of your current locked plan or null):
+
+  | Incoming code | Local lock | What happens |
+  |---|---|---|
+  | replyTo ≠ 0, equals my locked nonce | matches | The fight runs with my locked payload automatically (the "Watch with your locked plan" path); no pick path is offered. |
+  | replyTo ≠ 0 | missing or doesn't match | Refused with `'wrong-reply'`: "This code answers a different plan. Swap new codes to spar." |
+  | replyTo = 0 (opener) | any | As before: with a lock, watch with it (or pick a different plan after the warning); without one, pick a pet and plan. |
+
+  `applySpar` also refuses a reply unless the payload it fights for you is the locked one (`mine.nonce === lockedNonce`).
+- After any friend fight, your code stays on the result: a reply you just made ("Show your code to <coop> so they can watch too.") or your locked code ("If <coop> hasn't scanned yours yet, show them this.").
+
+**Future versions**
+- Phones stay offline for a long time, so a future app must keep **emitting simVersion-1 codes** (or let the user fall back to them) for as long as v1 clients may be in the field; a code with simVersion > 1 is `newer-version` to a v1 app.
+- `simulateSpar` will dispatch on the payloads' simVersion: both codes in a fight must carry the same simVersion, and each version keeps its own frozen rules, tables and golden fixtures (`spar.v1.json` for v1).
 
 **Types**
 - Spar is **not** added to `ShareKind`.

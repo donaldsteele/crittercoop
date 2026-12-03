@@ -115,10 +115,17 @@ export function refusalText(name: string, reason: SparRefusal | string): string 
   return "Couldn't spar right now. Try again.";
 }
 
+/** A friend's reply to a plan you no longer have locked (or never locked). */
+export const WRONG_REPLY = 'This code answers a different plan. Swap new codes to spar.';
+
+/** If the friend may not have your locked code yet: shown under the result of a friend fight. */
+export const lockedCodeHint = (friend: string): string => `If ${friend} hasn't scanned yours yet, show them this.`;
+
 /** What went wrong with a friend's code. `newer` means show the Update button too. */
 export function friendCodeText(error: FriendCodeError): { text: string; newer: boolean } {
   if (error === 'own-code') return { text: "That's your own spar code.", newer: false };
   if (error === 'not-spar') return { text: "That's a pet code. Open it from Adopt.", newer: false };
   if (error === 'corrupt') return { text: 'This code looks broken.', newer: false };
+  if (error === 'wrong-reply') return { text: WRONG_REPLY, newer: false };
   return { text: 'Update Critter Coop to spar with this pet', newer: true };
 }

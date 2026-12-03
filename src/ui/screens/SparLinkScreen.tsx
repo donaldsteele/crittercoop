@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { advance } from '../../core/needs';
 import { decodeAnyCode, encodeSparCode } from '../../core/sharecode';
@@ -18,7 +18,7 @@ import type { Fight, Message } from '../components/sparParts';
 import { navigate } from '../router';
 import { clearLockedSpar, loadLockedSpar, sparLink, stashPendingSpar } from '../sharing';
 import type { LockedSpar } from '../sharing';
-import { MOVE_NAMES, friendCodeText, refusalText } from '../sparText';
+import { MOVE_NAMES, friendCodeText, lockedCodeHint, refusalText } from '../sparText';
 import { gameEnv, now, onboarding } from '../state';
 import { Onboarding } from './Onboarding';
 
@@ -27,8 +27,8 @@ type Phase =
   | { step: 'locked'; warn: boolean }
   | { step: 'pick' }
   | { step: 'plan'; petId: PetId }
-  /** `myCode` is shown for the friend after the fight; null when they already have it (a locked plan). */
-  | { step: 'fight' | 'result'; petId: PetId; fight: Fight; myCode: string | null };
+  /** `myCode` is shown for the friend after the fight; `fromLock` when it is the locked code they may already have. */
+  | { step: 'fight' | 'result'; petId: PetId; fight: Fight; myCode: string; fromLock: boolean };
 
 /** No coop yet: keep the code through onboarding; the greeting's Continue comes back here. */
 function OnboardThenSpar({ code }: { code: string }) {
@@ -38,10 +38,12 @@ function OnboardThenSpar({ code }: { code: string }) {
 
 /**
  * Fight the friend's code. With a plan you locked on the Spar screen (the camera opened their link), watch the
- * same fight they saw. Otherwise pick a pet, plan and Lock: the fight plays at once, then your code is shown.
+ * same fight they saw; a reply to that lock plays at once. Otherwise pick a pet, plan and Lock: the fight plays at
+ * once, then your code (a reply to theirs) is shown.
  */
-function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPayload; theirCode: string }) {
-  const [locked] = useState<Locked | null>(() => loadLockedSpar(c, now()));
+function SparWithFriend({ c, theirs, theirCode, locked }: { c: CoopState; theirs: SparPayload; theirCode: string; locked: Locked | null }) {
+  // A reply to your lock can only be fought with that lock (checked before this screen opens).
+  const isReply = locked !== null && theirs.replyTo !== 0 && theirs.replyTo === locked.payload.nonce;
   const [phase, setPhase] = useState<Phase>(locked ? { step: 'locked', warn: false } : { step: 'pick' });
   const [plan, setPlan] = useState<Plan>(['pounce', 'pounce', 'pounce']);
   const [message, setMessage] = useState<Message | null>(null);
@@ -56,9 +58,10 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
   };
 
   /** Apply the fight with `mine` and play it. */
-  const fight = async (mine: SparPayload, myCode: string | null): Promise<boolean> => {
+  const fight = async (mine: SparPayload, myCode: string, fromLock: boolean): Promise<boolean> => {
     setBusy(true);
-    const r = await runSpar((s, env) => applySpar(s, { mode: 'friend', mine, theirs, theirCode }, env));
+    const lockedNonce = locked?.payload.nonce ?? null;
+    const r = await runSpar((s, env) => applySpar(s, { mode: 'friend', mine, theirs, theirCode, lockedNonce }, env));
     setBusy(false);
     if (!r.ok) {
       fail(sparErrorText(mine.pet.name, r.error));
@@ -66,9 +69,23 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
     }
     clearLockedSpar(); // a lock never outlives a friend fight, whichever plan was used
     setMessage(null);
-    setPhase({ step: 'fight', petId: mine.pet.id, fight: r.fight, myCode });
+    setPhase({ step: 'fight', petId: mine.pet.id, fight: r.fight, myCode, fromLock });
     return true;
   };
+
+  const watch = async (): Promise<void> => {
+    if (busy || !locked) return;
+    sfx.play('tap');
+    await fight(locked.payload, locked.code, true);
+  };
+
+  // The friend's reply to your lock: no choice to make, so the fight starts at once.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!isReply || autoStarted.current) return;
+    autoStarted.current = true;
+    void watch();
+  }, [isReply]);
 
   if (phase.step === 'fight') {
     return <SparFight result={phase.fight.result} mySide={phase.fight.mySide} onDone={() => setPhase({ ...phase, step: 'result' })} />;
@@ -81,22 +98,19 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
         onRematch={() => navigate(`#/spar/pet/${phase.petId}`)}
         onDone={() => navigate(`#/pet/${phase.petId}`)}
       >
-        {phase.myCode && (
-          <SparCodePanel code={phase.myCode}>
-            <p>Show your code to {theirs.senderCoopName} so they can watch too.</p>
-          </SparCodePanel>
-        )}
+        <SparCodePanel code={phase.myCode}>
+          <p>
+            {phase.fromLock
+              ? lockedCodeHint(theirs.senderCoopName)
+              : `Show your code to ${theirs.senderCoopName} so they can watch too.`}
+          </p>
+        </SparCodePanel>
       </SparResultCard>
     );
   }
 
   if (phase.step === 'locked' && locked) {
     const name = c.pets[locked.petId]?.pet.name ?? locked.payload.pet.name;
-    const watch = async (): Promise<void> => {
-      if (busy) return;
-      sfx.play('tap');
-      await fight(locked.payload, null);
-    };
     return (
       <>
         {card}
@@ -110,7 +124,7 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
               ))}
             </span>
           </button>
-          {phase.warn ? (
+          {isReply ? null : phase.warn ? (
             <div class="confirm notch stack">
               <p>This starts a different fight from the one your friend saw.</p>
               <div class="actions two">
@@ -141,11 +155,12 @@ function SparWithFriend({ c, theirs, theirCode }: { c: CoopState; theirs: SparPa
       if (!check.ok) return fail({ text: refusalText(pet.name, check.reason) });
       let mine: SparPayload;
       try {
-        mine = makeSparPayload(c, pet.id, plan, gameEnv());
+        // Your code answers theirs, so their phone fights it only with the plan they locked.
+        mine = makeSparPayload(c, pet.id, plan, gameEnv(), theirs.nonce);
       } catch {
         return fail(sparErrorText(pet.name, 'cannot-spar'));
       }
-      await fight(mine, encodeSparCode(mine));
+      await fight(mine, encodeSparCode(mine), false);
     };
     return (
       <>
@@ -211,11 +226,13 @@ export function SparLinkScreen({ code, c }: { code: string; c: CoopState | null 
   const home = c !== null && !onboarding.value ? c : null;
   const ready = home !== null;
   const isSpar = decoded.ok && decoded.kind === 'spar';
+  // Your locked plan, read once per code: the fight clears it, and a reply must still show its result after that.
+  const locked = useMemo(() => (home ? loadLockedSpar(home, now()) : null), [code, ready]);
 
   if (isSpar && !ready && (c !== null || playHere || !isIosSafari() || isStandalone())) {
     return <OnboardThenSpar code={code} />;
   }
-  const checked = home ? checkFriendCode(home, code) : decoded.ok && decoded.kind !== 'spar' ? { ok: false as const, error: 'not-spar' as const } : decoded;
+  const checked = home ? checkFriendCode(home, code, locked?.payload.nonce ?? null) : decoded.ok && decoded.kind !== 'spar' ? { ok: false as const, error: 'not-spar' as const } : decoded;
   const error: Message | null = checked.ok ? null : friendCodeText(checked.error);
   const theirs = decoded.ok && decoded.kind === 'spar' ? decoded.payload : null;
 
@@ -229,7 +246,7 @@ export function SparLinkScreen({ code, c }: { code: string; c: CoopState | null 
       ) : error || !theirs ? (
         <MessageLine message={error} />
       ) : home ? (
-        <SparWithFriend key={code} c={home} theirs={theirs} theirCode={code} />
+        <SparWithFriend key={code} c={home} theirs={theirs} theirCode={code} locked={locked} />
       ) : (
         <>
           <PetPreviewCard pet={theirs.pet} kind="spar" fromCoop={theirs.senderCoopName} />

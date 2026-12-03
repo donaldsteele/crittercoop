@@ -12,7 +12,7 @@ import type { CoopId, CoopState, OpResult, Pet, PetEntry, PetId, Rival } from '.
 
 export type SparMode = 'friend' | 'practice' | 'rival';
 export type SparRefusal = 'no-pet' | 'in-meadow' | 'asleep' | 'tired';
-export type FriendCodeError = 'corrupt' | 'newer-version' | 'unknown-content' | 'not-spar' | 'own-code';
+export type FriendCodeError = 'corrupt' | 'newer-version' | 'unknown-content' | 'not-spar' | 'own-code' | 'wrong-reply';
 
 const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
 const clamp = (n: number): number => Math.min(100, Math.max(0, n));
@@ -34,13 +34,16 @@ function normalised(p: SparPayload): SparPayload {
   return d.payload;
 }
 
-/** A fresh snapshot of one of your pets with your plan and a fresh nonce. */
-export function makeSparPayload(coop: CoopState, petId: PetId, plan: Plan, env: Env): SparPayload {
+/**
+ * A fresh snapshot of one of your pets with your plan and a fresh nonce. `replyTo` is 0 for an opener, or the
+ * nonce of the friend's code this one answers.
+ */
+export function makeSparPayload(coop: CoopState, petId: PetId, plan: Plan, env: Env, replyTo = 0): SparPayload {
   const entry = coop.pets[petId];
   if (!entry) throw new Error(`no pet ${petId}`);
   const { pet } = advance(entry, env.now());
   return normalised({
-    pet, senderCoopId: coop.coopId, senderCoopName: coop.coopName, plan, nonce: env.randomU32() >>> 0, simVersion: SPAR_SIM_VERSION,
+    pet, senderCoopId: coop.coopId, senderCoopName: coop.coopName, plan, nonce: env.randomU32() >>> 0, simVersion: SPAR_SIM_VERSION, replyTo,
   });
 }
 
@@ -49,17 +52,27 @@ export function opponentPayload(src: { pet: Pet; senderCoopId: CoopId; senderCoo
   const nonce = env.randomU32() >>> 0;
   return normalised({
     pet: src.pet, senderCoopId: src.senderCoopId, senderCoopName: src.senderCoopName,
-    plan: pickPlan(src.pet, createRng(nonce)), nonce, simVersion: SPAR_SIM_VERSION,
+    plan: pickPlan(src.pet, createRng(nonce)), nonce, simVersion: SPAR_SIM_VERSION, replyTo: 0,
   });
 }
 
+/**
+ * A reply (replyTo ≠ 0) answers one locked code: it can only be fought with the plan locked under that nonce.
+ * An opener (replyTo 0) fights with or without a lock.
+ */
+export function isWrongReply(theirs: SparPayload, lockedNonce: number | null): boolean {
+  return theirs.replyTo !== 0 && theirs.replyTo !== lockedNonce;
+}
+
+/** Check a friend's code before fighting it. `lockedNonce` is the nonce of your locked plan, or null. */
 export function checkFriendCode(
-  coop: CoopState, code: string,
+  coop: CoopState, code: string, lockedNonce: number | null,
 ): { ok: true; payload: SparPayload } | { ok: false; error: FriendCodeError } {
   const d = decodeAnyCode(code);
   if (!d.ok) return { ok: false, error: d.error };
   if (d.kind !== 'spar') return { ok: false, error: 'not-spar' };
   if (d.payload.senderCoopId === coop.coopId) return { ok: false, error: 'own-code' };
+  if (isWrongReply(d.payload, lockedNonce)) return { ok: false, error: 'wrong-reply' };
   return { ok: true, payload: d.payload };
 }
 
@@ -101,15 +114,20 @@ function upsertRival(
 }
 
 /**
- * Simulate and apply a fight once. Errors: a SparRefusal, 'own-code', 'bad-opponent' (practice) or 'used-code'
- * (friend: their code was already used in a different fight). An exact repeat replays and changes nothing.
+ * Simulate and apply a fight once. Errors: a SparRefusal, 'own-code', 'bad-opponent' (practice), 'used-code'
+ * (friend: their code was already used in a different fight) or 'wrong-reply' (friend: their code answers a plan
+ * other than `lockedNonce`, or `mine` is not that locked plan). An exact repeat replays and changes nothing.
  */
 export function applySpar(
   coop: CoopState,
-  input: { mode: SparMode; mine: SparPayload; theirs: SparPayload; myOtherPetId?: PetId; theirCode?: string },
+  input: { mode: SparMode; mine: SparPayload; theirs: SparPayload; myOtherPetId?: PetId; theirCode?: string; lockedNonce?: number | null },
   env: Env,
 ): OpResult<{ result: SparResult; mySide: 'a' | 'b'; won: boolean; repeat: boolean; rewardFood?: number; ribbon: boolean }> {
   const { mode, mine, theirs } = input;
+  if (mode === 'friend' && theirs.replyTo !== 0) {
+    const locked = input.lockedNonce ?? null;
+    if (isWrongReply(theirs, locked) || mine.nonce !== locked) return { ok: false, error: 'wrong-reply' };
+  }
   const now = env.now();
   const result = simulateSpar(mine, theirs);
   const mySide = sideOf(result, mine);

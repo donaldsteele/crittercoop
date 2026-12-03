@@ -1,4 +1,5 @@
 import { TRAITS, TUNING } from '../data';
+import { noteNeglect } from './drift';
 import type { ActivityRefusal, Egg, Needs, Pet, PetEntry } from './types';
 
 export type Mood = 'happy' | 'ok' | 'sad' | 'miserable';
@@ -92,9 +93,10 @@ function decay(entry: PetEntry, now: number, factor: number, away: boolean): Pet
   }
 
   const careScore = Math.min(I16_MAX, Math.max(I16_MIN, pet.careScore - Math.floor(zero)));
+  // Drift neglect: any need at 0 while awake, only hunger while asleep (the same hours careScore counts).
   return {
     pet: { ...pet, coopAgeMs: pet.coopAgeMs + elapsed, careScore },
-    life: { ...life, needs, sleeping, updatedAt: now },
+    life: noteNeglect({ ...life, needs, sleeping, updatedAt: now }, zero * H),
   };
 }
 

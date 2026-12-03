@@ -6,7 +6,7 @@ import { GAME_TUNING, SNACK_RULES } from '../../data';
 import { drawGameSprite, faceSprite } from '../../render/gameArt';
 import type { GameSprite } from '../../render/gameArt';
 import { drawOverlay } from '../../render/overlays';
-import { drawPet, drawPetStill } from '../../render/petRenderer';
+import { drawPet, drawPetStill, spriteSize } from '../../render/petRenderer';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { drawBackdrop } from '../components/Scene';
 import type { GameViewProps } from './GameShell';
@@ -16,11 +16,10 @@ import { useGameKeys, useGameLoop } from './useGameLoop';
 const W = SNACK_RULES.fieldW;
 const H = SNACK_RULES.fieldH;
 const DURATION = GAME_TUNING['snack-catch'].durationMs;
-/** The pet stands on this line; its head is at catchY, where snacks are caught. */
+/** The pet stands on this line. A baby's head is near catchY; newSnackCatch lifts the catch line for a taller pet. */
 const GROUND_Y = SNACK_RULES.catchY + 10;
-/** sizeScale floors at 1, so base 0 draws every pet 16 px wide: what you see is what catches. */
+/** sizeScale floors at 1, so base 0 draws every baby 16 px wide and every adult 24, centred on what catches. */
 const PET_BASE = 0;
-const PET = 16;
 const SPARKLE_MS = 300;
 /** The live region says a plain score change at most this often, or sooner after this many points. */
 const SAY_SCORE_MS = 3000;
@@ -41,7 +40,7 @@ const spriteOf = (f: FallingSnack): GameSprite => (f.kind === 'snack' ? faceSpri
 /** Snack Catch: move the pet along the ground to catch falling snacks (and stars), and dodge the pebbles. */
 export function SnackCatchGame({ entry, seed, giveUp, running, reducedMotion, onScore, onEnd }: GameViewProps) {
   const state = useRef<SnackState | null>(null);
-  if (state.current === null) state.current = newSnackCatch(seed, giveUp);
+  if (state.current === null) state.current = newSnackCatch(seed, giveUp, spriteSize(entry.pet, PET_BASE));
   const ended = useRef(false);
   /** Keys held now, and keys pressed since the last step (so a tap between two frames still moves the pet). */
   const held = useRef(new Set<string>());
@@ -104,12 +103,13 @@ export function SnackCatchGame({ entry, seed, giveUp, running, reducedMotion, on
     const s = state.current!;
     drawBackdrop(ctx, W, H, GROUND_Y, 1, s.t, reducedMotion);
     for (const f of s.falling) drawGameSprite(ctx, spriteOf(f), Math.round(f.x - 8), Math.round(f.y - 8), 1);
-    const px = Math.round(s.petX - PET / 2);
-    if (reducedMotion) drawPetStill(ctx, entry, px, GROUND_Y - PET, PET_BASE);
-    else drawPet(ctx, entry, px, GROUND_Y - PET, PET_BASE, s.t, false);
+    const size = spriteSize(entry.pet, PET_BASE);
+    const px = Math.min(W - size, Math.max(0, Math.round(s.petX - size / 2))); // an adult at the edge stays in view
+    if (reducedMotion) drawPetStill(ctx, entry, px, GROUND_Y - size, PET_BASE);
+    else drawPet(ctx, entry, px, GROUND_Y - size, PET_BASE, s.t, false);
     if (!reducedMotion && s.t < sparkleUntil.current) {
-      drawOverlay(ctx, 'sparkle', px - 6, GROUND_Y - PET - 4, 1);
-      drawOverlay(ctx, 'sparkle', px + PET - 2, GROUND_Y - PET - 6, 1);
+      drawOverlay(ctx, 'sparkle', px - 6, GROUND_Y - size - 4, 1);
+      drawOverlay(ctx, 'sparkle', px + size - 2, GROUND_Y - size - 6, 1);
     }
   };
 

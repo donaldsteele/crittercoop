@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { indexFromRgba } from './sprites';
+import { indexFromRgba, maskPixels } from './sprites';
 import { colorsFor } from './recolor';
 import { sizeScale } from './petRenderer';
 import { PALETTE, ROLE_KEY_RGB, ROLE_ORDER, SPECIES } from '../data';
@@ -41,5 +41,14 @@ describe('sizeScale', () => {
     expect(sizeScale('small', 4)).toBe(3);
     expect(sizeScale('normal', 4)).toBe(4);
     expect(sizeScale('chonky', 4)).toBe(5);
+  });
+});
+
+describe('maskPixels', () => {
+  it('lists every non-transparent [x, y] of the frame, row by row', () => {
+    const sprite = { w: 2, h: 2, frames: [new Uint8Array([7, 0, 0, 7]), new Uint8Array([0, 7, 7, 0])] };
+    expect(maskPixels(sprite, 0)).toEqual([[0, 0], [1, 1]]);
+    expect(maskPixels(sprite, 1)).toEqual([[1, 0], [0, 1]]);
+    expect(maskPixels(sprite, 2)).toEqual([]);
   });
 });

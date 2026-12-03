@@ -161,3 +161,37 @@ describe('toggleRest', () => {
     expect(b.entry.life.lastCareAt).toBe(T0);
   });
 });
+
+describe('pampering for drift', () => {
+  const adult = (e: PetEntry): PetEntry => ({
+    pet: { ...e.pet, stage: 'adult' },
+    life: { ...e.life, drift: { windowStart: 0, neglectMs: 0, pampers: 0, neglectDays: 0, pamperDays: 0 } },
+  });
+
+  it('feeding at hunger 85 counts a pamper; at 40 it does not', () => {
+    const full = feed(adult(entry({ needs: { hunger: 85 } })), 0, T0);
+    expect(full.changed).toBe(true);
+    expect(full.entry.life.drift).toMatchObject({ pampers: 1, lastPamperAt: T0 });
+    const low = feed(adult(entry({ needs: { hunger: 40 } })), 0, T0);
+    expect(low.changed).toBe(true);
+    expect(low.entry.life.drift!.pampers).toBe(0);
+  });
+
+  it('a pat or ball game at Fun 80 counts; a refused feed does not', () => {
+    expect(pat(adult(entry({ needs: { fun: 80 } })), T0).entry.life.drift!.pampers).toBe(1);
+    expect(playBall(adult(entry({ needs: { fun: 90 } })), T0).entry.life.drift!.pampers).toBe(1);
+    expect(feed(adult(entry({ needs: { hunger: 96 } })), 0, T0).entry.life.drift!.pampers).toBe(0);
+  });
+
+  it('rest never counts', () => {
+    const r = toggleRest(adult(entry({ needs: { hunger: 100, fun: 100, energy: 90 } })), T0);
+    expect(r.changed).toBe(true);
+    expect(r.entry.life.drift!.pampers).toBe(0);
+  });
+
+  it('a baby gets no record', () => {
+    const r = feed(entry({ needs: { hunger: 85 } }), 0, T0);
+    expect(r.changed).toBe(true);
+    expect(r.entry.life.drift).toBeUndefined();
+  });
+});

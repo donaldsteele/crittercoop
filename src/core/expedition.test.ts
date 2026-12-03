@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEARS, FOODS, FOUND_LINES, HOME_LINES, NOTE_LINES, PLACES, PLACE_TUNING, SEARCH_LINES, TRINKETS, TUNING, fillStory } from '../data';
+import { ASIDES, DRIFT_TRAITS, FEARS, FOODS, FOUND_LINES, HOME_LINES, NOTE_LINES, PLACES, PLACE_TUNING, SEARCH_LINES, TRINKETS, TUNING, fillStory } from '../data';
 import { hideoutOf, resolveExpedition, resolveSearch, revealedSteps, runawayNote, timeLeft } from './expedition';
 import type { ExpeditionInput } from './expedition';
 import { rollPet } from './generate';
@@ -18,6 +18,8 @@ const DRAMATIC = 5; // no expedition effect
 const CLUMSY = 14;
 const SNEAKY = 18;
 const ENERGETIC = 12;
+const ALOOF = DRIFT_TRAITS.aloof.id;
+const CLINGY = DRIFT_TRAITS.clingy.id;
 const NEUTRAL: [number, number] = [SHY, DRAMATIC];
 
 function pet(o: { stats?: Stats; traits?: [number, number]; fear?: number; speech?: number; name?: string } = {}): Pet {
@@ -323,5 +325,37 @@ describe('hideoutOf is stable', () => {
     const p = { id: 'abcdef012345' } as Pet;
     const got = Array.from({ length: 16 }, (_, i) => hideoutOf(p, 1_000 * (i + 1) * 7919));
     expect(got).toEqual([3, 2, 1, 4, 3, 2, 1, 3, 1, 1, 1, 2, 2, 3, 2, 3]);
+  });
+});
+
+describe('aloof and clingy on expeditions', () => {
+  const encounterCount = (e: { steps: { kind: string }[] }): number => e.steps.filter((s) => s.kind === 'win' || s.kind === 'lose').length;
+  const outcomes = (e: { steps: { kind: string }[]; loot: unknown }): string =>
+    JSON.stringify([e.steps.filter((s) => s.kind === 'win' || s.kind === 'lose').map((s) => s.kind), e.loot]);
+
+  it('a clingy pet has one encounter fewer', () => {
+    for (const s of seeds(30)) {
+      expect(encounterCount(resolveExpedition(input(pet(), WOODS, s)))).toBe(PLACE_TUNING['mossy-woods'].encounters);
+      expect(encounterCount(resolveExpedition(input(pet({ traits: [CLINGY, SHY] }), WOODS, s)))).toBe(PLACE_TUNING['mossy-woods'].encounters - 1);
+      expect(encounterCount(resolveExpedition(input(pet({ traits: [CLINGY, SHY] }), PEAKS, s)))).toBe(PLACE_TUNING['cloud-peaks'].encounters - 1);
+    }
+  });
+  it("an aloof pet's Charm checks are 10 lower", () => {
+    const aloof = (charm: number) => pet({ traits: [ALOOF, SHY], stats: { ...flat(25), charm } });
+    const plain = (charm: number) => pet({ stats: { ...flat(25), charm } });
+    let differs = false;
+    for (const s of seeds(200)) {
+      // Aloof at Charm 40 resolves exactly like a neutral pet at Charm 30 (only the aside wording may differ).
+      expect(outcomes(resolveExpedition(input(aloof(40), PEAKS, s)))).toBe(outcomes(resolveExpedition(input(plain(30), PEAKS, s))));
+      if (outcomes(resolveExpedition(input(aloof(40), PEAKS, s))) !== outcomes(resolveExpedition(input(plain(40), PEAKS, s)))) differs = true;
+    }
+    expect(differs).toBe(true);
+  });
+  it("an aloof pet's aside uses the aloof line", () => {
+    const p = pet({ traits: [ALOOF, SHY] });
+    const want = fillStory(ASIDES.aloof!, { name: 'Pip', place: 'Mossy Woods', fear: '', trait: 'Aloof' });
+    const found = seeds(200).some((s) => resolveExpedition(input(p, WOODS, s)).steps.some((st) => st.kind === 'aside' && st.text === want));
+    expect(found).toBe(true);
+    expect(want).toBe('Pip wandered off alone and pretended not to care.');
   });
 });

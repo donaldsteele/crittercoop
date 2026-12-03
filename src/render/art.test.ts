@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { PALETTE, SNACK_FACES, SPECIES } from '../data';
-import { FRAME_ORDER, indexFromRgba } from './sprites';
+import { ADULT_FRAME_ORDER, ADULT_SIZE, FRAME_ORDER, indexFromRgba } from './sprites';
 import { GAME_SPRITES, faceSprite } from './gameArt';
+import { ADULT_ART } from './petRenderer';
 
 const root = new URL('../../public/', import.meta.url);
 
@@ -12,14 +13,14 @@ function readPng(path: string): PNG {
   return PNG.sync.read(readFileSync(new URL(path, root)));
 }
 
-/** Role indices of frame `f` (16×16) cut out of a horizontal sheet. */
-function frameIndices(png: PNG, f: number): Uint8Array {
-  const rgba = new Uint8ClampedArray(16 * 16 * 4);
-  for (let y = 0; y < 16; y++) {
-    const start = (y * png.width + f * 16) * 4;
-    rgba.set(png.data.subarray(start, start + 16 * 4), y * 16 * 4);
+/** Role indices of frame `f` (size × size, 16 by default) cut out of a horizontal sheet. */
+function frameIndices(png: PNG, f: number, size = 16): Uint8Array {
+  const rgba = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const start = (y * png.width + f * size) * 4;
+    rgba.set(png.data.subarray(start, start + size * 4), y * size * 4);
   }
-  return indexFromRgba(rgba, 16, 16);
+  return indexFromRgba(rgba, size, size);
 }
 
 describe('pet sprite sheets', () => {
@@ -125,5 +126,93 @@ describe('game sprites', () => {
     const png = readPng('sprites/games.png');
     const cells = new Set(SNACK_FACES.map((_, c) => cellPixels(png, c)));
     expect(cells.size).toBe(6);
+  });
+});
+
+// Every species has adult art.
+const ADULT_DONE = SPECIES.map((s) => s.key);
+const OUTLINE = 1, EYE = 5, SHINE = 6, PATTERN = 7;
+
+describe('adult sprite sheets', () => {
+  const adult = (key: string) => readPng(`sprites/${key}-adult.png`);
+  const frame = (key: string, f: string) => frameIndices(adult(key), ADULT_FRAME_ORDER.indexOf(f as never), ADULT_SIZE);
+
+  it('the pipeline writes the frames in ADULT_FRAME_ORDER', async () => {
+    const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
+    const { ADULT_FRAMES } = (await import(/* @vite-ignore */ script)) as { ADULT_FRAMES: string[] };
+    expect(ADULT_FRAMES).toEqual([...ADULT_FRAME_ORDER]);
+  });
+
+  it('the renderer fetches exactly the finished adult sheets (ADULT_ART)', () => {
+    expect([...ADULT_ART].sort()).toEqual([...ADULT_DONE].sort());
+  });
+
+  it.each(ADULT_DONE)('each finished adult sheet is 216×24 and uses only role key colours: %s', (key) => {
+    const png = adult(key);
+    expect([png.width, png.height]).toEqual([ADULT_SIZE * ADULT_FRAME_ORDER.length, ADULT_SIZE]);
+    expect(() => indexFromRgba(new Uint8ClampedArray(png.data), png.width, png.height)).not.toThrow();
+  });
+
+  it.each(ADULT_DONE)("adult frames are non-empty and idle0 differs from the baby's idle0 scaled: %s", (key) => {
+    for (const f of FRAME_ORDER) expect(frame(key, f).some((v) => v !== 0), `${key} ${f}`).toBe(true);
+    const baby = frameIndices(readPng(`sprites/${key}.png`), 0);
+    const scaled = new Uint8Array(ADULT_SIZE * ADULT_SIZE);
+    for (let y = 0; y < ADULT_SIZE; y++) {
+      for (let x = 0; x < ADULT_SIZE; x++) scaled[y * ADULT_SIZE + x] = baby[Math.floor(y / 1.5) * 16 + Math.floor(x / 1.5)]!;
+    }
+    expect(Array.from(frame(key, 'idle0'))).not.toEqual(Array.from(scaled));
+  });
+
+  it.each(ADULT_DONE)('each adult mask matches a pattern and sits on idle0: %s', (key) => {
+    const species = SPECIES.find((s) => s.key === key)!;
+    const idle0 = frame(key, 'idle0');
+    for (const n of [1, 2, 3]) {
+      expect(species.patterns.some((p) => p.id === n), `${key} has pattern ${n}`).toBe(true);
+      const mask = frame(key, `pattern${n}`);
+      expect(mask.some((v) => v !== 0), `${key} pattern${n} is empty`).toBe(true);
+      mask.forEach((v, i) => {
+        if (v !== 0) expect(idle0[i], `${key} pattern${n} at (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).not.toBe(0);
+      });
+    }
+  });
+
+  it.each(ADULT_DONE)('no mask covers an outline pixel of idle0: %s', (key) => {
+    const idle0 = frame(key, 'idle0');
+    for (const n of [1, 2, 3]) {
+      frame(key, `pattern${n}`).forEach((v, i) => {
+        if (v !== 0) expect(idle0[i], `${key} pattern${n} at (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).not.toBe(OUTLINE);
+      });
+    }
+  });
+
+  const socksOf = (key: string) => SPECIES.find((s) => s.key === key)!.patterns.find((p) => p.key === 'socks');
+  it.each(ADULT_DONE.filter((key) => socksOf(key)))('a socks mask covers no outline pixel in any frame, even when the body is raised: %s', (key) => {
+    const socks = socksOf(key)!;
+    const mask = frame(key, `pattern${socks.id}`);
+    for (const f of FRAME_ORDER) {
+      const pixels = frame(key, f);
+      mask.forEach((v, i) => {
+        if (v !== 0) expect(pixels[i], `${key} socks on ${f} at (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).not.toBe(OUTLINE);
+      });
+    }
+  });
+
+  it.each(ADULT_DONE)('masks hold only the pattern role: %s', (key) => {
+    for (const n of [1, 2, 3]) {
+      for (const v of frame(key, `pattern${n}`)) expect([0, PATTERN], `${key} pattern${n}`).toContain(v);
+    }
+  });
+
+  it.each(ADULT_DONE)('the eyes change between idle0 and idle1, and nothing else does: %s', (key) => {
+    const open = frame(key, 'idle0');
+    const shut = frame(key, 'idle1');
+    let changed = 0;
+    open.forEach((v, i) => {
+      if (v === shut[i]) return;
+      changed++;
+      const eyes = [EYE, SHINE];
+      expect(eyes.includes(v) || eyes.includes(shut[i]!), `${key} (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).toBe(true);
+    });
+    expect(changed, key).toBeGreaterThan(0);
   });
 });

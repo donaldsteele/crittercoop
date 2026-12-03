@@ -3,6 +3,7 @@ import { clear } from 'idb-keyval';
 import fixtureJson from '../../tests/fixtures/save.v1.json';
 import m2Json from '../../tests/fixtures/save.m2.json';
 import m3Json from '../../tests/fixtures/save.m3.json';
+import m4Json from '../../tests/fixtures/save.m4.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import type { CoopState } from '../core/types';
@@ -137,6 +138,15 @@ describe('save', () => {
     expect(migrate(m3)).toEqual(m3);
   });
 
+  it('the M4 save fixture loads unchanged', () => {
+    const m4: unknown = JSON.parse(JSON.stringify(m4Json));
+    expect(migrate(m4)).toEqual(m4);
+    const lives = Object.values(migrate(JSON.parse(JSON.stringify(m4Json))).coop.pets).map((e) => e.life);
+    expect(lives.filter((l) => l.drift !== undefined)).toHaveLength(2);
+    // A pet without a drift record keeps the key absent: migrate adds no default.
+    expect(lives.some((l) => !('drift' in l))).toBe(true);
+  });
+
   it('migrate keeps M2 data that is already there', () => {
     const m2 = JSON.parse(JSON.stringify(m2Json)) as SaveFile;
     const kept = migrate(JSON.parse(JSON.stringify(m2)));
@@ -234,7 +244,38 @@ describe('migrate validates every field', () => {
     ['adoptedEggIds not strings', (s) => { s.coop.adoptedEggIds = [1]; }],
     ['coopName not a string', (s) => { s.coop.coopName = null; }],
     ['savedAt not finite', (s) => { s.savedAt = null; }],
+    ['coopId upper-case hex', (s) => { s.coop.coopId = 'ABCDEF12'; }],
+    ["coopId 'dev'", (s) => { s.coop.coopId = 'dev'; }],
+    ['coopId 9 hex', (s) => { s.coop.coopId = `${s.coop.coopId}0`; }],
   ];
+
+  /** A deep copy of the M4 fixture with `change` applied to the drift record of the pet that drifted. */
+  const brokenM4 = (change: (drift: Raw) => unknown): Raw => {
+    const s = JSON.parse(JSON.stringify(m4Json)) as Raw;
+    const drifted = Object.values(s.coop.pets as Record<string, Raw>).find((e) => e.life.drift?.lastDriftAt !== undefined)!;
+    drifted.life.drift = change(drifted.life.drift);
+    return s;
+  };
+  const m4cases: [string, (drift: Raw) => unknown][] = [
+    ['drift windowStart -1', (d) => ({ ...d, windowStart: -1 })],
+    ['drift neglectMs NaN', (d) => ({ ...d, neglectMs: NaN })],
+    ['drift pampers 1.5', (d) => ({ ...d, pampers: 1.5 })],
+    ["drift neglectDays 'x'", (d) => ({ ...d, neglectDays: 'x' })],
+    ['drift lastDriftAt -5', (d) => ({ ...d, lastDriftAt: -5 })],
+    ['drift is an array', () => []],
+    ['drift pamperDays missing', ({ pamperDays: _p, ...d }) => d],
+    ["drift lastPamperAt 'soon'", (d) => ({ ...d, lastPamperAt: 'soon' })],
+    ['drift null', () => null],
+  ];
+
+  it.each(m4cases)('M4: %s is invalid', (_name, change) => {
+    expect(() => migrate(brokenM4(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it('M4: a minimal drift record, without the optional times, is accepted', () => {
+    const ok = brokenM4(() => ({ windowStart: 0, neglectMs: 0.5, pampers: 0, neglectDays: 0, pamperDays: 0 }));
+    expect(migrate(ok)).toEqual(ok);
+  });
 
   const m3cases: [string, (train: Raw) => unknown][] = [
     ['train day -1', (t) => ({ ...t, day: -1 })],

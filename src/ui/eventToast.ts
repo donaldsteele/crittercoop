@@ -1,0 +1,60 @@
+import { useEffect, useState } from 'preact/hooks';
+import { sfx } from '../audio/sfx';
+import type { SfxName } from '../audio/sfx';
+import type { CoopEvent } from '../core/coop';
+import type { CoopState } from '../core/types';
+import { FOODS } from '../data';
+import { driftText } from './growthText';
+import { placeName } from './questText';
+import { lastEvents } from './state';
+
+const TOAST_MS = 5000;
+
+export function eventText(e: CoopEvent, c: CoopState): string {
+  if (e.type === 'treat') return `A treat arrived: ${FOODS.find((f) => f.id === e.foodId)?.name ?? 'a snack'}!`;
+  const name = c.pets[e.petId]?.pet.name ?? 'A pet';
+  if (e.type === 'returned') {
+    if (e.kind === 'search') return `You found ${name}!`;
+    const report = c.reports?.find((r) => r.id === e.reportId);
+    return `${name} is back from ${report ? placeName(report.placeId) : 'a trip'}!`;
+  }
+  if (e.type === 'ran-away') return `${name} ran away and left a note.`;
+  if (e.type === 'grew') return `${name} grew up!`;
+  if (e.type === 'drifted') return driftText(name, e.to);
+  if (e.type === 'hatched') {
+    return e.place === 'meadow' ? `${name} hatched! The coop is full, so they're resting in the Meadow.` : `${name} hatched!`;
+  }
+  return e satisfies never;
+}
+
+/** One sound for a batch of events: the most notable one wins. */
+export function eventSound(events: CoopEvent[]): SfxName {
+  const has = (type: CoopEvent['type']): boolean => events.some((e) => e.type === type);
+  if (has('hatched')) return 'hatch';
+  if (has('grew')) return 'grow';
+  if (has('ran-away')) return 'error';
+  if (has('returned')) return 'return';
+  if (has('drifted')) return 'tap';
+  return 'feed';
+}
+
+/**
+ * A short-lived message, with a sound, for the coop events no screen has shown yet (hatches, treats, returns,
+ * runaways, growing up and drift). Showing them clears them, so each is shown once.
+ */
+export function useEventToast(c: CoopState): string | null {
+  const events = lastEvents.value;
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (events.length === 0) return;
+    lastEvents.value = [];
+    setMessage(events.map((e) => eventText(e, c)).join(' '));
+    sfx.play(eventSound(events));
+  }, [events]);
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(null), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [message]);
+  return message;
+}

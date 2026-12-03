@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
 import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
+import { growsUpInMs } from '../../core/growth';
 import { hash32 } from '../../core/hash';
 import { PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import { advance } from '../../core/needs';
@@ -12,7 +13,7 @@ import type { SpeechContext } from '../../core/speech';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING, getSpecies } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
-import { drawPet, sizeScale } from '../../render/petRenderer';
+import { drawPet, drawsAdultArt, spriteSize } from '../../render/petRenderer';
 import { AwayPanel } from '../components/AwayPanel';
 import { FoodPicker } from '../components/FoodPicker';
 import { NavBar } from '../components/NavBar';
@@ -25,17 +26,16 @@ import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { TraitCard } from '../components/TraitCard';
 import { REACTION_SOUNDS } from '../careSounds';
+import { useEventToast } from '../eventToast';
+import { growsUpText, stageName } from '../growthText';
+import { PET_CANVASES, canvasBounds, feetY, petBase } from '../layout';
 import { exploreRefusalText } from '../questText';
 import { navigate } from '../router';
 import { refusalText } from '../sparText';
 import { now, runOp } from '../state';
 
 const SPEAK_EVERY_MS = 20_000;
-const W = 120;
-const H = 90;
-const GROUND_Y = 76;
-const BASE = 3;
-const SPRITE = 16;
+const { w: W, h: H, ground: GROUND_Y, base: BASE } = PET_CANVASES.pet;
 
 const SIZE_NAMES = { small: 'Small', normal: 'Normal', chonky: 'Chonky' } as const;
 
@@ -88,7 +88,7 @@ function NameHeader({ entry }: { entry: PetEntry }) {
         {pet.name}
       </button>
       <p class="sub">
-        {species} · {SIZE_NAMES[pet.genes.size]}
+        {species} · {SIZE_NAMES[pet.genes.size]} · {stageName(pet)}
       </p>
     </div>
   );
@@ -150,13 +150,17 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     const t = now();
     const reduced = prefersReducedMotion();
     const e = latest.current;
-    const size = SPRITE * sizeScale(e.pet.genes.size, BASE);
+    const base = petBase(e.pet, 'pet');
+    const size = spriteSize(e.pet, base);
     drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced);
     // An empty spot while the pet is out: the signpost for a trip, its note if it ran away.
     const s = petStatus(e);
     if (s === 'ran-away') drawExpeditionIcon(ctx, 'note', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 3 - 16 * BASE, BASE);
     else if (s !== 'home') drawExpeditionIcon(ctx, 'signpost', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 2 - 16 * BASE, BASE);
-    else drawPet(ctx, e, Math.round((W - size) / 2), GROUND_Y + BASE * 2 - size, BASE, t, reduced);
+    else drawPet(ctx, e, Math.round((W - size) / 2), feetY('pet') - size, base, t, reduced, canvasBounds('pet'));
+    // Which art was painted, for tests: an adult whose sheet failed to load is drawn as a baby.
+    const art = s !== 'home' ? 'none' : drawsAdultArt(e.pet) ? 'adult' : 'baby';
+    if (ctx.canvas.dataset.art !== art) ctx.canvas.dataset.art = art;
   };
 
   const coopFull = coopCount(c) >= TUNING.coopSlots;
@@ -170,6 +174,8 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const questWhy = questText !== sparWhy ? questText : null;
   const questDescribedBy = quest.ok ? undefined : questWhy ? 'quest-why' : 'spar-why';
   const report = unseenReports(c).find((r) => r.petId === id);
+  // Coop time left for a baby at home; 0 means it grows on the next tick, so there is nothing to count down.
+  const growsIn = life.place === 'coop' && !ranAway ? growsUpInMs(pet) : null;
   return (
     <>
       {report && <ReportCard key={report.id} report={report} />}
@@ -193,6 +199,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           !ranAway && <SpeechBubble name={pet.name} text={line.text} context={line.context} />
         )}
         <NeedsBars needs={life.needs} />
+        {growsIn ? <p class="hint">{growsUpText(growsIn)}</p> : null}
         {inMeadow && (
           <p class="hint" id="spar-why">
             {pet.name} is resting in the Meadow.
@@ -278,11 +285,17 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   );
 }
 
-/** One pet: needs, care buttons, speech and its trait card. */
+/** One pet: needs, care buttons, speech and its trait card, and a toast for new coop events (growing up, drift...). */
 export function PetScreen({ c, id }: { c: CoopState; id: string }) {
   const stored = c.pets[id];
+  const toast = useEventToast(c);
   return (
     <main class="screen">
+      {toast && (
+        <p class="toast notch" role="status">
+          {toast}
+        </p>
+      )}
       {stored ? (
         <PetView c={c} stored={stored} />
       ) : (

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Runs v0.1.0's own code against the M2 and M3 fixtures: new-species codes must come back as
-# 'unknown-content' ("This pet needs a newer Critter Coop"), never a crash or a misread, and an M3 save
-# (pets with a training record) must restore. Runs every tests/compat/*.compat.ts.
+# Runs v0.1.0's own code against the M2, M3 and M4 fixtures: new-species codes must come back as
+# 'unknown-content' ("This pet needs a newer Critter Coop"), never a crash or a misread; an M3 save
+# (pets with a training record) must restore; and M4's adults and drifted traits (aloof, clingy) must decode
+# exactly, spar to the same result and restore from an M4 save (pets with a drift record).
+# Runs every tests/compat/*.compat.ts.
 # Needs the v0.1.0 tag (CI checks out with fetch-depth: 0).
 set -euo pipefail
 
@@ -12,7 +14,9 @@ trap cleanup EXIT
 
 git -C "$root" worktree add --detach "$tmp" v0.1.0
 mkdir -p "$tmp/tests/fixtures"
-cp "$root"/tests/fixtures/sharecodes.m2.json "$root"/tests/fixtures/spar.m2.json "$root"/tests/fixtures/save.m3.json "$tmp/tests/fixtures/"
+cp "$root"/tests/fixtures/sharecodes.m2.json "$root"/tests/fixtures/spar.m2.json "$root"/tests/fixtures/save.m3.json \
+  "$root"/tests/fixtures/sharecodes.m4.json "$root"/tests/fixtures/spar.m4.json "$root"/tests/fixtures/save.m4.json \
+  "$tmp/tests/fixtures/"
 # The compat files live in tests/compat/ (typechecked there); here each becomes src/compat-<name>.test.ts, so
 # its relative imports are rewritten to match.
 for f in "$root"/tests/compat/*.compat.ts; do

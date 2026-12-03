@@ -3,8 +3,6 @@ import { createRng } from '../rng';
 import { endState, lerp, slices } from './common';
 
 const DURATION = GAME_TUNING.hop.durationMs;
-const PET_LEFT = R.petX - R.petW / 2;
-const PET_RIGHT = R.petX + R.petW / 2;
 
 export type ObstacleKind = 'log' | 'rock';
 /** Enters at x = fieldW at time `at`; speed is px/s. */
@@ -12,6 +10,8 @@ export interface Obstacle { at: number; kind: ObstacleKind; speed: number }
 export type HopEvent = { type: 'jump' | 'land' | 'pass' | 'bump' };
 export interface HopState {
   t: number; endAt: number;
+  /** The pet's hit box width, centred on petX: see newHop. */
+  petW: number;
   /** Height above the ground, never negative. */
   y: number; vy: number;
   bufferedUntil: number | null; schedule: readonly Obstacle[];
@@ -42,10 +42,14 @@ export function obstacleX(o: Obstacle, t: number): number {
   return R.fieldW - (o.speed * (t - o.at)) / 1000;
 }
 
-export function newHop(seed: number, giveUp: number | null): HopState {
+/**
+ * A new game. `petSize` is the drawn pet's width in px (16 for a baby, 24 for adult art); the hit box is the same
+ * share of it (12 of 16), so a bigger pet bumps what visibly touches it.
+ */
+export function newHop(seed: number, giveUp: number | null, petSize = 16): HopState {
   const schedule = hopSchedule(seed);
   return {
-    t: 0, endAt: Math.min(DURATION, giveUp ?? Infinity), y: 0, vy: 0, bufferedUntil: null,
+    t: 0, endAt: Math.min(DURATION, giveUp ?? Infinity), petW: Math.round((petSize * R.petW) / 16), y: 0, vy: 0, bufferedUntil: null,
     schedule, resolved: schedule.map(() => false), hearts: R.hearts, invulnUntil: 0,
     score: 0, done: false, gaveUp: false, events: [],
   };
@@ -58,6 +62,8 @@ export function stepHop(s: HopState, dtMs: number, pressed: boolean): HopState {
   let gaveUp: boolean = s.gaveUp;
   const resolved = [...s.resolved];
   const events: HopEvent[] = [];
+  const petLeft = R.petX - s.petW / 2;
+  const petRight = R.petX + s.petW / 2;
   if (pressed) bufferedUntil = t + R.jumpBufferMs;
   for (const slice of slices(dtMs)) {
     if (done) break;
@@ -77,14 +83,14 @@ export function stepHop(s: HopState, dtMs: number, pressed: boolean): HopState {
       if (resolved[i] || o.at > t) continue;
       const x = obstacleX(o, t);
       const box = R[o.kind];
-      if (x < PET_RIGHT && x + box.w > PET_LEFT && y < box.h) {
+      if (x < petRight && x + box.w > petLeft && y < box.h) {
         resolved[i] = true;
         if (t >= invulnUntil) {
           hearts -= 1;
           invulnUntil = t + R.invulnMs;
           events.push({ type: 'bump' });
         }
-      } else if (x + box.w < PET_LEFT) {
+      } else if (x + box.w < petLeft) {
         resolved[i] = true;
         score += 1;
         events.push({ type: 'pass' });

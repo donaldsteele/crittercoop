@@ -12,8 +12,12 @@ export interface Pose {
 
 const BLINK_EVERY = 3500;
 const BLINK_MS = 150;
-const SPARKLE_SPOTS: readonly (readonly [number, number])[] = [[-3, 1], [10, 0], [11, 7], [-3, 8]];
+export const SPARKLE_SPOTS: readonly (readonly [number, number])[] = [[-3, 1], [10, 0], [11, 7], [-3, 8]];
 export const OVERLAY_HOME = { dx: 9, dy: -4 }; // default overlay spot in sprite pixels
+/** How far habits move a pet, in sprite pixels: up for a hop, down for a peek, sideways for a fidget or sway. */
+export const HOP_RISE = 3;
+export const PEEK_DIP = 2;
+export const SWAY = 1;
 
 const norm = (n: number) => n + 0; // folds -0 into 0
 
@@ -28,7 +32,7 @@ export function habitPose(habit: HabitKey, tMs: number, phase: number, reducedMo
   switch (habit) {
     case 'hop': {
       const c = t % 2400;
-      if (c < 300) dy = Math.round(-3 * Math.sin((Math.PI * c) / 300));
+      if (c < 300) dy = Math.round(-HOP_RISE * Math.sin((Math.PI * c) / 300));
       else if (c < 1300) overlay = 'heart';
       break;
     }
@@ -37,7 +41,7 @@ export function habitPose(habit: HabitKey, tMs: number, phase: number, reducedMo
       break;
     case 'fidget': {
       const c = t % 1600;
-      if (c < 600) dx = Math.floor(c / 100) % 2 === 0 ? 1 : -1;
+      if (c < 600) dx = Math.floor(c / 100) % 2 === 0 ? SWAY : -SWAY;
       break;
     }
     case 'twinkle': {
@@ -46,13 +50,13 @@ export function habitPose(habit: HabitKey, tMs: number, phase: number, reducedMo
       break;
     }
     case 'sway':
-      dx = Math.round(Math.sin((2 * Math.PI * t) / 3000));
+      dx = Math.round(SWAY * Math.sin((2 * Math.PI * t) / 3000));
       break;
     case 'spin':
       flip = t % 4000 < 400;
       break;
     case 'peek':
-      if (t % 3000 < 500) dy = 2;
+      if (t % 3000 < 500) dy = PEEK_DIP;
       break;
     case 'wiggle':
       frame = Math.floor(t / 250) % 2 === 0 ? 'idle0' : 'idle1';

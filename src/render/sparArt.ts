@@ -45,7 +45,7 @@ const ROPE = PALETTE[5]!; // rose
 const CAP = PALETTE[6]!; // pink
 const DARK = PALETTE[1]!; // deep plum, for the dark
 
-/** The ground line as a fraction of the height, as in the Coop scene (62 of 84). */
+/** The ground line as a fraction of the height, as in the M3 Coop scene (62 of 84). */
 const GROUND_AT = 0.74;
 const CLOUDS: readonly (readonly [number, number])[] = [[4, 4], [44, 7]];
 const TUFTS: readonly (readonly [number, number])[] = [[0.02, -1], [0.97, -1], [0.3, 3], [0.7, 2], [0.12, 5], [0.88, 4]];

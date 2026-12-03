@@ -5,6 +5,11 @@ export type EggFrameKey = 'egg0' | 'egg1' | 'crack'; // egg sheet order
 export const FRAME_ORDER: readonly FrameKey[] = ['idle0', 'idle1', 'eat', 'sleep', 'happy', 'sad'];
 export const EGG_FRAME_ORDER: readonly EggFrameKey[] = ['egg0', 'egg1', 'crack'];
 
+/** Adult sheets: 24×24 frames, the six pet frames then one mask per pattern (pattern N = its patternId). */
+export const ADULT_SIZE = 24;
+export type AdultMaskKey = 'pattern1' | 'pattern2' | 'pattern3';
+export const ADULT_FRAME_ORDER: readonly (FrameKey | AdultMaskKey)[] = [...FRAME_ORDER, 'pattern1', 'pattern2', 'pattern3'];
+
 /** Role index per pixel, 0 = transparent. */
 export interface IndexedSprite { w: number; h: number; frames: Uint8Array[] }
 
@@ -27,6 +32,15 @@ export function indexFromRgba(rgba: Uint8ClampedArray, w: number, h: number): Ui
     }
     out[i] = idx;
   }
+  return out;
+}
+
+/** Every non-transparent [x, y] of a frame, row by row: an adult mask frame becomes pattern pixels. */
+export function maskPixels(sprite: IndexedSprite, frame: number): [number, number][] {
+  const px = sprite.frames[frame];
+  const out: [number, number][] = [];
+  if (!px) return out;
+  for (let y = 0; y < sprite.h; y++) for (let x = 0; x < sprite.w; x++) if (px[y * sprite.w + x] !== 0) out.push([x, y]);
   return out;
 }
 

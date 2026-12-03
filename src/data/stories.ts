@@ -3,6 +3,7 @@
 import type { PlaceKey } from './places';
 
 export type StatKey = 'brawn' | 'speed' | 'wits' | 'charm';
+export const STAT_KEYS: readonly StatKey[] = ['brawn', 'speed', 'wits', 'charm'];
 export interface EncounterDef { key: string; stat: StatKey; fearKey?: string; win: string; lose: string }
 
 function e(key: string, stat: StatKey, win: string, lose: string, fearKey?: string): EncounterDef {
@@ -44,7 +45,7 @@ export const ENCOUNTERS: Record<PlaceKey, readonly EncounterDef[]> = {
   ],
 };
 
-/** One line per rollable trait, keyed by trait key. */
+/** One line per rollable trait, plus the two drift traits (aloof, clingy), keyed by trait key. */
 export const ASIDES: Record<string, string> = {
   greedy: '{name} stuffed every pocket with snacks, just in case.',
   lazy: '{name} found a sunny spot and took a very long break.',
@@ -66,6 +67,8 @@ export const ASIDES: Record<string, string> = {
   sneaky: '{name} slipped past without a sound.',
   sleepy: '{name} yawned so wide a tiny bug flew away.',
   playful: '{name} invented a new game and played it alone.',
+  aloof: '{name} wandered off alone and pretended not to care.',
+  clingy: '{name} kept looking back towards home the whole way.',
 };
 
 /** Shown when a fear gets the better of the pet, keyed by fear key. */

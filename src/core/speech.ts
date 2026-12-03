@@ -1,4 +1,4 @@
-import { FOODS, SPEECH_STYLES } from '../data';
+import { FOODS, SPEECH_STYLES, TRAITS } from '../data';
 import type { Reaction } from './care';
 import type { Rng } from './rng';
 import type { Pet, PetEntry } from './types';
@@ -33,6 +33,12 @@ const QUIRK_LINES: Record<number, readonly string[]> = {
   8: ['One, two, three. Three clouds.', 'There are seven bricks. I checked.', 'Counting: still too many to count.'],
 };
 
+/** Greeting and idle lines of the drift traits, keyed by trait key. */
+const TRAIT_LINES: Record<string, readonly string[]> = {
+  aloof: ['Oh. You again.', 'I was fine on my own, thanks.', '{name} is busy. Being busy.'],
+  clingy: ["Don't go anywhere, okay?", 'Stay a bit longer? Please?', '{name} missed you. So much.'],
+};
+
 export function speechContextFor(entry: PetEntry): SpeechContext {
   const { hunger, fun, energy } = entry.life.needs;
   const lowest = Math.min(hunger, fun, energy);
@@ -50,6 +56,10 @@ function fill(line: string, pet: Pet): string {
 const stripEnd = (s: string): string => s.replace(/[.!?…\s]+$/, '');
 
 export function say(pet: Pet, context: SpeechContext, rng: Rng): string {
+  if (context === 'greet' || context === 'idle') {
+    const lines = pet.genes.traits.map((id) => TRAIT_LINES[TRAITS.find((t) => t.id === id)?.key ?? '']).find((l) => l !== undefined);
+    if (lines && rng.chance(0.3)) return voice(pet, rng.pick(lines), rng);
+  }
   const quirk = QUIRK_LINES[pet.genes.quirk];
   const base = context === 'idle' && quirk && rng.chance(0.3) ? quirk : LINES[context];
   return voice(pet, rng.pick(base), rng);

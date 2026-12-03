@@ -1,4 +1,5 @@
 import { FOODS, TUNING } from '../data';
+import { notePamper } from './drift';
 import { advance } from './needs';
 import type { Needs, PetEntry } from './types';
 
@@ -10,7 +11,10 @@ const clamp = (n: number): number => Math.min(100, Math.max(0, n));
 /** No state change: the decayed entry is returned as-is. */
 const unchanged = (entry: PetEntry, reaction: Reaction): CareResult => ({ entry, reaction, changed: false });
 
-/** Apply new needs as care for `served`. Stamps lastCareAt and scores care if that need was below 50. */
+/**
+ * Apply new needs as care for `served`. Stamps lastCareAt and scores care if that need was below 50. Feeding or
+ * playing with an adult whose need was already high counts as a pamper for trait drift.
+ */
 function applyCare(
   entry: PetEntry, now: number, needs: Needs, served: keyof Needs, reaction: Reaction,
   life: Partial<PetEntry['life']> = {},
@@ -21,10 +25,11 @@ function applyCare(
   const lifeChanged = Object.keys(life).some((k) => k !== 'lastPatAt');
   if (!needsChanged && !lifeChanged) return unchanged(entry, reaction);
   const score = before[served] < 50 ? 1 : 0;
+  const cared = { ...entry.life, ...life, needs: next, lastCareAt: now };
   return {
     entry: {
       pet: { ...entry.pet, careScore: entry.pet.careScore + score },
-      life: { ...entry.life, ...life, needs: next, lastCareAt: now },
+      life: served === 'hunger' || served === 'fun' ? notePamper(cared, before[served], now) : cared,
     },
     reaction,
     changed: true,

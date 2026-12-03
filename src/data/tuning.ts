@@ -62,9 +62,28 @@ export const TUNING = {
   sparRewardsPerDay: 3,
   rivalsMax: 12,
   sparSeenMax: 50,
-  // M4 (unused in M1)
+  // Growth (M4)
   babyToAdultMs: 259_200_000,
+  growStatBonus: 2,
+  // Trait drift (M4)
+  driftWindowMs: 86_400_000,
+  driftNeglectMs: 43_200_000,
+  driftPamperAt: 80,
+  driftPamperGapMs: 1_800_000,
+  driftPampersPerDay: 8,
+  driftStreakDays: 2,
+  driftChance: 0.5,
+  driftCooldownMs: 259_200_000,
+  driftMaxWindows: 7,
 } as const;
+
+export type DriftKind = 'aloof' | 'clingy';
+
+/** The trait each drift gives (a trait id) and the trait keys it replaces first, in order (M4). */
+export const DRIFT_TRAITS: Record<DriftKind, { id: number; replaces: readonly string[] }> = {
+  aloof: { id: 21, replaces: ['clingy', 'cuddly', 'cheerful', 'gentle', 'chatty', 'playful'] },
+  clingy: { id: 22, replaces: ['aloof', 'shy', 'grumpy', 'proud', 'sneaky', 'brave'] },
+};
 
 export interface PlaceTuning {
   durationMs: number; encounters: number; difficulty: number; eggChance: number; trinketChance: number;
@@ -98,6 +117,8 @@ export const EXP_TRAIT_EFFECTS: Record<string, ExpTraitEffect> = {
   proud: { statBonus: { stat: 'brawn', amount: 10 } },
   cheerful: { statBonus: { stat: 'charm', amount: 10 } },
   gentle: { statBonus: { stat: 'charm', amount: 10 } },
+  aloof: { statBonus: { stat: 'charm', amount: -10 } },
+  clingy: { fewerEncounters: true },
 };
 
 export interface GameTuning { durationMs: number; tiers: readonly [number, number] }
@@ -133,4 +154,6 @@ export const PLAY_TRAIT_EFFECTS: Record<string, PlayTraitEffect> = {
   playful: { funBonus: 10 },
   grumpy: { funBonus: -10 },
   energetic: { energyMul: 0.5 },
+  aloof: { giveUpChance: 0.2, funBonus: -5 },
+  clingy: { funBonus: 10 },
 };

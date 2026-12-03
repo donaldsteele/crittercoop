@@ -12,7 +12,9 @@ export interface FallingSnack extends SnackSpawn { y: number }
 export interface SnackInput { dir: -1 | 0 | 1; targetX: number | null }
 export type SnackEvent = { type: 'catch' | 'star' | 'pebble' | 'miss'; x: number };
 export interface SnackState {
-  t: number; endAt: number; petX: number; schedule: readonly SnackSpawn[]; next: number; falling: FallingSnack[];
+  t: number; endAt: number; petX: number;
+  /** Where snacks are caught (the top of the drawn pet) and how far either side of petX: see newSnackCatch. */
+  catchY: number; catchRadius: number; schedule: readonly SnackSpawn[]; next: number; falling: FallingSnack[];
   score: number; caught: number; done: boolean; gaveUp: boolean;
   /** From the last step only. */
   events: SnackEvent[];
@@ -34,9 +36,15 @@ export function snackSchedule(seed: number): SnackSpawn[] {
   return out;
 }
 
-export function newSnackCatch(seed: number, giveUp: number | null): SnackState {
+/**
+ * A new game. `petSize` is the drawn pet's width and height in px (16 for a baby, 24 for adult art): a bigger pet's
+ * head is higher and wider, so it catches that much higher and wider, and what you see is what catches.
+ */
+export function newSnackCatch(seed: number, giveUp: number | null, petSize = 16): SnackState {
+  const grow = petSize - 16;
   return {
     t: 0, endAt: Math.min(DURATION, giveUp ?? Infinity), petX: R.fieldW / 2,
+    catchY: R.catchY - grow, catchRadius: R.catchRadius + grow / 2,
     schedule: snackSchedule(seed), next: 0, falling: [], score: 0, caught: 0, done: false, gaveUp: false, events: [],
   };
 }
@@ -68,7 +76,7 @@ export function stepSnack(s: SnackState, dtMs: number, input: SnackInput): Snack
     falling = [];
     for (const f of live) {
       const y = f.y + (f.speed * slice) / 1000;
-      if (f.y < R.catchY && R.catchY <= y && Math.abs(f.x - petX) <= R.catchRadius) {
+      if (f.y < s.catchY && s.catchY <= y && Math.abs(f.x - petX) <= s.catchRadius) {
         if (f.kind === 'snack') { score += 1; caught += 1; events.push({ type: 'catch', x: f.x }); }
         else if (f.kind === 'star') { score += R.starPoints; caught += 1; events.push({ type: 'star', x: f.x }); }
         else { score = Math.max(0, score - R.pebblePenalty); events.push({ type: 'pebble', x: f.x }); }

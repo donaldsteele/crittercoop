@@ -1,12 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
+import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
-import { TUNING } from '../../data';
+import type { PetEntry } from '../../core/types';
+import { DRIFT_TRAITS, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
-import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
+import { eventSound } from '../eventToast';
+import { boot, coop, createCoop, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -108,5 +111,85 @@ describe('CoopScreen', () => {
     expect(coop.value!.pets[pet.id]!.life.ranAwayAt).toBeDefined();
     expect(screen.getByRole('link', { name: `${pet.name}'s note` }).getAttribute('href')).toBe(`#/note/${pet.id}`);
     expect(screen.getByRole('img', { name: 'The coop' })).toBeTruthy();
+  });
+
+  /** Boot with a hatched starter whose Coop time is 1 minute short of growing up, plus a copy of it per extra name. */
+  async function nearlyGrown(extra: string[] = []) {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    onboarding.value = false;
+    await runOp((c) => {
+      const [id, entry] = Object.entries(c.pets)[0]!;
+      const baby: PetEntry = { ...entry, pet: { ...entry.pet, coopAgeMs: TUNING.babyToAdultMs - 60_000 } };
+      const pets: Record<string, PetEntry> = { [id]: baby };
+      extra.forEach((name, i) => {
+        const copyId = `${'0'.repeat(11)}${i + 1}`;
+        pets[copyId] = { ...baby, pet: { ...baby.pet, id: copyId, name } };
+      });
+      return { ok: true, coop: { ...c, pets } };
+    });
+    return env;
+  }
+
+  it('a pet growing up shows "<name> grew up!"', async () => {
+    const env = await nearlyGrown();
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    render(<App />);
+    const play = vi.spyOn(sfx, 'play');
+    env.advance(2 * 60_000);
+    await act(async () => {
+      await runTick();
+    });
+    expect(await screen.findByText(`${pet.name} grew up!`)).toBeTruthy();
+    expect(coop.value!.pets[pet.id]!.pet.stage).toBe('adult');
+    expect(play).toHaveBeenCalledWith('grow');
+    expect(play).not.toHaveBeenCalledWith('feed');
+  });
+
+  it('two pets growing on one tick are both named', async () => {
+    const env = await nearlyGrown(['Bean']);
+    const pet = Object.values(coop.value!.pets).find((e) => e.pet.name !== 'Bean')!.pet;
+    render(<App />);
+    env.advance(2 * 60_000);
+    await act(async () => {
+      await runTick();
+    });
+    const toast = await screen.findByRole('status');
+    expect(toast.textContent).toContain(`${pet.name} grew up!`);
+    expect(toast.textContent).toContain('Bean grew up!');
+  });
+
+  it('a mixed batch plays the most notable sound', () => {
+    const p = 'aaaaaaaaaaaa';
+    const grew = { type: 'grew', petId: p } as const;
+    const drifted = { type: 'drifted', petId: p, from: 0, to: DRIFT_TRAITS.aloof.id } as const;
+    const ranAway = { type: 'ran-away', petId: p } as const;
+    expect(eventSound([drifted, grew])).toBe('grow');
+    expect(eventSound([ranAway, grew])).toBe('grow');
+    expect(eventSound([{ type: 'hatched', petId: p, place: 'coop' }, grew])).toBe('hatch');
+    expect(eventSound([drifted, ranAway])).toBe('error');
+    expect(eventSound([drifted, { type: 'returned', petId: p, reportId: 'r', kind: 'search' }])).toBe('return');
+    expect(eventSound([drifted])).toBe('tap');
+    expect(eventSound([{ type: 'treat', foodId: 1 }])).toBe('feed');
+  });
+
+  it('a drift event shows the aloof line', async () => {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    onboarding.value = false;
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    render(<App />);
+    const play = vi.spyOn(sfx, 'play');
+    act(() => {
+      lastEvents.value = [{ type: 'drifted', petId: pet.id, from: pet.genes.traits[0]!, to: DRIFT_TRAITS.aloof.id }];
+    });
+    expect(await screen.findByText(`${pet.name} seems a little aloof lately.`)).toBeTruthy();
+    expect(play).toHaveBeenCalledWith('tap');
   });
 });

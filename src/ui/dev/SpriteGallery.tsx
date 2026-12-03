@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { HABITS, SPECIES } from '../../data';
 import type { SpeciesDef } from '../../data';
-import type { Egg, PetEntry, Size } from '../../core/types';
-import { FRAME_ORDER, loadSpriteSheet } from '../../render/sprites';
+import type { Egg, PetEntry, Size, Stage } from '../../core/types';
+import { ADULT_FRAME_ORDER, ADULT_SIZE, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
 import type { IndexedSprite } from '../../render/sprites';
 import { paintFrame } from '../../render/recolor';
-import { drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
+import { ADULT_ART, drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import type { OverlayKey } from '../../render/habits';
 import { EXPEDITION_ICONS, drawExpeditionIcon, preloadExpeditionArt } from '../../render/expeditionArt';
@@ -14,7 +14,8 @@ import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from
 import type { ArenaProp } from '../../render/sparArt';
 
 // Dev-only page (#/dev/sprites): every species × form × pattern × frame, and every
-// size × habit animated, so the art can be checked at phone scale.
+// size × habit animated, so the art can be checked at phone scale. The Adults section puts
+// each Baby frame beside its Adult frame, for every species with adult art.
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -22,10 +23,10 @@ const OVERLAYS: readonly OverlayKey[] = ['heart', 'zzz', 'sparkle', 'note'];
 const BG = '#cfe7e0';
 const INK = '#3d2b40';
 
-function fakeEntry(species: SpeciesDef, formId: number, patternId: number, size: Size, habit: number, seed: number): PetEntry {
+function fakeEntry(species: SpeciesDef, stage: Stage, formId: number, patternId: number, size: Size, habit: number, seed: number): PetEntry {
   return {
     pet: {
-      id: `dev-${species.key}-${seed}`, name: 'Dev', seed, stage: 'adult',
+      id: `dev-${species.key}-${seed}`, name: 'Dev', seed, stage,
       genes: {
         speciesId: species.id, formId, patternId, size, traits: [1, 2],
         favFood: 1, hatedFood: 2, favGame: 0, fear: 0, habit, speech: 0, quirk: 0,
@@ -94,7 +95,7 @@ function HabitGrid({ species }: { species: SpeciesDef }) {
     const ctx = setup(ref.current, cell * HABITS.length + cell, cell * SIZES.length);
     if (!ctx) return;
     const pets = SIZES.flatMap((size, row) => HABITS.map((h, col) => ({
-      entry: fakeEntry(species, species.forms[col % species.forms.length]!.id, species.patterns[(row + col) % species.patterns.length]!.id, size, h.id, 1000 * (row * 8 + col)),
+      entry: fakeEntry(species, 'baby', species.forms[col % species.forms.length]!.id, species.patterns[(row + col) % species.patterns.length]!.id, size, h.id, 1000 * (row * 8 + col)),
       x: col * cell + 16, y: row * cell + 28,
     })));
     const eggs = [fakeEgg(species, false), fakeEgg(species, true)];
@@ -116,6 +117,60 @@ function HabitGrid({ species }: { species: SpeciesDef }) {
         Rows: {SIZES.join(', ')}. Columns: {HABITS.map((h) => h.name).join(', ')}, then the egg (wobbling, hatching).
       </figcaption>
     </figure>
+  );
+}
+
+// Two forms side by side fit a 390 px phone: 2 × (64 + 96) + 2 = 322 px of the 326 px column.
+const BABY_CELL = 16 * SCALE;
+const ADULT_W = ADULT_SIZE * SCALE;
+const ADULT_CELL = ADULT_W + 4; // row height
+const ADULT_ROWS = ADULT_FRAME_ORDER.length; // six frames, then idle0 with each pattern
+
+/** One form: each row is a frame (then idle0 with patterns 1-3), Baby on the left and Adult on the right. */
+function AdultPair({ species, form, baby, adult }: { species: SpeciesDef; form: SpeciesDef['forms'][number]; baby: IndexedSprite; adult: IndexedSprite }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = setup(ref.current, BABY_CELL + ADULT_W, ADULT_CELL * ADULT_ROWS);
+    if (!ctx) return;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    const none = species.patterns[0]!;
+    ADULT_FRAME_ORDER.forEach((key, row) => {
+      const n = row - FRAME_ORDER.length + 1; // pattern id for the mask rows
+      const pattern = n > 0 ? species.patterns.find((p) => p.id === n) ?? none : none;
+      const frame = n > 0 ? 0 : row;
+      const adultPattern = n > 0 ? { ...pattern, pixels: maskPixels(adult, ADULT_FRAME_ORDER.indexOf(key)) } : none;
+      const y = row * ADULT_CELL + 2;
+      ctx.drawImage(paintFrame(baby, frame, form, pattern), 0, y + ADULT_W - 16 * SCALE, 16 * SCALE, 16 * SCALE);
+      ctx.drawImage(paintFrame(adult, frame, form, adultPattern), BABY_CELL, y, ADULT_W, ADULT_W);
+    });
+  }, [species, form, baby, adult]);
+  return (
+    <figure style={{ margin: 0, width: `${BABY_CELL + ADULT_W}px` }}>
+      <canvas ref={ref} />
+      <figcaption>{form.name}{form.rare ? ' (rare)' : ''}</figcaption>
+    </figure>
+  );
+}
+
+function AdultsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
+  const withArt = SPECIES.filter((s) => adults.has(s.key));
+  return (
+    <section>
+      <h2>Adults</h2>
+      <p>
+        Baby (left) and Adult (right) at 4×. Rows: {FRAME_ORDER.join(', ')}, then idle0 with patterns 1-3.
+        {withArt.length < SPECIES.length && ` No adult art yet: ${SPECIES.filter((s) => !adults.has(s.key)).map((s) => s.name).join(', ')}.`}
+      </p>
+      {withArt.map((s) => (
+        <div key={s.key}>
+          <h3>{s.name}</h3>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px' }}>
+            {s.forms.map((f) => <AdultPair key={f.id} species={s} form={f} baby={babies.get(s.key)!} adult={adults.get(s.key)!} />)}
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -250,6 +305,7 @@ function GamesSection() {
 
 export function SpriteGallery() {
   const [sheets, setSheets] = useState<Map<string, IndexedSprite> | null>(null);
+  const [adults, setAdults] = useState<Map<string, IndexedSprite>>(new Map());
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -262,6 +318,10 @@ export function SpriteGallery() {
     ])
       .then(([, , , , ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
       .catch((e: unknown) => setError(String(e)));
+    // Only species with adult art have a sheet to fetch; the rest are left out of the Adults section.
+    Promise.all(ADULT_ART.map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
+      .then((a) => [key, a] as const, () => null)))
+      .then((loaded) => setAdults(new Map(loaded.filter((l) => l !== null))));
   }, []);
 
   return (
@@ -271,6 +331,7 @@ export function SpriteGallery() {
       {!sheets && !error && <p>Loading sprites…</p>}
       {sheets && (
         <>
+          <AdultsSection babies={sheets} adults={adults} />
           <OverlayStrip />
           <SparSection />
           <ExpeditionSection />

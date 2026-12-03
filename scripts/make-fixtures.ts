@@ -5,13 +5,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FEARS, TRAITS, TUNING, getSpecies } from '../src/data';
+import { DRIFT_TRAITS, FEARS, TRAITS, TUNING, getSpecies } from '../src/data';
 import { rollPet, shortIdOf } from '../src/core/generate';
-import { adopt, newCoop, tick } from '../src/core/coop';
+import { adopt, feedPet, newCoop, tick, withEntry } from '../src/core/coop';
 import { finishGame } from '../src/core/playOps';
 import { trainCharm } from '../src/core/training';
 import { markReportSeen, startExpedition, startSearch } from '../src/core/expeditionOps';
 import { testEnv } from '../src/core/env';
+import { driftSlot } from '../src/core/drift';
+import { createRng } from '../src/core/rng';
 import type { SaveFile } from '../src/store/save';
 import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from '../src/core/sharecode';
 import type { Plan, SharePayload, SparPayload } from '../src/core/sharecode';
@@ -389,6 +391,145 @@ function saveM3(): SaveFile {
   return { schema: 1, revision: 12, savedAt: FIXED_NOW, coop };
 }
 
+// ---- M4: adults and drifted traits ----------------------------------------------------------
+// Species 1-6 only, so v0.1.0 reads every M4 code and save (tests/compat). Stage 'adult' and trait IDs 21
+// (aloof) and 22 (clingy) are already part of share code v1.
+
+/** Copy and egg codes of adults, two of them carrying a drifted trait. */
+function shareCodesM4(): { code: string; payload: SharePayload }[] {
+  const home = hatchedIn('c0ffee04', 'Elm barn');
+  const roll = (id: string, speciesId: number, seed: number, name: string, over: Partial<Pet> = {}, traits?: [string, string]): Pet => {
+    const pet: Pet = { ...rollPet({ id, speciesId, seed, now: FIXED_NOW - 200 * HOUR_MS, origin: home, name }), stage: 'adult', coopAgeMs: 150 * HOUR_MS, ...over };
+    if (traits) pet.genes = { ...pet.genes, traits: traitIds(...traits) };
+    return pet;
+  };
+  const fox = roll('a4a4a4a4a4a1', 1, 4101, 'Rusty', {}, ['aloof', 'brave']);
+  const owl = roll('a4a4a4a4a4a2', 2, 4202, 'Hoot', { stats: { brawn: 50, speed: 50, wits: 50, charm: 50 } }, ['clingy', 'curious']);
+  const axolotl = roll('a4a4a4a4a4a3', 3, 4303, 'Frill', {}, ['aloof', 'greedy']);
+  const slime = roll('a4a4a4a4a4a5', 5, 4505, 'Blob', {
+    lineage: [refOf(roll('a4a4a4a4a4b1', 5, 4506, 'Ooze')), refOf(roll('a4a4a4a4a4b2', 5, 4507, 'Gloop'))],
+  });
+
+  const payloads: SharePayload[] = [
+    { kind: 'copy', pet: fox, senderCoopId: 'c0ffee04', senderCoopName: 'Elm barn' },
+    { kind: 'copy', pet: owl, senderCoopId: 'c0ffee04', senderCoopName: 'Elm barn' },
+    { kind: 'egg', pet: axolotl, senderCoopId: 'c0ffee04', senderCoopName: 'Elm barn', eggId: 'e4e4e4e4e4e4' },
+    { kind: 'copy', pet: slime, senderCoopId: 'c0ffee04', senderCoopName: 'Elm barn' },
+  ];
+  return payloads.map((p) => {
+    const code = encodeShareCode(p);
+    const decoded = decodeShareCode(code);
+    if (!decoded.ok) throw new Error(`fixture failed to decode: ${decoded.error}`);
+    return { code, payload: decoded.payload };
+  });
+}
+
+/** Aloof and clingy adults: no spar effect, so these pin that the sim ignores the drifted traits and the stage. */
+function sparM4(): SparFixture[] {
+  const { roll, spar, fight, strip } = sparKit();
+  const aloof = roll('a4a4a4a4a4c1', 1, 4111, 'Rusty', { stage: 'adult', stats: { brawn: 42, speed: 50, wits: 30, charm: 18 } }, ['aloof', 'brave']);
+  const clingy = roll('a4a4a4a4a4c2', 2, 4222, 'Hoot', { stage: 'adult', stats: { brawn: 50, speed: 50, wits: 50, charm: 50 } }, ['clingy', 'curious']);
+  const baby = roll('a4a4a4a4a4c3', 3, 4333, 'Wib', {}, ['clumsy', 'grumpy']);
+  return [
+    strip(fight('aloof adult v clingy adult', spar(aloof, 'c0ffee04', 'Elm barn', ['pounce', 'guard', 'trick'], 0x7001), spar(clingy, 'c0ffee05', 'Ash barn', ['trick', 'pounce', 'guard'], 0x7002, 0x7001))),
+    strip(fight('aloof adult v baby', spar(aloof, 'c0ffee04', 'Elm barn', ['guard', 'guard', 'pounce'], 0x7101), spar(baby, '00000000', 'Q', ['pounce', 'pounce', 'pounce'], 0x7102, 0x7101))),
+    strip(fight('clingy adult rematch', spar(clingy, 'c0ffee05', 'Ash barn', ['guard', 'trick', 'trick'], 0x7201), spar(aloof, 'c0ffee04', 'Elm barn', ['trick', 'guard', 'pounce'], 0x7202, 0x7201))),
+  ];
+}
+
+/**
+ * One try at the M4 save with env seed `seed`. Pets a (the starter) and b (a copy) grow up the real way (`tick`,
+ * Chow every 12 h) at 72 h of Coop time. Chow feeds only hunger, so Fun sits at 0 and every Coop day after that is
+ * neglected: by FIXED_NOW three days have closed, and a must have drifted to Aloof through `tick` (a `drifted`
+ * event) while b's rolls all missed. c is adopted late and stays a Baby with no record. Null if the rolls disagree.
+ */
+function tryM4(seed: number): SaveFile | null {
+  const env = testEnv(FIXED_NOW - 150 * HOUR_MS, seed);
+  const created = newCoop('Elm barn', env);
+  if (!created.ok) throw new Error(created.error);
+  env.advance(TUNING.hatchMs);
+  let coop: CoopState = tick(created.coop, env).coop;
+  const drifted: { petId: string; to: number }[] = [];
+  const step = (): void => {
+    const t = tick(coop, env);
+    coop = t.coop;
+    for (const e of t.events) if (e.type === 'drifted') drifted.push({ petId: e.petId, to: e.to });
+  };
+  const adoptFriend = (id: string, speciesId: number, petSeed: number, name: string): void => {
+    const friend = rollPet({ id, speciesId, seed: petSeed, now: env.now(), origin: hatchedIn('abcdef12', 'Mossy Hollow'), name });
+    const r = adopt(coop, { kind: 'copy', pet: friend, senderCoopId: 'abcdef12', senderCoopName: 'Mossy Hollow' }, env);
+    if (!r.ok) throw new Error(r.error);
+    coop = r.coop;
+  };
+  adoptFriend('b4b4b4b4b4b1', 2, 94, 'Biscuit');
+  const feedAll = (): void => {
+    for (const id of Object.keys(coop.pets).sort()) {
+      const r = feedPet(coop, id, 0, env);
+      if (!r.ok) throw new Error(`M4 save fixture: feeding ${id} failed: ${r.error}`);
+      coop = r.coop;
+    }
+  };
+  feedAll();
+  let adoptedC = false;
+  while (env.now() + 12 * HOUR_MS <= FIXED_NOW) {
+    env.advance(12 * HOUR_MS);
+    step();
+    if (!adoptedC && env.now() >= FIXED_NOW - 40 * HOUR_MS) {
+      adoptFriend('c4c4c4c4c4c1', 3, 95, 'Noodle');
+      adoptedC = true;
+    }
+    feedAll();
+  }
+  env.advance(FIXED_NOW - env.now());
+  step();
+
+  const ids = Object.keys(coop.pets);
+  const a = ids.find((id) => !id.startsWith('b4') && !id.startsWith('c4'));
+  if (!a || ids.length !== 3) throw new Error('M4 save fixture needs three pets');
+  if (drifted.length !== 1 || drifted[0]!.petId !== a || drifted[0]!.to !== DRIFT_TRAITS.aloof.id) return null;
+  return { schema: 1, revision: 20, savedAt: FIXED_NOW, coop };
+}
+
+function saveM4(): SaveFile {
+  let save: SaveFile | null = null;
+  for (let seed = 1; seed <= 500 && !save; seed++) save = tryM4(seed);
+  if (!save) throw new Error('no seed drifts pet a (and only a) to Aloof for the M4 save fixture');
+  let { coop } = save;
+  const b = 'b4b4b4b4b4b1';
+  const c = 'c4c4c4c4c4c1';
+  const a = Object.keys(coop.pets).find((id) => id !== b && id !== c)!;
+  for (const id of [a, b]) {
+    const e = coop.pets[id]!;
+    if (e.pet.stage !== 'adult' || !e.life.drift) throw new Error(`M4 save fixture: ${id} is not an Adult with a drift record`);
+  }
+  if (!coop.pets[a]!.pet.genes.traits.includes(DRIFT_TRAITS.aloof.id) || coop.pets[a]!.life.drift!.lastDriftAt === undefined) {
+    throw new Error('M4 save fixture: pet a did not drift to Aloof');
+  }
+
+  // Pet b is hand-set Clingy: a clingy drift needs two pampered days (8 pampers each, no neglect), which Chow-only
+  // care cannot give. Its state is one settleDrift could leave after a clingy drift at the close of the last Coop
+  // day: the trait replaced in place (driftSlot), lastDriftAt at that day's end (= windowStart), both streaks
+  // cleared, and its last pamper an hour before that day closed (Coop and wall time run together in the Coop).
+  const eb = coop.pets[b]!;
+  const db = eb.life.drift!;
+  if (eb.pet.genes.traits.includes(DRIFT_TRAITS.clingy.id) || db.lastDriftAt !== undefined) {
+    throw new Error('M4 save fixture: pet b must not have drifted');
+  }
+  const traits: [number, number] = [eb.pet.genes.traits[0], eb.pet.genes.traits[1]];
+  const slot = driftSlot(traits, 'clingy', createRng(1));
+  traits[slot] = DRIFT_TRAITS.clingy.id;
+  const dayClosedAt = FIXED_NOW - (eb.pet.coopAgeMs - db.windowStart);
+  coop = withEntry(coop, {
+    pet: { ...eb.pet, genes: { ...eb.pet.genes, traits } },
+    life: { ...eb.life, drift: { ...db, neglectDays: 0, pamperDays: 0, lastDriftAt: db.windowStart, lastPamperAt: dayClosedAt - HOUR_MS } },
+  });
+
+  if (Object.values(coop.pets).some((e) => e.life.ranAwayAt !== undefined)) throw new Error('M4 save fixture: a pet ran away');
+  if (coop.pets[c]!.pet.stage !== 'baby' || 'drift' in coop.pets[c]!.life) throw new Error('M4 save fixture: pet c must be a Baby with no record');
+  if (Object.values(coop.pets).some((e) => e.pet.genes.speciesId > 6)) throw new Error('M4 save fixture must use species 1-6 only');
+  return { ...save, coop };
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 // The v1 files are frozen: they are only ever created, never rewritten.
@@ -399,3 +540,6 @@ writeFixture('tests/fixtures/sharecodes.m2.json', shareCodesM2());
 writeFixture('tests/fixtures/spar.m2.json', sparM2());
 writeFixture('tests/fixtures/save.m2.json', saveM2());
 writeFixture('tests/fixtures/save.m3.json', saveM3());
+writeFixture('tests/fixtures/sharecodes.m4.json', shareCodesM4());
+writeFixture('tests/fixtures/spar.m4.json', sparM4());
+writeFixture('tests/fixtures/save.m4.json', saveM4());

@@ -61,6 +61,8 @@ describe('playEffects', () => {
     expect(playEffects(petWith('lazy', 'sleepy')).giveUpChance).toBe(0.5);
     expect(playEffects(petWith('playful', 'grumpy')).funBonus).toBe(0);
     expect(playEffects(petWith('energetic', 'greedy')).energyMul).toBe(0.5);
+    expect(playEffects(petWith('aloof', 'lazy'))).toEqual({ giveUpChance: 0.5, funBonus: -5, energyMul: 1 });
+    expect(playEffects(petWith('clingy', 'playful')).funBonus).toBe(20);
     expect(playEffects(PLAIN)).toEqual({ giveUpChance: 0, funBonus: 0, energyMul: 1 });
   });
 });

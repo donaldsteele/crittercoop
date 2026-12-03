@@ -246,10 +246,14 @@ export function carePet(
   const entry = carable(coop, petId);
   if (typeof entry === 'string') return fail(entry);
   const now = env.now();
-  const r: CareResult = action === 'pat' ? pat(entry, now) : action === 'ball' ? playBall(entry, now) : toggleRest(entry, now);
-  // A pat that counts also trains Charm.
-  const next = action === 'pat' && r.changed ? trainCharm(r.entry, now).entry : r.entry;
-  return { ok: true, coop: withEntry(coop, next), reaction: r.reaction };
+  if (action === 'pat') {
+    // A pat off cooldown trains Charm, even when Fun was already full.
+    const r = pat(entry, now);
+    const next = r.counted ? trainCharm(r.entry, now).entry : r.entry;
+    return { ok: true, coop: withEntry(coop, next), reaction: r.reaction };
+  }
+  const r: CareResult = action === 'ball' ? playBall(entry, now) : toggleRest(entry, now);
+  return { ok: true, coop: withEntry(coop, r.entry), reaction: r.reaction };
 }
 
 export function renamePet(coop: CoopState, petId: PetId, name: string): OpResult {

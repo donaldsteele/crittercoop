@@ -92,6 +92,15 @@ describe('pat', () => {
     const a = pat(entry({ lastPatAt: T0 - 11 * 60_000 }), T0);
     expect(a.changed).toBe(true);
   });
+  it('a pat at full Fun counts and starts the cooldown, but is not care', () => {
+    const a = pat(entry({ needs: { fun: 100 } }), T0);
+    expect(a.counted).toBe(true);
+    expect(a.changed).toBe(false);
+    expect(a.entry.life.lastPatAt).toBe(T0);
+    expect(a.entry.life.lastCareAt).not.toBe(T0);
+    const b = pat(a.entry, T0 + 60_000);
+    expect(b.counted).toBe(false);
+  });
   it('careScore rises only when fun was below 50', () => {
     expect(pat(entry({ needs: { fun: 60 } }), T0).entry.pet.careScore).toBe(0);
     expect(pat(entry({ needs: { fun: 20 } }), T0).entry.pet.careScore).toBe(1);

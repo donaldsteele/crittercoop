@@ -48,13 +48,16 @@ export function feed(entry: PetEntry, foodId: number, now: number): CareResult {
   return applyCare(e, now, { ...needs, hunger: needs.hunger + food.hunger, fun: needs.fun + food.fun }, 'hunger', 'yum');
 }
 
-export function pat(entry: PetEntry, now: number): CareResult {
+/**
+ * A pat off cooldown `counted` (it trains Charm) and stamps lastPatAt, even when Fun is already full. It is care
+ * (`changed`, lastCareAt) only when it actually moved Fun.
+ */
+export function pat(entry: PetEntry, now: number): CareResult & { counted: boolean } {
   const e = advance(entry, now);
   const last = e.life.lastPatAt;
-  if (last !== undefined && now - last < TUNING.patCooldownMs) return unchanged(e, 'happy');
+  if (last !== undefined && now - last < TUNING.patCooldownMs) return { ...unchanged(e, 'happy'), counted: false };
   const r = applyCare(e, now, { ...e.life.needs, fun: e.life.needs.fun + TUNING.patFun }, 'fun', 'happy');
-  if (!r.changed) return r;
-  return { ...r, entry: { ...r.entry, life: { ...r.entry.life, lastPatAt: now } } };
+  return { ...r, entry: { ...r.entry, life: { ...r.entry.life, lastPatAt: now } }, counted: true };
 }
 
 export function playBall(entry: PetEntry, now: number): CareResult {

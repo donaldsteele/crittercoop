@@ -1,3 +1,5 @@
+import { useRef, useState } from 'preact/hooks';
+import { sfx } from '../audio/sfx';
 import { shareUrl } from '../core/sharecode';
 
 /** The share code someone opened before they had a coop, kept through onboarding. */
@@ -9,6 +11,15 @@ export function stashPendingAdopt(code: string): void {
     sessionStorage.setItem(PENDING_ADOPT_KEY, code);
   } catch {
     /* storage blocked: onboarding then lands on the pet as usual */
+  }
+}
+
+/** Forget the pending code: the user left the adopt link before finishing onboarding. */
+export function clearPendingAdopt(): void {
+  try {
+    sessionStorage.removeItem(PENDING_ADOPT_KEY);
+  } catch {
+    /* storage blocked: nothing was stashed */
   }
 }
 
@@ -32,7 +43,7 @@ export function adoptLink(code: string): string {
 }
 
 /** Copy text to the clipboard. On failure, select `fallback`'s text so the user can copy it by hand. */
-export async function copyText(text: string, fallback: HTMLElement | null): Promise<boolean> {
+async function copyText(text: string, fallback: HTMLElement | null): Promise<boolean> {
   try {
     if (!navigator.clipboard) throw new Error('no clipboard');
     await navigator.clipboard.writeText(text);
@@ -47,4 +58,16 @@ export async function copyText(text: string, fallback: HTMLElement | null): Prom
     }
     return false;
   }
+}
+
+/** A Copy link button's behaviour: put `ref` on the element showing the link, call `copy`, show `status`. */
+export function useCopyLink<T extends HTMLElement>(link: string) {
+  const ref = useRef<T>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const copy = async (): Promise<void> => {
+    const ok = await copyText(link, ref.current);
+    sfx.play(ok ? 'tap' : 'error');
+    setStatus(ok ? 'Link copied!' : 'Copy the selected link.');
+  };
+  return { ref, status, copy };
 }

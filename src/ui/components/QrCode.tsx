@@ -9,7 +9,7 @@ export function QrCode({ text, label }: { text: string; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas) return;
+    if (!canvas?.getContext('2d')) return; // no 2D canvas (tests): the link text beside it still works
     const modules = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules.size + MARGIN * 2;
     const scale = Math.ceil(MIN_PX / modules);
     QRCode.toCanvas(canvas, text, {
@@ -17,8 +17,8 @@ export function QrCode({ text, label }: { text: string; label: string }) {
       margin: MARGIN,
       scale,
       color: { dark: '#2a1d2e', light: '#fff4e0' },
-    }).catch(() => {}); // no 2D canvas (tests): the link text below still works
-    canvas.style.width = canvas.style.height = `${modules * scale}px`;
+    }).catch((err: unknown) => console.error(err));
+    canvas.style.width = `${modules * scale}px`; // CSS caps it at the column width and keeps it square
   }, [text]);
   return <canvas ref={ref} class="qr" role="img" aria-label={label} />;
 }

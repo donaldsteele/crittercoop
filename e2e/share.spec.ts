@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { freshPage, nameCoopAndHatch, onboard, petHeader, petIdFromUrl } from './helpers';
 
-test('share a copy and an egg between two devices', async ({ browser }) => {
+test('share a copy and an egg between two devices', async ({ browser, baseURL }) => {
   // 1. A creates a coop and its starter pet hatches.
   const a = await freshPage(browser);
   const aPetId = await onboard(a, 'Sunny barn');
@@ -11,7 +11,8 @@ test('share a copy and an egg between two devices', async ({ browser }) => {
   await a.getByRole('button', { name: 'Share' }).click();
   await a.getByRole('button', { name: /Send a copy/ }).click();
   const copyLink = (await a.getByTestId('share-link').textContent())!.trim();
-  expect(copyLink).toMatch(/^http:\/\/localhost:4173\/#\/adopt\/[A-Za-z0-9_-]{20,}$/);
+  expect(copyLink.startsWith(`${new URL(baseURL!).origin}/#/adopt/`)).toBe(true);
+  expect(copyLink).toMatch(/#\/adopt\/[A-Za-z0-9_-]{20,}$/);
   await expect(a.getByRole('img', { name: /QR code/ })).toBeVisible();
 
   // 3. B opens the link, goes through onboarding and adopts.
@@ -38,19 +39,13 @@ test('share a copy and an egg between two devices', async ({ browser }) => {
   await expect(b.getByText(/^Egg hatches in/)).toBeVisible();
   await b.clock.fastForward('11:00');
   await expect(b.getByText(/^Egg hatches in/)).toHaveCount(0);
+  // Chips follow arrival order: B's starter, A's copy, then the hatchling.
   const chips = b.locator('.pet-chip');
   await expect(chips).toHaveCount(3);
-  // The hatchling is the pet that isn't A's copy but still says it came from A's coop.
-  let found = false;
-  for (let i = 0; i < 3 && !found; i++) {
-    await b.goto('/#/');
-    await b.locator('.pet-chip').nth(i).click();
-    await expect(b).toHaveURL(/#\/pet\//);
-    if (petIdFromUrl(b) === aPetId) continue;
-    await expect(b.locator('.trait-card')).toBeVisible();
-    found = await b.getByText('From Sunny barn').isVisible();
-  }
-  expect(found).toBe(true);
+  await chips.last().click();
+  await expect(b).toHaveURL(/#\/pet\//);
+  expect(petIdFromUrl(b)).not.toBe(aPetId);
+  await expect(b.getByText('From Sunny barn')).toBeVisible();
 
   // 5. The same egg link can't be adopted twice.
   await b.goto(eggLink);

@@ -3,7 +3,7 @@ import fixtures from '../../tests/fixtures/sharecodes.v1.json';
 import { TRAITS, getSpecies } from '../data';
 import { crc16, fromBase64Url, toBase64Url } from './bytes';
 import { NAME_CHARSET } from './names';
-import { decodeShareCode, encodeShareBytes, encodeShareCode, extractCode, shareUrl } from './sharecode';
+import { decodeShareCode, encodeShareBytes, encodeShareCode, extractCode, extractLink, shareUrl } from './sharecode';
 import type { SharePayload } from './sharecode';
 import type { Pet } from './types';
 
@@ -309,6 +309,28 @@ describe('extractCode', () => {
 
   it("gives null for 'hello'", () => {
     expect(extractCode('hello')).toBeNull();
+  });
+
+  it('gives null for a spar link, which is not an adopt code', () => {
+    expect(extractCode(`https://crittercoop.com/#/spar/${code}`)).toBeNull();
+  });
+});
+
+describe('extractLink', () => {
+  const code = encodeShareCode(copy);
+
+  it('tells adopt and spar links apart', () => {
+    expect(extractLink(shareUrl(code))).toEqual({ route: 'adopt', code });
+    expect(extractLink(`https://crittercoop.com/#/spar/${code}`)).toEqual({ route: 'spar', code });
+    expect(extractLink(`https://crittercoop.com/%23/spar/${code}.`)).toEqual({ route: 'spar', code });
+  });
+
+  it('treats a bare code as an adopt code', () => {
+    expect(extractLink(code)).toEqual({ route: 'adopt', code });
+  });
+
+  it('gives null for text without a code', () => {
+    expect(extractLink('https://crittercoop.com/#/spar/short')).toBeNull();
   });
 });
 

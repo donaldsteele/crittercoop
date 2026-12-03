@@ -199,16 +199,32 @@ export function shareUrl(code: string): string {
   return SHARE_BASE + code;
 }
 
-/** Pull a share code out of pasted text: a full share URL, a URL with an escaped '#', or a bare code. */
-export function extractCode(text: string): string | null {
+export type LinkRoute = 'adopt' | 'spar';
+const LINK_ROUTES: readonly LinkRoute[] = ['adopt', 'spar'];
+
+/**
+ * Pull a code and its route out of pasted or scanned text: a full link (`#/adopt/<code>` or `#/spar/<code>`),
+ * a link with an escaped '#', or a bare code (taken as an adopt code).
+ */
+export function extractLink(text: string): { route: LinkRoute; code: string } | null {
+  let route: LinkRoute = 'adopt';
   let rest = text;
-  for (const marker of ['#/adopt/', '%23/adopt/']) {
-    const at = text.indexOf(marker);
-    if (at >= 0) {
-      rest = text.slice(at + marker.length);
-      break;
+  search: for (const r of LINK_ROUTES) {
+    for (const marker of [`#/${r}/`, `%23/${r}/`]) {
+      const at = text.indexOf(marker);
+      if (at >= 0) {
+        route = r;
+        rest = text.slice(at + marker.length);
+        break search;
+      }
     }
   }
   const code = rest.replace(/\s+/g, '').replace(/[^A-Za-z0-9_-]+$/, '');
-  return code.length >= 20 ? code : null;
+  return code.length >= 20 ? { route, code } : null;
+}
+
+/** Pull a share code out of pasted text: a full share URL, a URL with an escaped '#', or a bare code. Spar links give null. */
+export function extractCode(text: string): string | null {
+  const link = extractLink(text);
+  return link?.route === 'adopt' ? link.code : null;
 }

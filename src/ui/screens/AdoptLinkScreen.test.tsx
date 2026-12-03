@@ -185,4 +185,28 @@ describe('AdoptLinkScreen', () => {
     expect(screen.getByText(pet.name)).toBeTruthy();
     expect(sessionStorage.getItem(PENDING_ADOPT_KEY)).toBeNull();
   });
+
+  it('forgets the pending code when the user leaves the adopt link during onboarding', async () => {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    const { code } = friendCode();
+    navigate(`#/adopt/${code}`);
+    render(<App />);
+    await waitFor(() => expect(sessionStorage.getItem(PENDING_ADOPT_KEY)).toBe(code));
+    navigate('#/');
+    await waitFor(() => expect(sessionStorage.getItem(PENDING_ADOPT_KEY)).toBeNull());
+    await createCoop('Moon barn');
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(location.hash).toMatch(/^#\/pet\//));
+  });
+
+  it('ignores a stale pending code left by an earlier session', async () => {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    sessionStorage.setItem(PENDING_ADOPT_KEY, friendCode().code);
+    render(<App />);
+    await waitFor(() => expect(sessionStorage.getItem(PENDING_ADOPT_KEY)).toBeNull());
+  });
 });

@@ -14,6 +14,7 @@ import { MeadowScreen } from './screens/MeadowScreen';
 import { PetScreen } from './screens/PetScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ShareScreen } from './screens/ShareScreen';
+import { clearPendingAdopt } from './sharing';
 import { coop, onboarding, storage } from './state';
 
 const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
@@ -42,6 +43,10 @@ export function App() {
   const c = coop.value;
   const muted = c?.settings.muted ?? false;
   useEffect(() => sfx.setMuted(muted), [muted]);
+  // A code stashed for after onboarding only counts while its adopt link is open.
+  useEffect(() => {
+    if (route.name !== 'adoptCode') clearPendingAdopt();
+  }, [route.name]);
   if (route.name === 'devSprites') return <DevGallery />;
   if (storage.value === 'newer') return <NewerSave />;
   return (

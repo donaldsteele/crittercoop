@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { adopt } from '../../core/coop';
 import { decodeShareCode } from '../../core/sharecode';
@@ -9,7 +9,7 @@ import { NavBar } from '../components/NavBar';
 import { PetPreviewCard } from '../components/PetPreviewCard';
 import { PixelButton } from '../components/PixelButton';
 import { navigate } from '../router';
-import { adoptLink, copyText, stashPendingAdopt } from '../sharing';
+import { adoptLink, stashPendingAdopt, useCopyLink } from '../sharing';
 import { onboarding, runOp } from '../state';
 import { Onboarding } from './Onboarding';
 
@@ -57,13 +57,8 @@ function AdoptAction({ payload }: { payload: SharePayload }) {
 
 /** No coop on iOS Safari: the home-screen app has its own storage, so point there first. */
 function HomeScreenPanel({ code, onPlayHere }: { code: string; onPlayHere: () => void }) {
-  const linkRef = useRef<HTMLParagraphElement>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const link = adoptLink(code);
-  const copy = async (): Promise<void> => {
-    const ok = await copyText(link, linkRef.current);
-    setStatus(ok ? 'Link copied!' : 'Copy the selected link.');
-  };
+  const { ref: linkRef, status, copy } = useCopyLink<HTMLParagraphElement>(link);
   return (
     <section class="panel notch stack">
       <p>Critter Coop on your home screen keeps its own pets.</p>

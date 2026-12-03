@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SPECIES } from '../data';
+import { PALETTE, SPECIES } from '../data';
 import type { PatternDef } from '../data';
 import type { Egg, PetEntry, Size, Stage } from '../core/types';
 import type { IndexedSprite } from './sprites';
@@ -31,17 +31,20 @@ const loadSpriteSheet = vi.fn(async (url: string, w: number, h: number) => {
 vi.mock('./artPending', () => ({ ART_PENDING: new Set(['sunjelly']) }));
 vi.mock('./sprites', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sprites')>()), loadSpriteSheet }));
 
-interface Painted { sprite: IndexedSprite; frame: number; pattern: PatternDef; width: number; height: number }
-const paintFrame = vi.fn((sprite: IndexedSprite, frame: number, _form: unknown, pattern: PatternDef): Painted => (
-  { sprite, frame, pattern, width: sprite.w, height: sprite.h }
+interface Painted { sprite: IndexedSprite; frame: number; form: unknown; pattern: PatternDef; width: number; height: number }
+const paintFrame = vi.fn((sprite: IndexedSprite, frame: number, form: unknown, pattern: PatternDef): Painted => (
+  { sprite, frame, form, pattern, width: sprite.w, height: sprite.h }
 ));
-vi.mock('./recolor', () => ({ paintFrame }));
+const paintSilhouette = vi.fn((sprite: IndexedSprite, frame: number, color: string) => (
+  { sprite, frame, color, width: sprite.w, height: sprite.h }
+));
+vi.mock('./recolor', () => ({ paintFrame, paintSilhouette }));
 const drawOverlay = vi.fn();
 vi.mock('./overlays', () => ({ preloadOverlays: async () => {}, drawOverlay }));
 vi.mock('./expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
 vi.mock('./gameArt', () => ({ preloadGameArt: async () => {} }));
 
-const { ADULT_ART, ADULT_OVERLAY_SCALE, ART_PENDING, EGG_ART, drawEgg, drawPet, drawPetStill, hasAdultArt, preloadSprites, spriteSize } = await import('./petRenderer');
+const { ADULT_ART, ADULT_OVERLAY_SCALE, ART_PENDING, EGG_ART, SILHOUETTE_COLOR, drawEgg, drawPet, drawPetStill, drawSilhouette, drawSpeciesEgg, drawSpeciesStill, hasAdultArt, preloadSprites, spriteSize } = await import('./petRenderer');
 
 const species = (key: string) => SPECIES.find((s) => s.key === key)!;
 
@@ -71,7 +74,7 @@ function fakeCtx() {
 }
 
 beforeAll(async () => { await preloadSprites(); });
-beforeEach(() => { paintFrame.mockClear(); drawOverlay.mockClear(); });
+beforeEach(() => { paintFrame.mockClear(); paintSilhouette.mockClear(); drawOverlay.mockClear(); });
 
 describe('adult art loading', () => {
   it('preloads /sprites/<key>-adult.png at 24×24 for every species in ADULT_ART, and no other', () => {
@@ -235,5 +238,74 @@ describe('drawing adults', () => {
     expect(drawOverlay).toHaveBeenLastCalledWith(ctx, 'zzz', 10 + 9 * 2, 100 - 4 * 2, 2);
     drawPet(ctx, entry('dragon', 'adult', 'normal', 0, { sleeping: true }), 10, 100, 2, 0, true);
     expect(drawOverlay).toHaveBeenLastCalledWith(ctx, 'zzz', 10 + 9 * 2, 100 - 4 * 2, 2); // baby art, baby offsets
+  });
+});
+
+describe('Journal still art and silhouettes', () => {
+  // What was drawn, not what was painted: the painted-canvas cache outlives each test.
+  const spriteOf = (drawn: { img: Painted }[], i = 0) => drawn[i]!.img.sprite;
+  const sheetOf = (url: string) => loaded.get(url)!;
+
+  it('drawSpeciesStill paints form 1 with no pattern', () => {
+    const { ctx, drawn } = fakeCtx();
+    drawSpeciesStill(ctx, species('fox').id, 'baby', 0, 0, 4);
+    expect(drawn).toHaveLength(1);
+    expect(spriteOf(drawn)).toBe(sheetOf('/sprites/fox.png'));
+    expect(drawn[0]!.img.frame).toBe(0);
+    expect(drawn[0]!.img.pattern.id).toBe(0);
+    expect(drawn[0]!.img.form).toBe(species('fox').forms[0]);
+  });
+
+  it('drawSpeciesStill uses the adult sheet, and falls back when it is missing', () => {
+    const { ctx, drawn } = fakeCtx();
+    drawSpeciesStill(ctx, species('owl').id, 'adult', 0, 0, 4);
+    drawSpeciesStill(ctx, species('dragon').id, 'adult', 0, 0, 4);
+    expect(spriteOf(drawn, 0)).toBe(sheetOf('/sprites/owl-adult.png'));
+    expect(spriteOf(drawn, 1)).toBe(sheetOf('/sprites/dragon.png'));
+  });
+
+  it('drawSpeciesStill draws nothing for an unknown species', () => {
+    const { ctx, drawn } = fakeCtx();
+    drawSpeciesStill(ctx, 9999, 'baby', 0, 0, 4);
+    expect(drawn).toHaveLength(0);
+  });
+
+  it('drawSilhouette paints the baby idle0 in dusk', () => {
+    const { ctx, drawn } = fakeCtx();
+    drawSilhouette(ctx, species('fox').id, 0, 0, 4);
+    expect(SILHOUETTE_COLOR).toBe(PALETTE[14]);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.img).toMatchObject({ sprite: sheetOf('/sprites/fox.png'), frame: 0, color: PALETTE[14] });
+  });
+
+  it("drawSilhouette('egg') and an unknown species both use the shared egg", () => {
+    const { ctx, drawn } = fakeCtx();
+    drawSilhouette(ctx, 'egg', 0, 0, 4);
+    drawSilhouette(ctx, 9999, 0, 0, 4);
+    expect(drawn).toHaveLength(2);
+    for (const d of drawn) expect(d.img).toMatchObject({ sprite: sheetOf('/sprites/egg.png'), frame: 0 });
+  });
+
+  it('drawSilhouette falls back to the shared egg when the species sheet failed to load (never blank)', () => {
+    const { ctx, drawn } = fakeCtx();
+    drawSilhouette(ctx, species('griffin').id, 0, 0, 4);
+    expect(drawn).toHaveLength(1);
+    expect(spriteOf(drawn)).toBe(sheetOf('/sprites/egg.png'));
+  });
+
+  it("drawSpeciesEgg uses a hybrid's own egg sheet, and the shared egg when it failed to load", () => {
+    const { ctx, drawn } = fakeCtx();
+    drawSpeciesEgg(ctx, species('emberfox').id, 0, 0, 4);
+    drawSpeciesEgg(ctx, species('wyrmlotl').id, 0, 0, 4);
+    expect(spriteOf(drawn, 0)).toBe(sheetOf('/sprites/emberfox-egg.png'));
+    expect(spriteOf(drawn, 1)).toBe(sheetOf('/sprites/egg.png'));
+  });
+
+  it('silhouettes are cached', () => {
+    const { ctx, drawn } = fakeCtx();
+    drawSilhouette(ctx, species('owl').id, 0, 0, 4);
+    drawSilhouette(ctx, species('owl').id, 8, 8, 4);
+    expect(paintSilhouette).toHaveBeenCalledTimes(1);
+    expect(drawn[1]!.img).toBe(drawn[0]!.img);
   });
 });

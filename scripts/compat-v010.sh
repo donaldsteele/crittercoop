@@ -4,7 +4,8 @@
 # (pets with a training record) must restore; and M4's adults and drifted traits (aloof, clingy) must decode
 # exactly, spar to the same result and restore from an M4 save (pets with a drift record). M5: hybrids (species
 # 13-20) and a hybrid's child must come back as 'unknown-content', while a two-parent pet of species 1-6 decodes
-# exactly (lineage included), spars to the same result and restores from an M5 save (combinedAt, recipes).
+# exactly (lineage included), spars to the same result and restores from an M5 save (combinedAt, recipes). A ready
+# hybrid egg makes v0.1.0's tick throw (a pinned known limit: time stops there until the update).
 # Runs every tests/compat/*.compat.ts.
 # Needs the v0.1.0 tag (CI checks out with fetch-depth: 0).
 set -euo pipefail

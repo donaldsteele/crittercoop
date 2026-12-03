@@ -2,12 +2,15 @@
 // It proves what v0.1.0 does with M5's combined pets. A hybrid (species 13-20, laid by a real combine) and a hybrid's
 // child (an old-species pet with a hybrid lineage parent) come back as 'unknown-content' ("needs a newer Critter
 // Coop"), never a crash or a misread. A blended child of two old-species parents decodes exactly, two-parent lineage
-// included, and spars to the same result. An M5 save (combinedAt, recipes, a two-parent egg) restores.
+// included, and spars to the same result. An M5 save (combinedAt, recipes, a two-parent egg) restores. A ready hybrid
+// egg makes v0.1.0's tick throw (time stops; pinned as a known limit).
 // The script rewrites the relative import paths below for that checkout.
 import { describe, expect, it } from 'vitest';
 import { decodeAnyCode, decodeShareCode } from '../../src/core/sharecode';
 import type { SharePayload, SparPayload } from '../../src/core/sharecode';
 import { simulateSpar } from '../../src/core/spar';
+import { tick } from '../../src/core/coop';
+import { testEnv } from '../../src/core/env';
 import { migrate } from '../../src/store/save';
 import shareFixtures from '../fixtures/sharecodes.m5.json';
 import sparFixtures from '../fixtures/spar.m5.json';
@@ -72,5 +75,22 @@ describe('v0.1.0 reads M5', () => {
       expect(got.stage, id).toEqual(want.stage);
       expect(got.lineage, id).toEqual(want.lineage);
     }
+  });
+
+  // Pins a known limit (plan: "Known limit"): a ready hybrid egg restored into v0.1.0 makes every tick throw, so the
+  // whole coop's time stops there (no hatches, no treat, no saves) until the app is updated. Nothing is lost: the save
+  // is never written past the throw.
+  it('v0.1.0 tick throws on a ready hybrid egg and ticks fine without it', () => {
+    const save = migrate(JSON.parse(JSON.stringify(saveM5)));
+    const [egg] = save.coop.eggs;
+    expect(egg).toBeDefined();
+    const t = Math.max(save.savedAt, egg!.hatchAt ?? 0) + 60_000;
+    const hybridEgg = { ...egg!, id: '0000000000e3', speciesId: 13, incubating: true, hatchAt: t - 1 };
+    const withHybrid = { ...save.coop, eggs: [hybridEgg] };
+    expect(() => tick(withHybrid, testEnv(t, 1))).toThrow('unknown species 13');
+
+    const plain = tick(save.coop, testEnv(t, 1));
+    expect(plain.events.some((e) => e.type === 'hatched')).toBe(true); // the fixture's species 1-6 egg hatches
+    expect(tick({ ...save.coop, eggs: [] }, testEnv(t, 1)).coop.eggs).toEqual([]);
   });
 });

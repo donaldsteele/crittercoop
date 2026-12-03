@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Critter Coop</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  // A link whose '#' was escaped (/%23/adopt/<code>) arrives here as a missing page: send it to the hash route
+  // at /. Any other missing page goes home. Same rule as src/platform/escapedHash.ts.
+  (function () {
+    var m = /^.*?(?:%(?:25)*23|#)\/(.*)$/i.exec(location.pathname);
+    location.replace(m ? '/#/' + m[1] : '/');
+  })();
+</script>
+</head>
+<body>
+<p><a href="/">Open Critter Coop</a></p>
+</body>
+</html>

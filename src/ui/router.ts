@@ -24,8 +24,12 @@ export function parseRoute(hash: string): Route {
   }
   if (first === 'pet') return { name: 'pet', id: second };
   if (first === 'share') return { name: 'share', id: second };
-  if (first === 'adopt') return { name: 'adoptCode', code: second };
-  if (first === 'spar') return { name: 'sparCode', code: second };
+  if (first === 'adopt' || first === 'spar') {
+    // A tapped link can pick up the punctuation after it ("…CODE)."), as pasted text can.
+    const code = second.replace(/[^A-Za-z0-9_-]+$/, '');
+    if (code === '') return { name: 'home' };
+    return first === 'adopt' ? { name: 'adoptCode', code } : { name: 'sparCode', code };
+  }
   if (import.meta.env.DEV && first === 'dev' && second === 'sprites') return { name: 'devSprites' };
   return { name: 'home' };
 }

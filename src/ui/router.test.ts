@@ -13,6 +13,14 @@ describe('parseRoute', () => {
     expect(parseRoute('#/spar/pet/x1/extra')).toEqual({ name: 'home' });
   });
 
+  it('drops punctuation a tapped link picked up after the code', () => {
+    expect(parseRoute('#/adopt/CODE_x-1).')).toEqual({ name: 'adoptCode', code: 'CODE_x-1' });
+    expect(parseRoute('#/spar/CODE_x-1).')).toEqual({ name: 'sparCode', code: 'CODE_x-1' });
+    expect(parseRoute('#/adopt/CODE"')).toEqual({ name: 'adoptCode', code: 'CODE' });
+    expect(parseRoute('#/spar/CODE!')).toEqual({ name: 'sparCode', code: 'CODE' });
+    expect(parseRoute('#/adopt/).')).toEqual({ name: 'home' });
+  });
+
   it('reads a pet id', () => {
     expect(parseRoute('#/pet/x1')).toEqual({ name: 'pet', id: 'x1' });
   });

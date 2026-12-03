@@ -62,8 +62,7 @@ export function CoopScreen({ c }: { c: CoopState }) {
   const pets = Object.values(c.pets).filter((e) => e.life.place === 'coop');
   const incubating = c.eggs.filter((e) => e.incubating);
   const waiting = c.eggs.length - incubating.length;
-  const lastBackup = c.settings.lastBackupAt;
-  const needsBackup = Object.keys(c.pets).length > 0 && (lastBackup === undefined || now() - lastBackup > TUNING.backupNudgeMs);
+  const needsBackup = Object.keys(c.pets).length > 0 && now() - (c.settings.lastBackupAt ?? c.createdAt) > TUNING.backupNudgeMs;
   const open = (id: string): void => {
     sfx.play('tap');
     navigate(`#/pet/${id}`);

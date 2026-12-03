@@ -6,7 +6,7 @@ import type { CoopState } from '../core/types';
 import { TUNING } from '../data';
 import { resetSaveStore, saveStore } from '../store/db';
 import { loadSave, writeSave } from '../store/save';
-import { boot, coop, createCoop, resetState, runOp, runTick, storage } from './state';
+import { boot, coop, replaceCoop, createCoop, resetState, runOp, runTick, storage } from './state';
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -137,5 +137,24 @@ describe('state', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('replaceCoop refuses under a newer save and leaves the coop alone', async () => {
+    await boot(testEnv(T0, 1));
+    await createCoop('Moon barn');
+    const before = coop.value;
+    storage.value = 'newer';
+    const r = await replaceCoop({ ...before!, coopName: 'Other' });
+    expect(r.ok).toBe(false);
+    expect(coop.value).toBe(before);
+  });
+
+  it('replaceCoop reports saved: false when storage is unavailable', async () => {
+    await boot(testEnv(T0, 1));
+    await createCoop('Moon barn');
+    storage.value = 'unavailable';
+    const r = await replaceCoop({ ...coop.value!, coopName: 'Other' });
+    expect(r.ok && r.saved).toBe(false);
+    expect(coop.value!.coopName).toBe('Other');
   });
 });

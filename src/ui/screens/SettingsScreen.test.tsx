@@ -10,7 +10,7 @@ import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
+import { boot, coop, storage, createCoop, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 const DAY = 86_400_000;
@@ -88,6 +88,18 @@ describe('SettingsScreen restore', () => {
     expect(coop.value).toBe(before);
   });
 
+  it('restoring while storage is unavailable says it only worked for now', async () => {
+    await setup();
+    storage.value = 'unavailable';
+    navigate('#/settings');
+    render(<App />);
+    paste(backupText({ ...coop.value!, coopName: 'Other barn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText("Restored for now, but this device can't save. Back up again soon.")).toBeTruthy();
+    expect(coop.value!.coopName).toBe('Other barn');
+    expect(screen.queryByText('Backup restored.')).toBeNull();
+  });
+
   it('cancelling the confirmation keeps the coop', async () => {
     await setup();
     navigate('#/settings');
@@ -149,5 +161,34 @@ describe('backup nudge', () => {
     act(() => navigate('#/'));
     await screen.findByRole('heading', { name: 'Moon barn' });
     expect(screen.queryByText(/back up/i)).toBeNull();
+  });
+
+  it('Back up exports a file that carries the new lastBackupAt', async () => {
+    const env = await setup();
+    let blob: Blob | undefined;
+    URL.createObjectURL = vi.fn((b: Blob | MediaSource) => {
+      blob = b as Blob;
+      return 'blob:x';
+    });
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    navigate('#/settings');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back up' }));
+    await waitFor(() => expect(blob).toBeTruthy());
+    const parsed = JSON.parse(await blob!.text());
+    expect(parsed.coop.settings.lastBackupAt).toBe(env.now());
+  });
+
+  it('a missing lastBackupAt counts from when the coop was created', async () => {
+    const env = await setup();
+    render(<App />);
+    expect(screen.queryByText(/back up/i)).toBeNull();
+    env.advance(TUNING.backupNudgeMs + DAY);
+    await act(async () => {
+      await runTick();
+    });
+    expect(coop.value!.settings.lastBackupAt).toBeUndefined();
+    expect(screen.getByText(/back up/i)).toBeTruthy();
   });
 });

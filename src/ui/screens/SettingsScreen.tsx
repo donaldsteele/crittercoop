@@ -65,13 +65,13 @@ const stamp = (at: number) => (c: CoopState) => ({ ok: true as const, coop: { ..
 
 function Backup({ c }: { c: CoopState }) {
   const [message, setMessage] = useState<string | null>(null);
-  const done = async (text: string): Promise<void> => {
+  /** Stamp lastBackupAt first, so the exported file carries it. */
+  const stampedSave = async (): Promise<SaveFile | null> => {
     await runOp(stamp(now()));
-    sfx.play('tap');
-    setMessage(text);
+    return currentSave();
   };
   const back = async (): Promise<void> => {
-    const save = currentSave();
+    const save = await stampedSave();
     if (!save) return;
     try {
       download(save, now());
@@ -80,10 +80,11 @@ function Backup({ c }: { c: CoopState }) {
       setMessage("Couldn't make the backup file. Try Copy backup text instead.");
       return;
     }
-    await done('Backup downloaded.');
+    sfx.play('tap');
+    setMessage('Backup downloaded.');
   };
   const copy = async (): Promise<void> => {
-    const save = currentSave();
+    const save = await stampedSave();
     if (!save) return;
     try {
       await navigator.clipboard.writeText(exportBackup(save));
@@ -92,7 +93,8 @@ function Backup({ c }: { c: CoopState }) {
       setMessage("Couldn't copy. Try Back up instead.");
       return;
     }
-    await done('Backup text copied.');
+    sfx.play('tap');
+    setMessage('Backup text copied.');
   };
   const last = c.settings.lastBackupAt;
   return (
@@ -147,7 +149,7 @@ function Restore() {
     if (r.ok) {
       sfx.play('tap');
       setText('');
-      setMessage('Backup restored.');
+      setMessage(r.saved ? 'Backup restored.' : "Restored for now, but this device can't save. Back up again soon.");
     } else {
       sfx.play('error');
       setMessage("Couldn't restore that backup. Your coop is unchanged.");
@@ -158,7 +160,8 @@ function Restore() {
       <h3>Restore</h3>
       <label class="field">
         Backup file
-        <input type="file" accept=".json,application/json" onChange={(e) => void onFile(e)} />
+        <span class="pixel-btn notch plain file-btn">Choose backup file</span>
+        <input class="file-input" type="file" accept=".json,application/json" onChange={(e) => void onFile(e)} />
       </label>
       <label class="field">
         Backup text

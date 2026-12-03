@@ -6,7 +6,7 @@ import type { Env } from '../core/env';
 import type { CoopState, OpResult } from '../core/types';
 import { preloadSprites } from '../render/petRenderer';
 import type { SaveFile } from '../store/save';
-import { loadSave,requestPersistence, writeSave } from '../store/save';
+import { loadSave, requestPersistence, writeSave } from '../store/save';
 import { announceSaved, onOtherTabSaved } from '../store/tabs';
 
 export const coop = signal<CoopState | null>(null);
@@ -109,13 +109,14 @@ export function currentSave(): SaveFile | null {
   return c ? { schema: 1, revision, savedAt: env.now(), coop: c } : null;
 }
 
-/** Replace the whole coop (restoring a backup). Saved like any op, so it lands on the latest revision; never over a newer save. */
-export function replaceCoop(next: CoopState): Promise<OpResult> {
+/** Replace the whole coop (restoring a backup). Saved like any op, so it lands on the latest revision; never over a newer save. `saved` is false when the write did not land (storage unavailable). */
+export function replaceCoop(next: CoopState): Promise<OpResult<{ saved: boolean }>> {
   return enqueue(async () => {
     if (storage.value === 'newer') return { ok: false, error: 'newer' };
-    const result: OpResult = { ok: true, coop: next };
+    const before = revision;
     coop.value = next;
-    return persist(next, result, () => result);
+    await persist(next, { ok: true, coop: next }, () => ({ ok: true, coop: next }));
+    return { ok: true, coop: coop.value ?? next, saved: revision !== before };
   });
 }
 

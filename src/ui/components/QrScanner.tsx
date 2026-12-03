@@ -18,6 +18,8 @@ export function QrScanner({ onResult, onUnavailable }: Props) {
     let destroy: (() => void) | undefined;
     void (async () => {
       try {
+        // The one dynamic chunk in production. In a tab left outdated by an update its hashed file may 404; that
+        // lands in the catch below (onUnavailable) until the player reloads.
         const { default: Scanner } = await import('qr-scanner');
         if (stopped || !video.current) return;
         if (!(await Scanner.hasCamera())) throw new Error('no camera');

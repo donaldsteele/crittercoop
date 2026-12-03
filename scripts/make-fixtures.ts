@@ -1,7 +1,9 @@
-// Writes the frozen compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
+// Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
-// Fixture files are committed and must not be regenerated once a format has shipped; add new
-// sections (and new files) below instead of changing existing ones.
+// Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, and the *.m2.json to *.m6.json
+// files since v0.2.0. writeFrozen only ever creates a file; it never rewrites one, and it logs `frozen, not
+// rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
+// Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,11 +18,12 @@ import { testEnv } from '../src/core/env';
 import { driftSlot } from '../src/core/drift';
 import { createRng } from '../src/core/rng';
 import type { SaveFile } from '../src/store/save';
+import { exportBackup, parseBackup, rawBackupText } from '../src/store/backup';
 import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from '../src/core/sharecode';
 import type { Plan, SharePayload, SparPayload } from '../src/core/sharecode';
 import { simulateSpar } from '../src/core/spar';
 import type { SparResult } from '../src/core/spar';
-import type { CoopState, OpResult, Origin, Pet } from '../src/core/types';
+import type { CoopState, Egg, OpResult, Origin, Pet, Rival } from '../src/core/types';
 
 // ---- shared helpers -------------------------------------------------------------------------
 
@@ -754,19 +757,130 @@ function saveM5(): SaveFile {
   return { schema: 1, revision: 30, savedAt, coop };
 }
 
+// ---- backups (M6) ---------------------------------------------------------------------------
+
+export type BackupFixture = { name: string; schema: 1 | 2; text: string };
+
+/**
+ * Backup files of the frozen saves, plus M4 or M2 with one piece of content v0.1.0 doesn't know. A backup of a coop
+ * v0.1.0 can't read says schema 2, which v0.1.0 refuses as newer; one it can read says schema 1 and restores there.
+ * Reads the frozen JSON files from disk, so it builds on exactly what shipped.
+ */
+function backupsM6(): BackupFixture[] {
+  const read = <T>(name: string): T => JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures', name), 'utf8')) as T;
+  const v1 = read<SaveFile>('save.v1.json');
+  const m2 = read<SaveFile>('save.m2.json');
+  const m3 = read<SaveFile>('save.m3.json');
+  const m4 = read<SaveFile>('save.m4.json');
+  const m5 = read<SaveFile>('save.m5.json');
+  const shares = (name: string) => read<{ code: string; payload: SharePayload }[]>(name);
+  const withCoop = (base: SaveFile, change: (c: CoopState) => CoopState): SaveFile => ({ ...base, coop: change(structuredClone(base.coop)) });
+  const home = (c: CoopState): Origin => hatchedIn(c.coopId, c.coopName);
+  const m4Pets = Object.values(m4.coop.pets);
+  const egg = (c: CoopState, over: Partial<Egg>): Egg => ({
+    id: 'e6e6e6e6e6e6', speciesId: 1, parents: [], hatchSeed: 6006, origin: home(c), incubating: false,
+    arrivedAt: m4.savedAt - HOUR_MS, ...over,
+  });
+  const rivalFrom = (code: string, lastAt: number): Rival => {
+    const d = decodeAnyCode(code);
+    if (!d.ok) throw new Error('M6 backup fixture: a rival code does not decode');
+    const pet = d.payload.pet;
+    return { code, petId: pet.id, name: pet.name, speciesId: pet.genes.speciesId, coopName: d.payload.senderCoopName, lastAt, w: 1, l: 2 };
+  };
+  const twig = shares('sharecodes.m2.json').find((f) => f.payload.pet.name === 'Twig' && f.payload.pet.genes.speciesId === 9);
+  // A fox whose lineage holds an Emberfox (13): its own species is v0.1.0's, only the snapshot's lineage is new.
+  const bean = shares('sharecodes.m5.json').find((f) => f.payload.pet.name === 'Bean' && f.payload.pet.genes.speciesId === 1);
+  if (!twig || !bean || !bean.payload.pet.lineage.some((p) => p.speciesId === 13)) throw new Error('M6 backup fixture: rival codes');
+
+  const cases: { name: string; schema: 1 | 2; save: SaveFile }[] = [
+    { name: 'v1 coop', schema: 1, save: v1 },
+    { name: 'M2 coop (species 1-3)', schema: 1, save: m2 },
+    { name: 'M3 coop', schema: 1, save: m3 },
+    { name: 'M4 coop (adults, drift)', schema: 1, save: m4 },
+    { name: 'M5 coop (phoenix, Wyrmlotl)', schema: 2, save: m5 },
+    {
+      name: 'only a pet is new (M2 + a species-7 pet)', schema: 2,
+      save: withCoop(m2, (c) => {
+        const life = structuredClone(Object.values(c.pets)[0]!.life);
+        const pet = rollPet({ id: '7e7e7e7e7e7e', speciesId: 7, seed: 707, now: m2.savedAt - 2 * HOUR_MS, origin: home(c), name: 'Kiwi' });
+        return withEntry(c, { pet, life });
+      }),
+    },
+    {
+      name: 'only a registry entry is new', schema: 2,
+      save: withCoop(m4, (c) => ({ ...c, registry: { ...c.registry, feedf00d: { shortId: 'feedf00d', name: 'Umber', speciesId: 14, parents: [] } } })),
+    },
+    { name: 'only a basket egg is new', schema: 2, save: withCoop(m4, (c) => ({ ...c, eggs: [...c.eggs, egg(c, { speciesId: 8 })] })) },
+    {
+      name: "only an egg parent's lineage is new", schema: 2,
+      save: withCoop(m4, (c) => ({
+        ...c,
+        eggs: [...c.eggs, egg(c, { parents: [{ genes: structuredClone(m4Pets[0]!.pet.genes), ref: { shortId: 'c1dec1de', speciesId: 13, name: 'Cinder' } }] })],
+      })),
+    },
+    { name: 'only a rival is new', schema: 2, save: withCoop(m4, (c) => ({ ...c, rivals: [rivalFrom(twig.code, m4.savedAt - HOUR_MS)] })) },
+    {
+      name: "only a rival's code snapshot is new", schema: 2,
+      save: withCoop(m4, (c) => ({ ...c, rivals: [rivalFrom(bean.code, m4.savedAt - HOUR_MS)] })),
+    },
+  ];
+  return cases.map(({ name, schema, save }) => {
+    const text = exportBackup(save);
+    const said = (JSON.parse(text) as { schema: unknown }).schema;
+    if (said !== schema) throw new Error(`M6 backup fixture: "${name}" says schema ${String(said)}, expected ${schema}`);
+    if (!parseBackup(text).ok) throw new Error(`M6 backup fixture: "${name}" does not parse back`);
+    return { name, schema, text };
+  });
+}
+
+/**
+ * More M6 backup rows, added after backups.m6.json was frozen. `parses` says whether this app restores the text.
+ * - "Download my save" of a stored save this app's migrate refuses (a broken reports list, which v0.1.0 ignores):
+ *   M5's says schema 2, so v0.1.0 refuses it as newer; M4's holds only v0.1.0 content and keeps schema 1.
+ * - A coop with a two-parent (combine) egg of species 1-6 says schema 2: v0.1.0 would hatch it from one parent.
+ */
+function backupsMoreM6(): (BackupFixture & { parses: boolean })[] {
+  const read = (name: string): SaveFile => JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures', name), 'utf8')) as SaveFile;
+  const m4 = read('save.m4.json');
+  const m5 = read('save.m5.json');
+  const brokenReports = (save: SaveFile): unknown => ({ ...save, coop: { ...structuredClone(save.coop), reports: 'oops' } });
+  const [a, , b] = Object.values(m4.coop.pets).map((e) => e.pet);
+  if (!a || !b || a.genes.speciesId > 6 || b.genes.speciesId > 6) throw new Error('M6 more backups: M4 parents');
+  const combineEgg: Egg = {
+    id: 'e7e7e7e7e7e7', speciesId: a.genes.speciesId, hatchSeed: 7007, origin: hatchedIn(m4.coop.coopId, m4.coop.coopName),
+    incubating: false, arrivedAt: m4.savedAt - HOUR_MS,
+    parents: [a, b].map((p) => ({ genes: structuredClone(p.genes), ref: refOf(p) })),
+  };
+  const withCombineEgg: SaveFile = { ...m4, coop: { ...structuredClone(m4.coop), eggs: [combineEgg] } };
+
+  const rows: { name: string; schema: 1 | 2; parses: boolean; text: string }[] = [
+    { name: 'download of an M5 save with a broken reports list', schema: 2, parses: false, text: rawBackupText(brokenReports(m5)) },
+    { name: 'download of an M4 save with a broken reports list', schema: 1, parses: false, text: rawBackupText(brokenReports(m4)) },
+    { name: 'only a combine egg is new (two parents, species 1-6)', schema: 2, parses: true, text: exportBackup(withCombineEgg) },
+  ];
+  for (const r of rows) {
+    const said = (JSON.parse(r.text) as { schema: unknown }).schema;
+    if (said !== r.schema) throw new Error(`M6 more backups: "${r.name}" says schema ${String(said)}, expected ${r.schema}`);
+    if (parseBackup(r.text).ok !== r.parses) throw new Error(`M6 more backups: "${r.name}" parses is not ${r.parses}`);
+  }
+  return rows;
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
-// The v1 files are frozen: they are only ever created, never rewritten.
+// Every file is frozen: it is only ever created, never rewritten.
 writeFrozen('tests/fixtures/sharecodes.v1.json', shareCodesV1());
 writeFrozen('tests/fixtures/save.v1.json', saveV1());
 writeFrozen('tests/fixtures/spar.v1.json', sparV1());
-writeFixture('tests/fixtures/sharecodes.m2.json', shareCodesM2());
-writeFixture('tests/fixtures/spar.m2.json', sparM2());
-writeFixture('tests/fixtures/save.m2.json', saveM2());
-writeFixture('tests/fixtures/save.m3.json', saveM3());
-writeFixture('tests/fixtures/sharecodes.m4.json', shareCodesM4());
-writeFixture('tests/fixtures/spar.m4.json', sparM4());
-writeFixture('tests/fixtures/save.m4.json', saveM4());
-writeFixture('tests/fixtures/sharecodes.m5.json', shareCodesM5());
-writeFixture('tests/fixtures/spar.m5.json', sparM5());
-writeFixture('tests/fixtures/save.m5.json', saveM5());
+writeFrozen('tests/fixtures/sharecodes.m2.json', shareCodesM2());
+writeFrozen('tests/fixtures/spar.m2.json', sparM2());
+writeFrozen('tests/fixtures/save.m2.json', saveM2());
+writeFrozen('tests/fixtures/save.m3.json', saveM3());
+writeFrozen('tests/fixtures/sharecodes.m4.json', shareCodesM4());
+writeFrozen('tests/fixtures/spar.m4.json', sparM4());
+writeFrozen('tests/fixtures/save.m4.json', saveM4());
+writeFrozen('tests/fixtures/sharecodes.m5.json', shareCodesM5());
+writeFrozen('tests/fixtures/spar.m5.json', sparM5());
+writeFrozen('tests/fixtures/save.m5.json', saveM5());
+writeFrozen('tests/fixtures/backups.m6.json', backupsM6());
+writeFrozen('tests/fixtures/backups-more.m6.json', backupsMoreM6());

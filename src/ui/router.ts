@@ -1,20 +1,29 @@
 import { signal } from '@preact/signals';
 
+export type JournalTab = 'species' | 'recipes' | 'trinkets' | 'family';
+const JOURNAL_TABS: readonly string[] = ['recipes', 'trinkets', 'family'] satisfies JournalTab[];
+
 export type Route =
   | { name: 'home' } | { name: 'pet'; id: string } | { name: 'meadow' } | { name: 'adopt' }
   | { name: 'adoptCode'; code: string } | { name: 'share'; id: string } | { name: 'settings' }
   | { name: 'spar'; petId: string } | { name: 'sparCode'; code: string } | { name: 'quest'; id: string } | { name: 'note'; id: string }
   | { name: 'play'; id: string } | { name: 'combine'; id: string }
+  | { name: 'journal'; tab: JournalTab; focus?: string }
   | { name: 'devSprites' };
 
 /**
  * Hash routes: `#/pet/<id>`, `#/meadow`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`,
- * `#/spar/pet/<petId>`, `#/spar/<code>`, `#/quest/<id>`, `#/note/<id>`, `#/play/<id>` and `#/combine/<id>`. Anything else is home.
+ * `#/spar/pet/<petId>`, `#/spar/<code>`, `#/quest/<id>`, `#/note/<id>`, `#/play/<id>`, `#/combine/<id>`,
+ * `#/journal` (Species), `#/journal/recipes`, `#/journal/trinkets`, `#/journal/family` and `#/journal/family/<shortId>`.
+ * Anything else is home.
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/');
   if (parts.length === 3 && parts[0] === 'spar' && parts[1] === 'pet' && parts[2] !== '') {
     return { name: 'spar', petId: parts[2]! };
+  }
+  if (parts.length === 3 && parts[0] === 'journal' && parts[1] === 'family' && parts[2] !== '') {
+    return { name: 'journal', tab: 'family', focus: parts[2]! };
   }
   const [first = '', second, ...rest] = parts;
   if (rest.length > 0 || second === '') return { name: 'home' };
@@ -22,6 +31,7 @@ export function parseRoute(hash: string): Route {
     if (first === 'meadow') return { name: 'meadow' };
     if (first === 'adopt') return { name: 'adopt' };
     if (first === 'settings') return { name: 'settings' };
+    if (first === 'journal') return { name: 'journal', tab: 'species' };
     return { name: 'home' };
   }
   if (first === 'pet') return { name: 'pet', id: second };
@@ -30,6 +40,7 @@ export function parseRoute(hash: string): Route {
   if (first === 'note') return { name: 'note', id: second };
   if (first === 'play') return { name: 'play', id: second };
   if (first === 'combine') return { name: 'combine', id: second };
+  if (first === 'journal') return JOURNAL_TABS.includes(second) ? { name: 'journal', tab: second as JournalTab } : { name: 'home' };
   if (first === 'adopt' || first === 'spar') {
     // A tapped link can pick up the punctuation after it ("…CODE)."), as pasted text can.
     const code = second.replace(/[^A-Za-z0-9_-]+$/, '');

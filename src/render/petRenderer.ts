@@ -1,9 +1,9 @@
-import { SPECIES, getSpecies } from '../data';
+import { PALETTE, SPECIES, getSpecies } from '../data';
 import type { FormDef, PatternDef, SpeciesDef } from '../data';
 import type { Egg, Pet, PetEntry, Size, Stage } from '../core/types';
 import { ADULT_FRAME_ORDER, ADULT_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, loadSpriteSheet, maskPixels } from './sprites';
 import type { EggFrameKey, FrameKey, IndexedSprite } from './sprites';
-import { paintFrame } from './recolor';
+import { paintFrame, paintSilhouette } from './recolor';
 import { ART_PENDING } from './artPending';
 import { OVERLAY_HOME, poseFor } from './habits';
 import { drawOverlay, preloadOverlays } from './overlays';
@@ -93,14 +93,18 @@ function petArt(species: SpeciesDef, stage: Stage, frame: FrameKey, pattern: Pat
   return { sheetKey, index: ADULT_FRAME_ORDER.indexOf(frame), pattern: { ...pattern, pixels } };
 }
 
-/** The painted canvas for a pet frame, cached per species, stage, frame, form and pattern. */
-function petFrame(pet: Pet, species: SpeciesDef, frame: FrameKey): HTMLCanvasElement | null {
-  const { form, pattern } = pick(species, pet.genes.formId, pet.genes.patternId);
-  const stage = artStage(pet, species);
+/** The painted canvas for one species frame, cached per species, stage, frame, form and pattern. */
+function speciesFrame(species: SpeciesDef, stage: Stage, frame: FrameKey, formId: number, patternId: number): HTMLCanvasElement | null {
+  const { form, pattern } = pick(species, formId, patternId);
   const key = `${species.key}:${stage}:${frame}:${form.id}:${pattern.id}`;
   if (painted.has(key)) return painted.get(key)!;
   const art = petArt(species, stage, frame, pattern);
   return cached(key, art.sheetKey, art.index, form, art.pattern);
+}
+
+/** The painted canvas for a pet frame. */
+function petFrame(pet: Pet, species: SpeciesDef, frame: FrameKey): HTMLCanvasElement | null {
+  return speciesFrame(species, artStage(pet, species), frame, pet.genes.formId, pet.genes.patternId);
 }
 
 function cached(key: string, sheetKey: string, frame: number, form: FormDef, pattern: PatternDef): HTMLCanvasElement | null {
@@ -161,9 +165,14 @@ export function drawPet(
 export function drawEgg(ctx: CanvasRenderingContext2D, egg: Egg, x: number, y: number, base: number, tMs: number): void {
   const species = getSpecies(egg.speciesId);
   if (!species) return;
-  const form = species.forms[0]!;
   const hatching = egg.incubating && egg.hatchAt !== undefined && egg.hatchAt - tMs < 60_000;
   const frame: EggFrameKey = hatching ? 'crack' : Math.floor(tMs / 600) % 2 === 0 ? 'egg0' : 'egg1';
+  drawEggFrame(ctx, species, frame, x, y, base);
+}
+
+/** One egg frame in the species' form 1 colours, from its own egg sheet when loaded, else the shared egg. */
+function drawEggFrame(ctx: CanvasRenderingContext2D, species: SpeciesDef, frame: EggFrameKey, x: number, y: number, base: number): void {
+  const form = species.forms[0]!;
   // the egg sheet is indexed by role like pets; `extra` colour is used for its speckle pattern
   const eggForm: FormDef = { ...form, colors: { ...form.colors, pattern: form.colors.extra } };
   const sheetKey = sheets.has(eggSheetKey(species.key)) ? eggSheetKey(species.key) : 'egg';
@@ -183,4 +192,48 @@ export function drawPetStill(ctx: CanvasRenderingContext2D, entry: PetEntry, x: 
   const s = sizeScale(genes.size, base);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(img, x, y, img.width * s, img.height * s);
+}
+
+/** The colour of every Journal silhouette: dusk. */
+export const SILHOUETTE_COLOR: string = PALETTE[14]!;
+
+/**
+ * A species at rest for the Journal: `idle0`, form 1, no pattern. An adult without adult art is drawn with its
+ * baby frame. An unknown species draws nothing.
+ */
+export function drawSpeciesStill(ctx: CanvasRenderingContext2D, speciesId: number, stage: Stage, x: number, y: number, base: number): void {
+  const species = getSpecies(speciesId);
+  if (!species) return;
+  const img = speciesFrame(species, stage === 'adult' && hasAdultArt(species.key) ? 'adult' : 'baby', 'idle0', 1, 0);
+  if (!img) return;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, x, y, img.width * base, img.height * base);
+}
+
+/** A species' egg (`egg0`), coloured as drawEgg colours it. An unknown species draws nothing. */
+export function drawSpeciesEgg(ctx: CanvasRenderingContext2D, speciesId: number, x: number, y: number, base: number): void {
+  const species = getSpecies(speciesId);
+  if (species) drawEggFrame(ctx, species, 'egg0', x, y, base);
+}
+
+function silhouette(key: string, sheetKey: string, frame: number): HTMLCanvasElement | null {
+  const sheet = sheets.get(sheetKey);
+  if (!sheet || !sheet.frames[frame]) return null;
+  const id = `sil:${key}`;
+  let c = painted.get(id);
+  if (!c) { c = paintSilhouette(sheet, frame, SILHOUETTE_COLOR); painted.set(id, c); }
+  return c;
+}
+
+/**
+ * A flat dusk silhouette for an undiscovered entry: a species' baby `idle0`, or the shared egg's `egg0` for 'egg',
+ * an unknown species, or a species whose baby sheet failed to load (never a blank tile).
+ */
+export function drawSilhouette(ctx: CanvasRenderingContext2D, of: number | 'egg', x: number, y: number, base: number): void {
+  const species = of === 'egg' ? undefined : getSpecies(of);
+  const img = (species && silhouette(species.key, species.key, FRAME_ORDER.indexOf('idle0')))
+    || silhouette('egg', 'egg', EGG_FRAME_ORDER.indexOf('egg0'));
+  if (!img) return;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, x, y, img.width * base, img.height * base);
 }

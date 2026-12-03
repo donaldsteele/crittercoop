@@ -29,3 +29,18 @@ export function paintFrame(sprite: IndexedSprite, frame: number, form: FormDef, 
   }
   return canvas;
 }
+
+/** Paints one frame to a new offscreen canvas with every opaque pixel in one colour. */
+export function paintSilhouette(sprite: IndexedSprite, frame: number, color: string): HTMLCanvasElement {
+  const { w, h } = sprite;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const px = sprite.frames[frame]!;
+  ctx.fillStyle = color;
+  for (let i = 0; i < w * h; i++) {
+    if (px[i] !== 0) ctx.fillRect(i % w, Math.floor(i / w), 1, 1);
+  }
+  return canvas;
+}

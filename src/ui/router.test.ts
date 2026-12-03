@@ -44,6 +44,23 @@ describe('parseRoute', () => {
     expect(parseRoute('#/combine/abc/extra')).toEqual({ name: 'home' });
   });
 
+  it('reads the journal routes', () => {
+    expect(parseRoute('#/journal')).toEqual({ name: 'journal', tab: 'species' });
+    expect(parseRoute('#/journal/recipes')).toEqual({ name: 'journal', tab: 'recipes' });
+    expect(parseRoute('#/journal/trinkets')).toEqual({ name: 'journal', tab: 'trinkets' });
+    expect(parseRoute('#/journal/family')).toEqual({ name: 'journal', tab: 'family' });
+    expect(parseRoute('#/journal/family/ab12cd34')).toEqual({ name: 'journal', tab: 'family', focus: 'ab12cd34' });
+  });
+
+  it('sends other journal hashes home', () => {
+    expect(parseRoute('#/journal/nope')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/species')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/recipes/x')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/family/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/journal/family/ab12cd34/extra')).toEqual({ name: 'home' });
+  });
+
   it('reads a pet id', () => {
     expect(parseRoute('#/pet/x1')).toEqual({ name: 'pet', id: 'x1' });
   });

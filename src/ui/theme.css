@@ -81,7 +81,6 @@ a { color: var(--plum); }
 .pixel-btn.plain { color: var(--plum); background: var(--sand); }
 .pixel-btn:active:not(:disabled) { transform: translateY(2px); }
 .pixel-btn:disabled { background: var(--dusk); opacity: 0.6; cursor: default; }
-.pixel-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 /* A link styled as a button: centred text, no underline. */
 a.pixel-btn { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 
@@ -95,7 +94,6 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   background: var(--cream);
   box-shadow: inset 0 -3px 0 var(--sand);
 }
-.pixel-input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 .banner {
   padding: 10px 12px;
@@ -151,7 +149,8 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 .screen-head h2, .name-btn { text-transform: uppercase; letter-spacing: 1px; }
 .sub { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; }
 .hint { font-size: 16px; opacity: 0.8; }
-.sound-btn { min-height: 44px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+/* A compact button in a screen header: Sound, and the Coop screen's Journal link. */
+.head-btn { min-height: 44px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
 
 /* Scenes: a pixel canvas stretched to the column width. */
 .pixel-canvas.scene { display: block; width: 100%; height: auto; }
@@ -186,7 +185,7 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   background: var(--cream);
   cursor: pointer;
 }
-.pet-chip:focus-visible, .name-btn:focus-visible, .pet-stage:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.name-btn:focus-visible, .pet-stage:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 /* Pet screen: the cream "screen" card from the approved mockup. */
 .pet-card { display: flex; flex-direction: column; gap: 10px; }
@@ -277,7 +276,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .choice strong { font-size: 22px; text-transform: uppercase; letter-spacing: 1px; }
 .choice span { font-size: 16px; opacity: 0.85; }
 .choice:active { transform: translateY(2px); }
-.choice:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .qr { display: block; margin: 0 auto; max-width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
 .share-link { width: 100%; padding: 8px 10px; font-size: 13px; overflow-wrap: anywhere; user-select: all; background: var(--frost); }
 .scanner { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--deep-plum); }
@@ -305,7 +303,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
   cursor: pointer;
 }
 .plan-slot:active { transform: translateY(2px); }
-.plan-slot:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .plan-slot.locked { cursor: default; background: var(--frost); }
 .plan-round { font-size: 12px; font-weight: 700; letter-spacing: 1px; opacity: 0.7; }
 .plan-move { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
@@ -329,7 +326,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .spar-mode strong, .opponent strong { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.15; }
 .spar-mode span, .opponent span { font-size: 13px; opacity: 0.8; }
 .spar-mode[aria-pressed='true'], .opponent[aria-pressed='true'] { color: var(--cream); background: var(--plum); }
-.spar-mode:focus-visible, .opponent:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .opponent:disabled { cursor: default; opacity: 0.6; }
 .opponents { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .opponent { width: 100%; }
@@ -370,7 +366,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 }
 .locked-watch strong { font-size: 18px; text-transform: uppercase; letter-spacing: 1px; }
 .locked-watch:active:not(:disabled) { transform: translateY(2px); }
-.locked-watch:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .locked-plan { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .locked-plan .pixel-canvas.move-icon { width: 32px; height: 32px; padding: 2px; background: var(--cream); }
 
@@ -426,7 +421,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .match-card { min-height: 44px; padding: 6px; border: 0; cursor: pointer; background: var(--plum); }
 .match-card.up { background: var(--cream); }
 .match-card.matched { background: var(--sprout); cursor: default; }
-.match-card:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
 .match-card .card-art { display: block; animation: card-flip 150ms ease-out; }
 .match-grid.still .card-art { animation: none; }
 @keyframes card-flip { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -470,8 +464,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
   cursor: pointer;
 }
 .partner:active:not([aria-disabled="true"]) { transform: translateY(2px); }
-/* Inside the row: the notch clip-path would cut off an outline drawn outside it. */
-.partner:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
 .partner[aria-disabled="true"] { cursor: default; background: var(--frost); }
 .partner[aria-disabled="true"] .pixel-canvas { opacity: 0.6; }
 /* The preview canvas at 1 CSS px per 2 canvas px: a list of small stills. */
@@ -490,3 +482,116 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .combine-result h3 { font-size: 22px; }
 .combine-back { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
 .combine-back .pixel-btn { padding: 8px 6px; }
+
+/* Journal: the tab row, species tiles and details, recipe rows and trinket lists. */
+.head-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.journal-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.journal-tabs a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--plum);
+  background: var(--cream);
+}
+.journal-tabs a[aria-current='page'] { color: var(--cream); background: var(--plum); }
+.journal-body { display: flex; flex-direction: column; gap: 10px; }
+.journal-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.journal-grid > li { display: flex; min-width: 0; }
+.journal-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 2px;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--plum);
+  background: var(--cream);
+}
+button.journal-tile { cursor: pointer; }
+button.journal-tile[aria-expanded='true'] { background: var(--butter); }
+.journal-tile-name { max-width: 100%; overflow-wrap: anywhere; }
+.pixel-canvas.journal-art { flex: none; width: 48px; height: 48px; }
+.pixel-canvas.journal-art.adult { width: 72px; height: 72px; }
+.journal-details { display: flex; flex-direction: column; gap: 6px; }
+.journal-stages { display: flex; align-items: flex-end; justify-content: center; gap: 12px; }
+.journal-recipes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.journal-recipe { display: flex; align-items: center; gap: 10px; padding: 4px 10px; background: var(--cream); }
+.journal-recipe > div { min-width: 0; }
+.journal-recipe-text { font-weight: 700; overflow-wrap: anywhere; }
+.journal-place { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--cream); }
+.journal-place h3 { display: flex; align-items: center; gap: 8px; }
+.pixel-canvas.journal-icon { flex: none; width: 32px; height: 32px; }
+.journal-trinkets { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin: 0; padding: 0 0 0 40px; list-style: none; font-size: 16px; }
+.journal-trinkets .unfound { color: var(--dusk); }
+/* "Trinkets" fills a 320 px screen's tab at 15px; a size down leaves it room. */
+@media (max-width: 359px) { .journal-tabs a { font-size: 14px; } }
+
+/* Journal family: the pet list, and a tree of cards two to a line. */
+.pixel-canvas.family-art { flex: none; width: 48px; height: 48px; }
+.family-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.family-pet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 4px 10px 4px 4px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: var(--sand);
+  cursor: pointer;
+}
+.family-pet:active { transform: translateY(2px); }
+.family-pet-info { display: flex; flex-direction: column; min-width: 0; }
+.family-pet-name { font-size: 17px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.2; overflow-wrap: anywhere; }
+.family-pet-info .sub { font-size: 13px; }
+.family-tree { display: flex; flex-direction: column; gap: 8px; }
+.family-tree h3:focus { outline: none; }
+.family-tree h4 { margin: 4px 0 0; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }
+.family-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.family-row > li { display: flex; min-width: 0; }
+.family-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 4px 8px;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  color: var(--plum);
+  background: var(--cream);
+}
+a.family-card { background: var(--sand); }
+a.family-card:active { transform: translateY(2px); }
+.family-card.root { align-self: center; width: calc(50% - 3px); background: var(--butter); }
+.family-card.unknown { justify-content: center; color: var(--dusk); }
+.family-card-name { max-width: 100%; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; overflow-wrap: anywhere; }
+.family-card.unknown .family-card-name { font-size: 18px; }
+.family-card-species { max-width: 100%; font-size: 12px; overflow-wrap: anywhere; }
+.family-tag { padding: 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--plum); background: var(--sprout); }
+.family-groups { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.family-group { display: flex; flex-direction: column; gap: 4px; }
+.family-group-name { font-size: 14px; font-weight: 700; }
+
+/* Notched elements clip anything outside them (clip-path), so their focus ring is drawn inside. */
+.notch:focus-visible { outline: 3px solid var(--deep-plum); outline-offset: -3px; box-shadow: inset 0 0 0 6px var(--gold); }

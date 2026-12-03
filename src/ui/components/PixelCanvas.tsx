@@ -4,6 +4,7 @@ interface Props {
   /** Size in canvas pixels; CSS scales it up with crisp pixels. */
   width: number;
   height: number;
+  /** The canvas's accessible name. An empty label makes it decorative: hidden from assistive tech, with no role. */
   label: string;
   class?: string;
   /** Called every animation frame on a cleared canvas. */
@@ -77,8 +78,9 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
       ref={ref}
       width={width}
       height={height}
-      role="img"
-      aria-label={label}
+      role={label ? 'img' : undefined}
+      aria-label={label || undefined}
+      aria-hidden={label ? undefined : 'true'}
       class={`pixel-canvas${cls ? ` ${cls}` : ''}`}
       onClick={tap}
       onPointerDown={pointer('down')}

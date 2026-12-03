@@ -41,8 +41,9 @@ export function TraitCard({ pet, homeCoopId, ribbons }: { pet: Pet; homeCoopId: 
           const name = nameIn(TRAITS, id);
           // A trait that care gave the pet (aloof or clingy) gets a dashed outline, and says so to screen readers.
           return isDriftTrait(id) ? (
-            <span key={i} class="chip drift" aria-label={`${name}, shaped by care`}>
+            <span key={i} class="chip drift">
               {name}
+              <span class="visually-hidden">, shaped by care</span>
             </span>
           ) : (
             <span key={i} class="chip">

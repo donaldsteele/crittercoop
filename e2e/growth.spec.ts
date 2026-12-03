@@ -19,6 +19,8 @@ test('a pet grows up to an Adult offline', async ({ browser }) => {
   // 3. A fresh Baby: about 3 days to go.
   await expect(page.locator('.pet-card .sub')).toContainText('Baby');
   await expect(page.getByText('Grows up in about 3 days.')).toBeVisible();
+  await page.clock.runFor(500);
+  await expect(page.locator('.pet-card canvas')).toHaveAttribute('data-art', 'baby');
 
   // 4. Halfway there, feed it, which also resets the runaway clock (72 h without care, the same moment it grows).
   await page.clock.fastForward('36:00:00');
@@ -37,6 +39,9 @@ test('a pet grows up to an Adult offline', async ({ browser }) => {
   await page.locator('.pet-chip', { hasText: name }).click();
   await expect(page.locator('.pet-card .sub')).toContainText('Adult');
   await expect(page.getByText(/Grows up in about/)).toHaveCount(0);
+  // The canvas paints the 24 px adult sheet; a sheet that failed to load would paint the baby art instead.
+  await page.clock.runFor(500); // a fake clock paints only when animation frames run
+  await expect(page.locator('.pet-card canvas')).toHaveAttribute('data-art', 'adult');
 
   // 8. Nothing reached for the network.
   expect(failed).toEqual([]);

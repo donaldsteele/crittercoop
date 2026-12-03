@@ -13,7 +13,7 @@ import type { SpeechContext } from '../../core/speech';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING, getSpecies } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
-import { drawPet, spriteSize } from '../../render/petRenderer';
+import { drawPet, drawsAdultArt, spriteSize } from '../../render/petRenderer';
 import { AwayPanel } from '../components/AwayPanel';
 import { FoodPicker } from '../components/FoodPicker';
 import { NavBar } from '../components/NavBar';
@@ -157,6 +157,9 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     if (s === 'ran-away') drawExpeditionIcon(ctx, 'note', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 3 - 16 * BASE, BASE);
     else if (s !== 'home') drawExpeditionIcon(ctx, 'signpost', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 2 - 16 * BASE, BASE);
     else drawPet(ctx, e, Math.round((W - size) / 2), feetY('pet') - size, base, t, reduced);
+    // Which art was painted, for tests: an adult whose sheet failed to load is drawn as a baby.
+    const art = s !== 'home' ? 'none' : drawsAdultArt(e.pet) ? 'adult' : 'baby';
+    if (ctx.canvas.dataset.art !== art) ctx.canvas.dataset.art = art;
   };
 
   const coopFull = coopCount(c) >= TUNING.coopSlots;

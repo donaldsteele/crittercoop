@@ -8,6 +8,7 @@ import type { PetEntry } from '../../core/types';
 import { DRIFT_TRAITS, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
+import { eventSound } from './CoopScreen';
 import { boot, coop, createCoop, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
@@ -159,6 +160,20 @@ describe('CoopScreen', () => {
     const toast = await screen.findByRole('status');
     expect(toast.textContent).toContain(`${pet.name} grew up!`);
     expect(toast.textContent).toContain('Bean grew up!');
+  });
+
+  it('a mixed batch plays the most notable sound', () => {
+    const p = 'aaaaaaaaaaaa';
+    const grew = { type: 'grew', petId: p } as const;
+    const drifted = { type: 'drifted', petId: p, from: 0, to: DRIFT_TRAITS.aloof.id } as const;
+    const ranAway = { type: 'ran-away', petId: p } as const;
+    expect(eventSound([drifted, grew])).toBe('grow');
+    expect(eventSound([ranAway, grew])).toBe('grow');
+    expect(eventSound([{ type: 'hatched', petId: p, place: 'coop' }, grew])).toBe('hatch');
+    expect(eventSound([drifted, ranAway])).toBe('error');
+    expect(eventSound([drifted, { type: 'returned', petId: p, reportId: 'r', kind: 'search' }])).toBe('return');
+    expect(eventSound([drifted])).toBe('tap');
+    expect(eventSound([{ type: 'treat', foodId: 1 }])).toBe('feed');
   });
 
   it('a drift event shows the aloof line', async () => {

@@ -229,8 +229,10 @@ describe('PetScreen', () => {
   it('an aloof chip is labelled "Aloof, shaped by care"', async () => {
     const { id } = await openPet();
     await edit(id, (e) => ({ ...e, pet: { ...e.pet, genes: { ...e.pet.genes, traits: [DRIFT_TRAITS.aloof.id, e.pet.genes.traits[1]!] } } }));
-    const chip = await screen.findByLabelText('Aloof, shaped by care');
+    const chip = await screen.findByText('Aloof', { selector: '.chip' });
     expect(chip.className).toBe('chip drift');
-    expect(chip.textContent).toBe('Aloof');
+    // Read out whole by assistive tech; the second half is visually hidden.
+    expect(chip.textContent).toBe('Aloof, shaped by care');
+    expect(chip.querySelector('.visually-hidden')!.textContent).toBe(', shaped by care');
   });
 });

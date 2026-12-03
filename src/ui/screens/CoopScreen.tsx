@@ -39,7 +39,7 @@ function eventText(e: CoopEvent, c: CoopState): string {
 }
 
 /** One sound for a batch of events: the most notable one wins. */
-function eventSound(events: CoopEvent[]): SfxName {
+export function eventSound(events: CoopEvent[]): SfxName {
   const has = (type: CoopEvent['type']): boolean => events.some((e) => e.type === type);
   if (has('hatched')) return 'hatch';
   if (has('grew')) return 'grow';

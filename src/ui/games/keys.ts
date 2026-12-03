@@ -7,8 +7,9 @@ export function isPauseKey(e: { key: string }): boolean {
 }
 
 /**
- * Keys a game reads whose default action (scrolling the page) it must cancel. Each game calls preventDefault for
- * these itself; the shell never does, since Space must still press a focused button (Match's cards).
+ * Keys whose default action (scrolling the page) is cancelled while a game runs. `useGameKeys` calls preventDefault
+ * for these in every game, except when the key is aimed at a focused control, so Space still presses a focused
+ * button (Match's cards, Pause, Resume).
  */
 export const GAME_KEYS: ReadonlySet<string> = new Set([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 

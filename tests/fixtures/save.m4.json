@@ -3,44 +3,44 @@
   "revision": 20,
   "savedAt": 1773500940000,
   "coop": {
-    "coopId": "883f7d82",
+    "coopId": "86d75ac1",
     "coopName": "Elm barn",
-    "createdAt": 1773140940000,
+    "createdAt": 1772960940000,
     "pets": {
-      "0ec519b2505f": {
+      "f7de1e2707f0": {
         "pet": {
-          "id": "0ec519b2505f",
-          "name": "Twig",
-          "seed": 2014108339,
+          "id": "f7de1e2707f0",
+          "name": "Button",
+          "seed": 1456737234,
           "genes": {
-            "speciesId": 1,
+            "speciesId": 2,
             "formId": 3,
-            "patternId": 1,
-            "size": "small",
+            "patternId": 2,
+            "size": "normal",
             "traits": [
               21,
-              20
+              10
             ],
-            "favFood": 3,
-            "hatedFood": 1,
-            "favGame": 2,
+            "favFood": 2,
+            "hatedFood": 4,
+            "favGame": 1,
             "fear": 2,
-            "habit": 8,
-            "speech": 5,
-            "quirk": 6
+            "habit": 2,
+            "speech": 6,
+            "quirk": 8
           },
           "stats": {
-            "brawn": 39,
-            "speed": 23,
-            "wits": 41,
-            "charm": 33
+            "brawn": 23,
+            "speed": 42,
+            "wits": 20,
+            "charm": 24
           },
           "stage": "adult",
-          "bornAt": 1773141540000,
-          "coopAgeMs": 359400000,
-          "careScore": -74,
+          "bornAt": 1772961540000,
+          "coopAgeMs": 539400000,
+          "careScore": -116,
           "origin": {
-            "coopId": "883f7d82",
+            "coopId": "86d75ac1",
             "coopName": "Elm barn",
             "how": "hatched"
           },
@@ -48,21 +48,21 @@
         },
         "life": {
           "needs": {
-            "hunger": 7,
+            "hunger": 0,
             "fun": 0,
             "energy": 0
           },
           "place": "coop",
           "updatedAt": 1773500940000,
-          "lastCareAt": 1773487140000,
+          "lastCareAt": 1773479940000,
           "sleeping": false,
           "drift": {
-            "windowStart": 345600000,
-            "neglectMs": 13800000,
+            "windowStart": 518400000,
+            "neglectMs": 21000000,
             "pampers": 0,
             "neglectDays": 0,
             "pamperDays": 0,
-            "lastDriftAt": 345600000
+            "lastDriftAt": 518400000
           }
         }
       },
@@ -78,7 +78,7 @@
             "size": "normal",
             "traits": [
               22,
-              1
+              6
             ],
             "favFood": 8,
             "hatedFood": 9,
@@ -95,9 +95,9 @@
             "charm": 36
           },
           "stage": "adult",
-          "bornAt": 1773141540000,
-          "coopAgeMs": 359400000,
-          "careScore": -76,
+          "bornAt": 1772961540000,
+          "coopAgeMs": 539400000,
+          "careScore": -122,
           "origin": {
             "coopId": "abcdef12",
             "coopName": "Mossy Hollow",
@@ -107,20 +107,22 @@
         },
         "life": {
           "needs": {
-            "hunger": 0.09999999999999787,
+            "hunger": 0,
             "fun": 0,
             "energy": 0
           },
           "place": "coop",
           "updatedAt": 1773500940000,
-          "lastCareAt": 1773487140000,
+          "lastCareAt": 1773479940000,
           "sleeping": false,
           "drift": {
-            "windowStart": 345600000,
-            "neglectMs": 13800000,
+            "windowStart": 518400000,
+            "neglectMs": 21000000,
             "pampers": 0,
             "neglectDays": 0,
-            "pamperDays": 1
+            "pamperDays": 0,
+            "lastDriftAt": 518400000,
+            "lastPamperAt": 1773476340000
           }
         }
       },
@@ -153,9 +155,9 @@
             "charm": 35
           },
           "stage": "baby",
-          "bornAt": 1773357540000,
-          "coopAgeMs": 143400000,
-          "careScore": -20,
+          "bornAt": 1773393540000,
+          "coopAgeMs": 107400000,
+          "careScore": -11,
           "origin": {
             "coopId": "abcdef12",
             "coopName": "Mossy Hollow",
@@ -165,13 +167,13 @@
         },
         "life": {
           "needs": {
-            "hunger": 7,
+            "hunger": 0,
             "fun": 0,
             "energy": 0
           },
           "place": "coop",
           "updatedAt": 1773500940000,
-          "lastCareAt": 1773487140000,
+          "lastCareAt": 1773479940000,
           "sleeping": false
         }
       }
@@ -179,10 +181,10 @@
     "eggs": [],
     "adoptedEggIds": [],
     "registry": {
-      "0ec519b2": {
-        "shortId": "0ec519b2",
-        "name": "Twig",
-        "speciesId": 1,
+      "f7de1e27": {
+        "shortId": "f7de1e27",
+        "name": "Button",
+        "speciesId": 2,
         "parents": []
       },
       "b4b4b4b4": {
@@ -199,16 +201,16 @@
       }
     },
     "inventory": {
-      "1": 2,
+      "1": 3,
       "2": 2,
       "3": 2,
-      "4": 2,
-      "5": 2,
-      "6": 2,
-      "7": 3,
+      "4": 3,
+      "5": 3,
+      "6": 4,
+      "7": 2,
       "8": 2,
-      "9": 4,
-      "10": 3
+      "9": 3,
+      "10": 2
     },
     "lastTreatDay": 20526,
     "settings": {
@@ -220,6 +222,6 @@
     "sparRewardsToday": 0,
     "trinkets": {},
     "reports": [],
-    "runawayArmedAt": 1773141540000
+    "runawayArmedAt": 1772961540000
   }
 }

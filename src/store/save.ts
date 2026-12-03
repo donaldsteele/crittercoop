@@ -38,7 +38,10 @@ const isOptTime = (v: unknown): boolean => v === undefined || isTime(v);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isHex = (n: number) => (v: unknown): v is string => isString(v) && new RegExp(`^[0-9a-f]{${n}}$`).test(v);
 const isHex12 = isHex(12);
-/** The coop id seeds hash32 in tick (drift rolls, hatch seeds), so anything but 8 lowercase hex would make tick throw. */
+/**
+ * The coop id goes through hexToBytes in tick (drift rolls, hatch seeds), which throws on non-hex or odd-length ids.
+ * newCoopId always makes 8 lowercase hex, so anything else is a hand-edited or damaged save.
+ */
 const isHex8 = isHex(8);
 const isNonNeg = (v: unknown): v is number => isTime(v) && v >= 0;
 const isId8 = (v: unknown): v is number => isCount(v) && v <= 255;

@@ -228,7 +228,7 @@ a { color: var(--plum); }
 .chip { padding: 2px 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--plum); }
 .rows { display: grid; gap: 2px; margin: 0; }
 .rows > div { display: flex; gap: 8px; }
-.rows dt { width: 72px; flex: none; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; line-height: 1.7; }
+.rows dt { width: 92px; flex: none; white-space: nowrap; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; line-height: 1.7; }
 .rows dd { margin: 0; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
 .stat { display: flex; align-items: center; gap: 6px; }
@@ -394,4 +394,36 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
   background-size: 1200% 100%;
   background-position: calc(var(--cell) * 100% / 11) 0;
   image-rendering: pixelated;
+}
+
+/* Game picker. */
+.game-pick { display: flex; flex-direction: column; gap: 8px; }
+.game-pick-head { display: flex; align-items: center; gap: 12px; }
+.game-pick-head > div { flex: 1; }
+.game-card-face.game-icon { flex: none; width: 48px; }
+.fave { align-self: flex-start; color: var(--plum); background: var(--gold); }
+.training-left { font-weight: 700; }
+
+/* Game shell: Ready, the DOM HUD, Paused, the gave-up banner and the result card. */
+.game-ready, .game-result, .game-paused { display: flex; flex-direction: column; gap: 10px; }
+.game-play { display: flex; flex-direction: column; gap: 12px; }
+.game-hud { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 12px; font-weight: 700; }
+.game-hud-btns { display: flex; gap: 6px; margin-left: auto; }
+.game-hud-btns .pixel-btn { padding: 8px 10px; }
+.game-paused { align-items: stretch; text-align: center; background: var(--butter); }
+.game-banner { padding: 24px 12px; text-align: center; font-size: 20px; font-weight: 700; background: var(--butter); }
+.game-result { background: var(--butter); }
+.game-lines { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 20px; }
+
+/* Match: a 4×3 grid of card buttons. A card turns with a 150 ms flip (none under reduced motion). */
+.match-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.match-card { min-height: 44px; padding: 6px; border: 0; cursor: pointer; background: var(--plum); }
+.match-card.up { background: var(--cream); }
+.match-card.matched { background: var(--sprout); cursor: default; }
+.match-card:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.match-card .card-art { display: block; animation: card-flip 150ms ease-out; }
+.match-grid.still .card-art { animation: none; }
+@keyframes card-flip { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .match-card .card-art { animation: none; }
 }

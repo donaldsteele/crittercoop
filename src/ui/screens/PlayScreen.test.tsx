@@ -1,0 +1,288 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clear } from 'idb-keyval';
+import { testEnv } from '../../core/env';
+import { startExpedition } from '../../core/expeditionOps';
+import type { CoopState } from '../../core/types';
+import { GAMES, GAME_INFO, TUNING, gameKeyOf } from '../../data';
+import { resetSaveStore, saveStore } from '../../store/db';
+import { loadSave } from '../../store/save';
+import { App } from '../App';
+import { navigate } from '../router';
+import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
+
+const T0 = Date.UTC(2026, 2, 14);
+
+// A test seam for the pet giving up: null plays to the end, a number gives up that many ms in.
+const forced = vi.hoisted(() => ({ giveUp: null as number | null }));
+vi.mock('../../core/games/common', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../core/games/common')>();
+  return { ...real, giveUpAt: () => forced.giveUp };
+});
+
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); // jsdom has no canvas
+  forced.giveUp = null;
+  resetState();
+  resetSaveStore();
+  await clear(saveStore());
+  location.hash = '';
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+  resetState();
+});
+
+/** Boot, hatch the starter pet and open its game picker. */
+async function openPlay() {
+  const env = testEnv(T0, 3);
+  await boot(env);
+  await createCoop('Moon barn');
+  env.advance(TUNING.hatchMs);
+  await runTick();
+  onboarding.value = false;
+  const id = Object.keys(coop.value!.pets)[0]!;
+  navigate(`#/play/${id}`);
+  render(<App />);
+  return { env, id, pet: coop.value!.pets[id]!.pet };
+}
+
+async function savedCoop(): Promise<CoopState> {
+  const saved = await loadSave();
+  if (saved.status !== 'ok') throw new Error(`no save: ${saved.status}`);
+  return saved.save.coop;
+}
+
+const cards = (): HTMLButtonElement[] => screen.getAllByRole<HTMLButtonElement>('button', { name: /^Card \d+, / });
+const labelOf = (i: number): string => cards()[i]!.getAttribute('aria-label')!;
+const hudTime = (): string => screen.getByText(/^Time: \d+$/).textContent!;
+
+function startMatch(): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Play Match' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+}
+
+/** Turn every card by clicking: pairs (0,1), (2,3)… to learn the faces, then each face's two cards. */
+function playMatchToTheEnd(): void {
+  const faces: string[] = [];
+  for (let i = 0; i < 12; i += 2) {
+    for (const k of [i, i + 1]) {
+      if (labelOf(k).endsWith(', matched')) {
+        faces[k] = labelOf(k).split(', ')[1]!;
+        continue;
+      }
+      fireEvent.click(cards()[k]!);
+      faces[k] = labelOf(k).split(', ')[1]!;
+    }
+  }
+  // The unmatched cards are listed before turning any, since the grid goes away with the last pair.
+  const todo = faces.map((_, k) => k).filter((k) => !labelOf(k).endsWith(', matched'));
+  for (const face of new Set(todo.map((k) => faces[k]))) {
+    for (const k of todo.filter((j) => faces[j] === face)) fireEvent.click(cards()[k]!);
+  }
+}
+
+/** Run the fake animation frames forward. */
+function frames(ms: number): void {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+describe('PlayScreen', () => {
+  it('the picker lists the three games with their stats and marks the favourite', async () => {
+    const { pet } = await openPlay();
+    expect(screen.getByRole('heading', { name: `What should ${pet.name} play?` })).toBeTruthy();
+    const stats = { 'snack-catch': 'Speed', hop: 'Brawn', match: 'Wits' } as const;
+    const cardNames = screen.getAllByRole('region').map((r) => within(r).getByRole('heading').textContent);
+    expect(cardNames).toEqual(GAMES.map((g) => g.name)); // in ID order
+    for (const game of GAMES) {
+      const key = gameKeyOf(game.id)!;
+      const card = within(screen.getByRole('region', { name: game.name }));
+      expect(card.getByText(`Trains ${stats[key]}`)).toBeTruthy();
+      expect(card.getByText(GAME_INFO[key].blurb)).toBeTruthy();
+      expect(card.getByRole('button', { name: `Play ${game.name}` })).toBeTruthy();
+      expect(card.queryByText('Favourite') !== null).toBe(game.id === pet.genes.favGame);
+    }
+    expect(screen.getAllByText('Favourite')).toHaveLength(1);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Play Match' }).disabled).toBe(false);
+    expect(screen.getByRole('link', { name: `Back to ${pet.name}` })).toBeTruthy();
+  });
+
+  it('Training left today: 6', async () => {
+    await openPlay();
+    expect(screen.getByText('Training left today: 6')).toBeTruthy();
+  });
+
+  it('Toss the ball raises Fun and returns to the pet page', async () => {
+    const { env, id } = await openPlay();
+    env.advance(2 * 3_600_000); // Fun has room to rise
+    await runTick();
+    const before = coop.value!.pets[id]!.life.needs.fun;
+    fireEvent.click(screen.getByRole('button', { name: 'Toss the ball' }));
+    await waitFor(() => expect(location.hash).toBe(`#/pet/${id}`));
+    expect(coop.value!.pets[id]!.life.needs.fun).toBeGreaterThan(before);
+  });
+
+  it(`a tired pet's games are disabled with "<name> is too tired to play"`, async () => {
+    const { id, pet } = await openPlay();
+    await runOp((c) => {
+      const e = c.pets[id]!;
+      const life = { ...e.life, needs: { ...e.life.needs, energy: 5 } };
+      return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, life } } } };
+    });
+    expect(await screen.findByText(`${pet.name} is too tired to play`)).toBeTruthy();
+    expect(screen.getAllByText(`${pet.name} is too tired to play`)).toHaveLength(1);
+    for (const game of GAMES) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: `Play ${game.name}` }).disabled).toBe(true);
+    }
+  });
+
+  it('Match can be played to the end', async () => {
+    const { id } = await openPlay();
+    const wits = coop.value!.pets[id]!.pet.stats.wits;
+    startMatch();
+    playMatchToTheEnd();
+    expect(await screen.findByRole('heading', { name: 'Match over!' })).toBeTruthy();
+    expect(await screen.findByText(/^Wits \+\d$/)).toBeTruthy();
+    expect(screen.getByText(/^Score: \d+$/)).toBeTruthy();
+    expect(screen.getByText(/^Fun \+\d+$/)).toBeTruthy();
+    await waitFor(async () => expect((await savedCoop()).pets[id]!.pet.stats.wits).toBeGreaterThan(wits));
+    expect((await savedCoop()).pets[id]!.life.train!.points).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('heading', { name: /^What should/ })).toBeTruthy();
+    expect(screen.getByText(/^Training left today: [0-5]$/)).toBeTruthy();
+  });
+
+  it('Play again goes back to Start for the same game', async () => {
+    await openPlay();
+    startMatch();
+    playMatchToTheEnd();
+    fireEvent.click(await screen.findByRole('button', { name: 'Play again' }));
+    expect(screen.getByRole('heading', { name: 'Match' })).toBeTruthy();
+    expect(screen.getByText('Find the pairs. Arrow keys move, Enter turns a card.')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Start' }));
+  });
+
+  it('Quit applies nothing', async () => {
+    await openPlay();
+    await runTick();
+    const before = await savedCoop();
+    startMatch();
+    fireEvent.click(cards()[0]!);
+    fireEvent.click(cards()[1]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+    expect(screen.getByRole('heading', { name: /^What should/ })).toBeTruthy();
+    expect(await savedCoop()).toEqual(before);
+  });
+
+  it(`a pet sent away mid-game gets "<name> isn't here any more."`, async () => {
+    const { id, pet } = await openPlay();
+    const stats = coop.value!.pets[id]!.pet.stats;
+    startMatch();
+    const r = await runOp((c, env) => startExpedition(c, id, 1, env));
+    expect(r.ok).toBe(true);
+    playMatchToTheEnd();
+    expect(await screen.findByText(`${pet.name} isn't here any more.`)).toBeTruthy();
+    expect(screen.queryByText(/^Wits \+/)).toBeNull();
+    expect(coop.value!.pets[id]!.pet.stats).toEqual(stats);
+  });
+
+  it('Start re-checks canPlay and shows the refusal instead', async () => {
+    const { id, pet } = await openPlay();
+    fireEvent.click(screen.getByRole('button', { name: 'Play Match' }));
+    await runOp((c, env) => startExpedition(c, id, 1, env));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(await screen.findByText(`${pet.name} is away exploring`)).toBeTruthy();
+    expect(screen.queryByText(/^Score: /)).toBeNull();
+  });
+});
+
+describe('GameShell (with Match)', () => {
+  it('Escape and P pause; the clock stops until Resume', async () => {
+    await openPlay();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    startMatch();
+    expect(hudTime()).toBe('Time: 90');
+    frames(2_100);
+    expect(hudTime()).toBe('Time: 88');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText('Paused')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Resume' }));
+    expect(screen.getByRole('button', { name: 'Quit' })).toBeTruthy();
+    frames(10_000);
+    expect(hudTime()).toBe('Time: 88');
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(screen.queryByText('Paused')).toBeNull();
+    frames(3_000);
+    expect(hudTime()).toBe('Time: 85');
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(screen.getByText('Paused')).toBeTruthy();
+  });
+
+  it('the tab going hidden pauses the game', async () => {
+    await openPlay();
+    startMatch();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(screen.getByText('Paused')).toBeTruthy();
+    } finally {
+      delete (document as { visibilityState?: string }).visibilityState;
+    }
+  });
+
+  it('a pet that gives up shows the banner for a moment, then the result', async () => {
+    const { pet } = await openPlay();
+    forced.giveUp = 1_000;
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    startMatch();
+    frames(1_100);
+    expect(screen.getByText(`${pet.name} got bored and flopped down.`)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Match over!' })).toBeNull();
+    vi.useRealTimers();
+    expect(await screen.findByRole('heading', { name: 'Match over!' }, { timeout: 3_000 })).toBeTruthy();
+    const lines = await within(screen.getByRole('list', { name: 'Match results' })).findAllByRole('listitem');
+    expect(lines[0]!.textContent).toBe(`${pet.name} got bored and flopped down.`);
+    expect(lines[1]!.textContent).toBe('Score: 0');
+    expect(screen.getByText('No training this time.')).toBeTruthy();
+  });
+
+  it('under reduced motion the gave-up line is on the result card straight away, and cards do not animate', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+    const { pet } = await openPlay();
+    forced.giveUp = 1_000;
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    startMatch();
+    expect(document.querySelector('.match-grid.still')).not.toBeNull();
+    frames(1_100);
+    vi.useRealTimers();
+    expect(await screen.findByRole('heading', { name: 'Match over!' }, { timeout: 500 })).toBeTruthy();
+    const lines = await within(screen.getByRole('list', { name: 'Match results' })).findAllByRole('listitem');
+    expect(lines[0]!.textContent).toBe(`${pet.name} got bored and flopped down.`);
+  });
+
+  it('the arrow keys move focus around the grid, wrapping within the row and column', async () => {
+    await openPlay();
+    startMatch();
+    expect(document.activeElement).toBe(cards()[0]);
+    fireEvent.keyDown(cards()[0]!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(cards()[1]);
+    fireEvent.keyDown(cards()[1]!, { key: 'ArrowLeft' });
+    fireEvent.keyDown(cards()[0]!, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(cards()[3]);
+    fireEvent.keyDown(cards()[3]!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(cards()[11]);
+    fireEvent.keyDown(cards()[11]!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(cards()[3]);
+    expect(cards().filter((c) => c.tabIndex === 0)).toEqual([cards()[3]]);
+    expect(labelOf(3)).toBe('Card 4, face down');
+  });
+});

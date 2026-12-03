@@ -1,0 +1,224 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { JSX } from 'preact';
+import { sfx } from '../../audio/sfx';
+import { giveUpAt, newSession } from '../../core/games/common';
+import { canPlay, finishGame } from '../../core/playOps';
+import type { CoopState, PetEntry } from '../../core/types';
+import { GAME_INFO, GAME_TUNING } from '../../data';
+import type { GameKey } from '../../data';
+import { PixelButton } from '../components/PixelButton';
+import { prefersReducedMotion } from '../components/PixelCanvas';
+import { finishErrorText, gameName, gaveUpText, outcomeLines, playRefusalText } from '../playText';
+import { gameEnv, now, runOp } from '../state';
+import { GameResultCard } from './GameResultCard';
+import { isPauseKey } from './keys';
+
+export interface GameViewProps {
+  entry: PetEntry; seed: number; giveUp: number | null; running: boolean; reducedMotion: boolean;
+  onScore(score: number, secondsLeft: number): void; onEnd(r: { score: number; gaveUp: boolean }): void;
+}
+
+const GAVE_UP_MS = 1500;
+
+export const CONTROL_HINTS: Record<GameKey, string> = {
+  'snack-catch': 'Move with ← → or A D, or drag.',
+  hop: 'Hop with Space or ↑, or tap.',
+  match: 'Find the pairs. Arrow keys move, Enter turns a card.',
+};
+
+interface Session { sessionId: string; seed: number; giveUp: number | null; reducedMotion: boolean }
+type Phase =
+  | { name: 'ready'; refusal: string | null }
+  | { name: 'playing'; paused: boolean }
+  | { name: 'gave-up' }
+  | { name: 'result'; lines: string[] | null };
+
+const isControl = (t: EventTarget | null): boolean =>
+  t instanceof HTMLElement && t.closest('button, a, input, textarea, select') !== null;
+
+/**
+ * One game, from Ready through playing (and paused) to the result card. Quitting, or leaving the screen, before the
+ * end applies nothing. The game itself lives in the view, keyed by session, so a coop tick never resets it.
+ */
+export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; view: (v: GameViewProps) => JSX.Element; onExit(): void }) {
+  const { entry, game } = p;
+  const pet = entry.pet;
+  const name = gameName(game);
+  const [phase, setPhase] = useState<Phase>({ name: 'ready', refusal: null });
+  const [session, setSession] = useState<Session | null>(null);
+  const [hud, setHud] = useState({ score: 0, seconds: GAME_TUNING[game].durationMs / 1000 });
+  const latest = useRef(p);
+  latest.current = p;
+  const alive = useRef(true);
+  /** The latest session started, so a slow save never writes its lines over a newer game. */
+  const current = useRef<Session | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const startBtn = useRef<HTMLButtonElement>(null);
+  const resumeBtn = useRef<HTMLButtonElement>(null);
+
+  useEffect(
+    () => () => {
+      alive.current = false;
+      clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const start = (): void => {
+    const check = canPlay(latest.current.c, pet.id, now());
+    if (!check.ok) {
+      sfx.play('error');
+      setPhase({ name: 'ready', refusal: playRefusalText(pet.name, check.reason) });
+      return;
+    }
+    const { sessionId, seed } = newSession(gameEnv());
+    const durationMs = GAME_TUNING[game].durationMs;
+    const next = { sessionId, seed, giveUp: giveUpAt(pet, seed, durationMs), reducedMotion: prefersReducedMotion() };
+    current.current = next;
+    setSession(next);
+    setHud({ score: 0, seconds: durationMs / 1000 });
+    setPhase({ name: 'playing', paused: false });
+    sfx.play('tap');
+  };
+
+  const finish = async (s: Session, score: number, gaveUp: boolean): Promise<void> => {
+    setPhase({ name: 'result', lines: null });
+    const result = { sessionId: s.sessionId, gameId: GAME_INFO[game].id, score, gaveUp };
+    const r = await runOp((c, env) => finishGame(c, pet.id, result, env));
+    if (!alive.current) return;
+    sfx.play(r.ok ? 'win' : 'error');
+    const lines = r.ok ? outcomeLines(pet.name, game, { ...r.outcome, score }) : [finishErrorText(pet.name, r.error)];
+    // Only while this session's result card is still showing (not after Play again).
+    setPhase((ph) => (ph.name === 'result' && current.current === s ? { name: 'result', lines } : ph));
+  };
+
+  const onEnd = (r: { score: number; gaveUp: boolean }): void => {
+    const s = session;
+    if (!s) return;
+    if (r.gaveUp && !s.reducedMotion) {
+      setPhase({ name: 'gave-up' });
+      timer.current = setTimeout(() => void finish(s, r.score, true), GAVE_UP_MS);
+      return;
+    }
+    void finish(s, r.score, r.gaveUp);
+  };
+
+  const playing = phase.name === 'playing';
+  const paused = phase.name === 'playing' && phase.paused;
+  const pause = (): void => setPhase((ph) => (ph.name === 'playing' ? { name: 'playing', paused: true } : ph));
+
+  // Escape or P pauses; the tab going hidden pauses. Space is left to each game (Match's cards need it).
+  useEffect(() => {
+    if (!playing || paused) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (!isPauseKey(e)) return;
+      e.preventDefault();
+      pause();
+    };
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'hidden') pause();
+    };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [playing, paused]);
+
+  // Ready: Start has focus, and Space or Enter starts from anywhere that isn't another control.
+  useEffect(() => {
+    if (phase.name !== 'ready') return;
+    startBtn.current?.focus();
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.key === 'Enter' || e.key === ' ') && !isControl(e.target)) {
+        e.preventDefault();
+        start();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phase.name]);
+
+  useEffect(() => {
+    if (paused) resumeBtn.current?.focus();
+  }, [paused]);
+
+  if (phase.name === 'ready') {
+    return (
+      <section class="panel notch game-ready" aria-labelledby="game-ready-head">
+        <h2 id="game-ready-head">{name}</h2>
+        <p>{GAME_INFO[game].blurb}</p>
+        <p class="hint">{CONTROL_HINTS[game]}</p>
+        {phase.refusal && <p role="alert">{phase.refusal}</p>}
+        <div class="actions two">
+          <PixelButton variant="plain" onClick={p.onExit}>
+            Back
+          </PixelButton>
+          <PixelButton ref={startBtn} onClick={start}>
+            Start
+          </PixelButton>
+        </div>
+      </section>
+    );
+  }
+
+  if (phase.name === 'gave-up') {
+    return (
+      <p class="panel notch game-banner" role="status">
+        {gaveUpText(pet.name)}
+      </p>
+    );
+  }
+
+  if (phase.name === 'result') {
+    return (
+      <GameResultCard
+        game={game}
+        lines={phase.lines}
+        onAgain={() => setPhase({ name: 'ready', refusal: null })}
+        onDone={p.onExit}
+      />
+    );
+  }
+
+  const s = session!;
+  return (
+    <section class="game-play" aria-label={name}>
+      <div class="game-hud panel notch">
+        <span>Score: {hud.score}</span>
+        <span>Time: {hud.seconds}</span>
+        {!paused && (
+          <span class="game-hud-btns">
+            <PixelButton variant="plain" onClick={pause}>
+              Pause
+            </PixelButton>
+            <PixelButton variant="plain" onClick={p.onExit}>
+              Quit
+            </PixelButton>
+          </span>
+        )}
+      </div>
+      {paused && (
+        <div class="panel notch game-paused">
+          <p class="big">Paused</p>
+          <div class="actions two">
+            <PixelButton variant="plain" onClick={p.onExit}>
+              Quit
+            </PixelButton>
+            <PixelButton ref={resumeBtn} onClick={() => setPhase({ name: 'playing', paused: false })}>
+              Resume
+            </PixelButton>
+          </div>
+        </div>
+      )}
+      <div key={s.sessionId} class="game-view" hidden={paused}>
+        {p.view({
+          entry, seed: s.seed, giveUp: s.giveUp, running: !paused, reducedMotion: s.reducedMotion,
+          onScore: (score, seconds) => setHud((h) => (h.score === score && h.seconds === seconds ? h : { score, seconds })),
+          onEnd,
+        })}
+      </div>
+    </section>
+  );
+}

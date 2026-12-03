@@ -81,7 +81,6 @@ a { color: var(--plum); }
 .pixel-btn.plain { color: var(--plum); background: var(--sand); }
 .pixel-btn:active:not(:disabled) { transform: translateY(2px); }
 .pixel-btn:disabled { background: var(--dusk); opacity: 0.6; cursor: default; }
-.pixel-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 /* A link styled as a button: centred text, no underline. */
 a.pixel-btn { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 
@@ -95,7 +94,6 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   background: var(--cream);
   box-shadow: inset 0 -3px 0 var(--sand);
 }
-.pixel-input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 .banner {
   padding: 10px 12px;
@@ -186,7 +184,7 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   background: var(--cream);
   cursor: pointer;
 }
-.pet-chip:focus-visible, .name-btn:focus-visible, .pet-stage:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.name-btn:focus-visible, .pet-stage:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 /* Pet screen: the cream "screen" card from the approved mockup. */
 .pet-card { display: flex; flex-direction: column; gap: 10px; }
@@ -277,7 +275,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .choice strong { font-size: 22px; text-transform: uppercase; letter-spacing: 1px; }
 .choice span { font-size: 16px; opacity: 0.85; }
 .choice:active { transform: translateY(2px); }
-.choice:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .qr { display: block; margin: 0 auto; max-width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
 .share-link { width: 100%; padding: 8px 10px; font-size: 13px; overflow-wrap: anywhere; user-select: all; background: var(--frost); }
 .scanner { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--deep-plum); }
@@ -305,7 +302,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
   cursor: pointer;
 }
 .plan-slot:active { transform: translateY(2px); }
-.plan-slot:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .plan-slot.locked { cursor: default; background: var(--frost); }
 .plan-round { font-size: 12px; font-weight: 700; letter-spacing: 1px; opacity: 0.7; }
 .plan-move { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
@@ -329,7 +325,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .spar-mode strong, .opponent strong { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.15; }
 .spar-mode span, .opponent span { font-size: 13px; opacity: 0.8; }
 .spar-mode[aria-pressed='true'], .opponent[aria-pressed='true'] { color: var(--cream); background: var(--plum); }
-.spar-mode:focus-visible, .opponent:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .opponent:disabled { cursor: default; opacity: 0.6; }
 .opponents { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .opponent { width: 100%; }
@@ -370,7 +365,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 }
 .locked-watch strong { font-size: 18px; text-transform: uppercase; letter-spacing: 1px; }
 .locked-watch:active:not(:disabled) { transform: translateY(2px); }
-.locked-watch:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .locked-plan { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .locked-plan .pixel-canvas.move-icon { width: 32px; height: 32px; padding: 2px; background: var(--cream); }
 
@@ -426,7 +420,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .match-card { min-height: 44px; padding: 6px; border: 0; cursor: pointer; background: var(--plum); }
 .match-card.up { background: var(--cream); }
 .match-card.matched { background: var(--sprout); cursor: default; }
-.match-card:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
 .match-card .card-art { display: block; animation: card-flip 150ms ease-out; }
 .match-grid.still .card-art { animation: none; }
 @keyframes card-flip { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -470,8 +463,6 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
   cursor: pointer;
 }
 .partner:active:not([aria-disabled="true"]) { transform: translateY(2px); }
-/* Inside the row: the notch clip-path would cut off an outline drawn outside it. */
-.partner:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
 .partner[aria-disabled="true"] { cursor: default; background: var(--frost); }
 .partner[aria-disabled="true"] .pixel-canvas { opacity: 0.6; }
 /* The preview canvas at 1 CSS px per 2 canvas px: a list of small stills. */
@@ -600,5 +591,6 @@ a.family-card:active { transform: translateY(2px); }
 .family-groups { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .family-group { display: flex; flex-direction: column; gap: 4px; }
 .family-group-name { font-size: 14px; font-weight: 700; }
-/* Inside the card: the notch clip-path would cut off an outline drawn outside it. */
-.family-pet:focus-visible, a.family-card:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+
+/* Notched elements clip anything outside them (clip-path), so their focus ring is drawn inside. */
+.notch:focus-visible { outline: 3px solid var(--deep-plum); outline-offset: -3px; box-shadow: inset 0 0 0 6px var(--gold); }

@@ -545,6 +545,22 @@ describe('growth', () => {
     expect(t.coop.pets[p.pet.id]!.life.place).toBe('meadow');
   });
 
+  it('a clock that moves back after growth neither grows again nor undoes it', () => {
+    const { coop, env, petId } = hatchedCoop(46);
+    const home = homeSteps(coop, env, petId, 5);
+    env.advance(12 * H);
+    const grown = tick(home.coop, env);
+    expect(grewIds(grown.events)).toEqual([petId]);
+    const stats = grown.coop.pets[petId]!.pet.stats;
+    const grownAt = env.now();
+    env.advance(-H);
+    expect(env.now()).toBe(grownAt - H);
+    const back = tick(grown.coop, env);
+    expect(grewIds(back.events)).toEqual([]);
+    expect(back.coop.pets[petId]!.pet.stage).toBe('adult');
+    expect(back.coop.pets[petId]!.pet.stats).toEqual(stats);
+  });
+
   it('tick twice at the same now grows once', () => {
     const { coop, env, petId } = hatchedCoop(45);
     const home = homeSteps(coop, env, petId, 5);

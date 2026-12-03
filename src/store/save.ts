@@ -1,5 +1,6 @@
 import { get, update } from 'idb-keyval';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
+import { STAT_KEYS } from '../data';
 import type { CoopState, StepKind } from '../core/types';
 import { saveStore } from './db';
 
@@ -50,7 +51,7 @@ const isGenes = (g: unknown): boolean =>
 const isParentRef = (r: unknown): boolean => isObject(r) && isString(r.shortId) && isId8(r.speciesId) && isString(r.name);
 const isOrigin = (o: unknown): boolean =>
   isObject(o) && isString(o.coopId) && isString(o.coopName) && ['hatched', 'copy', 'egg'].includes(o.how as string);
-const isStats = (st: unknown): boolean => isObject(st) && ['brawn', 'speed', 'wits', 'charm'].every((k) => isPct(st[k]));
+const isStats = (st: unknown): boolean => isObject(st) && STAT_KEYS.every((k) => isPct(st[k]));
 const isPet = (p: unknown): boolean =>
   isObject(p) && isHex12(p.id) && isPetName(p.name) && isTime(p.seed) && isGenes(p.genes) && isStats(p.stats) &&
   (p.stage === 'baby' || p.stage === 'adult') && isTime(p.bornAt) && isTime(p.coopAgeMs) && isTime(p.careScore) &&

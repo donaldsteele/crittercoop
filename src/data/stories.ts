@@ -3,6 +3,7 @@
 import type { PlaceKey } from './places';
 
 export type StatKey = 'brawn' | 'speed' | 'wits' | 'charm';
+export const STAT_KEYS: readonly StatKey[] = ['brawn', 'speed', 'wits', 'charm'];
 export interface EncounterDef { key: string; stat: StatKey; fearKey?: string; win: string; lose: string }
 
 function e(key: string, stat: StatKey, win: string, lose: string, fearKey?: string): EncounterDef {

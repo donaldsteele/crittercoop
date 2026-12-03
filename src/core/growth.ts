@@ -1,9 +1,6 @@
-import { TUNING } from '../data';
-import type { StatKey } from '../data/stories';
+import { STAT_KEYS, TUNING } from '../data';
 import { trainStat } from './training';
 import type { Pet, PetEntry } from './types';
-
-const STATS: readonly StatKey[] = ['brawn', 'speed', 'wits', 'charm'];
 
 export function isGrownUp(pet: Pet): boolean {
   return pet.stage === 'adult';
@@ -22,6 +19,6 @@ export function growsUpInMs(pet: Pet): number | null {
 export function growUp(entry: PetEntry): { entry: PetEntry; grew: boolean } {
   if (entry.life.ranAwayAt !== undefined || growsUpInMs(entry.pet) !== 0) return { entry, grew: false };
   let pet: Pet = { ...entry.pet, stage: 'adult' };
-  for (const stat of STATS) pet = trainStat(pet, stat, TUNING.growStatBonus).pet;
+  for (const stat of STAT_KEYS) pet = trainStat(pet, stat, TUNING.growStatBonus).pet;
   return { entry: { ...entry, pet }, grew: true };
 }

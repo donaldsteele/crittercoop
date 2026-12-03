@@ -494,6 +494,17 @@ describe('extractLink', () => {
   it('gives null for text without a code', () => {
     expect(extractLink('https://crittercoop.com/#/spar/short')).toBeNull();
   });
+
+  it('ignores words after the link', () => {
+    expect(extractLink(`${shareUrl(code)} Adopt Fox!`)).toEqual({ route: 'adopt', code });
+    expect(extractLink(`Look: https://crittercoop.com/#/spar/${code}\nSpar me, Pip wants a rematch.`)).toEqual({ route: 'spar', code });
+    expect(extractLink(`${code} Adopt Fox!`)).toEqual({ route: 'adopt', code });
+  });
+
+  it('still joins a code that a line break split, when the first piece does not decode', () => {
+    expect(extractLink(`${shareUrl(code.slice(0, 30))}\n${code.slice(30)}`)).toEqual({ route: 'adopt', code });
+    expect(extractLink(`${code.slice(0, 30)} ${code.slice(30)}.`)).toEqual({ route: 'adopt', code });
+  });
 });
 
 describe('compatibility fixtures', () => {

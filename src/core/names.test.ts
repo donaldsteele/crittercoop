@@ -32,6 +32,29 @@ describe('sanitizeName', () => {
   });
 });
 
+describe('sanitizeName is frozen with share code v1', () => {
+  // Decoders accept a name only if sanitizeName leaves it unchanged, so any change here breaks shipped codes.
+  const PINNED: [input: string, max: number, out: string][] = [
+    ['Zoë 🦊 the  Great!', 12, 'Zoe the Grea'],
+    ['Ångström', 12, 'Angstrom'],
+    ['ÇÉÎÕÜ ñ', 16, 'CEIOU n'],
+    ['  lead and trail  ', 16, 'lead and trail'],
+    ['tab\there', 12, 'tabhere'],
+    ['new\nline', 12, 'newline'],
+    ['a  -  b', 12, 'a - b'],
+    ['Abcdefghijk lmn', 12, 'Abcdefghijk'],
+    ['ﬁsh', 12, 'sh'],
+    ['ｗｉｄｅ', 12, ''],
+    ['Straße_9', 12, 'Strae9'],
+    ['😀😀😀', 12, ''],
+    ['Moon-Pie 2', 12, 'Moon-Pie 2'],
+  ];
+
+  it.each(PINNED)('%j (max %i) → %j', (input, max, out) => {
+    expect(sanitizeName(input, max)).toBe(out);
+  });
+});
+
 describe('sanitizeTyping', () => {
   it('cleans like sanitizeName but keeps one trailing space so typing can continue', () => {
     expect(sanitizeTyping('Moon ', 16)).toBe('Moon ');

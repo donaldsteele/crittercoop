@@ -288,7 +288,8 @@ const LINK_ROUTES: readonly LinkRoute[] = ['adopt', 'spar'];
 
 /**
  * Pull a code and its route out of pasted or scanned text: a full link (`#/adopt/<code>` or `#/spar/<code>`),
- * a link with an escaped '#', or a bare code (taken as an adopt code).
+ * a link with an escaped '#', or a bare code (taken as an adopt code). Words after the code ("… Adopt Fox!") are
+ * ignored when the first word decodes; otherwise the pieces are joined, for a code a line break split.
  */
 export function extractLink(text: string): { route: LinkRoute; code: string } | null {
   let route: LinkRoute = 'adopt';
@@ -303,7 +304,11 @@ export function extractLink(text: string): { route: LinkRoute; code: string } | 
       }
     }
   }
-  const code = rest.replace(/\s+/g, '').replace(/[^A-Za-z0-9_-]+$/, '');
+  const tidy = (s: string): string => s.replace(/[^A-Za-z0-9_-]+$/, '');
+  const first = tidy(rest.trim().split(/\s+/)[0] ?? '');
+  // Only a CRC failure means "not a whole code": newer or unknown content is still the right code to report on.
+  const d = first.length >= 20 ? decodeAnyCode(first) : null;
+  const code = d && (d.ok || d.error !== 'corrupt') ? first : tidy(rest.replace(/\s+/g, ''));
   return code.length >= 20 ? { route, code } : null;
 }
 

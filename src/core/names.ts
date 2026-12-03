@@ -12,7 +12,11 @@ function keepCharset(input: string): string {
   return kept.replace(/ {2,}/g, ' ');
 }
 
-/** Fold accents, drop anything outside NAME_CHARSET, tidy spaces and cut to `max`. May return ''. */
+/**
+ * Fold accents, drop anything outside NAME_CHARSET, tidy spaces and cut to `max`. May return ''.
+ * Part of share code v1: decoders accept a name only if sanitizeName leaves it unchanged, so this behaviour is
+ * frozen from the first public deploy (names.test.ts pins it). Never change it; a new rule needs a new code version.
+ */
 export function sanitizeName(input: string, max: number): string {
   return keepCharset(input).trim().slice(0, max).trim();
 }

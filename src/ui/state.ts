@@ -5,6 +5,7 @@ import { browserEnv } from '../core/env';
 import type { Env } from '../core/env';
 import type { CoopState, OpResult } from '../core/types';
 import { preloadSprites } from '../render/petRenderer';
+import { preloadSparArt } from '../render/sparArt';
 import type { SaveFile } from '../store/save';
 import { loadSave, requestPersistence, writeSave } from '../store/save';
 import { announceSaved, onOtherTabSaved } from '../store/tabs';
@@ -33,6 +34,11 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
   const run = queue.then(job);
   queue = run.catch(() => {});
   return run;
+}
+
+/** The game clock and randomness, for building spar payloads that change nothing in the coop. */
+export function gameEnv(): Env {
+  return env;
 }
 
 /** The current time from the game clock. */
@@ -174,6 +180,7 @@ export async function boot(bootEnv: Env = browserEnv): Promise<void> {
   if (storage.value === 'newer') return;
   void requestPersistence();
   preloadSprites().catch(() => {}); // a missing sprite only leaves a blank canvas
+  preloadSparArt().catch(() => {}); // likewise for spar icons and arena props
   stopLoops = startLoops();
   void runTick();
 }

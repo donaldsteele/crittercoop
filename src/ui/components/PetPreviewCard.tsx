@@ -8,8 +8,10 @@ import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
 const SCALE = 4;
 const SPRITE = 16;
 
-/** A pet arriving by link: animated sprite, name, species, traits, where it's from and whether it's a copy or an egg. */
-export function PetPreviewCard({ pet, kind, fromCoop }: { pet: Pet; kind: ShareKind; fromCoop: string }) {
+const KIND_LABELS = { copy: 'Copy', egg: 'Egg', spar: 'Spar' } as const;
+
+/** A pet arriving by link: animated sprite, name, species, traits, where it's from and whether it's a copy, an egg or a spar opponent. */
+export function PetPreviewCard({ pet, kind, fromCoop }: { pet: Pet; kind: ShareKind | 'spar'; fromCoop: string }) {
   const species = getSpecies(pet.genes.speciesId)?.name ?? 'Critter';
   const t = now();
   const entry: PetEntry = {
@@ -18,7 +20,7 @@ export function PetPreviewCard({ pet, kind, fromCoop }: { pet: Pet; kind: ShareK
   };
   return (
     <section class="panel notch preview-card" aria-label={`${pet.name} from ${fromCoop}`}>
-      <span class="kind-label notch">{kind === 'egg' ? 'Egg' : 'Copy'}</span>
+      <span class="kind-label notch">{KIND_LABELS[kind]}</span>
       <PixelCanvas
         width={SPRITE * SCALE}
         height={SPRITE * SCALE}

@@ -2,11 +2,19 @@ import { signal } from '@preact/signals';
 
 export type Route =
   | { name: 'home' } | { name: 'pet'; id: string } | { name: 'meadow' } | { name: 'adopt' }
-  | { name: 'adoptCode'; code: string } | { name: 'share'; id: string } | { name: 'settings' } | { name: 'devSprites' };
+  | { name: 'adoptCode'; code: string } | { name: 'share'; id: string } | { name: 'settings' }
+  | { name: 'spar'; petId: string } | { name: 'sparCode'; code: string } | { name: 'devSprites' };
 
-/** Hash routes: `#/pet/<id>`, `#/meadow`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`. Anything else is home. */
+/**
+ * Hash routes: `#/pet/<id>`, `#/meadow`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`,
+ * `#/spar/pet/<petId>` and `#/spar/<code>`. Anything else is home.
+ */
 export function parseRoute(hash: string): Route {
-  const [first = '', second, ...rest] = hash.replace(/^#\/?/, '').split('/');
+  const parts = hash.replace(/^#\/?/, '').split('/');
+  if (parts.length === 3 && parts[0] === 'spar' && parts[1] === 'pet' && parts[2] !== '') {
+    return { name: 'spar', petId: parts[2]! };
+  }
+  const [first = '', second, ...rest] = parts;
   if (rest.length > 0 || second === '') return { name: 'home' };
   if (second === undefined) {
     if (first === 'meadow') return { name: 'meadow' };
@@ -17,10 +25,10 @@ export function parseRoute(hash: string): Route {
   if (first === 'pet') return { name: 'pet', id: second };
   if (first === 'share') return { name: 'share', id: second };
   if (first === 'adopt') return { name: 'adoptCode', code: second };
+  if (first === 'spar') return { name: 'sparCode', code: second };
   if (import.meta.env.DEV && first === 'dev' && second === 'sprites') return { name: 'devSprites' };
   return { name: 'home' };
 }
-
 const hasWindow = typeof window !== 'undefined';
 const route = signal<Route>(parseRoute(hasWindow ? location.hash : ''));
 

@@ -52,7 +52,12 @@ const stripEnd = (s: string): string => s.replace(/[.!?…\s]+$/, '');
 export function say(pet: Pet, context: SpeechContext, rng: Rng): string {
   const quirk = QUIRK_LINES[pet.genes.quirk];
   const base = context === 'idle' && quirk && rng.chance(0.3) ? quirk : LINES[context];
-  const line = fill(rng.pick(base), pet);
+  return voice(pet, rng.pick(base), rng);
+}
+
+/** A line (with `{name}` and `{food}` filled in) in the pet's speech style. */
+export function voice(pet: Pet, raw: string, rng: Rng): string {
+  const line = fill(raw, pet);
   const style = SPEECH_STYLES.find((s) => s.id === pet.genes.speech)?.key;
   switch (style) {
     case 'cheerful': return `${stripEnd(line)}!`;

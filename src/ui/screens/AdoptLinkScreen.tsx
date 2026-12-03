@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { adopt } from '../../core/coop';
-import { decodeShareCode } from '../../core/sharecode';
+import { decodeAnyCode, decodeShareCode } from '../../core/sharecode';
 import type { SharePayload } from '../../core/sharecode';
 import type { CoopState } from '../../core/types';
 import { isIosSafari, isStandalone } from '../../platform/install';
+import { HomeScreenPanel } from '../components/HomeScreenPanel';
 import { NavBar } from '../components/NavBar';
 import { PetPreviewCard } from '../components/PetPreviewCard';
 import { UpdateButton } from '../components/UpdateButton';
 import { PixelButton } from '../components/PixelButton';
 import { navigate } from '../router';
-import { adoptLink, stashPendingAdopt, useCopyLink } from '../sharing';
+import { adoptLink, stashPendingAdopt } from '../sharing';
 import { onboarding, runOp } from '../state';
 import { Onboarding } from './Onboarding';
 
@@ -51,26 +52,25 @@ function AdoptAction({ payload }: { payload: SharePayload }) {
   );
 }
 
-/** No coop on iOS Safari: the home-screen app has its own storage, so point there first. */
-function HomeScreenPanel({ code, onPlayHere }: { code: string; onPlayHere: () => void }) {
-  const link = adoptLink(code);
-  const { ref: linkRef, status, copy } = useCopyLink<HTMLParagraphElement>(link);
+/** A spar code opened from Adopt: it can't be adopted, so point to Spar. */
+export function SparCodeNotice({ code }: { code: string }) {
   return (
-    <section class="panel notch stack">
-      <p>Critter Coop on your home screen keeps its own pets.</p>
-      <ol class="steps">
-        <li>Open Critter Coop from your home screen.</li>
-        <li>Tap Adopt → Paste link.</li>
-      </ol>
-      <p class="share-link notch" ref={linkRef}>
-        {link}
-      </p>
-      <PixelButton onClick={() => void copy()}>Copy link</PixelButton>
-      {status && <p role="status">{status}</p>}
-      <PixelButton variant="plain" onClick={onPlayHere}>
-        Or play here in Safari
-      </PixelButton>
-    </section>
+    <div class="stack">
+      <p role="alert">That's a spar code. Open it from Spar.</p>
+      <PixelButton onClick={() => navigate(`#/spar/${code}`)}>Open in Spar</PixelButton>
+    </div>
+  );
+}
+
+function SparCodeHere({ code }: { code: string }) {
+  return (
+    <main class="screen">
+      <header class="screen-head">
+        <h2>Adopt</h2>
+      </header>
+      <SparCodeNotice code={code} />
+      <NavBar current="adoptCode" />
+    </main>
   );
 }
 
@@ -83,8 +83,14 @@ function OnboardThenAdopt({ code }: { code: string }) {
 /** `#/adopt/<code>`: preview a friend's pet and adopt it. */
 export function AdoptLinkScreen({ code, c }: { code: string; c: CoopState | null }) {
   const decoded = useMemo(() => decodeShareCode(code), [code]);
+  const isSpar = useMemo(() => {
+    const any = decodeAnyCode(code);
+    return any.ok && any.kind === 'spar';
+  }, [code]);
   const [playHere, setPlayHere] = useState(false);
   const ready = c !== null && !onboarding.value;
+
+  if (isSpar) return <SparCodeHere code={code} />;
 
   if (decoded.ok && !ready && (c !== null || playHere || !isIosSafari() || isStandalone())) {
     return <OnboardThenAdopt code={code} />;
@@ -109,7 +115,12 @@ export function AdoptLinkScreen({ code, c }: { code: string; c: CoopState | null
           {ready ? (
             <AdoptAction key={code} payload={decoded.payload} />
           ) : (
-            <HomeScreenPanel code={code} onPlayHere={() => setPlayHere(true)} />
+            <HomeScreenPanel link={adoptLink(code)} onPlayHere={() => setPlayHere(true)}>
+              <ol class="steps">
+                <li>Open Critter Coop from your home screen.</li>
+                <li>Tap Adopt → Paste link.</li>
+              </ol>
+            </HomeScreenPanel>
           )}
         </>
       )}

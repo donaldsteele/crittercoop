@@ -7,6 +7,7 @@ import { hash32 } from '../../core/hash';
 import { PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import { advance } from '../../core/needs';
 import { createRng } from '../../core/rng';
+import { canSpar } from '../../core/sparOps';
 import { say, speechContextFor } from '../../core/speech';
 import type { SpeechContext } from '../../core/speech';
 import type { CoopState, PetEntry } from '../../core/types';
@@ -22,6 +23,7 @@ import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { TraitCard } from '../components/TraitCard';
 import { navigate } from '../router';
+import { refusalText } from '../sparText';
 import { now, runOp } from '../state';
 
 const SPEAK_EVERY_MS = 20_000;
@@ -149,6 +151,9 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   };
 
   const coopFull = coopCount(c) >= TUNING.coopSlots;
+  const spar = canSpar(c, id, now());
+  // In the Meadow the resting line below already says why Spar is off.
+  const sparWhy = !spar.ok && !inMeadow ? refusalText(pet.name, spar.reason) : null;
   return (
     <>
       <section class="pet-card panel notch">
@@ -167,7 +172,11 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
         </button>
         <SpeechBubble name={pet.name} text={line.text} context={line.context} />
         <NeedsBars needs={life.needs} />
-        {inMeadow && <p class="hint">{pet.name} is resting in the Meadow.</p>}
+        {inMeadow && (
+          <p class="hint" id="spar-why">
+            {pet.name} is resting in the Meadow.
+          </p>
+        )}
         <div class="actions">
           <PixelButton
             disabled={inMeadow || asleep}
@@ -197,11 +206,27 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
             onClose={() => setPicking(false)}
           />
         )}
+        <PixelButton
+          class="spar-btn"
+          disabled={!spar.ok}
+          aria-describedby={spar.ok ? undefined : 'spar-why'}
+          onClick={() => {
+            sfx.play('tap');
+            navigate(`#/spar/pet/${id}`);
+          }}
+        >
+          Spar
+        </PixelButton>
+        {sparWhy && (
+          <p class="hint" id="spar-why">
+            {sparWhy}
+          </p>
+        )}
         <PixelButton variant="plain" disabled={inMeadow && coopFull} onClick={() => void move()}>
           {inMeadow ? (coopFull ? `Your coop is full (${TUNING.coopSlots}/${TUNING.coopSlots})` : 'To Coop') : 'To Meadow'}
         </PixelButton>
       </section>
-      <TraitCard pet={pet} homeCoopId={c.coopId} />
+      <TraitCard pet={pet} homeCoopId={c.coopId} ribbons={life.spar?.ribbons ?? 0} />
     </>
   );
 }

@@ -281,3 +281,70 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .kind-label { position: absolute; top: 10px; right: 10px; padding: 2px 10px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--cream); background: var(--teal); }
 .steps { margin: 0; padding-left: 24px; }
 .share-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+
+/* Spar. */
+.spar-btn { width: 100%; }
+.plan-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.plan-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 112px;
+  padding: 8px 4px;
+  border: 0;
+  font: inherit;
+  color: var(--ink);
+  background: var(--sand);
+  cursor: pointer;
+}
+.plan-slot:active { transform: translateY(2px); }
+.plan-slot:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.plan-slot.locked { cursor: default; background: var(--frost); }
+.plan-round { font-size: 12px; font-weight: 700; letter-spacing: 1px; opacity: 0.7; }
+.plan-move { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.pixel-canvas.move-icon { width: 48px; height: 48px; }
+.spar-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.spar-mode, .opponent {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 6px 8px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: var(--sand);
+  cursor: pointer;
+}
+.spar-mode { align-items: center; text-align: center; }
+.spar-mode strong, .opponent strong { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.15; }
+.spar-mode span, .opponent span { font-size: 13px; opacity: 0.8; }
+.spar-mode[aria-pressed='true'], .opponent[aria-pressed='true'] { color: var(--cream); background: var(--plum); }
+.spar-mode:focus-visible, .opponent:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.opponent:disabled { cursor: default; opacity: 0.6; }
+.opponents { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.opponent { width: 100%; }
+
+.spar-board { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px 8px; padding: 8px 12px; }
+.spar-name { font-weight: 700; text-transform: uppercase; letter-spacing: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spar-name.right { text-align: right; }
+.spar-score { font-size: 24px; font-weight: 700; }
+.spar-round { grid-column: 1 / -1; text-align: center; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; }
+.spar-bubbles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-height: 48px; }
+.spar-bubble { align-self: start; padding: 6px 8px; font-size: 14px; background: var(--cream); overflow-wrap: anywhere; }
+.spar-bubble.right { grid-column: 2; text-align: right; }
+.narration { min-height: 72px; padding: 10px 12px; font-size: 17px; font-weight: 700; color: var(--cream); background: var(--plum); }
+
+.spar-winner { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.spar-winner h2 { text-transform: uppercase; letter-spacing: 1px; }
+.spar-rounds { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.spar-rounds li { display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 8px; padding: 4px 8px; font-size: 15px; background: var(--sand); }
+.spar-rounds li span:last-child { text-align: right; }
+.spar-round-no { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; }
+.spar-rounds li span:not(.spar-round-no) { opacity: 0.7; }
+.spar-rounds li span.scored { font-weight: 700; opacity: 1; }
+.spar-rewards { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.reward { padding: 4px 12px; font-weight: 700; color: var(--deep-plum); background: var(--butter); }

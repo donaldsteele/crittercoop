@@ -1,10 +1,11 @@
 import { useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import { extractCode } from '../../core/sharecode';
+import { extractLink } from '../../core/sharecode';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { QrScanner } from '../components/QrScanner';
 import { navigate } from '../router';
+import { SparCodeNotice } from './AdoptLinkScreen';
 
 const NO_CAMERA = 'Camera not available. Paste the link instead.';
 const NOT_A_LINK = "That doesn't look like a Critter Coop link.";
@@ -14,13 +15,19 @@ export function AdoptScreen() {
   const [scanning, setScanning] = useState(false);
   const [text, setText] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [sparCode, setSparCode] = useState<string | null>(null);
   const pasteRef = useRef<HTMLTextAreaElement>(null);
 
   const go = (raw: string): boolean => {
-    const code = extractCode(raw);
-    if (!code) return false;
+    const link = extractLink(raw);
+    if (!link) return false;
+    if (link.route === 'spar') {
+      sfx.play('error');
+      setSparCode(link.code);
+      return true;
+    }
     sfx.play('tap');
-    navigate(`#/adopt/${code}`);
+    navigate(`#/adopt/${link.code}`);
     return true;
   };
   const scanned = (raw: string): void => {
@@ -60,6 +67,7 @@ export function AdoptScreen() {
           <PixelButton
             onClick={() => {
               setMessage(null);
+              setSparCode(null);
               setScanning(true);
             }}
           >
@@ -81,6 +89,7 @@ export function AdoptScreen() {
           onInput={(e) => {
             setText(e.currentTarget.value);
             setMessage(null);
+            setSparCode(null);
           }}
         />
         <PixelButton type="submit" disabled={text.trim() === ''}>
@@ -88,6 +97,7 @@ export function AdoptScreen() {
         </PixelButton>
       </form>
       {message && <p role="status">{message}</p>}
+      {sparCode && <SparCodeNotice code={sparCode} />}
       <NavBar current="adopt" />
     </main>
   );

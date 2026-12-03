@@ -12,8 +12,8 @@ const STATS: readonly { key: keyof Pet['stats']; label: string; color: string }[
 const nameIn = (table: readonly { id: number; name: string }[], id: number): string =>
   table.find((d) => d.id === id)?.name ?? '?';
 
-/** Looks, personality, likes and stats, laid out like the pet-variety card. */
-export function TraitCard({ pet, homeCoopId }: { pet: Pet; homeCoopId: string }) {
+/** Looks, personality, likes and stats, laid out like the pet-variety card. `ribbons` (spar wins against friends and rivals) shows when given. */
+export function TraitCard({ pet, homeCoopId, ribbons }: { pet: Pet; homeCoopId: string; ribbons?: number }) {
   const { genes } = pet;
   const species = getSpecies(genes.speciesId);
   const form = species?.forms.find((f) => f.id === genes.formId);
@@ -57,6 +57,7 @@ export function TraitCard({ pet, homeCoopId }: { pet: Pet; homeCoopId: string })
           </div>
         ))}
       </div>
+      {ribbons !== undefined && <p class="from">Ribbons: {ribbons}</p>}
       {pet.origin.coopId !== homeCoopId && <p class="from">From {pet.origin.coopName}</p>}
     </section>
   );

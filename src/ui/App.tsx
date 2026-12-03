@@ -15,7 +15,9 @@ import { MeadowScreen } from './screens/MeadowScreen';
 import { PetScreen } from './screens/PetScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ShareScreen } from './screens/ShareScreen';
-import { clearPendingAdopt } from './sharing';
+import { SparLinkScreen } from './screens/SparLinkScreen';
+import { SparScreen } from './screens/SparScreen';
+import { clearPendingAdopt, clearPendingSpar } from './sharing';
 import { coop, onboarding, storage } from './state';
 
 const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
@@ -29,13 +31,14 @@ function DevGallery() {
   return Gallery ? <Gallery /> : null;
 }
 
-/** Screens for a ready coop. Adopt links are routed in App, since they also work before there is a coop. */
+/** Screens for a ready coop. Adopt and spar links are routed in App, since they also work before there is a coop. */
 function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'pet') return <PetScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'meadow') return <MeadowScreen c={c} />;
   if (route.name === 'settings') return <SettingsScreen c={c} />;
   if (route.name === 'share') return <ShareScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'adopt') return <AdoptScreen />;
+  if (route.name === 'spar') return <SparScreen key={route.petId} c={c} petId={route.petId} />;
   return <CoopScreen c={c} />;
 }
 
@@ -44,9 +47,10 @@ export function App() {
   const c = coop.value;
   const muted = c?.settings.muted ?? false;
   useEffect(() => sfx.setMuted(muted), [muted]);
-  // A code stashed for after onboarding only counts while its adopt link is open.
+  // A code stashed for after onboarding only counts while its adopt or spar link is open.
   useEffect(() => {
     if (route.name !== 'adoptCode') clearPendingAdopt();
+    if (route.name !== 'sparCode') clearPendingSpar();
   }, [route.name]);
   if (route.name === 'devSprites') return <DevGallery />;
   if (storage.value === 'newer') return <NewerSave />;
@@ -56,6 +60,8 @@ export function App() {
       {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
       {route.name === 'adoptCode' ? (
         <AdoptLinkScreen key={route.code} code={route.code} c={c} />
+      ) : route.name === 'sparCode' ? (
+        <SparLinkScreen key={route.code} code={route.code} c={c} />
       ) : onboarding.value || !c ? (
         <Onboarding />
       ) : (

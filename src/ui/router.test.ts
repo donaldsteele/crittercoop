@@ -6,6 +6,13 @@ describe('parseRoute', () => {
     expect(parseRoute('#/adopt/abc')).toEqual({ name: 'adoptCode', code: 'abc' });
   });
 
+  it('reads the spar routes', () => {
+    expect(parseRoute('#/spar/pet/x1')).toEqual({ name: 'spar', petId: 'x1' });
+    expect(parseRoute('#/spar/abc')).toEqual({ name: 'sparCode', code: 'abc' });
+    expect(parseRoute('#/spar/pet/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/spar/pet/x1/extra')).toEqual({ name: 'home' });
+  });
+
   it('reads a pet id', () => {
     expect(parseRoute('#/pet/x1')).toEqual({ name: 'pet', id: 'x1' });
   });

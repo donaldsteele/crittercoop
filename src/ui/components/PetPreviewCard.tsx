@@ -1,11 +1,12 @@
 import { isGrownUp } from '../../core/growth';
 import type { ShareKind } from '../../core/sharecode';
 import type { Pet, PetEntry } from '../../core/types';
-import { TRAITS, getSpecies } from '../../data';
+import { getSpecies } from '../../data';
 import { drawPet, spriteSize } from '../../render/petRenderer';
 import { PET_CANVASES, feetY, petBase } from '../layout';
 import { now } from '../state';
 import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
+import { TraitChips } from './TraitChips';
 
 const { w: W, h: H } = PET_CANVASES.preview;
 
@@ -36,13 +37,7 @@ export function PetPreviewCard({ pet, kind, fromCoop }: { pet: Pet; kind: ShareK
       />
       <h2 class="preview-name">{pet.name}</h2>
       <p class="sub">{isGrownUp(pet) ? `${species} · Adult` : species}</p>
-      <div class="chips">
-        {pet.genes.traits.map((id, i) => (
-          <span key={i} class="chip">
-            {TRAITS.find((d) => d.id === id)?.name ?? '?'}
-          </span>
-        ))}
-      </div>
+      <TraitChips traits={pet.genes.traits} />
       <p class="from">From {fromCoop}</p>
     </section>
   );

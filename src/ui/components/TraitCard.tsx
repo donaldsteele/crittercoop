@@ -1,6 +1,6 @@
 import type { Pet } from '../../core/types';
-import { FEARS, FOODS, GAMES, HABITS, QUIRKS, TRAITS, getSpecies } from '../../data';
-import { isDriftTrait } from '../growthText';
+import { FEARS, FOODS, GAMES, HABITS, QUIRKS, getSpecies } from '../../data';
+import { TraitChips } from './TraitChips';
 import { Segments } from './NeedsBars';
 
 const STATS: readonly { key: keyof Pet['stats']; label: string; color: string }[] = [
@@ -36,22 +36,7 @@ export function TraitCard({ pet, homeCoopId, ribbons }: { pet: Pet; homeCoopId: 
         {looks}
         {form?.rare && <span class="rare">Rare</span>}
       </p>
-      <div class="chips">
-        {genes.traits.map((id, i) => {
-          const name = nameIn(TRAITS, id);
-          // A trait that care gave the pet (aloof or clingy) gets a dashed outline, and says so to screen readers.
-          return isDriftTrait(id) ? (
-            <span key={i} class="chip drift">
-              {name}
-              <span class="visually-hidden">, shaped by care</span>
-            </span>
-          ) : (
-            <span key={i} class="chip">
-              {name}
-            </span>
-          );
-        })}
-      </div>
+      <TraitChips traits={genes.traits} />
       <dl class="rows">
         {rows.map(([k, v]) => (
           <div key={k}>

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { BASIC_FOOD_ID, TUNING } from '../data';
+import { combinePets } from '../core/combine';
 import { feedPet, newCoop, renameCoop, tick } from '../core/coop';
 import { testEnv } from '../core/env';
 import { startExpedition } from '../core/expeditionOps';
-import type { CoopState } from '../core/types';
+import { rollPet } from '../core/generate';
+import type { CoopState, PetEntry } from '../core/types';
 import { resetSaveStore, saveStore } from '../store/db';
 
 // Another tab can save between every write this tab tries: `beforeWrite` plays that tab.
@@ -121,6 +123,46 @@ describe('runOp stale retries', () => {
     }
   });
 
+
+  it('a combine retried onto a save where another tab combined the same pair fails with cooldown, and one egg is laid', async () => {
+    const env = testEnv(T0, 1);
+    await boot(env);
+    const made = newCoop('Moon barn', env);
+    if (!made.ok) throw new Error(made.error);
+    const origin = { coopId: made.coop.coopId, coopName: made.coop.coopName, how: 'hatched' as const };
+    const adult = (id: string, speciesId: number, seed: number): PetEntry => ({
+      pet: { ...rollPet({ id, speciesId, seed, now: T0 - 4 * 86_400_000, origin }), stage: 'adult' },
+      life: { needs: { hunger: 100, fun: 100, energy: 100 }, place: 'coop', updatedAt: T0, lastCareAt: T0, sleeping: false },
+    });
+    const a = adult('aaaaaaaaaaa1', 1, 101);
+    const b = adult('bbbbbbbbbbb2', 10, 202);
+    const start: CoopState = { ...made.coop, eggs: [], pets: { [a.pet.id]: a, [b.pet.id]: b } };
+    coop.value = start; // this tab holds revision 0 with both pets ready
+
+    // Tab A combines the same pair and saves just before this tab's first write.
+    let otherWrites = 0;
+    hooks.beforeWrite = async () => {
+      if (otherWrites >= 1) return;
+      otherWrites++;
+      const other = combinePets(start, a.pet.id, b.pet.id, testEnv(env.now(), 2));
+      if (!other.ok) throw new Error(other.error);
+      const r = await writeSave(other.coop, 0, env.now());
+      if (!r.ok) throw new Error('other tab failed to write');
+    };
+
+    const r = await runOp((c, e) => combinePets(c, a.pet.id, b.pet.id, e));
+    expect(r).toEqual({ ok: false, error: 'cooldown' });
+    expect(otherWrites).toBe(1);
+    const saved = await loadSave();
+    if (saved.status !== 'ok') throw new Error(saved.status);
+    expect(saved.save.revision).toBe(1);
+    for (const c of [saved.save.coop, coop.value!]) {
+      expect(c.eggs).toHaveLength(1);
+      expect(c.recipes).toEqual({ 1: T0 });
+      expect(c.pets[a.pet.id]!.life.combinedAt).toBe(T0);
+      expect(c.pets[b.pet.id]!.life.combinedAt).toBe(T0);
+    }
+  });
   it('gives up after 3 stale attempts without losing the in-memory change', async () => {
     await boot(testEnv(T0, 1));
     coop.value = starterCoop();

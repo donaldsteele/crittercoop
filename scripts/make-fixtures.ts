@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DRIFT_TRAITS, FEARS, TRAITS, TUNING, getSpecies } from '../src/data';
-import { rollPet, shortIdOf } from '../src/core/generate';
-import { adopt, feedPet, newCoop, tick, withEntry } from '../src/core/coop';
+import { rollPet } from '../src/core/generate';
+import { adopt, feedPet, newCoop, refOf, tick, withEntry } from '../src/core/coop';
 import { finishGame } from '../src/core/playOps';
 import { trainCharm } from '../src/core/training';
 import { markReportSeen, startExpedition, startSearch } from '../src/core/expeditionOps';
@@ -19,7 +19,7 @@ import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from 
 import type { Plan, SharePayload, SparPayload } from '../src/core/sharecode';
 import { simulateSpar } from '../src/core/spar';
 import type { SparResult } from '../src/core/spar';
-import type { CoopState, Origin, ParentRef, Pet } from '../src/core/types';
+import type { CoopState, Origin, Pet } from '../src/core/types';
 
 // ---- shared helpers -------------------------------------------------------------------------
 
@@ -59,8 +59,6 @@ export function firstRareSeed(speciesId: number, start: number): number {
     if (sp.forms.find((f) => f.id === pet.genes.formId)?.rare) return seed;
   }
 }
-
-export const refOf = (pet: Pet): ParentRef => ({ shortId: shortIdOf(pet.id), speciesId: pet.genes.speciesId, name: pet.name });
 
 // ---- share code v1 --------------------------------------------------------------------------
 

@@ -7,6 +7,7 @@ import { drawEgg, drawPet } from '../../render/petRenderer';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas, prefersReducedMotion } from '../components/PixelCanvas';
 import { navigate } from '../router';
+import { takePendingAdopt } from '../sharing';
 import { coop, createCoop, lastEvents, now, onboarding, runOp, runTick } from '../state';
 
 const SCALE = 4;
@@ -94,7 +95,8 @@ function GreetStep({ entry }: { entry: PetEntry }) {
     if (name !== entry.pet.name) await runOp((c) => renamePet(c, entry.pet.id, name));
     lastEvents.value = []; // the greeting already announced the hatch; no Coop toast for it
     onboarding.value = false;
-    navigate(`#/pet/${entry.pet.id}`);
+    const pending = takePendingAdopt(); // opened from an adopt link: go back to it
+    navigate(pending ? `#/adopt/${pending}` : `#/pet/${entry.pet.id}`);
   };
   return (
     <form class="stack center" onSubmit={finish}>

@@ -3,15 +3,17 @@ import type { ComponentType } from 'preact';
 import { sfx } from '../audio/sfx';
 import type { CoopState } from '../core/types';
 import { Banner } from './components/Banner';
-import { NavBar } from './components/NavBar';
 import { useRoute } from './router';
 import type { Route } from './router';
+import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
+import { AdoptScreen } from './screens/AdoptScreen';
 import { CoopScreen } from './screens/CoopScreen';
 import { NewerSave } from './screens/NewerSave';
 import { Onboarding } from './screens/Onboarding';
 import { MeadowScreen } from './screens/MeadowScreen';
 import { PetScreen } from './screens/PetScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { ShareScreen } from './screens/ShareScreen';
 import { coop, onboarding, storage } from './state';
 
 const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
@@ -25,22 +27,14 @@ function DevGallery() {
   return Gallery ? <Gallery /> : null;
 }
 
-// Placeholder for the screens Task 15 builds.
-function ComingSoon({ route }: { route: Route }) {
-  return (
-    <main class="screen">
-      <h2>Coming soon</h2>
-      <NavBar current={route.name} />
-    </main>
-  );
-}
-
+/** Screens for a ready coop. Adopt links are routed in App, since they also work before there is a coop. */
 function Screen({ route, c }: { route: Route; c: CoopState }) {
-  if (route.name === 'home') return <CoopScreen c={c} />;
   if (route.name === 'pet') return <PetScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'meadow') return <MeadowScreen c={c} />;
   if (route.name === 'settings') return <SettingsScreen c={c} />;
-  return <ComingSoon route={route} />;
+  if (route.name === 'share') return <ShareScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'adopt') return <AdoptScreen />;
+  return <CoopScreen c={c} />;
 }
 
 export function App() {
@@ -53,7 +47,13 @@ export function App() {
   return (
     <>
       {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
-      {onboarding.value || !c ? <Onboarding /> : <Screen route={route} c={c} />}
+      {route.name === 'adoptCode' ? (
+        <AdoptLinkScreen key={route.code} code={route.code} c={c} />
+      ) : onboarding.value || !c ? (
+        <Onboarding />
+      ) : (
+        <Screen route={route} c={c} />
+      )}
     </>
   );
 }

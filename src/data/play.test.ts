@@ -23,6 +23,11 @@ describe('play data', () => {
     ]);
   });
 
+  it('aloof and clingy have play effects', () => {
+    expect(PLAY_TRAIT_EFFECTS.aloof).toEqual({ giveUpChance: 0.2, funBonus: -5 });
+    expect(PLAY_TRAIT_EFFECTS.clingy).toEqual({ funBonus: 10 });
+  });
+
   it('every PLAY_TRAIT_EFFECTS key is a trait key', () => {
     const keys = new Set(TRAITS.map((t) => t.key));
     for (const k of Object.keys(PLAY_TRAIT_EFFECTS)) expect(keys.has(k)).toBe(true);

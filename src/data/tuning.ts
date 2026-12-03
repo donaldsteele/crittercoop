@@ -117,6 +117,8 @@ export const EXP_TRAIT_EFFECTS: Record<string, ExpTraitEffect> = {
   proud: { statBonus: { stat: 'brawn', amount: 10 } },
   cheerful: { statBonus: { stat: 'charm', amount: 10 } },
   gentle: { statBonus: { stat: 'charm', amount: 10 } },
+  aloof: { statBonus: { stat: 'charm', amount: -10 } },
+  clingy: { fewerEncounters: true },
 };
 
 export interface GameTuning { durationMs: number; tiers: readonly [number, number] }
@@ -152,4 +154,6 @@ export const PLAY_TRAIT_EFFECTS: Record<string, PlayTraitEffect> = {
   playful: { funBonus: 10 },
   grumpy: { funBonus: -10 },
   energetic: { energyMul: 0.5 },
+  aloof: { giveUpChance: 0.2, funBonus: -5 },
+  clingy: { funBonus: 10 },
 };

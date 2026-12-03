@@ -1,0 +1,78 @@
+import { FOODS, TUNING } from '../data';
+import { advance } from './needs';
+import type { Needs, PetEntry } from './types';
+
+export type Reaction = 'yum' | 'love' | 'yuck' | 'full' | 'happy' | 'sleepy' | 'awake' | 'too-tired';
+export interface CareResult { entry: PetEntry; reaction: Reaction; changed: boolean }
+
+const clamp = (n: number): number => Math.min(100, Math.max(0, n));
+
+/** No state change: the decayed entry is returned as-is. */
+const unchanged = (entry: PetEntry, reaction: Reaction): CareResult => ({ entry, reaction, changed: false });
+
+/** Apply new needs as care for `served`. Stamps lastCareAt and scores care if that need was below 50. */
+function applyCare(
+  entry: PetEntry, now: number, needs: Needs, served: keyof Needs, reaction: Reaction,
+  life: Partial<PetEntry['life']> = {},
+): CareResult {
+  const before = entry.life.needs;
+  const next: Needs = { hunger: clamp(needs.hunger), fun: clamp(needs.fun), energy: clamp(needs.energy) };
+  const needsChanged = next.hunger !== before.hunger || next.fun !== before.fun || next.energy !== before.energy;
+  const lifeChanged = Object.keys(life).some((k) => k !== 'lastPatAt');
+  if (!needsChanged && !lifeChanged) return unchanged(entry, reaction);
+  const score = before[served] < 50 ? 1 : 0;
+  return {
+    entry: {
+      pet: { ...entry.pet, careScore: entry.pet.careScore + score },
+      life: { ...entry.life, ...life, needs: next, lastCareAt: now },
+    },
+    reaction,
+    changed: true,
+  };
+}
+
+export function feed(entry: PetEntry, foodId: number, now: number): CareResult {
+  const e = advance(entry, now);
+  const { needs, sleeping } = e.life;
+  if (sleeping) return unchanged(e, 'sleepy');
+  if (foodId === e.pet.genes.hatedFood) return unchanged(e, 'yuck');
+  if (needs.hunger >= TUNING.fullAt) return unchanged(e, 'full');
+  const food = FOODS.find((f) => f.id === foodId);
+  if (!food) return unchanged(e, 'yuck');
+  if (foodId === e.pet.genes.favFood) {
+    return applyCare(
+      e, now, { ...needs, hunger: needs.hunger + food.hunger, fun: needs.fun + food.fun + TUNING.favFoodFunBonus },
+      'hunger', 'love',
+    );
+  }
+  return applyCare(e, now, { ...needs, hunger: needs.hunger + food.hunger }, 'hunger', 'yum');
+}
+
+export function pat(entry: PetEntry, now: number): CareResult {
+  const e = advance(entry, now);
+  const last = e.life.lastPatAt;
+  if (last !== undefined && now - last < TUNING.patCooldownMs) return unchanged(e, 'happy');
+  const r = applyCare(e, now, { ...e.life.needs, fun: e.life.needs.fun + TUNING.patFun }, 'fun', 'happy');
+  if (!r.changed) return r;
+  return { ...r, entry: { ...r.entry, life: { ...r.entry.life, lastPatAt: now } } };
+}
+
+export function playBall(entry: PetEntry, now: number): CareResult {
+  const e = advance(entry, now);
+  const n = e.life.needs;
+  if (n.energy < TUNING.ballMinEnergy) return unchanged(e, 'too-tired');
+  return applyCare(
+    e, now,
+    { hunger: n.hunger - TUNING.ballHunger, fun: n.fun + TUNING.ballFun, energy: n.energy - TUNING.ballEnergy },
+    'fun', 'happy',
+  );
+}
+
+export function toggleRest(entry: PetEntry, now: number): CareResult {
+  const e = advance(entry, now);
+  if (e.life.sleeping) {
+    // Waking is not care: no lastCareAt or careScore change.
+    return { entry: { ...e, life: { ...e.life, sleeping: false } }, reaction: 'awake', changed: true };
+  }
+  return applyCare(e, now, e.life.needs, 'energy', 'sleepy', { sleeping: true });
+}

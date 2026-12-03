@@ -33,7 +33,7 @@ The spec leaves these open as "(call)" or as "left to the builder". Every number
 | Effect of one finished game | Fun +`20 + 5×tier` · Energy −12 · Hunger −6. It counts as care (`lastCareAt`, and `careScore` +1 if Fun was below 50). |
 | Favourite game | +15 Fun more, a "Favourite" badge on the picker, a line on the result card, and a "Fave game" row on the trait card. |
 | Stat gain | Score 0 → 0 points. Otherwise `1 + tier` (1–3) points to the game's stat. |
-| Anti-grind | At most **6** game stat points per pet per day, shared across the three games. At most **2** Charm per pet per day, from pats and social spars. Training never raises a stat above **75**. It never lowers a stat, so rolled stats are untouched and none starts above 40. A day is `dayIndex(now)` (UTC). A backward clock never grants a fresh allowance. |
+| Anti-grind | At most **6** game stat points per pet per day, shared across the three games. At most **2** Charm per pet per day, from pats and social spars. Training never raises a stat above **50**. It never lowers a stat, so rolled stats are untouched and none starts above 40. A day is `dayIndex(now)` (UTC). A backward clock never grants a fresh allowance. |
 | Charm | +1 when a pat counts (outside the 10-minute pat cooldown, and Fun changed). +1 for each applied **friend or rival** spar. Practice spars and replays give nothing. |
 | Personality in play | Lazy has a 0.5 chance, and Sleepy 0.3, to give up at a seeded point 50–80% of the way through; the result keeps the score so far. Playful +10 Fun. Grumpy −10 Fun. Energetic halves the Energy cost. Two traits combine: the highest give-up chance, summed Fun bonuses, and multiplied Energy costs. |
 | Quit | Quitting mid-game applies **nothing**: no Fun, no cost, no training. |
@@ -57,7 +57,7 @@ The spec leaves these open as "(call)" or as "left to the builder". Every number
   - save schema 1 (`SAVE_SCHEMA` stays `1`);
   - `tests/fixtures/sharecodes.v1.json`, `save.v1.json` and `spar.v1.json` stay **byte-identical** to tag `v0.1.0`;
   - `tests/fixtures/content-ids.v1.json` is append-only, and M3 appends nothing.
-- **Stats stay integers in 0..100.** v0.1.0's validator requires `0 ≤ stat ≤ 100`, and share and spar codes pack each stat as a `u8` and reject anything above 100. The training cap of 75 keeps both safe.
+- **Stats stay integers in 0..100.** v0.1.0's validator requires `0 ≤ stat ≤ 100`, and share and spar codes pack each stat as a `u8` and reject anything above 100. The training cap of 50 keeps both safe.
 - **New save fields are optional.** `PetLife.train` stays absent until it's first used. Present but malformed → `SaveError('invalid')`. v0.1.0's `isLife` ignores unknown keys, so M3 saves stay restorable there (pinned by the compat check in Task 6).
 - **Append-only content.** `GAMES` is not changed. Game metadata goes in a new `GAME_INFO` map keyed by the existing keys.
 - **Offline.** New PNGs are precached by the existing Workbox glob. `npm run build` (including `check-dist`) must pass.
@@ -67,7 +67,7 @@ The spec leaves these open as "(call)" or as "left to the builder". Every number
 1. **The pet changes while a game is running.** For example, another tab sends it on a trip, moves it to the Meadow or puts it to sleep. `finishGame` must refuse with that reason and apply nothing, and the result card must say "<name> isn't here any more." or the matching refusal. Tested in Task 5 (`finishGame refuses an away, meadow or asleep pet`) and Task 8 (the PlayScreen test for an away pet).
 2. **The same game finishing twice.** A double click on Done, or the `runOp` stale-write retry re-applying to a reloaded coop, must count the game exactly once. Tested in Task 5 (`the same session twice applies once`, plus a retry onto a coop that already has the session).
 3. **A backgrounded tab or a long frame.** Coming back after 10 s must not end the game, teleport snacks or register bumps. Tested in Tasks 2–4 (`a 10 s frame advances at most 100 ms`, `frame-rate independent`) and Task 9 (hidden-tab auto-pause).
-4. **Stat bounds over weeks of play.** Stats must never pass 75 through training, never pass 100, never drop, and must stay integers. Trained pets must still encode, spar and restore in v0.1.0. Tested in Task 5 (the cap and allowance tests, and the share and spar round trip of a stat-75 pet) and Task 6 (v0.1.0's `migrate` accepts `save.m3.json`).
+4. **Stat bounds over weeks of play.** Stats must never pass 50 through training, never pass 100, never drop, and must stay integers. Trained pets must still encode, spar and restore in v0.1.0. Tested in Task 5 (the cap and allowance tests, and the share and spar round trip of a stat-50 pet) and Task 6 (v0.1.0's `migrate` accepts `save.m3.json`).
 5. **The clock moving across midnight, or backwards.** The allowance resets on a new UTC day, and a backward clock never refills it. Tested in Task 5 (`allowance resets next day`, `a backward clock keeps today's use`).
 
 ---
@@ -91,7 +91,7 @@ export function gameKeyOf(id: number): GameKey | undefined;
 export const SNACK_FACES: readonly string[];   // ['Berry','Fish','Honey','Beetle','Cake','Puff'], face index 0..5
 // data/tuning.ts additions
 TUNING: playMinEnergy: 15, gameFun: 20, gameTierFun: 5, gameEnergy: 12, gameHunger: 6, favGameFunBonus: 15,
-        trainPointsPerDay: 6, charmPerDay: 2, statTrainCap: 75, giveUpFrom: 0.5, giveUpTo: 0.8, gameMaxDtMs: 100, gameSliceMs: 20
+        trainPointsPerDay: 6, charmPerDay: 2, statTrainCap: 50, giveUpFrom: 0.5, giveUpTo: 0.8, gameMaxDtMs: 100, gameSliceMs: 20
 export interface GameTuning { durationMs: number; tiers: readonly [number, number] }
 export const GAME_TUNING: Record<GameKey, GameTuning>;
 export const SNACK_RULES, HOP_RULES, MATCH_RULES;   // values below, `as const`
@@ -365,7 +365,7 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
   - It never touches `lastCareAt`.
 
 - [ ] **Step 1: Write the failing tests** in `training.test.ts`:
-  - `trainStat adds integer points up to 75 and never lowers`: stat 74 + 3 → 75, gained 1. Stat 80 (hand-set) + 2 → 80, gained 0. Stat 30 + 0 → 30.
+  - `trainStat adds integer points up to 50 and never lowers`: stat 49 + 3 → 50, gained 1. Stat 80 (hand-set) + 2 → 80, gained 0. Stat 30 + 0 → 30.
   - `todayRecord resets only on a later day`. Day 10 record, `now` on day 11 → fresh, with `last` kept. `now` on day 9 → the day-10 record unchanged (`a backward clock keeps today's use`).
   - `trainCharm gives at most 2 a day`: three calls → +1, +1, +0, and the next day +1 again.
   - `trainingLeft is 6 for a pet without a record`.
@@ -375,13 +375,13 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
   - `score 0 trains nothing but still gives Fun 20`.
   - `the favourite game adds 15 Fun and sets favourite`.
   - `the daily allowance is 6 points`: three tier-2 games give gains of 3, 3 and 0. The third has `limit: 'day'` and still gives Fun. The next day (`env.advance(24 h)`) gains again (`allowance resets next day`).
-  - `the stat cap`: wits 74, then tier 2 → 75 with `limit: 'cap'`.
+  - `the stat cap`: wits 49, then tier 2 → 50 with `limit: 'cap'`.
   - `the same session twice applies once`: the second call has `repeat: true` and the coop deep-equals the first result. Also apply the same result to a **different** coop object that already carries that `train.last`; it is a repeat, so the `runOp` retry is safe.
   - `finishGame refuses an away, meadow or asleep pet, and changes nothing`.
   - `no-game for gameId 9, and bad-result for score -1, 2.5 or a bad sessionId`.
   - `a lazy pet's gave-up result still applies, with gaveUp in the outcome`.
   - `personality`: playful +10 Fun; grumpy −10 Fun; energetic costs 6 Energy.
-  - `a stat-75 pet still round-trips share and spar codes`: `encodeShareCode` → `decodeShareCode` deep-equals; `makeSparPayload` doesn't throw.
+  - `a stat-50 pet still round-trips share and spar codes`: `encodeShareCode` → `decodeShareCode` deep-equals; `makeSparPayload` doesn't throw.
 - [ ] **Step 3: Update the existing tests:**
   - `coop.test.ts`: `a pat that counts gives +1 Charm, a pat in cooldown gives none, and the third pat-day Charm is capped`. Ball play changes no stat.
   - `sparOps.test.ts`: `a friend spar gives my pet +1 Charm`, `practice gives none`, and `a replay gives none`. The `spar.v1.json` golden tests are unchanged and pass.
@@ -426,7 +426,7 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
 - [ ] **Step 2:** Run `npx vitest run src/store`. Expected: FAIL.
 - [ ] **Step 3:** Implement `isTrain`. In `make-fixtures.ts`, add `saveM3()` using fixed `testEnv` seeds and times, with **species 1–6 only**. It builds:
   - one pet with two finished games (`train` set, trained Speed and Wits);
-  - one pet with Charm at 75 and a full charm day;
+  - one pet with Charm at 50 and a full charm day;
   - one pet with no `train`.
 
   Write it with `writeFixture('tests/fixtures/save.m3.json', …)` and run `npm run fixtures`. Then `git diff --exit-code v0.1.0 -- tests/fixtures/sharecodes.v1.json tests/fixtures/save.v1.json tests/fixtures/spar.v1.json` must exit 0, and `git diff --exit-code HEAD -- tests/fixtures/*.m2.json` must exit 0.
@@ -705,4 +705,4 @@ No deploy, no tag and no version bump. Those are reserved for the single release
   - §9 reduced motion and tap targets → Tasks 8 and 9.
   - Offline e2e → Tasks 8 and 9. Release cadence → Task 10.
 - **Frozen formats:** M3 doesn't touch share code v1, spar sim v1, save schema 1, the v1 fixtures or the content tables. Trained stats stay inside v0.1.0's 0..100 range, and `PetLife.train` is an extra key that v0.1.0's validator ignores (proved by the Task 6 compat check).
-- **Known trade-off:** `finishGame` trusts the score the client reports. The spec has no anti-cheat, and the daily allowance and the cap of 75 bound what a faked score can do.
+- **Known trade-off:** `finishGame` trusts the score the client reports. The spec has no anti-cheat, and the daily allowance and the cap of 50 bound what a faked score can do.

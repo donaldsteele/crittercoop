@@ -64,9 +64,9 @@
           }
         }
       },
-      "f00dfeedca01": {
+      "b15c0170ca01": {
         "pet": {
-          "id": "f00dfeedca01",
+          "id": "b15c0170ca01",
           "name": "Biscuit",
           "seed": 91,
           "genes": {
@@ -90,7 +90,7 @@
             "brawn": 28,
             "speed": 26,
             "wits": 10,
-            "charm": 75
+            "charm": 50
           },
           "stage": "baby",
           "bornAt": 1773212940000,
@@ -120,9 +120,9 @@
           }
         }
       },
-      "f00dfeedca02": {
+      "d00d1e50ca02": {
         "pet": {
-          "id": "f00dfeedca02",
+          "id": "d00d1e50ca02",
           "name": "Noodle",
           "seed": 92,
           "genes": {
@@ -181,8 +181,14 @@
         "speciesId": 6,
         "parents": []
       },
-      "f00dfeed": {
-        "shortId": "f00dfeed",
+      "b15c0170": {
+        "shortId": "b15c0170",
+        "name": "Biscuit",
+        "speciesId": 2,
+        "parents": []
+      },
+      "d00d1e50": {
+        "shortId": "d00d1e50",
         "name": "Noodle",
         "speciesId": 3,
         "parents": []

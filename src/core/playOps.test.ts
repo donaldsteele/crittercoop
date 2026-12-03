@@ -171,14 +171,14 @@ describe('finishGame', () => {
     expect(next.outcome).toMatchObject({ gained: 3, limit: 'none', trainingLeft: TUNING.trainPointsPerDay - 3 });
   });
 
-  it('the stat cap: wits 74, then tier 2 → 75 with limit cap', () => {
-    const { coop, env, petId } = setup({ wits: 74 });
+  it('the stat cap: wits 49, then tier 2 → 50 with limit cap', () => {
+    const { coop, env, petId } = setup({ wits: 49 });
     const r = ok(finishGame(coop, petId, match(TIER2), env));
-    expect(r.coop.pets[petId]!.pet.stats.wits).toBe(75);
+    expect(r.coop.pets[petId]!.pet.stats.wits).toBe(50);
     expect(r.outcome).toMatchObject({ points: 3, gained: 1, limit: 'cap', trainingLeft: 5 });
     expect(r.coop.pets[petId]!.life.train!.points).toBe(1);
     const again = ok(finishGame(r.coop, petId, match(TIER2, 2), env));
-    expect(again.coop.pets[petId]!.pet.stats.wits).toBe(75);
+    expect(again.coop.pets[petId]!.pet.stats.wits).toBe(50);
     expect(again.outcome).toMatchObject({ gained: 0, limit: 'cap' });
   });
 
@@ -257,12 +257,12 @@ describe('finishGame', () => {
     expect(run([ENERGETIC, SHY])).toEqual({ fun: 20, energy: 74 });
   });
 
-  it('a stat-75 pet still round-trips share and spar codes', () => {
-    const { coop, env, petId } = setup({ wits: 74 });
-    let c = patchPet(coop, petId, { stats: { brawn: 75, speed: 75, wits: 74, charm: 75 } });
+  it('a stat-50 pet still round-trips share and spar codes', () => {
+    const { coop, env, petId } = setup({ wits: 49 });
+    let c = patchPet(coop, petId, { stats: { brawn: 50, speed: 50, wits: 49, charm: 50 } });
     c = ok(finishGame(c, petId, match(TIER2), env)).coop;
     const pet = c.pets[petId]!.pet;
-    expect(pet.stats).toEqual({ brawn: 75, speed: 75, wits: 75, charm: 75 });
+    expect(pet.stats).toEqual({ brawn: 50, speed: 50, wits: 50, charm: 50 });
     const payload: SharePayload = { kind: 'copy', pet, senderCoopId: c.coopId, senderCoopName: c.coopName };
     const d = decodeShareCode(encodeShareCode(payload));
     if (!d.ok) throw new Error(d.error);

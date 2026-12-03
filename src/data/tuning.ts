@@ -50,7 +50,7 @@ export const TUNING = {
   favGameFunBonus: 15,
   trainPointsPerDay: 6,
   charmPerDay: 2,
-  statTrainCap: 75,
+  statTrainCap: 50,
   giveUpFrom: 0.5,
   giveUpTo: 0.8,
   gameMaxDtMs: 100,

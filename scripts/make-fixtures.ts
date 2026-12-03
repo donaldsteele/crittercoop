@@ -340,7 +340,7 @@ function saveM2(): SaveFile {
 
 // ---- save file M3 ---------------------------------------------------------------------------
 
-/** Three pets of species 1-6 (v0.1.0 reads them): trained twice, Charm 75 with a full charm day, and never trained. */
+/** Three pets of species 1-6 (v0.1.0 reads them): trained twice, Charm 50 (the cap) with a full charm day, and never trained. */
 function saveM3(): SaveFile {
   const env = testEnv(FIXED_NOW - 30 * HOUR_MS, 11);
   const created = newCoop('Sun barn', env);
@@ -349,7 +349,8 @@ function saveM3(): SaveFile {
   let coop: CoopState = tick(created.coop, env).coop;
   for (const [i, sp] of [[1, 2], [2, 3]] as const) {
     const friend = rollPet({
-      id: `f00dfeedca0${i}`, speciesId: sp, seed: 90 + i, now: FIXED_NOW - 80 * HOUR_MS,
+      // Distinct 8-hex prefixes, so the two friends' short ids differ.
+      id: i === 1 ? 'b15c0170ca01' : 'd00d1e50ca02', speciesId: sp, seed: 90 + i, now: FIXED_NOW - 80 * HOUR_MS,
       origin: hatchedIn('abcdef12', 'Mossy Hollow'), name: i === 1 ? 'Biscuit' : 'Noodle',
     });
     const r = adopt(coop, { kind: 'copy', pet: friend, senderCoopId: 'abcdef12', senderCoopName: 'Mossy Hollow' }, env);
@@ -368,9 +369,9 @@ function saveM3(): SaveFile {
   if (!g2.ok) throw new Error(g2.error);
   coop = g2.coop;
 
-  // Pet b: Charm 73, then two Charm trainings, so Charm is 75 and the day's Charm is full.
+  // Pet b: Charm 48, then two Charm trainings, so Charm is at the cap of 50 and the day's Charm is full.
   const b0 = coop.pets[b]!;
-  let eb = { ...b0, pet: { ...b0.pet, stats: { ...b0.pet.stats, charm: 73 } } };
+  let eb = { ...b0, pet: { ...b0.pet, stats: { ...b0.pet.stats, charm: 48 } } };
   eb = trainCharm(eb, env.now()).entry;
   eb = trainCharm(eb, env.now()).entry;
   coop = { ...coop, pets: { ...coop.pets, [b]: eb } };
@@ -382,7 +383,7 @@ function saveM3(): SaveFile {
   const { train: trainA } = coop.pets[a]!.life;
   const { train: trainB } = coop.pets[b]!.life;
   if (!trainA || trainA.points < 2 || trainA.last !== 'a2a2a2a2a2a2') throw new Error('M3 save fixture: pet a is not trained');
-  if (coop.pets[b]!.pet.stats.charm !== 75 || trainB?.charm !== 2) throw new Error('M3 save fixture: pet b lacks Charm 75');
+  if (coop.pets[b]!.pet.stats.charm !== 50 || trainB?.charm !== 2) throw new Error('M3 save fixture: pet b lacks Charm 50');
   if (coop.pets[c]!.life.train !== undefined) throw new Error('M3 save fixture: pet c has a train record');
   if (Object.values(coop.pets).some((e) => e.pet.genes.speciesId > 6)) throw new Error('M3 save fixture must use species 1-6 only');
   return { schema: 1, revision: 12, savedAt: FIXED_NOW, coop };

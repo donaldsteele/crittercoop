@@ -26,9 +26,10 @@ function entry(stats: Partial<Stats> = {}, train?: TrainRecord): PetEntry {
 }
 
 describe('trainStat', () => {
-  it('trainStat adds integer points up to 75 and never lowers', () => {
-    const a = trainStat(entry({ wits: 74 }).pet, 'wits', 3);
+  it('trainStat adds integer points up to 50 and never lowers', () => {
+    const a = trainStat(entry({ wits: 49 }).pet, 'wits', 3);
     expect(a.pet.stats.wits).toBe(TUNING.statTrainCap);
+    expect(TUNING.statTrainCap).toBe(50);
     expect(a.gained).toBe(1);
     const b = trainStat(entry({ wits: 80 }).pet, 'wits', 2);
     expect(b.pet.stats.wits).toBe(80);

@@ -37,11 +37,17 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
     return () => cancelAnimationFrame(frame);
   }, [width, height]);
 
-  /** The event's point in canvas pixels, or null while the canvas has no size. */
+  /**
+   * The event's point in canvas pixels, or null while the canvas has no size. Measured inside the border (a game
+   * canvas has a 4 px frame), so the drawn pixels and the pointer line up.
+   */
   const point = (e: MouseEvent): [number, number] | null => {
-    const rect = (e.currentTarget as HTMLCanvasElement).getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return null;
-    return [((e.clientX - rect.left) * width) / rect.width, ((e.clientY - rect.top) * height) / rect.height];
+    const el = e.currentTarget as HTMLCanvasElement;
+    if (el.clientWidth === 0 || el.clientHeight === 0) return null;
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left - el.clientLeft;
+    const y = e.clientY - rect.top - el.clientTop;
+    return [(x * width) / el.clientWidth, (y * height) / el.clientHeight];
   };
 
   const tap = onTap
@@ -55,7 +61,10 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
     onPointer
       ? (e: PointerEvent): void => {
           const el = e.currentTarget as HTMLCanvasElement;
-          if (kind === 'down') el.setPointerCapture?.(e.pointerId);
+          if (kind === 'down') {
+            if (e.button !== 0) return; // only the primary button (or a touch or pen contact) drags
+            el.setPointerCapture?.(e.pointerId);
+          }
           else if (kind === 'move' && !el.hasPointerCapture?.(e.pointerId)) return; // a hover, not a drag
           const at = point(e);
           if (at) onPointer(kind, ...at);

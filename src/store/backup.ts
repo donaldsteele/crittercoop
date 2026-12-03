@@ -1,6 +1,6 @@
 import { decodeAnyCode } from '../core/sharecode';
 import type { CoopState, Genes } from '../core/types';
-import { migrate, SaveError } from './save';
+import { migrate, SAVE_SCHEMA, SaveError } from './save';
 import type { SaveFile } from './save';
 import V010 from './v010-content.json';
 
@@ -42,12 +42,17 @@ export function readableByV010(coop: CoopState): boolean {
   try {
     return (
       Object.values(coop.pets).every(({ pet }) => genesOk(pet.genes) && pet.lineage.every((p) => knownSpecies(p.speciesId))) &&
-      coop.eggs.every((e) => knownSpecies(e.speciesId) && e.parents.every((p) => genesOk(p.genes) && knownSpecies(p.ref.speciesId))) &&
+        // v0.1.0 hatches an egg from parents[0] only, so a two-parent (combine) egg would lose a parent for good.
+      coop.eggs.every((e) =>
+        knownSpecies(e.speciesId) && e.parents.length <= 1 &&
+        e.parents.every((p) => genesOk(p.genes) && knownSpecies(p.ref.speciesId))) &&
       Object.values(coop.registry).every((r) => knownSpecies(r.speciesId)) &&
       (coop.rivals ?? []).every((r) => knownSpecies(r.speciesId) && rivalCodeOk(r.code)) &&
       Object.keys(coop.inventory).every((k) => inList(V010.foods, Number(k)))
     );
   } catch {
+    // Reached only by malformed input (a hand-built coop, or a stored save migrate refused); tests pin true for the
+    // v1 to M4 saves. Failing safe here means schema 2, which v0.1.0 refuses as newer.
     return false;
   }
 }
@@ -59,6 +64,33 @@ export function backupSchema(coop: CoopState): 1 | 2 {
 
 export function exportBackup(save: SaveFile): string {
   return JSON.stringify({ app: 'crittercoop', ...save, schema: backupSchema(save.coop) });
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * The schema a raw stored save's download should say, or undefined to keep the stored one. A save that migrates says
+ * the backup schema of its migrated coop. This app's migrate is stricter than v0.1.0's, so a schema-1 save it refuses
+ * may still restore there: it says 2 unless every ID in its coop is one v0.1.0 knows. Any other schema is kept.
+ */
+function rawBackupSchema(raw: Record<string, unknown>): 1 | 2 | undefined {
+  try {
+    return backupSchema(migrate(raw).coop);
+  } catch {
+    if (raw.schema !== SAVE_SCHEMA || !isPlainObject(raw.coop)) return undefined;
+    return readableByV010(raw.coop as unknown as CoopState) ? undefined : 2;
+  }
+}
+
+/**
+ * The text of "Download my save": the stored value as IndexedDB holds it, for when it can't be read or the app has
+ * crashed. An object gets the backup marker, so a save that is in fact fine can be restored from it, and `schema` is
+ * the only field ever changed (see rawBackupSchema). Anything else is written as it is.
+ */
+export function rawBackupText(raw: unknown): string {
+  if (!isPlainObject(raw)) return JSON.stringify(raw);
+  const schema = rawBackupSchema(raw);
+  return JSON.stringify({ app: 'crittercoop', ...raw, ...(schema === undefined ? {} : { schema }) });
 }
 
 export function backupFileName(now: number): string {

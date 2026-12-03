@@ -43,9 +43,24 @@ describe('downloadRawSave', () => {
     expect(out.coop).toEqual(m5Json.coop);
   });
 
-  it('a save that fails to migrate downloads exactly as stored', async () => {
-    const broken = { ...JSON.parse(JSON.stringify(m5Json)), revision: 'oops' };
+  // This app's migrate is stricter than v0.1.0's, so a save it refuses may still restore there (ruling PF4 amended).
+  const brokenReports = (json: unknown): Record<string, unknown> => {
+    const raw = JSON.parse(JSON.stringify(json)) as { coop: Record<string, unknown> };
+    raw.coop.reports = 'oops';
+    return raw as unknown as Record<string, unknown>;
+  };
+
+  it('a save that fails to migrate but holds newer content downloads as schema 2', async () => {
+    const broken = brokenReports(m5Json);
     await set('save', broken, saveStore());
-    expect(await downloaded()).toEqual({ app: 'crittercoop', ...broken });
+    expect(await downloaded()).toEqual({ app: 'crittercoop', ...broken, schema: 2 });
+  });
+
+  it('a save that fails to migrate with only v0.1.0 content downloads exactly as stored', async () => {
+    const broken = brokenReports(m4Json);
+    await set('save', broken, saveStore());
+    const out = await downloaded();
+    expect(out).toEqual({ app: 'crittercoop', ...broken });
+    expect(out.schema).toBe(1);
   });
 });

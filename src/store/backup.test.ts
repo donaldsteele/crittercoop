@@ -3,9 +3,10 @@ import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { FEARS, FOODS, GAMES, HABITS, QUIRKS, SPECIES, SPEECH_STYLES, TRAITS, getSpecies } from '../data';
 import type { CoopState, Egg, Genes } from '../core/types';
-import { BACKUP_SCHEMA_MAX, backupFileName, backupSchema, exportBackup, parseBackup, readableByV010 } from './backup';
+import { BACKUP_SCHEMA_MAX, backupFileName, backupSchema, exportBackup, parseBackup, rawBackupText, readableByV010 } from './backup';
 import v010 from './v010-content.json';
 import backupsM6 from '../../tests/fixtures/backups.m6.json';
+import backupsMoreM6 from '../../tests/fixtures/backups-more.m6.json';
 import shareM5 from '../../tests/fixtures/sharecodes.m5.json';
 import v1Json from '../../tests/fixtures/save.v1.json';
 import m2Json from '../../tests/fixtures/save.m2.json';
@@ -129,6 +130,12 @@ describe('backup schema 2', () => {
     ['an egg with species 8', () => withEgg(egg({ speciesId: 8 }))],
     ['an egg parent with genes of species 9', () => eggParent({ ...m4Genes(), speciesId: 9, formId: 1, patternId: 0 }, 1)],
     ['an egg parent with a ref of species 13', () => eggParent(m4Genes(), 13)],
+    // v0.1.0 hatches an egg from parents[0] only, so a combine egg would lose a parent for good (ruling T6).
+    ['an egg with two parents of species 1-6', () => {
+      const [a, b] = Object.values(m4Coop().pets).map((e) => e.pet);
+      const parent = (p: typeof a) => ({ genes: p!.genes, ref: { shortId: p!.id.slice(0, 8), speciesId: p!.genes.speciesId, name: p!.name } });
+      return withEgg(egg({ speciesId: a!.genes.speciesId, parents: [parent(a), parent(b)] }));
+    }],
     ['a registry entry with species 14', () => withRegistry(14)],
     ['a rival with species 9', () => ({ ...m4Coop(), rivals: [rival(9, readableCode)] })],
     ['a rival whose code snapshot has a hybrid parent', () => ({ ...m4Coop(), rivals: [rival(1, hybridChildCode)] })],
@@ -190,5 +197,56 @@ describe('backup schema 2', () => {
       expect(parseBackup(f.text).ok, f.name).toBe(true);
       expect(JSON.parse(f.text).schema, f.name).toBe(f.schema);
     }
+  });
+
+  it('every backups-more.m6.json entry says its schema, and the exported ones parse back', () => {
+    const list = backupsMoreM6 as { name: string; schema: 1 | 2; parses: boolean; text: string }[];
+    expect(list.some((f) => f.schema === 1 && !f.parses)).toBe(true); // a rescue of a broken all-v0.1.0 save
+    expect(list.some((f) => f.schema === 2 && !f.parses)).toBe(true); // a rescue of a broken M5 save
+    expect(list.some((f) => f.schema === 2 && f.parses)).toBe(true); // a combine egg
+    for (const f of list) {
+      expect(JSON.parse(f.text).schema, f.name).toBe(f.schema);
+      expect(parseBackup(f.text).ok, f.name).toBe(f.parses);
+    }
+  });
+});
+
+describe('rawBackupText (Download my save)', () => {
+  const broken = (json: unknown): Record<string, unknown> => {
+    const raw = load(json) as unknown as { coop: Record<string, unknown> };
+    raw.coop.reports = 'oops'; // refused by this app's migrate, ignored by v0.1.0's
+    return raw as unknown as Record<string, unknown>;
+  };
+
+  it('a save that migrates says the schema of its migrated coop', () => {
+    expect(JSON.parse(rawBackupText(load(m4Json)))).toEqual({ app: 'crittercoop', ...load(m4Json), schema: 1 });
+    expect(JSON.parse(rawBackupText(load(m5Json)))).toEqual({ app: 'crittercoop', ...load(m5Json), schema: 2 });
+  });
+
+  it('a save that fails to migrate but holds newer content says schema 2', () => {
+    const raw = broken(m5Json);
+    expect(parseBackup(JSON.stringify({ app: 'crittercoop', ...raw }))).toEqual({ ok: false, error: 'invalid' });
+    expect(JSON.parse(rawBackupText(raw))).toEqual({ app: 'crittercoop', ...raw, schema: 2 });
+  });
+
+  it('a save that fails to migrate with only v0.1.0 content downloads as stored', () => {
+    const raw = broken(m4Json);
+    expect(parseBackup(JSON.stringify({ app: 'crittercoop', ...raw }))).toEqual({ ok: false, error: 'invalid' });
+    expect(JSON.parse(rawBackupText(raw))).toEqual({ app: 'crittercoop', ...raw });
+  });
+
+  it('a save that fails to migrate and has no coop object downloads as stored', () => {
+    const raw = { schema: 1, revision: 1, savedAt: 0, coop: 'gone' };
+    expect(JSON.parse(rawBackupText(raw))).toEqual({ app: 'crittercoop', ...raw });
+  });
+
+  it('a stored save with a schema other than 1 keeps it', () => {
+    const raw = { ...load(m5Json), schema: 5 };
+    expect(JSON.parse(rawBackupText(raw)).schema).toBe(5);
+  });
+
+  it('a stored value that is not an object downloads as it is', () => {
+    expect(rawBackupText('not an object')).toBe('"not an object"');
+    expect(rawBackupText([1, 2])).toBe('[1,2]');
   });
 });

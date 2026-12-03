@@ -18,7 +18,7 @@ import { testEnv } from '../src/core/env';
 import { driftSlot } from '../src/core/drift';
 import { createRng } from '../src/core/rng';
 import type { SaveFile } from '../src/store/save';
-import { exportBackup, parseBackup } from '../src/store/backup';
+import { exportBackup, parseBackup, rawBackupText } from '../src/store/backup';
 import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from '../src/core/sharecode';
 import type { Plan, SharePayload, SparPayload } from '../src/core/sharecode';
 import { simulateSpar } from '../src/core/spar';
@@ -833,6 +833,39 @@ function backupsM6(): BackupFixture[] {
   });
 }
 
+/**
+ * More M6 backup rows, added after backups.m6.json was frozen. `parses` says whether this app restores the text.
+ * - "Download my save" of a stored save this app's migrate refuses (a broken reports list, which v0.1.0 ignores):
+ *   M5's says schema 2, so v0.1.0 refuses it as newer; M4's holds only v0.1.0 content and keeps schema 1.
+ * - A coop with a two-parent (combine) egg of species 1-6 says schema 2: v0.1.0 would hatch it from one parent.
+ */
+function backupsMoreM6(): (BackupFixture & { parses: boolean })[] {
+  const read = (name: string): SaveFile => JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures', name), 'utf8')) as SaveFile;
+  const m4 = read('save.m4.json');
+  const m5 = read('save.m5.json');
+  const brokenReports = (save: SaveFile): unknown => ({ ...save, coop: { ...structuredClone(save.coop), reports: 'oops' } });
+  const [a, , b] = Object.values(m4.coop.pets).map((e) => e.pet);
+  if (!a || !b || a.genes.speciesId > 6 || b.genes.speciesId > 6) throw new Error('M6 more backups: M4 parents');
+  const combineEgg: Egg = {
+    id: 'e7e7e7e7e7e7', speciesId: a.genes.speciesId, hatchSeed: 7007, origin: hatchedIn(m4.coop.coopId, m4.coop.coopName),
+    incubating: false, arrivedAt: m4.savedAt - HOUR_MS,
+    parents: [a, b].map((p) => ({ genes: structuredClone(p.genes), ref: refOf(p) })),
+  };
+  const withCombineEgg: SaveFile = { ...m4, coop: { ...structuredClone(m4.coop), eggs: [combineEgg] } };
+
+  const rows: { name: string; schema: 1 | 2; parses: boolean; text: string }[] = [
+    { name: 'download of an M5 save with a broken reports list', schema: 2, parses: false, text: rawBackupText(brokenReports(m5)) },
+    { name: 'download of an M4 save with a broken reports list', schema: 1, parses: false, text: rawBackupText(brokenReports(m4)) },
+    { name: 'only a combine egg is new (two parents, species 1-6)', schema: 2, parses: true, text: exportBackup(withCombineEgg) },
+  ];
+  for (const r of rows) {
+    const said = (JSON.parse(r.text) as { schema: unknown }).schema;
+    if (said !== r.schema) throw new Error(`M6 more backups: "${r.name}" says schema ${String(said)}, expected ${r.schema}`);
+    if (parseBackup(r.text).ok !== r.parses) throw new Error(`M6 more backups: "${r.name}" parses is not ${r.parses}`);
+  }
+  return rows;
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 // Every file is frozen: it is only ever created, never rewritten.
@@ -850,3 +883,4 @@ writeFrozen('tests/fixtures/sharecodes.m5.json', shareCodesM5());
 writeFrozen('tests/fixtures/spar.m5.json', sparM5());
 writeFrozen('tests/fixtures/save.m5.json', saveM5());
 writeFrozen('tests/fixtures/backups.m6.json', backupsM6());
+writeFrozen('tests/fixtures/backups-more.m6.json', backupsMoreM6());

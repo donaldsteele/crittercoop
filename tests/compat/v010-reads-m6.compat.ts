@@ -3,25 +3,28 @@
 // species, form, pattern, trait or food anywhere: pets, lineage, basket eggs and their parents, the registry, rivals
 // and their code snapshots, the inventory) says schema 2, and v0.1.0 refuses it as 'newer' ("This backup is from a
 // newer Critter Coop"), so it never restores pets it can't draw or a hybrid egg that freezes its tick. A backup of a
-// coop v0.1.0 can read says schema 1 and restores with every pet intact. And src/store/v010-content.json, which the
+// coop v0.1.0 can read says schema 1 and restores with every pet intact. backups-more.m6.json adds a coop with a
+// two-parent (combine) egg, which v0.1.0 would hatch from one parent, and two "Download my save" files of saves this
+// app's stricter migrate refuses: the M5 one says schema 2, the all-v0.1.0 M4 one keeps schema 1 and restores. And src/store/v010-content.json, which the
 // app checks against, is exactly v0.1.0's tables.
 // The script rewrites the relative import paths below for that checkout.
 import { describe, expect, it } from 'vitest';
 import { parseBackup } from '../../src/store/backup';
 import { FEARS, FOODS, GAMES, HABITS, QUIRKS, SPECIES, SPEECH_STYLES, TRAITS } from '../../src/data';
 import backups from '../fixtures/backups.m6.json';
+import moreBackups from '../fixtures/backups-more.m6.json';
 import v010 from '../../src/store/v010-content.json';
 
 type BackupFixture = { name: string; schema: 1 | 2; text: string };
 type RawPets = { coop: { pets: Record<string, { pet: { genes: unknown; stage: unknown; lineage: unknown } }> } };
 
-const list = backups as BackupFixture[];
+const list = [...(backups as BackupFixture[]), ...(moreBackups as BackupFixture[])];
 const ids = (table: readonly { id: number }[]): number[] => table.map((d) => d.id);
 
 describe('v0.1.0 reads M6 backups', () => {
   it('v0.1.0 refuses every schema-2 backup as newer', () => {
     const newer = list.filter((f) => f.schema === 2);
-    expect(newer.length).toBeGreaterThanOrEqual(5);
+    expect(newer.length).toBeGreaterThanOrEqual(9);
     for (const f of newer) {
       expect(JSON.parse(f.text).schema, f.name).toBe(2);
       expect(parseBackup(f.text), f.name).toEqual({ ok: false, error: 'newer' });
@@ -30,7 +33,7 @@ describe('v0.1.0 reads M6 backups', () => {
 
   it('v0.1.0 restores every schema-1 backup', () => {
     const readable = list.filter((f) => f.schema === 1);
-    expect(readable.length).toBeGreaterThanOrEqual(4);
+    expect(readable.length).toBeGreaterThanOrEqual(5);
     for (const f of readable) {
       const r = parseBackup(f.text);
       expect(r.ok, f.name).toBe(true);

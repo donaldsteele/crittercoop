@@ -21,7 +21,7 @@ mkdir -p "$tmp/tests/fixtures"
 cp "$root"/tests/fixtures/sharecodes.m2.json "$root"/tests/fixtures/spar.m2.json "$root"/tests/fixtures/save.m3.json \
   "$root"/tests/fixtures/sharecodes.m4.json "$root"/tests/fixtures/spar.m4.json "$root"/tests/fixtures/save.m4.json \
   "$root"/tests/fixtures/sharecodes.m5.json "$root"/tests/fixtures/spar.m5.json "$root"/tests/fixtures/save.m5.json \
-  "$root"/tests/fixtures/backups.m6.json "$root"/src/store/v010-content.json \
+  "$root"/tests/fixtures/backups.m6.json "$root"/tests/fixtures/backups-more.m6.json "$root"/src/store/v010-content.json \
   "$tmp/tests/fixtures/"
 # The compat files live in tests/compat/ (typechecked there); here each becomes src/compat-<name>.test.ts, so
 # its relative imports are rewritten to match. v010-content.json is copied into tests/fixtures/ (v0.1.0 has no such

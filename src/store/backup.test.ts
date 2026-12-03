@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
-import { backupFileName, exportBackup, parseBackup } from './backup';
+import { FEARS, FOODS, GAMES, HABITS, QUIRKS, SPECIES, SPEECH_STYLES, TRAITS, getSpecies } from '../data';
+import type { CoopState, Egg, Genes } from '../core/types';
+import { BACKUP_SCHEMA_MAX, backupFileName, backupSchema, exportBackup, parseBackup, readableByV010 } from './backup';
+import v010 from './v010-content.json';
+import backupsM6 from '../../tests/fixtures/backups.m6.json';
+import shareM5 from '../../tests/fixtures/sharecodes.m5.json';
+import v1Json from '../../tests/fixtures/save.v1.json';
 import m2Json from '../../tests/fixtures/save.m2.json';
 import m3Json from '../../tests/fixtures/save.m3.json';
 import m4Json from '../../tests/fixtures/save.m4.json';
@@ -55,5 +61,134 @@ describe('backup', () => {
 
   it('backupFileName uses the UTC date', () => {
     expect(backupFileName(Date.UTC(2026, 11, 2))).toBe('crittercoop-backup-2026-12-02.json');
+  });
+});
+
+const load = (json: unknown): SaveFile => JSON.parse(JSON.stringify(json)) as SaveFile;
+const m4Coop = (): CoopState => load(m4Json).coop;
+const firstEntry = (c: CoopState) => Object.values(c.pets)[0]!;
+/** save.m4 with the first pet's genes changed. */
+const withGenes = (change: Partial<Genes>): CoopState => {
+  const c = m4Coop();
+  const e = firstEntry(c);
+  e.pet.genes = { ...e.pet.genes, ...change };
+  return c;
+};
+const m4Genes = (): Genes => firstEntry(m4Coop()).pet.genes;
+const egg = (over: Partial<Egg>): Egg => ({
+  id: '0000000000e6', speciesId: 1, parents: [], hatchSeed: 7, origin: { coopId: 'c0ffee01', coopName: 'Moon barn', how: 'egg' },
+  incubating: false, arrivedAt: 0, ...over,
+});
+const withEgg = (e: Egg): CoopState => ({ ...m4Coop(), eggs: [e] });
+const rival = (speciesId: number, code: string) => ({
+  code, petId: '0000000000a1', name: 'Rook', speciesId, coopName: 'Far barn', lastAt: 0, w: 1, l: 0,
+});
+type ShareFixture = { code: string; payload: { pet: { genes: Genes; lineage: { speciesId: number }[] } }; newSpecies: boolean };
+const shares = shareM5 as unknown as ShareFixture[];
+const readableCode = shares.find((f) => !f.newSpecies)!.code;
+// A fox (species 1) whose lineage holds an Emberfox (13): only the snapshot is new (ruling PF3).
+const hybridChildCode = shares.find((f) => f.payload.pet.genes.speciesId === 1 && f.payload.pet.lineage.some((p) => p.speciesId === 13))!.code;
+
+describe('backup schema 2', () => {
+  it('readableByV010 is true for the v1, M2, M3 and M4 saves, and false for M5', () => {
+    // M2 holds species 1-3 only (ruling PF2); M5 holds a Wyrmlotl (14) and a phoenix (10).
+    expect(readableByV010(load(v1Json).coop)).toBe(true);
+    expect(readableByV010(load(m2Json).coop)).toBe(true);
+    expect(readableByV010(load(m3Json).coop)).toBe(true);
+    expect(readableByV010(load(m4Json).coop)).toBe(true);
+    expect(readableByV010(load(m5Json).coop)).toBe(false);
+  });
+
+  it('a malformed coop counts as unreadable instead of throwing', () => {
+    expect(readableByV010({ ...m4Coop(), eggs: [null as unknown as Egg] })).toBe(false);
+  });
+
+  it('a rival whose code holds content v0.1.0 knows keeps the coop readable', () => {
+    expect(readableByV010({ ...m4Coop(), rivals: [rival(1, readableCode)] })).toBe(true);
+  });
+
+  const lineageRef = (): CoopState => {
+    const c = m4Coop();
+    firstEntry(c).pet.lineage = [{ shortId: 'feedf00d', speciesId: 13, name: 'Cinder' }];
+    return c;
+  };
+  const eggParent = (genes: Genes, refSpecies: number): CoopState =>
+    withEgg(egg({ parents: [{ genes, ref: { shortId: 'feedf00d', speciesId: refSpecies, name: 'Cinder' } }] }));
+  const withRegistry = (speciesId: number): CoopState => {
+    const c = m4Coop();
+    c.registry = { ...c.registry, feedf00d: { shortId: 'feedf00d', name: 'Umber', speciesId, parents: [] } };
+    return c;
+  };
+  const rows: [string, () => CoopState][] = [
+    ['a pet with species 7', () => withGenes({ speciesId: 7 })],
+    ['a pet with trait 23', () => withGenes({ traits: [1, 23] })],
+    ['a pet with fox form 5', () => withGenes({ speciesId: 1, formId: 5, patternId: 0 })],
+    ['a pet with fox pattern 4', () => withGenes({ speciesId: 1, formId: 1, patternId: 4 })],
+    ['a pet with favFood 11', () => withGenes({ favFood: 11 })],
+    ['a pet with a lineage ref of species 13', lineageRef],
+    ['an egg with species 8', () => withEgg(egg({ speciesId: 8 }))],
+    ['an egg parent with genes of species 9', () => eggParent({ ...m4Genes(), speciesId: 9, formId: 1, patternId: 0 }, 1)],
+    ['an egg parent with a ref of species 13', () => eggParent(m4Genes(), 13)],
+    ['a registry entry with species 14', () => withRegistry(14)],
+    ['a rival with species 9', () => ({ ...m4Coop(), rivals: [rival(9, readableCode)] })],
+    ['a rival whose code snapshot has a hybrid parent', () => ({ ...m4Coop(), rivals: [rival(1, hybridChildCode)] })],
+    ['an inventory key of 11', () => ({ ...m4Coop(), inventory: { ...m4Coop().inventory, 11: 1 } })],
+  ];
+  it.each(rows)('one new ID makes a coop unreadable to v0.1.0: %s', (_name, build) => {
+    expect(readableByV010(m4Coop())).toBe(true); // the control: save.m4 as it is stays readable
+    const c = build();
+    expect(readableByV010(c)).toBe(false);
+    expect(backupSchema(c)).toBe(2);
+  });
+
+  it('exportBackup writes schema 2 only when needed', () => {
+    expect(BACKUP_SCHEMA_MAX).toBe(2);
+    expect(JSON.parse(exportBackup(load(m4Json))).schema).toBe(1);
+    expect(JSON.parse(exportBackup(load(m5Json))).schema).toBe(2);
+  });
+
+  it('parseBackup reads schema 2 as schema 1', () => {
+    const m5 = load(m5Json);
+    const r = parseBackup(exportBackup(m5));
+    expect(r).toEqual({ ok: true, save: m5 });
+    expect(r.ok && r.save.schema).toBe(1);
+  });
+
+  it('schema 3 is newer', () => {
+    const text = JSON.stringify({ app: 'crittercoop', ...load(m4Json), schema: 3 });
+    expect(parseBackup(text)).toEqual({ ok: false, error: 'newer' });
+  });
+
+  it('v010-content.json lists only IDs that still exist', () => {
+    const has = (table: readonly { id: number }[], list: number[] | undefined) => {
+      expect(list).toBeDefined();
+      expect(table.map((d) => d.id)).toEqual(expect.arrayContaining(list!));
+    };
+    has(SPECIES, v010.species);
+    const forms = v010.forms as Record<string, number[]>;
+    const patterns = v010.patterns as Record<string, number[]>;
+    expect(Object.keys(forms).map(Number)).toEqual(v010.species);
+    expect(Object.keys(patterns).map(Number)).toEqual(v010.species);
+    for (const sp of v010.species) {
+      has(getSpecies(sp)!.forms, forms[String(sp)]);
+      has(getSpecies(sp)!.patterns, patterns[String(sp)]);
+    }
+    has(TRAITS, v010.traits);
+    has(FOODS, v010.foods);
+    has(GAMES, v010.games);
+    has(FEARS, v010.fears);
+    has(HABITS, v010.habits);
+    has(SPEECH_STYLES, v010.speech);
+    has(QUIRKS, v010.quirks);
+  });
+
+  it('every backups.m6.json entry parses back', () => {
+    const list = backupsM6 as { name: string; schema: 1 | 2; text: string }[];
+    expect(list.filter((f) => f.schema === 1).length).toBeGreaterThanOrEqual(1);
+    expect(list.filter((f) => f.schema === 2).length).toBeGreaterThanOrEqual(1);
+    for (const f of list) {
+      expect(parseBackup(f.text).ok, f.name).toBe(true);
+      expect(JSON.parse(f.text).schema, f.name).toBe(f.schema);
+    }
   });
 });

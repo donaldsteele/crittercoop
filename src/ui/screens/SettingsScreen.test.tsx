@@ -7,7 +7,9 @@ import { TUNING } from '../../data';
 import { installPrompt } from '../../platform/install';
 import { exportBackup } from '../../store/backup';
 import { resetSaveStore, saveStore } from '../../store/db';
-import { loadSave } from '../../store/save';
+import { loadSave, readRawSave } from '../../store/save';
+import type { SaveFile } from '../../store/save';
+import m5Json from '../../../tests/fixtures/save.m5.json';
 import { App } from '../App';
 import { navigate } from '../router';
 import { boot, coop, storage, createCoop, onboarding, resetState, runOp, runTick } from '../state';
@@ -65,6 +67,20 @@ describe('SettingsScreen restore', () => {
       expect(after.save.coop.coopName).toBe('Other barn');
       expect(after.save.revision).toBe(before.save.revision + 1);
     }
+  });
+
+  it('restoring a schema-2 backup stores schema 1', async () => {
+    await setup();
+    const m5 = JSON.parse(JSON.stringify(m5Json)) as SaveFile;
+    const text = exportBackup(m5);
+    expect(JSON.parse(text).schema).toBe(2);
+    navigate('#/settings');
+    render(<App />);
+    paste(text);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(coop.value!.coopName).toBe(m5.coop.coopName));
+    await waitFor(async () => expect(((await readRawSave()) as { coop: { coopName: string } }).coop.coopName).toBe(m5.coop.coopName));
+    expect(((await readRawSave()) as { schema: unknown }).schema).toBe(1);
   });
 
   it('restoring a newer backup shows "This backup is from a newer Critter Coop" and leaves the coop unchanged', async () => {

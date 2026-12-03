@@ -50,5 +50,7 @@ describe('sparText', () => {
     expect(refusalText('Pip', 'asleep')).toBe('Pip is asleep');
     expect(refusalText('Pip', 'tired')).toBe('Pip is too tired to spar');
     expect(refusalText('Pip', 'in-meadow')).toBe('Pip is resting in the Meadow');
+    expect(refusalText('Pip', 'away')).toBe('Pip is away exploring');
+    expect(refusalText('Pip', 'ran-away')).toBe('Pip ran away');
   });
 });

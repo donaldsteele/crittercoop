@@ -2,11 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { testEnv } from '../../core/env';
+import { startExpedition } from '../../core/expeditionOps';
 import { FOODS, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, coop, createCoop, onboarding, resetState, runTick } from '../state';
+import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 const HOUR = 3_600_000;
@@ -121,6 +122,59 @@ describe('PetScreen', () => {
       expect(speech().dataset.context).not.toBe('greet');
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('while away, Feed, Play, Rest, Spar, Quest and To Meadow are disabled, Share is enabled, and the spar reason reads "<name> is away exploring"', async () => {
+    const { id, pet } = await openPet(0);
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, id, 1, e));
+    });
+    expect(await screen.findByText(`${pet.name} is exploring Mossy Woods.`)).toBeTruthy();
+    expect(screen.queryByTestId('speech')).toBeNull();
+    for (const name of ['Feed', 'Play', 'Rest', 'Spar', 'Quest', 'To Meadow', `Pat ${pet.name}`]) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+    }
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Share' }).disabled).toBe(false);
+    expect(screen.getByText(`${pet.name} is away exploring`)).toBeTruthy();
+    expect(screen.getByText(/^Back in \d+:\d\d$/)).toBeTruthy();
+  });
+
+  it('after endsAt the report card shows and Nice! hides it and re-enables Feed', async () => {
+    const { env, id, pet } = await openPet(0);
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, id, 1, e));
+    });
+    const away = coop.value!.pets[id]!.life.away!;
+    env.advance(away.endsAt - env.now());
+    await act(async () => {
+      await runTick();
+    });
+    expect(await screen.findByRole('heading', { name: `${pet.name} is back!` })).toBeTruthy();
+    for (const step of away.steps) expect(screen.getAllByText(step.text).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Nice!' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: `${pet.name} is back!` })).toBeNull());
+    expect(coop.value!.reports!.every((r) => r.seen)).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Feed' }).disabled).toBe(false);
+    expect(screen.getByTestId('speech')).toBeTruthy();
+  });
+
+  it('the Quest button opens the Quest screen', async () => {
+    const { id } = await openPet(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Quest' }));
+    await waitFor(() => expect(location.hash).toBe(`#/quest/${id}`));
+  });
+
+  it('a pet that ran away shows its note link, hides Share and disables care', async () => {
+    const { id, pet } = await openPet(0);
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, ranAwayAt: T0 } } } } }));
+    });
+    expect(await screen.findByText(`${pet.name} ran away.`)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Read the note' }).getAttribute('href')).toBe(`#/note/${id}`);
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    for (const name of ['Feed', 'Play', 'Rest', 'Spar', 'Quest', 'To Meadow']) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
     }
   });
 });

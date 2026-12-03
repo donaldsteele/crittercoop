@@ -1,5 +1,6 @@
 import type { Egg, PetEntry } from '../../core/types';
 import { PALETTE } from '../../data';
+import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawEgg, drawPet, sizeScale } from '../../render/petRenderer';
 import { now } from '../state';
 import { wanderX } from '../wander';
@@ -86,15 +87,27 @@ function drawNest(ctx: CanvasRenderingContext2D, x: number, y: number, w: number
   ctx.fillRect(x + w, y - p, p, p);
 }
 
+/** Runaway notes lie on the ground from x = NOTE_X, NOTE_STEP apart. */
+const NOTE_X = 24;
+const NOTE_STEP = 40;
+const ICON = 16 * BASE;
+const noteY = GROUND_Y + 10 - ICON;
+
 interface Props {
+  /** Pets at home; away and ran-away pets are not drawn. */
   pets: PetEntry[];
   /** Incubating eggs; they sit in nests on the right. */
   eggs: Egg[];
+  /** Pets that ran away: each left a note on the ground. */
+  notes: PetEntry[];
+  /** Pets out on a trip; any at all puts up the signpost. */
+  awayCount: number;
   onPet: (id: string) => void;
+  onNote: (id: string) => void;
 }
 
 /** The Coop: a little meadow where up to 4 pets wander and eggs incubate. */
-export function Scene({ pets, eggs, onPet }: Props) {
+export function Scene({ pets, eggs, notes, awayCount, onPet, onNote }: Props) {
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const t = now();
     const reduced = prefersReducedMotion();
@@ -104,6 +117,8 @@ export function Scene({ pets, eggs, onPet }: Props) {
       drawEgg(ctx, egg, x, GROUND_Y + 8 - SPRITE * BASE, BASE, t);
       drawNest(ctx, x - BASE, GROUND_Y + 8, SPRITE * BASE + 2 * BASE);
     });
+    if (awayCount > 0) drawExpeditionIcon(ctx, 'signpost', 0, GROUND_Y + 6 - ICON, BASE);
+    notes.forEach((_, i) => drawExpeditionIcon(ctx, 'note', NOTE_X + i * NOTE_STEP, noteY, BASE));
     for (const p of place(pets, t, reduced)) drawPet(ctx, p.entry, p.x, p.y, BASE, t, reduced);
   };
 
@@ -111,7 +126,15 @@ export function Scene({ pets, eggs, onPet }: Props) {
     const hit = place(pets, now(), prefersReducedMotion())
       .reverse() // front-most first
       .find((p) => x >= p.x && x < p.x + p.size && y >= p.y && y < p.y + p.size);
-    if (hit) onPet(hit.entry.pet.id);
+    if (hit) {
+      onPet(hit.entry.pet.id);
+      return;
+    }
+    const note = notes.find((_, i) => {
+      const nx = NOTE_X + i * NOTE_STEP;
+      return x >= nx && x < nx + ICON && y >= noteY && y < noteY + ICON;
+    });
+    if (note) onNote(note.pet.id);
   };
 
   const names = pets.map((p) => p.pet.name).join(', ');

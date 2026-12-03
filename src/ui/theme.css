@@ -366,3 +366,17 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .locked-watch:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .locked-plan { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .locked-plan .pixel-canvas.move-icon { width: 32px; height: 32px; padding: 2px; background: var(--cream); }
+
+/* Expeditions: the Quest screen, the away panel and trip reports. */
+.actions.five { grid-template-columns: repeat(5, 1fr); }
+.actions.five .pixel-btn { padding: 8px 2px; font-size: 16px; }
+.quest-place { display: flex; flex-direction: column; gap: 8px; }
+.quest-place-head, .report-head { display: flex; align-items: center; gap: 12px; }
+.pixel-canvas.place-icon { flex: none; width: 48px; height: 48px; }
+.quest-place .scared { align-self: flex-start; padding: 2px 8px; font-weight: 700; background: var(--pink); }
+.away-panel { padding: 8px 10px; gap: 6px; color: var(--ink); background: var(--frost); }
+.trip-log { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 20px; font-size: 16px; }
+.report-card { background: var(--butter); }
+.report-card .reward { align-self: flex-start; background: var(--cream); }
+.pet-chip.away { color: var(--cream); background: var(--dusk); }
+.note-chip { display: inline-flex; align-items: center; text-decoration: none; background: var(--sand); }

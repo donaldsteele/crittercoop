@@ -14,6 +14,7 @@ import { NewerSave } from './screens/NewerSave';
 import { Onboarding } from './screens/Onboarding';
 import { MeadowScreen } from './screens/MeadowScreen';
 import { PetScreen } from './screens/PetScreen';
+import { QuestScreen } from './screens/QuestScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ShareScreen } from './screens/ShareScreen';
 import { SparLinkScreen } from './screens/SparLinkScreen';
@@ -39,6 +40,7 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'settings') return <SettingsScreen c={c} />;
   if (route.name === 'share') return <ShareScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'adopt') return <AdoptScreen />;
+  if (route.name === 'quest') return <QuestScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'spar') return <SparScreen key={route.petId} c={c} petId={route.petId} />;
   return <CoopScreen c={c} />;
 }

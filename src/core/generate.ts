@@ -1,5 +1,5 @@
 import {
-  BASIC_FOOD_ID, FEARS, FOODS, GAMES, HABITS, NAME_SUGGESTIONS, QUIRKS, SPEECH_STYLES, TRAITS, TUNING, getSpecies,
+  BASIC_FOOD_ID, FEARS, FOODS, GAMES, HABITS, NAME_SUGGESTIONS, QUIRKS, SPEECH_STYLES, TRAITS, TUNING, findRecipe, getSpecies,
 } from '../data';
 import type { SpeciesDef } from '../data';
 import { createRng } from './rng';
@@ -16,6 +16,7 @@ export function suggestName(rng: Rng): string {
 
 const SIZES: readonly (readonly [Size, number])[] = [['small', 25], ['normal', 50], ['chonky', 25]];
 const ROLLABLE_TRAITS = TRAITS.filter((t) => t.rollable);
+const ROLLABLE_TRAIT_IDS = new Set(ROLLABLE_TRAITS.map((t) => t.id));
 const NON_BASIC_FOODS = FOODS.filter((f) => !f.basic && f.id !== BASIC_FOOD_ID);
 
 function speciesOrThrow(id: number): SpeciesDef {
@@ -50,6 +51,23 @@ function rollStats(rng: Rng): Stats {
 }
 
 type Personality = Pick<Genes, 'traits' | 'favFood' | 'hatedFood' | 'favGame' | 'fear' | 'habit' | 'speech' | 'quirk'>;
+type Tastes = Pick<Genes, 'favFood' | 'hatedFood' | 'favGame' | 'fear' | 'habit' | 'speech'>;
+
+/**
+ * Foods, game, fear, habit and speech for a two-parent child: always fresh. `rollPersonality` is
+ * left as it was (it draws foods before traits), because one-parent and fresh pets depend on its order.
+ */
+function rollTastes(rng: Rng): Tastes {
+  const [favFood, hatedFood] = pickTwoDistinct(rng, NON_BASIC_FOODS);
+  return {
+    favFood,
+    hatedFood,
+    favGame: rng.pick(GAMES).id,
+    fear: rng.pick(FEARS).id,
+    habit: rng.pick(HABITS).id,
+    speech: rng.pick(SPEECH_STYLES).id,
+  };
+}
 
 function rollPersonality(rng: Rng): Personality {
   const [favFood, hatedFood] = pickTwoDistinct(rng, NON_BASIC_FOODS);
@@ -91,8 +109,93 @@ export function rollPet(a: {
   return newborn({ id: a.id, seed: a.seed, now: a.now, origin: a.origin, name, lineage: a.lineage ?? [] }, genes, stats);
 }
 
+/**
+ * The species a combine lays: the hybrid if the pair is a secret recipe (either order),
+ * otherwise either parent's species, evenly. Draws nothing from `rng` for a recipe.
+ */
+export function combineSpecies(a: number, b: number, rng: Rng): { speciesId: number; recipeId?: number } {
+  const recipe = findRecipe(a, b);
+  if (recipe) return { speciesId: recipe.hybrid, recipeId: recipe.id };
+  return { speciesId: rng.int(2) === 0 ? a : b };
+}
+
+/** 40% the first value, 40% the second, 20% a fresh roll. */
+function eitherOrFresh<T>(rng: Rng, first: T, second: T, fresh: () => T): T {
+  const which = rng.weighted([[0, 40], [1, 40], [2, 20]] as const);
+  return which === 0 ? first : which === 1 ? second : fresh();
+}
+
+/** A fresh rollable trait that is not `taken`. */
+function freshTrait(rng: Rng, taken: number | undefined): number {
+  let id = rng.pick(ROLLABLE_TRAITS).id;
+  while (id === taken) id = rng.pick(ROLLABLE_TRAITS).id;
+  return id;
+}
+
+/**
+ * Two distinct rollable traits. Each slot takes a parent's rollable trait (not yet chosen) with
+ * `blendTraitInherit`, otherwise, or when no such trait is left, a fresh one. So drift traits
+ * (rollable: false) are never inherited, and parents holding only drift traits give fresh ones.
+ */
+function blendTraits(rng: Rng, g0: Genes, g1: Genes): [number, number] {
+  const pool = [...new Set([...g0.traits, ...g1.traits])].filter((id) => ROLLABLE_TRAIT_IDS.has(id));
+  const slot = (taken: number | undefined): number => {
+    const inherit = rng.chance(TUNING.blendTraitInherit);
+    const left = pool.filter((id) => id !== taken);
+    return inherit && left.length > 0 ? rng.pick(left) : freshTrait(rng, taken);
+  };
+  const first = slot(undefined);
+  return [first, slot(first)];
+}
+
+/**
+ * A child of exactly two parents (Calls table, "Two-parent inheritance"). The species is the egg's.
+ * Draws from `createRng(egg.hatchSeed)` in this order: rare, form, pattern, size, trait 1, trait 2,
+ * quirk, stats, the other personality genes (foods, game, fear, habit, speech), name.
+ */
+export function rollBlend(a: { id: PetId; egg: Egg; now: number }): Pet {
+  const { egg } = a;
+  const [p0, p1] = egg.parents;
+  if (egg.parents.length !== 2 || !p0 || !p1) throw new Error(`rollBlend needs two parents, got ${egg.parents.length}`);
+  const sp = speciesOrThrow(egg.speciesId);
+  const rng = createRng(egg.hatchSeed);
+  const g0 = p0.genes;
+  const g1 = p1.genes;
+  const pickParent = (): Genes => (rng.int(2) === 0 ? g0 : g1);
+
+  // Rare: the base chance, doubled when both parents are the child's species. A parent's rarity never counts.
+  const same = g0.speciesId === egg.speciesId && g1.speciesId === egg.speciesId;
+  let formId: number;
+  if (rng.chance(TUNING.rareChance * (same ? TUNING.sameSpeciesRareMul : 1))) {
+    formId = rollRareForm(rng, sp);
+  } else {
+    const wanted = pickParent().formId;
+    const inherit = rng.chance(TUNING.blendFormInherit);
+    const normal = sp.forms.find((f) => f.id === wanted && !f.rare);
+    formId = inherit && normal ? normal.id : rollNormalForm(rng, sp);
+  }
+
+  const wantedPattern = pickParent().patternId;
+  const inheritPattern = rng.chance(TUNING.blendPatternInherit);
+  const patternId = inheritPattern && sp.patterns.some((p) => p.id === wantedPattern) ? wantedPattern : rollPattern(rng, sp);
+
+  const size = eitherOrFresh(rng, g0.size, g1.size, () => rng.weighted(SIZES));
+  const traits = blendTraits(rng, g0, g1);
+  const quirk = eitherOrFresh(rng, g0.quirk, g1.quirk, () => rng.pick(QUIRKS).id);
+  const stats = rollStats(rng);
+  const genes: Genes = { speciesId: egg.speciesId, formId, patternId, size, traits, ...rollTastes(rng), quirk };
+  const name = suggestName(rng);
+  return newborn(
+    { id: a.id, seed: egg.hatchSeed, now: a.now, origin: egg.origin, name, lineage: [p0.ref, p1.ref] },
+    genes,
+    stats,
+  );
+}
+
+/** Exactly two parents blend (`rollBlend`); none rolls fresh; one, or any other count, inherits from the first. */
 export function rollChild(a: { id: PetId; egg: Egg; now: number }): Pet {
   const { egg } = a;
+  if (egg.parents.length === 2) return rollBlend(a);
   const parent = egg.parents[0];
   if (!parent) {
     return rollPet({ id: a.id, speciesId: egg.speciesId, seed: egg.hatchSeed, now: a.now, origin: egg.origin });

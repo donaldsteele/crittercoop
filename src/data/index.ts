@@ -4,6 +4,7 @@ import { GAMES } from './games';
 import { HABITS } from './habits';
 import { PLACES } from './places';
 import { QUIRKS } from './quirks';
+import { RECIPES } from './recipes';
 import { SPECIES } from './species';
 import { SPAR_EVENTS } from './spar';
 import { SPEECH_STYLES } from './speech';
@@ -15,6 +16,8 @@ export { ROLE_ORDER, ROLE_KEY_RGB } from './roles';
 export type { Role } from './roles';
 export { SPECIES, getSpecies } from './species';
 export type { FormDef, PatternDef, SpeciesDef } from './species';
+export { RECIPES, findRecipe, isHybrid } from './recipes';
+export type { RecipeDef } from './recipes';
 export { TRAITS } from './traits';
 export type { NeedKey, TraitDef } from './traits';
 export { FOODS, BASIC_FOOD_ID } from './foods';
@@ -52,6 +55,7 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   sparEvents: SPAR_EVENTS,
   places: PLACES,
   trinkets: TRINKETS,
+  recipes: RECIPES,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };

@@ -2,17 +2,26 @@ import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../audio/sfx';
 import type { SfxName } from '../audio/sfx';
 import type { CoopEvent } from '../core/coop';
-import type { CoopState } from '../core/types';
-import { FOODS } from '../data';
+import type { CoopState, Pet } from '../core/types';
+import { shortIdOf } from '../core/generate';
+import { FOODS, getSpecies, isHybrid } from '../data';
+import { hybridHatchText } from './combineText';
 import { driftText } from './growthText';
 import { placeName } from './questText';
 import { lastEvents } from './state';
 
 const TOAST_MS = 5000;
 
+/** The hatch has already registered `pet`: it's the first of its species if no one else in the registry is. */
+function firstOfSpecies(c: CoopState, pet: Pet): boolean {
+  const self = shortIdOf(pet.id);
+  return !Object.values(c.registry).some((r) => r.speciesId === pet.genes.speciesId && r.shortId !== self);
+}
+
 export function eventText(e: CoopEvent, c: CoopState): string {
   if (e.type === 'treat') return `A treat arrived: ${FOODS.find((f) => f.id === e.foodId)?.name ?? 'a snack'}!`;
-  const name = c.pets[e.petId]?.pet.name ?? 'A pet';
+  const pet = c.pets[e.petId]?.pet;
+  const name = pet?.name ?? 'A pet';
   if (e.type === 'returned') {
     if (e.kind === 'search') return `You found ${name}!`;
     const report = c.reports?.find((r) => r.id === e.reportId);
@@ -22,7 +31,10 @@ export function eventText(e: CoopEvent, c: CoopState): string {
   if (e.type === 'grew') return `${name} grew up!`;
   if (e.type === 'drifted') return driftText(name, e.to);
   if (e.type === 'hatched') {
-    return e.place === 'meadow' ? `${name} hatched! The coop is full, so they're resting in the Meadow.` : `${name} hatched!`;
+    const speciesId = pet?.genes.speciesId;
+    const species = speciesId !== undefined && isHybrid(speciesId) ? getSpecies(speciesId) : undefined;
+    const hatched = species && pet ? hybridHatchText(name, species.name, firstOfSpecies(c, pet)) : `${name} hatched!`;
+    return e.place === 'meadow' ? `${hatched} The coop is full, so they're resting in the Meadow.` : hatched;
   }
   return e satisfies never;
 }

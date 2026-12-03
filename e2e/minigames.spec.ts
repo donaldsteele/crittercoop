@@ -104,14 +104,22 @@ test('Hop runs to the end with the keyboard', async ({ browser }) => {
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('button', { name: 'Play Hop' }).click();
   await expect(page.getByRole('button', { name: 'Start' })).toBeFocused();
+  // From here only runFor moves time, so the game can't end between a check and a key press.
+  const t = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t + 1000);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('img', { name: 'Hop, score 0' })).toBeVisible();
+  // Preact runs effects (the one that focuses the game view) after a frame, and frames wait on the clock too.
+  await page.clock.runFor(100);
 
   const over = page.getByRole('heading', { name: 'Hop over!' });
+  const view = page.locator('.game-view');
   for (let i = 0; i < 5; i++) {
-    // The game can end early (three bumps, or a pet that gives up): Space would then press the focused Done.
+    // The game can end early (three bumps, or a pet that gives up): then there is no game view to press Space on.
+    await expect(view.or(over)).toBeVisible();
     if (await over.isVisible()) break;
-    await page.keyboard.press('Space');
+    await expect(view).toBeFocused();
+    await view.press('Space');
     await page.clock.runFor(1500);
   }
   await page.clock.runFor('00:45');

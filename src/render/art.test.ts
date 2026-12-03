@@ -1,13 +1,16 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { PALETTE, SNACK_FACES, SPECIES } from '../data';
-import { ADULT_FRAME_ORDER, ADULT_SIZE, FRAME_ORDER, indexFromRgba } from './sprites';
+import { ADULT_FRAME_ORDER, ADULT_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, indexFromRgba } from './sprites';
 import { GAME_SPRITES, faceSprite } from './gameArt';
-import { ADULT_ART } from './petRenderer';
+import { ADULT_ART, ART_PENDING, EGG_ART } from './petRenderer';
 
 const root = new URL('../../public/', import.meta.url);
+
+// Species in ART_PENDING (petRenderer) would have no sheets yet, so the sheet tests skip them. It is empty now.
+const WITH_ART = SPECIES.filter((s) => !ART_PENDING.has(s.key));
 
 function readPng(path: string): PNG {
   return PNG.sync.read(readFileSync(new URL(path, root)));
@@ -25,7 +28,7 @@ function frameIndices(png: PNG, f: number, size = 16): Uint8Array {
 
 describe('pet sprite sheets', () => {
   it('every species has a 96×16 sheet', () => {
-    for (const s of SPECIES) {
+    for (const s of WITH_ART) {
       const png = readPng(`sprites/${s.key}.png`);
       expect([s.key, png.width, png.height]).toEqual([s.key, 16 * FRAME_ORDER.length, 16]);
     }
@@ -36,15 +39,42 @@ describe('pet sprite sheets', () => {
     expect([png.width, png.height]).toEqual([48, 16]);
   });
 
+  // Spec 5.9 (PF13): every hybrid has its own egg, drawn by hand in role key colours like the shared egg.
+  // Checked against the grid files on disk, not against EGG_ART's own definition.
+  it('every art/sprites/eggs/*.txt is an EGG_ART key, and every EGG_ART key has a grid file', () => {
+    const grids = readdirSync(new URL('../../art/sprites/eggs/', import.meta.url))
+      .filter((f) => f.endsWith('.txt'))
+      .map((f) => f.slice(0, -'.txt'.length));
+    expect(grids.length).toBeGreaterThan(0);
+    expect([...grids].sort()).toEqual([...EGG_ART].sort());
+  });
+
+  it('every species has its art, so every hybrid has its own egg', () => {
+    expect([...ART_PENDING]).toEqual([]);
+    expect(EGG_ART).toEqual(SPECIES.filter((s) => s.kind === 'hybrid').map((s) => s.key));
+  });
+
+  it.each(EGG_ART)('each hybrid egg sheet is 48×16, outlined in every frame, and not the shared egg: %s', (key) => {
+    const png = readPng(`sprites/${key}-egg.png`);
+    expect([png.width, png.height]).toEqual([16 * EGG_FRAME_ORDER.length, 16]);
+    expect(() => indexFromRgba(new Uint8ClampedArray(png.data), png.width, png.height)).not.toThrow();
+    const shared = readPng('sprites/egg.png');
+    EGG_FRAME_ORDER.forEach((f, i) => {
+      const px = frameIndices(png, i);
+      expect(px.includes(1), `${key} ${f} has an outline`).toBe(true);
+      expect(Array.from(px), `${key} ${f}`).not.toEqual(Array.from(frameIndices(shared, i)));
+    });
+  });
+
   it('every pixel is a role key colour or transparent', () => {
-    for (const key of [...SPECIES.map((s) => s.key), 'egg']) {
+    for (const key of [...WITH_ART.map((s) => s.key), 'egg']) {
       const png = readPng(`sprites/${key}.png`);
       expect(() => indexFromRgba(new Uint8ClampedArray(png.data), png.width, png.height), key).not.toThrow();
     }
   });
 
   it('pattern pixels land on non-transparent idle0 pixels', () => {
-    for (const s of SPECIES) {
+    for (const s of WITH_ART) {
       const idle0 = frameIndices(readPng(`sprites/${s.key}.png`), FRAME_ORDER.indexOf('idle0'));
       for (const p of s.patterns) {
         if (p.key !== 'none') expect(p.pixels.length, `${s.key}/${p.key}`).toBeGreaterThan(0);
@@ -129,8 +159,8 @@ describe('game sprites', () => {
   });
 });
 
-// Every species has adult art.
-const ADULT_DONE = SPECIES.map((s) => s.key);
+// Every species has adult art (none is pending any more).
+const ADULT_DONE = WITH_ART.map((s) => s.key);
 const OUTLINE = 1, EYE = 5, SHINE = 6, PATTERN = 7;
 
 describe('adult sprite sheets', () => {

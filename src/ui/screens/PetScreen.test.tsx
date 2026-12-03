@@ -275,4 +275,52 @@ describe('PetScreen', () => {
     expect(chip.textContent).toBe('Aloof, shaped by care');
     expect(chip.querySelector('.visually-hidden')!.textContent).toBe(', shaped by care');
   });
+
+  /** An adult, rested and awake, that last combined `combinedAgo` ms ago (or never). */
+  const adult = (combinedAgo?: number) => (e: PetEntry): PetEntry => ({
+    pet: { ...e.pet, stage: 'adult' },
+    life: {
+      ...e.life,
+      sleeping: false,
+      needs: { ...e.life.needs, energy: 100 },
+      ...(combinedAgo === undefined ? {} : { combinedAt: T0 + 6 * HOUR - combinedAgo }),
+    },
+  });
+
+  it('an adult shows Combine', async () => {
+    const { id } = await openPet();
+    await edit(id, adult());
+    const btn = await screen.findByRole<HTMLButtonElement>('button', { name: 'Combine' });
+    expect(btn.disabled).toBe(false);
+    expect(btn.className).toContain('spar-btn');
+    expect(btn.parentElement!.classList.contains('actions')).toBe(false);
+    fireEvent.click(btn);
+    await waitFor(() => expect(location.hash).toBe(`#/combine/${id}`));
+  });
+
+  it('a baby has no Combine button', async () => {
+    await openPet();
+    expect(screen.getByRole('button', { name: 'Spar' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Combine' })).toBeNull();
+  });
+
+  it('a cooling-down adult shows the rest hint and a disabled Combine', async () => {
+    const { id, pet } = await openPet();
+    await edit(id, adult(HOUR));
+    const btn = await screen.findByRole<HTMLButtonElement>('button', { name: 'Combine' });
+    const why = `${pet.name} needs a rest. Ready again in about 23 hours.`;
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toBe(why);
+    const hint = screen.getByText(why);
+    expect(hint.className).toBe('hint');
+    expect(hint.id).toBe('combine-why');
+    expect(btn.getAttribute('aria-describedby')).toBe('combine-why');
+  });
+
+  it('a pet that ran away has no Combine button', async () => {
+    const { id } = await openPet(0);
+    await edit(id, (e) => ({ ...adult()(e), life: { ...adult()(e).life, ranAwayAt: T0 } }));
+    expect(await screen.findByText(/ran away\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Combine' })).toBeNull();
+  });
 });

@@ -5,7 +5,7 @@ import type { Egg, PetEntry, Size, Stage } from '../../core/types';
 import { ADULT_FRAME_ORDER, ADULT_SIZE, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
 import type { IndexedSprite } from '../../render/sprites';
 import { paintFrame } from '../../render/recolor';
-import { ADULT_ART, drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
+import { ADULT_ART, ART_PENDING, drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import type { OverlayKey } from '../../render/habits';
 import { EXPEDITION_ICONS, drawExpeditionIcon, preloadExpeditionArt } from '../../render/expeditionArt';
@@ -154,13 +154,13 @@ function AdultPair({ species, form, baby, adult }: { species: SpeciesDef; form: 
 }
 
 function AdultsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
-  const withArt = SPECIES.filter((s) => adults.has(s.key));
+  const withArt = SPECIES.filter((s) => babies.has(s.key) && adults.has(s.key));
   return (
     <section>
       <h2>Adults</h2>
       <p>
         Baby (left) and Adult (right) at 4×. Rows: {FRAME_ORDER.join(', ')}, then idle0 with patterns 1-3.
-        {withArt.length < SPECIES.length && ` No adult art yet: ${SPECIES.filter((s) => !adults.has(s.key)).map((s) => s.name).join(', ')}.`}
+        {withArt.length < SPECIES.length && ` No adult art yet: ${SPECIES.filter((s) => !withArt.includes(s)).map((s) => s.name).join(', ')}.`}
       </p>
       {withArt.map((s) => (
         <div key={s.key}>
@@ -309,14 +309,16 @@ export function SpriteGallery() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Each Baby sheet loads on its own: a species whose art is pending (or fails to load) shows "No art yet",
+    // and the rest of the gallery still shows.
     Promise.all([
       preloadSprites(),
       preloadSparArt(),
       preloadExpeditionArt(),
       preloadGameArt(),
-      ...SPECIES.map(async (s) => [s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)] as const),
+      Promise.allSettled(SPECIES.filter((s) => !ART_PENDING.has(s.key)).map(async (s) => [s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)] as const)),
     ])
-      .then(([, , , , ...loaded]) => setSheets(new Map(loaded as (readonly [string, IndexedSprite])[])))
+      .then(([, , , , loaded]) => setSheets(new Map(loaded.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])))))
       .catch((e: unknown) => setError(String(e)));
     // Only species with adult art have a sheet to fetch; the rest are left out of the Adults section.
     Promise.all(ADULT_ART.map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
@@ -339,8 +341,12 @@ export function SpriteGallery() {
           {SPECIES.map((s) => (
             <section key={s.key}>
               <h2>{s.name}</h2>
-              <FrameGrid species={s} sheet={sheets.get(s.key)!} />
-              <HabitGrid species={s} />
+              {sheets.has(s.key) ? (
+                <>
+                  <FrameGrid species={s} sheet={sheets.get(s.key)!} />
+                  <HabitGrid species={s} />
+                </>
+              ) : <p>No art yet.</p>}
             </section>
           ))}
         </>

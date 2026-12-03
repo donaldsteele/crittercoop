@@ -38,6 +38,12 @@ describe('parseRoute', () => {
     expect(parseRoute('#/play/abc/extra')).toEqual({ name: 'home' });
   });
 
+  it('reads the combine route', () => {
+    expect(parseRoute('#/combine/abc')).toEqual({ name: 'combine', id: 'abc' });
+    expect(parseRoute('#/combine/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/combine/abc/extra')).toEqual({ name: 'home' });
+  });
+
   it('reads a pet id', () => {
     expect(parseRoute('#/pet/x1')).toEqual({ name: 'pet', id: 'x1' });
   });

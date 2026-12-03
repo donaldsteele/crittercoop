@@ -30,6 +30,8 @@ export interface PetLife {
   train?: TrainRecord;
   /** Care history for trait drift (M4); absent for babies. */
   drift?: DriftRecord;
+  /** Wall-clock time of this pet's last combine (M5); absent until then. */
+  combinedAt?: number;
 }
 /** Care history for trait drift (M4). Present only for Adults. Coop-time fields are pet.coopAgeMs values. */
 export interface DriftRecord {
@@ -84,6 +86,8 @@ export interface CoopState {
   rivals?: Rival[]; sparSeen?: string[]; sparDay?: number; sparRewardsToday?: number;
   /** Expedition fields (M2): optional in the type. */
   trinkets?: Record<number, number>; reports?: ExpeditionReport[]; runawayArmedAt?: number;
+  /** Secret recipes found (M5): recipe id → time first found. Filled with {} by migrate. */
+  recipes?: Record<number, number>;
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

@@ -13,7 +13,7 @@ vi.mock('../render/overlays', () => ({ preloadOverlays: async () => {}, drawOver
 vi.mock('../render/expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
 vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
-const { ADULT_OVERLAY_SCALE, clampSpan, drawsAdultArt, preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
+const { ADULT_OVERLAY_SCALE, ART_PENDING, clampSpan, drawsAdultArt, preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
 const { OVERLAY_HOME, SPARKLE_SPOTS, SWAY } = await import('../render/habits');
 const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, canvasBounds, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, sceneBounds, sceneLane, tapBox } = await import('./layout');
 type Key = keyof typeof PET_CANVASES;
@@ -37,10 +37,18 @@ const MOVING: Key[] = ['scene', 'pet', 'preview']; // drawn with drawPet: hops, 
 const CENTRED: Key[] = ['pet', 'preview', 'meadow', 'sparResult'];
 const NOT_LANE_CAPPED: Key[] = ['pet', 'meadow', 'preview', 'sparResult'];
 const chonkyAdult = pet('adult', 'chonky');
+// The fit tests run for every species with art, hybrids included as their art lands (PF4).
+const ART_KEYS = SPECIES.filter((s) => !ART_PENDING.has(s.key)).map((s) => s.key);
 const normalBaby = pet('baby', 'normal');
 
 describe('PET_CANVASES', () => {
-  it('a chonky adult fits every pet canvas', () => {
+  it('every species with art, hybrids included, draws its adults with the 24 px adult art', () => {
+    expect(ART_KEYS).toContain('emberfox');
+    for (const species of ART_KEYS) expect(drawsAdultArt(pet('adult', 'normal', species)), species).toBe(true);
+  });
+
+  it.each(ART_KEYS)('a chonky adult fits every pet canvas: %s', (species) => {
+    const chonkyAdult = pet('adult', 'chonky', species);
     for (const key of KEYS) {
       const c = PET_CANVASES[key];
       const size = drawnSize(chonkyAdult, key);
@@ -55,13 +63,13 @@ describe('PET_CANVASES', () => {
     expect(baseline).toBeLessThanOrEqual(PET_CANVASES.scene.h);
   });
 
-  it('hops, peeks, hearts, zzz and sparkles stay inside every moving canvas, for every pet', () => {
+  it.each(ART_KEYS)('hops, peeks, hearts, zzz and sparkles stay inside every moving canvas, for every pet: %s', (species) => {
     for (const key of MOVING) {
       const c = PET_CANVASES[key];
       const rows = key === 'scene' ? TUNING.coopSlots : 1;
       for (const stage of ['baby', 'adult'] as const) {
         for (const size of SIZES) {
-          const p = pet(stage, size);
+          const p = pet(stage, size, species);
           const s = drawnSize(p, key);
           const r = drawnReach(p, key);
           const label = `${key} ${stage} ${size}`;
@@ -126,11 +134,11 @@ describe('PET_CANVASES', () => {
     expect(reach(pet('adult', 'normal'), 3).up).toBe(18);
   });
 
-  it('every still canvas holds every pet', () => {
+  it.each(ART_KEYS)('every still canvas holds every pet: %s', (species) => {
     for (const key of KEYS.filter((k) => !MOVING.includes(k))) {
       for (const stage of ['baby', 'adult'] as const) {
         for (const size of SIZES) {
-          const p = pet(stage, size);
+          const p = pet(stage, size, species);
           expect(drawnSize(p, key), `${key} ${stage} ${size}`).toBeLessThanOrEqual(PET_CANVASES[key].ground);
         }
       }
@@ -159,10 +167,10 @@ describe('PET_CANVASES', () => {
     }
   });
 
-  it('every pet, baby or adult, of every size gene fits its lane in a full Coop', () => {
+  it.each(ART_KEYS)('every pet, baby or adult, of every size gene fits its lane in a full Coop: %s', (species) => {
     const lane = sceneLane(0, TUNING.coopSlots);
     for (const stage of ['baby', 'adult'] as const) {
-      for (const size of SIZES) expect(drawnSize(pet(stage, size), 'scene'), `${stage} ${size}`).toBeLessThanOrEqual(lane.w);
+      for (const size of SIZES) expect(drawnSize(pet(stage, size, species), 'scene'), `${stage} ${size}`).toBeLessThanOrEqual(lane.w);
     }
   });
 

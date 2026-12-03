@@ -6,8 +6,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DRIFT_TRAITS, FEARS, TRAITS, TUNING, getSpecies } from '../src/data';
-import { rollPet, shortIdOf } from '../src/core/generate';
-import { adopt, feedPet, newCoop, tick, withEntry } from '../src/core/coop';
+import { rollPet } from '../src/core/generate';
+import { adopt, feedPet, movePet, newCoop, refOf, tick, withEntry } from '../src/core/coop';
+import { combinePets } from '../src/core/combine';
 import { finishGame } from '../src/core/playOps';
 import { trainCharm } from '../src/core/training';
 import { markReportSeen, startExpedition, startSearch } from '../src/core/expeditionOps';
@@ -19,7 +20,7 @@ import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from 
 import type { Plan, SharePayload, SparPayload } from '../src/core/sharecode';
 import { simulateSpar } from '../src/core/spar';
 import type { SparResult } from '../src/core/spar';
-import type { CoopState, Origin, ParentRef, Pet } from '../src/core/types';
+import type { CoopState, OpResult, Origin, Pet } from '../src/core/types';
 
 // ---- shared helpers -------------------------------------------------------------------------
 
@@ -59,8 +60,6 @@ export function firstRareSeed(speciesId: number, start: number): number {
     if (sp.forms.find((f) => f.id === pet.genes.formId)?.rare) return seed;
   }
 }
-
-export const refOf = (pet: Pet): ParentRef => ({ shortId: shortIdOf(pet.id), speciesId: pet.genes.speciesId, name: pet.name });
 
 // ---- share code v1 --------------------------------------------------------------------------
 
@@ -530,6 +529,231 @@ function saveM4(): SaveFile {
   return { ...save, coop };
 }
 
+// ---- M5: hybrids and two-parent pets --------------------------------------------------------
+// Every hybrid and every two-parent pet here is laid by a real `combinePets` and hatched by a real `tick`.
+// v0.1.0 must answer 'unknown-content' for a hybrid (species 13-20) and for any pet whose lineage names one, and
+// must decode a blended child of two old-species parents exactly (tests/compat).
+
+const LAB = { senderCoopId: 'abcdef12', senderCoopName: 'Mossy Hollow' } as const;
+
+/** An adult rolled for an M5 fixture. Stage and Coop age are hand-set: a state every pet reaches by growing up. */
+function m5Adult(id: string, speciesId: number, seed: number, name: string): Pet {
+  return {
+    ...rollPet({ id, speciesId, seed, now: FIXED_NOW - 200 * HOUR_MS, origin: hatchedIn('abcdef12', 'Mossy Hollow'), name }),
+    stage: 'adult',
+    coopAgeMs: 150 * HOUR_MS,
+  };
+}
+
+/**
+ * The real way to a two-parent pet: a fresh coop (env seed `envSeed`) adopts copies of adults `a` and `b`,
+ * combines them (`a` first) and ticks until the egg hatches. Returns the hatchling and the coop it hatched in.
+ */
+function hatchCombined(a: Pet, b: Pet, envSeed: number): { pet: Pet; coop: CoopState } {
+  const env = testEnv(FIXED_NOW - 100 * HOUR_MS, envSeed);
+  const created = newCoop('Lab barn', env);
+  if (!created.ok) throw new Error(created.error);
+  let coop = created.coop;
+  for (const p of [a, b]) {
+    const r = adopt(coop, { kind: 'copy', pet: p, ...LAB }, env);
+    if (!r.ok) throw new Error(r.error);
+    coop = r.coop;
+  }
+  const laid = combinePets(coop, a.id, b.id, env);
+  if (!laid.ok) throw new Error(`M5 fixture: combine refused: ${laid.error}`);
+  env.advance(TUNING.hatchMs);
+  const hatched = tick(laid.coop, env).coop;
+  if (hatched.eggs.some((e) => e.id === laid.eggId)) throw new Error('M5 fixture: the combined egg did not hatch');
+  // A new id only: a hatchling whose id clashed with a pet already there would have replaced it.
+  const pet = Object.values(hatched.pets).map((e) => e.pet).find((p) => !laid.coop.pets[p.id] && p.lineage.length === 2);
+  if (!pet) throw new Error('M5 fixture: no two-parent hatchling');
+  return { pet, coop: hatched };
+}
+
+/** The first env seed from `start` whose combine of `a` and `b` hatches a pet of `speciesId`. */
+function hatchSpecies(a: Pet, b: Pet, speciesId: number, start: number): { pet: Pet; coop: CoopState } {
+  for (let seed = start; seed < start + 500; seed++) {
+    const r = hatchCombined(a, b, seed);
+    if (r.pet.genes.speciesId === speciesId) return r;
+  }
+  throw new Error(`M5 fixture: no seed hatches species ${speciesId}`);
+}
+
+/** As a hatchling grows up: stage adult, Coop age past the 72 h mark. Everything else stays as hatched. */
+const grown = (p: Pet): Pet => ({ ...p, stage: 'adult', coopAgeMs: 80 * HOUR_MS });
+
+function m5Pets() {
+  const fox = m5Adult('5f0c5f0c0001', 1, 5101, 'Sorrel');
+  const owl = m5Adult('5ea15ea10002', 2, 5202, 'Hoot');
+  const axolotl = m5Adult('5a0a5a0a0003', 3, 5303, 'Frill');
+  const dragon = m5Adult('5d4a5d4a0004', 4, 5404, 'Ember');
+  const mossling = m5Adult('5e055e050006', 6, 5606, 'Fennel');
+  const phoenix = m5Adult('5f1e5f1e0010', 10, 5110, 'Cinder');
+
+  const emberfox = hatchCombined(fox, phoenix, 1); // recipe 1: always an Emberfox
+  const wyrmlotl = hatchCombined(axolotl, dragon, 2); // recipe 2: always a Wyrmlotl
+  // Recipe 8: always a Bogalotl. The seed is searched so the hatchling's traits are [X, brave], with X a trait an
+  // aloof drift replaces first (brave is not on that list), so one real drift makes it [aloof, brave].
+  const bogalotl = hatchBraveBogalotl(axolotl, mossling);
+  const blendedFox = hatchSpecies(fox, owl, 1, 100); // no recipe: a fox or an owl, by the egg id
+  const hybridChild = hatchSpecies(fox, grown(emberfox.pet), 1, 200); // a fox with an Emberfox parent
+  for (const [name, r, sp] of [['Emberfox', emberfox, 13], ['Wyrmlotl', wyrmlotl, 14], ['Bogalotl', bogalotl, 20]] as const) {
+    if (r.pet.genes.speciesId !== sp) throw new Error(`M5 fixture: the ${name} recipe hatched species ${r.pet.genes.speciesId}`);
+  }
+  return { fox, owl, emberfox, wyrmlotl, bogalotl, blendedFox, hybridChild };
+}
+
+/** The first env seed from 300 whose axolotl x mossling Bogalotl hatches [X, brave], X on aloof's replace list. */
+function hatchBraveBogalotl(axolotl: Pet, mossling: Pet): { pet: Pet; coop: CoopState } {
+  const brave = traitIds('brave', 'brave')[0];
+  for (let seed = 300; seed < 2300; seed++) {
+    const r = hatchCombined(axolotl, mossling, seed);
+    const [first, second] = r.pet.genes.traits;
+    const key = TRAITS.find((t) => t.id === first)?.key;
+    if (second === brave && key !== undefined && DRIFT_TRAITS.aloof.replaces.includes(key)) return r;
+  }
+  throw new Error('M5 fixture: no seed hatches a Bogalotl with traits [X, brave]');
+}
+
+/** A grown pet after one aloof drift, applied as settleDrift does: driftSlot picks the slot, aloof replaces it. */
+function driftedAloof(p: Pet): Pet {
+  const traits: [number, number] = [p.genes.traits[0], p.genes.traits[1]];
+  traits[driftSlot(traits, 'aloof', createRng(1))] = DRIFT_TRAITS.aloof.id;
+  return { ...p, genes: { ...p.genes, traits } };
+}
+
+const hasNewSpecies = (pet: Pet): boolean => [pet.genes.speciesId, ...pet.lineage.map((p) => p.speciesId)].some((id) => id > 6);
+
+function shareCodesM5(): { code: string; payload: SharePayload; newSpecies: boolean }[] {
+  const { emberfox, wyrmlotl, bogalotl, blendedFox, hybridChild } = m5Pets();
+  const from = (coop: CoopState) => ({ senderCoopId: coop.coopId, senderCoopName: coop.coopName });
+  // The grown Bogalotl drifts to aloof once (M4): its first trait is on aloof's replace list, so driftSlot always
+  // picks slot 0 (the rng is never drawn) and the traits become [aloof, brave].
+  const bogaAloof = driftedAloof(grown(bogalotl.pet));
+  if (bogaAloof.genes.traits.join() !== traitIds('aloof', 'brave').join()) throw new Error('M5 fixture: the Bogalotl is not [aloof, brave]');
+  const entries: { payload: SharePayload; newSpecies: boolean }[] = [
+    { payload: { kind: 'copy', pet: emberfox.pet, ...from(emberfox.coop) }, newSpecies: true },
+    { payload: { kind: 'egg', pet: grown(wyrmlotl.pet), ...from(wyrmlotl.coop), eggId: 'e5e5e5e5e5e1' }, newSpecies: true },
+    { payload: { kind: 'copy', pet: blendedFox.pet, ...from(blendedFox.coop) }, newSpecies: false },
+    { payload: { kind: 'copy', pet: hybridChild.pet, ...from(hybridChild.coop) }, newSpecies: true },
+    { payload: { kind: 'copy', pet: bogaAloof, ...from(bogalotl.coop) }, newSpecies: true },
+  ];
+  return entries.map(({ payload, newSpecies }) => {
+    if (hasNewSpecies(payload.pet) !== newSpecies) throw new Error(`M5 fixture: newSpecies is wrong for ${payload.pet.name}`);
+    const code = encodeShareCode(payload);
+    const decoded = decodeShareCode(code);
+    if (!decoded.ok) throw new Error(`fixture failed to decode: ${decoded.error}`);
+    return { code, payload: decoded.payload, newSpecies };
+  });
+}
+
+/** A hybrid fight v0.1.0 can't read, and a fight of a blended two-parent fox (species 1-6 only) it must replay. */
+function sparM5(): SparFixture[] {
+  const { roll, spar, fight, strip } = sparKit();
+  const { emberfox, blendedFox } = m5Pets();
+  const fox = roll('a5a5a5a5a5c1', 1, 5111, 'Rusty', { stage: 'adult', stats: { brawn: 45, speed: 50, wits: 35, charm: 20 } }, ['brave', 'curious']);
+  const owl = roll('a5a5a5a5a5c2', 2, 5222, 'Hoot', {}, ['sneaky', 'sleepy'], 'thunder');
+  const two = blendedFox.pet;
+  if (hasNewSpecies(two) || two.lineage.length !== 2) throw new Error('M5 spar fixture: the blended fox must have two old-species parents');
+  return [
+    strip(fight('emberfox adult v fox adult', spar(grown(emberfox.pet), 'c0ffee05', 'Ash barn', ['pounce', 'trick', 'guard'], 0x8001), spar(fox, 'c0ffee04', 'Elm barn', ['guard', 'pounce', 'trick'], 0x8002, 0x8001))),
+    strip(fight('two-parent fox v owl', spar(two, 'c0ffee06', 'Hill barn', ['trick', 'guard', 'pounce'], 0x8101), spar(owl, 'c0ffee07', 'Peak barn', ['pounce', 'pounce', 'guard'], 0x8102, 0x8101))),
+  ];
+}
+
+// ---- save file M5 ---------------------------------------------------------------------------
+
+/**
+ * The M5 save, for Task 9's e2e, built from FIXED_NOW with real ops only (`adopt`, `tick`, `movePet`, `feedPet`,
+ * `combinePets`); `savedAt` is where the build ends. Adult pets arrive as friends' copies (`m5Adult`).
+ * - savedAt - 24 h: a dragon and a second axolotl combine and find recipe 2; their Wyrmlotl hatches and all three
+ *   go to the Meadow with the starter.
+ * - savedAt - 65 min: the fox (pa), the phoenix (pb), the owl and the axolotl arrive, filling the Coop, and two
+ *   friends' eggs fill both incubators.
+ * - savedAt - 1 h: the owl and the axolotl combine; with both incubators busy their egg waits in the basket.
+ * - savedAt - 2 min: the app opens again. Both friends' eggs hatch (to the Meadow, the Coop being full), the
+ *   owl x axolotl egg starts incubating (hatchAt = savedAt + 8 min) and the axolotl goes to the Meadow.
+ */
+function saveM5(): SaveFile {
+  const env = testEnv(FIXED_NOW, 5);
+  const created = newCoop('Oak barn', env);
+  if (!created.ok) throw new Error(created.error);
+  const savedAt = FIXED_NOW + 26 * HOUR_MS;
+  let coop: CoopState = created.coop;
+  const must = <T>(r: OpResult<T>, what: string): OpResult<T> & { ok: true } => {
+    if (!r.ok) throw new Error(`M5 save fixture: ${what}: ${r.error}`);
+    return r;
+  };
+  const at = (t: number): void => {
+    if (t < env.now()) throw new Error('M5 save fixture: time runs backwards');
+    env.advance(t - env.now());
+    coop = tick(coop, env).coop;
+  };
+  const adoptAdult = (pet: Pet): void => { coop = must(adopt(coop, { kind: 'copy', pet, ...LAB }, env), `adopting ${pet.name}`).coop; };
+  const toMeadow = (id: string): void => { coop = must(movePet(coop, id, 'meadow', env), `moving ${id}`).coop; };
+
+  // The starter hatches, then (24 h before the save) a dragon and an axolotl find recipe 2.
+  at(FIXED_NOW + TUNING.hatchMs);
+  const dragon = m5Adult('5d4a5d4a0104', 4, 5414, 'Ember');
+  const axolotl2 = m5Adult('5b0b5b0b0103', 3, 5313, 'Wib');
+  adoptAdult(dragon);
+  adoptAdult(axolotl2);
+  at(savedAt - 86_400_000);
+  const found = must(combinePets(coop, dragon.id, axolotl2.id, env), 'axolotl x dragon');
+  if (found.recipeId !== 2 || !found.firstFind) throw new Error('M5 save fixture: axolotl x dragon did not find recipe 2');
+  coop = found.coop;
+  at(env.now() + TUNING.hatchMs);
+  for (const id of Object.keys(coop.pets).sort()) toMeadow(id);
+
+  // The four Coop adults and two friends' eggs arrive; an hour before the save the owl and the axolotl combine.
+  at(savedAt - 65 * 60_000);
+  const fox = m5Adult('5f0c5f0c0101', 1, 5121, 'Sorrel');
+  const phoenix = m5Adult('5f1e5f1e0110', 10, 5131, 'Cinder');
+  const owl = m5Adult('5ea15ea10102', 2, 5212, 'Hoot');
+  const axolotl = m5Adult('5a0a5a0a0103', 3, 5323, 'Frill');
+  for (const p of [fox, phoenix, owl, axolotl]) adoptAdult(p);
+  for (const [eggId, sp, seed] of [['e5e5e5e5e501', 5, 5505], ['e5e5e5e5e502', 6, 5616]] as const) {
+    const pet = rollPet({ id: `${eggId.slice(0, 10)}aa`, speciesId: sp, seed, now: env.now(), origin: hatchedIn('abcdef12', 'Mossy Hollow') });
+    coop = must(adopt(coop, { kind: 'egg', pet, ...LAB, eggId }, env), `adopting egg ${eggId}`).coop;
+  }
+  at(savedAt - HOUR_MS);
+  const laid = must(combinePets(coop, owl.id, axolotl.id, env), 'owl x axolotl');
+  if (laid.placed !== 'basket') throw new Error('M5 save fixture: the owl x axolotl egg should wait in the basket');
+  coop = laid.coop;
+
+  // The app opens again two minutes before the save.
+  at(savedAt - 2 * 60_000);
+  toMeadow(axolotl.id);
+  for (const id of [fox.id, phoenix.id]) coop = must(feedPet(coop, id, 0, env), `feeding ${id}`).coop;
+  at(savedAt);
+
+  // Checked like saveM4: the state Task 9's e2e relies on.
+  const inCoop = Object.values(coop.pets).filter((e) => e.life.place === 'coop');
+  const ids = inCoop.map((e) => e.pet.id).sort();
+  if (ids.join() !== [fox.id, phoenix.id, owl.id].sort().join()) throw new Error(`M5 save fixture: the Coop holds ${ids.join()}`);
+  for (const id of [fox.id, phoenix.id]) {
+    const e = coop.pets[id]!;
+    if (e.pet.stage !== 'adult' || e.life.combinedAt !== undefined || e.life.sleeping || e.life.needs.energy < 60) {
+      throw new Error(`M5 save fixture: ${id} is not ready to combine`);
+    }
+  }
+  const combinedAt = savedAt - HOUR_MS;
+  if (coop.pets[owl.id]!.life.combinedAt !== combinedAt || coop.pets[axolotl.id]!.life.combinedAt !== combinedAt) {
+    throw new Error('M5 save fixture: the owl and the axolotl did not combine an hour before the save');
+  }
+  if (coop.pets[axolotl.id]!.life.place !== 'meadow') throw new Error('M5 save fixture: the axolotl is not in the Meadow');
+  const egg = coop.eggs.find((e) => e.id === laid.eggId);
+  if (!egg || !egg.incubating || egg.hatchAt === undefined || egg.hatchAt <= savedAt || egg.hatchAt > savedAt + 9 * 60_000) {
+    throw new Error('M5 save fixture: the owl x axolotl egg is not incubating, due within 9 minutes');
+  }
+  if (egg.parents.map((p) => p.ref.shortId).join() !== [owl, axolotl].map((p) => refOf(p).shortId).join()) {
+    throw new Error('M5 save fixture: the egg does not name the owl and the axolotl');
+  }
+  if (JSON.stringify(coop.recipes) !== JSON.stringify({ 2: savedAt - 86_400_000 })) throw new Error('M5 save fixture: recipes');
+  if (Object.values(coop.pets).some((e) => e.life.ranAwayAt !== undefined)) throw new Error('M5 save fixture: a pet ran away');
+  return { schema: 1, revision: 30, savedAt, coop };
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 // The v1 files are frozen: they are only ever created, never rewritten.
@@ -543,3 +767,6 @@ writeFixture('tests/fixtures/save.m3.json', saveM3());
 writeFixture('tests/fixtures/sharecodes.m4.json', shareCodesM4());
 writeFixture('tests/fixtures/spar.m4.json', sparM4());
 writeFixture('tests/fixtures/save.m4.json', saveM4());
+writeFixture('tests/fixtures/sharecodes.m5.json', shareCodesM5());
+writeFixture('tests/fixtures/spar.m5.json', sparM5());
+writeFixture('tests/fixtures/save.m5.json', saveM5());

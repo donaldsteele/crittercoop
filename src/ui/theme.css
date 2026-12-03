@@ -82,6 +82,8 @@ a { color: var(--plum); }
 .pixel-btn:active:not(:disabled) { transform: translateY(2px); }
 .pixel-btn:disabled { background: var(--dusk); opacity: 0.6; cursor: default; }
 .pixel-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+/* A link styled as a button: centred text, no underline. */
+a.pixel-btn { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 
 .pixel-input {
   min-height: 44px;
@@ -449,3 +451,42 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .pixel-canvas.game-canvas {
   display: block; box-sizing: border-box; width: 100%; height: auto; border: 4px solid var(--plum); touch-action: none; user-select: none; -webkit-user-select: none;
 }
+
+/* Combine: the partner list, the confirm card and the result card. */
+.still-wrap { display: contents; }
+.partners { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.partner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 72px;
+  padding: 4px 10px 4px 4px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: var(--sand);
+  cursor: pointer;
+}
+.partner:active:not([aria-disabled="true"]) { transform: translateY(2px); }
+/* Inside the row: the notch clip-path would cut off an outline drawn outside it. */
+.partner:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.partner[aria-disabled="true"] { cursor: default; background: var(--frost); }
+.partner[aria-disabled="true"] .pixel-canvas { opacity: 0.6; }
+/* The preview canvas at 1 CSS px per 2 canvas px: a list of small stills. */
+.pixel-canvas.partner-sprite { flex: none; width: 64px; height: 64px; background: var(--cream); }
+.partner-info { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.partner-info strong { font-size: 17px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.2; overflow-wrap: anywhere; }
+.partner-info .sub { font-size: 13px; }
+.partner-ready { font-weight: 700; color: var(--deep-plum); }
+.partner-why { font-size: 15px; }
+.combine-confirm { align-items: stretch; text-align: center; background: var(--butter); color: var(--deep-plum); }
+.combine-pair { display: flex; justify-content: center; gap: 8px; }
+.pixel-canvas.combine-sprite { width: 128px; max-width: calc(50% - 4px); height: auto; background: var(--cream); }
+.combine-confirm h3 { font-size: 18px; }
+.combine-confirm h3:focus, .combine-result h3:focus, .combine-blocked:focus { outline: none; }
+.combine-result { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; background: var(--butter); color: var(--deep-plum); }
+.combine-result h3 { font-size: 22px; }
+.combine-back { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+.combine-back .pixel-btn { padding: 8px 6px; }

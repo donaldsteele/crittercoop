@@ -12,6 +12,8 @@
 // - art/sprites/adult/<key>.txt holds a species' adult sheet: 24×24 frames, the six pet frames then
 //   pattern1..pattern3, one mask per pattern (only "." and "7"). Written to public/sprites/<key>-adult.png
 //   in role key colours; the app turns each mask into that pattern's pixels.
+// - art/sprites/eggs/<key>.txt holds a hybrid's own egg: the egg.txt frames (egg0, egg1, crack), 16×16.
+//   Written to public/sprites/<key>-egg.png in role key colours and recoloured like egg.png.
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
 // If a PNG is later edited by hand in a pixel editor, delete its .txt so there is one source.
@@ -23,6 +25,7 @@ import { ROLE_KEY_RGB, ROLE_ORDER } from '../src/data/roles.ts';
 
 const ART = new URL('../art/sprites/', import.meta.url);
 const ADULT_ART = new URL('adult/', ART);
+const EGG_ART = new URL('eggs/', ART);
 const SPRITES = new URL('../public/sprites/', import.meta.url);
 const ICONS = new URL('../public/icons/', import.meta.url);
 
@@ -57,7 +60,7 @@ const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 /** Parses a grid file in `dir` into frames of rows, checking frame keys, order and sizes. */
 function parseGrid(dir, name, expectedFrames, size) {
   const url = new URL(`${name}.txt`, dir);
-  const file = url.pathname.replace(/.*\/art\/sprites\//, ''); // fox.txt or adult/fox.txt
+  const file = url.pathname.replace(/.*\/art\/sprites\//, ''); // fox.txt, adult/fox.txt or eggs/emberfox.txt
   const text = readFileSync(url, 'utf8');
   const frames = [];
   for (const [n, raw] of text.split('\n').entries()) {
@@ -139,6 +142,10 @@ function main() {
     write(SPRITES, `${name}-adult.png`, sheetPng(parseGrid(ADULT_ART, name, ADULT_FRAMES, ADULT_SIZE), ADULT_SIZE, roleKey));
   }
   write(SPRITES, 'egg.png', sheetPng(parseGrid(ART, 'egg', SPECIAL.egg.frames, 16), 16, roleKey));
+  const eggs = existsSync(EGG_ART) ? readdirSync(EGG_ART).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4)).sort() : [];
+  for (const name of eggs) {
+    write(SPRITES, `${name}-egg.png`, sheetPng(parseGrid(EGG_ART, name, SPECIAL.egg.frames, 16), 16, roleKey));
+  }
   fixedSheet('overlays', OVERLAY_COLORS);
   fixedSheet('spar', SPAR_COLORS);
   fixedSheet('arena', ARENA_COLORS);

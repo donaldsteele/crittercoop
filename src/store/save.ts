@@ -87,11 +87,14 @@ const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
   isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
-  (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift));
+  (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt);
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&
   isArrayOf(e.parents, (x) => isObject(x) && isGenes(x.genes) && isParentRef(x.ref));
+/** Recipe id → time first found. Ids this version doesn't know are kept, for a save from a later version. */
+const isRecipes = (v: unknown): boolean =>
+  isObject(v) && Object.entries(v).every(([k, t]) => /^(0|[1-9]\d*)$/.test(k) && isTime(t));
 const isRegistryEntry = (r: unknown): boolean =>
   isObject(r) && isString(r.shortId) && isString(r.name) && isId8(r.speciesId) && isArrayOf(r.parents, isString);
 
@@ -107,7 +110,7 @@ function isValidCoop(c: Record<string, unknown>): boolean {
     isObject(c.inventory) && Object.values(c.inventory).every(isCount) &&
     isObject(settings) && isBool(settings.muted) && isOptTime(settings.lastBackupAt) &&
     (c.trinkets === undefined || isCountMap(c.trinkets)) && (c.reports === undefined || isArrayOf(c.reports, isReport)) &&
-    isOptTime(c.runawayArmedAt)
+    isOptTime(c.runawayArmedAt) && (c.recipes === undefined || isRecipes(c.recipes))
   );
 }
 
@@ -133,6 +136,8 @@ export function migrate(raw: unknown): SaveFile {
       // PetLife.drift, M4, likewise).
       trinkets: c.trinkets ?? {},
       reports: c.reports ?? [],
+      // M5. PetLife.combinedAt stays absent until the pet first combines.
+      recipes: c.recipes ?? {},
     },
   };
 }

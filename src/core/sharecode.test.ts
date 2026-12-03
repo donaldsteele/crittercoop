@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../tests/fixtures/sharecodes.v1.json';
 import fixturesM4 from '../../tests/fixtures/sharecodes.m4.json';
+import fixturesM5 from '../../tests/fixtures/sharecodes.m5.json';
 import { TRAITS, getSpecies } from '../data';
 import { rollPet } from './generate';
 import { crc16, fromBase64Url, toBase64Url } from './bytes';
@@ -292,10 +293,25 @@ describe('share code v1', () => {
     }
   });
 
-  it('species 200 and 13 are unknown-content', () => {
+  it('hybrid round-trip', () => {
+    for (let speciesId = 13; speciesId <= 20; speciesId++) {
+      const rolled = rollPet({
+        id: '0123456789ab', speciesId, seed: 4242 + speciesId, now: EPOCH + 5 * MIN,
+        origin: { coopId: 'aaaaaaaa', coopName: 'Old Coop', how: 'hatched' },
+      });
+      expect(rolled.genes.speciesId).toBe(speciesId);
+      const asCopy: SharePayload = { kind: 'copy', pet: rolled, senderCoopId: 'c0ffee00', senderCoopName: 'Moon barn' };
+      const asEgg: SharePayload = { kind: 'egg', pet: rolled, senderCoopId: 'c0ffee00', senderCoopName: 'Moon barn', eggId: 'fedcba987654' };
+      for (const p of [asCopy, asEgg]) {
+        expect(decodeShareCode(encodeShareCode(p)), `species ${speciesId} ${p.kind}`).toEqual({ ok: true, payload: expected(p) });
+      }
+    }
+  });
+
+  it('species 200 and 21 are unknown-content', () => {
     expect(getSpecies(200)).toBeUndefined();
-    expect(getSpecies(13)).toBeUndefined();
-    expect(decodeShareCode(patched(copy, 13, 13))).toEqual({ ok: false, error: 'unknown-content' });
+    expect(getSpecies(21)).toBeUndefined();
+    expect(decodeShareCode(patched(copy, 13, 21))).toEqual({ ok: false, error: 'unknown-content' });
     expect(decodeShareCode(patched(copy, 13, 200))).toEqual({ ok: false, error: 'unknown-content' });
   });
 
@@ -543,6 +559,21 @@ describe('compatibility fixtures', () => {
     }
     const traits = new Set(list.flatMap((f) => f.payload.pet.genes.traits));
     expect(traits.has(21) && traits.has(22)).toBe(true);
+  });
+
+  it('sharecodes.m5.json decodes to its payloads', () => {
+    const list = fixturesM5 as { code: string; payload: SharePayload; newSpecies: boolean }[];
+    expect(list.length).toBeGreaterThanOrEqual(5);
+    for (const f of list) {
+      expect(decodeShareCode(f.code)).toEqual({ ok: true, payload: f.payload });
+      expect(encodeShareCode(f.payload)).toBe(f.code);
+      const species = [f.payload.pet.genes.speciesId, ...f.payload.pet.lineage.map((p) => p.speciesId)];
+      expect(f.newSpecies, f.code).toBe(species.some((id) => id > 6));
+    }
+    // A real hybrid, a hybrid's child, and a blended child of two old species.
+    expect(list.some((f) => f.payload.pet.genes.speciesId >= 13 && f.payload.pet.genes.speciesId <= 20)).toBe(true);
+    expect(list.some((f) => f.payload.pet.genes.speciesId <= 6 && f.payload.pet.lineage.some((p) => p.speciesId >= 13))).toBe(true);
+    expect(list.some((f) => !f.newSpecies && f.payload.pet.lineage.length === 2)).toBe(true);
   });
 
   it('an aloof adult round-trips', () => {

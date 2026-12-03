@@ -37,7 +37,7 @@ export function coopCount(coop: CoopState): number {
 }
 
 const hasRoom = (coop: CoopState): boolean => coopCount(coop) < TUNING.coopSlots;
-const incubatingCount = (eggs: Egg[]): number => eggs.filter((e) => e.incubating).length;
+export const incubatingCount = (eggs: Egg[]): number => eggs.filter((e) => e.incubating).length;
 
 /** Add or update one registry entry. A known entry keeps its parents unless new ones are given. */
 function registerRef(registry: Record<string, RegistryEntry>, ref: ParentRef, parents: string[]): Record<string, RegistryEntry> {
@@ -46,10 +46,10 @@ function registerRef(registry: Record<string, RegistryEntry>, ref: ParentRef, pa
   return { ...registry, [ref.shortId]: { shortId: ref.shortId, name: ref.name, speciesId: ref.speciesId, parents: keep } };
 }
 
-const refOf = (pet: Pet): ParentRef => ({ shortId: shortIdOf(pet.id), speciesId: pet.genes.speciesId, name: pet.name });
+export const refOf = (pet: Pet): ParentRef => ({ shortId: shortIdOf(pet.id), speciesId: pet.genes.speciesId, name: pet.name });
 
 /** Register a pet and its lineage parents. */
-function registerPet(registry: Record<string, RegistryEntry>, pet: Pet): Record<string, RegistryEntry> {
+export function registerPet(registry: Record<string, RegistryEntry>, pet: Pet): Record<string, RegistryEntry> {
   let next = registry;
   for (const parent of pet.lineage) next = registerRef(next, parent, []);
   return registerRef(next, refOf(pet), pet.lineage.map((p) => p.shortId));

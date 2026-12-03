@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sfx } from './sfx';
 import type { SfxName } from './sfx';
 
-const ALL: SfxName[] = ['tap', 'grow', 'feed', 'love', 'yuck', 'hatch', 'play', 'sleep', 'error', 'clash', 'whoosh', 'cheer', 'depart', 'return', 'catch', 'jump', 'bump', 'flip', 'win'];
+const ALL: SfxName[] = ['tap', 'grow', 'feed', 'love', 'yuck', 'hatch', 'play', 'sleep', 'error', 'clash', 'whoosh', 'cheer', 'depart', 'return', 'catch', 'jump', 'bump', 'flip', 'win', 'combine'];
 
 function fakeAudio() {
   const node = () => ({
@@ -68,5 +68,19 @@ describe('sfx', () => {
       expect(() => fresh.play(name), name).not.toThrow();
       expect(oscillators.length, name).toBeGreaterThan(before);
     }
+  });
+
+  it('combine plays E5, G5 then C6, muted and unmuted, without throwing', async () => {
+    const { ctor, oscillators } = fakeAudio();
+    vi.stubGlobal('AudioContext', ctor);
+    vi.resetModules();
+    const { sfx: fresh } = await import('./sfx');
+    fresh.setMuted(true);
+    expect(() => fresh.play('combine')).not.toThrow();
+    expect(oscillators).toHaveLength(0);
+    fresh.setMuted(false);
+    expect(() => fresh.play('combine')).not.toThrow();
+    expect(oscillators.map((o) => o.frequency.setValueAtTime.mock.calls[0]![0])).toEqual([659, 784, 1047]);
+    expect(oscillators.every((o) => o.type === 'square')).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BASIC_FOOD_ID, FOODS, SPECIES, TRAITS, getSpecies } from '../data';
 import { rollChild, rollPet, shortIdOf } from './generate';
+import { hash32 } from './hash';
 import { sanitizeName } from './names';
 import type { Egg, Origin, ParentRef } from './types';
 
@@ -109,6 +110,29 @@ describe('rollChild', () => {
     expect(child.seed).toBe(99);
     expect(child.bornAt).toBe(42);
     expect(child.genes.speciesId).toBe(1);
+  });
+
+  // FNV-1a of the whole child Pet JSON, taken from the M4 rollChild before M5 touched it (PF6).
+  const ONE_PARENT_SNAPSHOT = [
+    0x6f727116, 0x598bcd8a, 0x7ce150dd, 0x6b40b472, 0x9481dc6b, 0x78421e83, 0x7ecc0098, 0x8a0e2b31, 0x3a737e9b, 0xe9419081,
+    0x3678b80d, 0x7ae44173, 0xdf3cc549, 0xd7c84ce1, 0xd0a8d8c2, 0x60389540, 0xc7f5d03a, 0x1d35a21e, 0x1358b080, 0x0bd67a3e,
+    0x66b54864, 0x8126d4d6, 0x5768a248, 0x6a4ec8d4, 0x9616d6db, 0x012a1766, 0x0b23621b, 0x59decee6, 0x8f20e564, 0x6348cd29,
+    0x41d7b0a2, 0x2a2f1d96, 0x01d84648, 0xba84a0da, 0x7e8c6297, 0xcb02322c, 0xe14eace4, 0xf3bf70c1, 0x319cfe27, 0x52b07bfd,
+    0x7337cc2f, 0x8b7573b8, 0xf2fa77ce, 0xd18d4efe, 0xd70ae55c, 0x8ded2a5d, 0xcf06e1cc, 0x92ecd252, 0x248b032d, 0x01fad859,
+  ];
+
+  function oneParentEgg(i: number): Egg {
+    const speciesId = ((i - 1) % 12) + 1;
+    const parent = rollPet({ id: 'p' + i, speciesId, seed: 9000 + i, now: 1, origin });
+    const ref: ParentRef = { shortId: shortIdOf(parent.id), speciesId, name: parent.name };
+    return { id: 'e' + i, speciesId, parents: [{ genes: parent.genes, ref }], hatchSeed: i * 7919, origin, incubating: false, arrivedAt: 0 };
+  }
+
+  it('rollChild with one parent is unchanged', () => {
+    for (let i = 1; i <= 50; i++) {
+      const child = rollChild({ id: 'kid' + i, egg: oneParentEgg(i), now: 500 + i });
+      expect([i, hash32(JSON.stringify(child))]).toEqual([i, ONE_PARENT_SNAPSHOT[i - 1]]);
+    }
   });
 
   it('parentless egg rolls like a fresh pet of the egg species', () => {

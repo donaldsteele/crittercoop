@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../tests/fixtures/sharecodes.v1.json';
 import { TRAITS, getSpecies } from '../data';
+import { rollPet } from './generate';
 import { crc16, fromBase64Url, toBase64Url } from './bytes';
 import { NAME_CHARSET } from './names';
 import {
@@ -276,8 +277,24 @@ describe('share code v1', () => {
     ).toThrow();
   });
 
-  it('species 200 is unknown-content', () => {
+  it('new species round-trip', () => {
+    for (let speciesId = 7; speciesId <= 12; speciesId++) {
+      const rolled = rollPet({
+        id: '0123456789ab', speciesId, seed: 4242 + speciesId, now: EPOCH + 5 * MIN,
+        origin: { coopId: 'aaaaaaaa', coopName: 'Old Coop', how: 'hatched' },
+      });
+      const asCopy: SharePayload = { kind: 'copy', pet: rolled, senderCoopId: 'c0ffee00', senderCoopName: 'Moon barn' };
+      const asEgg: SharePayload = { kind: 'egg', pet: rolled, senderCoopId: 'c0ffee00', senderCoopName: 'Moon barn', eggId: 'fedcba987654' };
+      for (const p of [asCopy, asEgg]) {
+        expect(decodeShareCode(encodeShareCode(p)), `species ${speciesId} ${p.kind}`).toEqual({ ok: true, payload: expected(p) });
+      }
+    }
+  });
+
+  it('species 200 and 13 are unknown-content', () => {
     expect(getSpecies(200)).toBeUndefined();
+    expect(getSpecies(13)).toBeUndefined();
+    expect(decodeShareCode(patched(copy, 13, 13))).toEqual({ ok: false, error: 'unknown-content' });
     expect(decodeShareCode(patched(copy, 13, 200))).toEqual({ ok: false, error: 'unknown-content' });
   });
 

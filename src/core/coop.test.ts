@@ -1,0 +1,333 @@
+import { describe, expect, it } from 'vitest';
+import { BASIC_FOOD_ID, FOODS, TUNING } from '../data';
+import {
+  adopt, carePet, coopCount, dayIndex, feedPet, makeShare, movePet, newCoop, renameCoop, renamePet, tick,
+} from './coop';
+import { testEnv } from './env';
+import { shortIdOf } from './generate';
+import { decodeShareCode } from './sharecode';
+import type { SharePayload, ShareKind } from './sharecode';
+import type { CoopState, OpResult, PetId } from './types';
+
+const T0 = Date.UTC(2026, 11, 2, 10, 0, 0);
+const MIN = 60_000;
+const DAY = 86_400_000;
+const SPECIALS = FOODS.filter((f) => !f.basic);
+
+function ok<T>(r: OpResult<T>): CoopState {
+  if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
+  return r.coop;
+}
+
+/** A coop whose starter egg has hatched; returns the coop, its env and the hatchling's id. */
+function hatchedCoop(seed: number, name = 'Coop') {
+  const env = testEnv(T0, seed);
+  const start = ok(newCoop(name, env));
+  env.advance(TUNING.hatchMs);
+  const { coop } = tick(start, env);
+  const petId = Object.keys(coop.pets)[0]!;
+  return { coop, env, petId };
+}
+
+/** A decoded share payload for a freshly hatched pet from another coop. */
+function donor(seed: number, kind: ShareKind): SharePayload {
+  const d = hatchedCoop(seed, `Donor ${seed}`);
+  const { code } = makeShare(d.coop, d.petId, kind, d.env);
+  const r = decodeShareCode(code);
+  if (!r.ok) throw new Error(r.error);
+  return r.payload;
+}
+
+describe('newCoop', () => {
+  it('newCoop gives an incubating starter egg and 2 of each special food', () => {
+    const env = testEnv(T0, 1);
+    const coop = ok(newCoop('  My Coop ', env));
+    expect(coop.coopName).toBe('My Coop');
+    expect(coop.coopId).toMatch(/^[0-9a-f]{8}$/);
+    expect(coop.eggs).toHaveLength(1);
+    const egg = coop.eggs[0]!;
+    expect(egg.incubating).toBe(true);
+    expect(egg.hatchAt).toBe(T0 + TUNING.hatchMs);
+    expect(egg.parents).toEqual([]);
+    expect(egg.origin).toEqual({ coopId: coop.coopId, coopName: 'My Coop', how: 'hatched' });
+    expect(Object.keys(coop.pets)).toHaveLength(0);
+    for (const f of SPECIALS) expect(coop.inventory[f.id]).toBe(2);
+    expect(coop.inventory[BASIC_FOOD_ID]).toBeUndefined();
+    expect(coop.lastTreatDay).toBe(dayIndex(T0));
+  });
+
+  it("'🦊' is bad-name", () => {
+    expect(newCoop('🦊', testEnv(T0, 1))).toEqual({ ok: false, error: 'bad-name' });
+  });
+});
+
+describe('tick', () => {
+  it('tick hatches the egg after 10 minutes into the coop', () => {
+    const env = testEnv(T0, 2);
+    const start = ok(newCoop('Coop', env));
+    env.advance(TUNING.hatchMs - 1);
+    expect(tick(start, env).coop.eggs).toHaveLength(1);
+    env.advance(1);
+    const { coop, events } = tick(start, env);
+    expect(coop.eggs).toHaveLength(0);
+    const entries = Object.values(coop.pets);
+    expect(entries).toHaveLength(1);
+    const { pet, life } = entries[0]!;
+    expect(pet.lineage).toEqual([]);
+    expect(pet.origin.how).toBe('hatched');
+    expect(pet.genes.speciesId).toBe(start.eggs[0]!.speciesId);
+    expect(life.place).toBe('coop');
+    expect(life.needs).toEqual({ hunger: 100, fun: 100, energy: 100 });
+    expect(events).toEqual([{ type: 'hatched', petId: pet.id, place: 'coop' }]);
+    expect(coop.registry[shortIdOf(pet.id)]).toEqual({
+      shortId: shortIdOf(pet.id), name: pet.name, speciesId: pet.genes.speciesId, parents: [],
+    });
+    expect(start.eggs).toHaveLength(1); // input untouched
+  });
+
+  it('a fifth hatchling goes to the meadow', () => {
+    const env = testEnv(T0, 3);
+    let coop = ok(newCoop('Coop', env));
+    for (let i = 0; i < 4; i++) coop = ok(adopt(coop, donor(100 + i, 'copy'), env));
+    expect(coopCount(coop)).toBe(4);
+    env.advance(TUNING.hatchMs);
+    const r = tick(coop, env);
+    expect(r.events).toHaveLength(1);
+    expect(r.events[0]).toMatchObject({ type: 'hatched', place: 'meadow' });
+    expect(coopCount(r.coop)).toBe(4);
+    expect(Object.keys(r.coop.pets)).toHaveLength(5);
+  });
+
+  it('the daily treat arrives once per UTC day', () => {
+    const { coop, env } = hatchedCoop(4);
+    const before = Object.values(coop.inventory).reduce((a, b) => a + b, 0);
+    expect(tick(coop, env).events).toEqual([]);
+    const toMidnight = (dayIndex(env.now()) + 1) * DAY - env.now();
+    env.advance(toMidnight);
+    const first = tick(coop, env);
+    expect(first.events).toHaveLength(1);
+    const treat = first.events[0]!;
+    if (treat.type !== 'treat') throw new Error('expected treat');
+    expect(SPECIALS.map((f) => f.id)).toContain(treat.foodId);
+    expect(first.coop.inventory[treat.foodId]).toBe(coop.inventory[treat.foodId]! + 1);
+    expect(Object.values(first.coop.inventory).reduce((a, b) => a + b, 0)).toBe(before + 1);
+    expect(first.coop.lastTreatDay).toBe(dayIndex(env.now()));
+    env.advance(DAY - 1);
+    expect(tick(first.coop, env).events).toEqual([]);
+    env.advance(1);
+    expect(tick(first.coop, env).events.map((e) => e.type)).toEqual(['treat']);
+  });
+});
+
+describe('movePet', () => {
+  it('movePet to a full coop is coop-full; meadow to coop works once a slot frees', () => {
+    const env = testEnv(T0, 5);
+    let coop = ok(newCoop('Coop', env));
+    const ids: PetId[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = adopt(coop, donor(200 + i, 'copy'), env);
+      if (!r.ok) throw new Error(r.error);
+      coop = r.coop;
+      ids.push(r.petId!);
+      expect(r.placed).toBe(i < 4 ? 'coop' : 'meadow');
+    }
+    const meadowPet = ids[4]!;
+    expect(movePet(coop, meadowPet, 'coop', env)).toEqual({ ok: false, error: 'coop-full' });
+    expect(movePet(coop, 'nope', 'coop', env)).toEqual({ ok: false, error: 'no-pet' });
+    coop = ok(movePet(coop, ids[0]!, 'meadow', env));
+    expect(coop.pets[ids[0]!]!.life.place).toBe('meadow');
+    coop = ok(movePet(coop, meadowPet, 'coop', env));
+    expect(coop.pets[meadowPet]!.life.place).toBe('coop');
+    expect(coopCount(coop)).toBe(4);
+  });
+});
+
+describe('adopt', () => {
+  it('adopting a copy places it in the coop', () => {
+    const { coop, env, petId } = hatchedCoop(6);
+    const p = donor(300, 'copy');
+    const r = adopt(coop, p, env);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.placed).toBe('coop');
+    expect(r.petId).toBe(p.pet.id);
+    const entry = r.coop.pets[p.pet.id]!;
+    expect(entry.pet.origin.how).toBe('copy');
+    expect(entry.life).toEqual({
+      needs: { hunger: TUNING.adoptedNeeds, fun: TUNING.adoptedNeeds, energy: TUNING.adoptedNeeds },
+      place: 'coop', updatedAt: env.now(), lastCareAt: env.now(), sleeping: false,
+    });
+    expect(r.coop.registry[shortIdOf(p.pet.id)]!.name).toBe(p.pet.name);
+    expect(adopt(r.coop, p, env)).toEqual({ ok: false, error: 'already-have' });
+
+    const mine = makeShare(coop, petId, 'copy', env).code;
+    const own = decodeShareCode(mine);
+    if (!own.ok) throw new Error(own.error);
+    const otherId = { ...own.payload, pet: { ...own.payload.pet, id: 'aaaaaaaaaaaa' } };
+    expect(adopt(coop, otherId, env)).toEqual({ ok: false, error: 'already-have' });
+  });
+
+  it('two coops adopting one egg code hatch different pets of the same species', () => {
+    const p = donor(400, 'egg');
+    const a = hatchedCoop(7, 'Alpha');
+    const b = hatchedCoop(8, 'Beta');
+    const ra = adopt(a.coop, p, a.env);
+    const rb = adopt(b.coop, p, b.env);
+    if (!ra.ok || !rb.ok) throw new Error('adopt failed');
+    expect(ra.placed).toBe('incubator');
+    expect(ra.eggId).toBe(p.eggId);
+    expect(ra.coop.adoptedEggIds).toEqual([p.eggId]);
+    expect(adopt(ra.coop, p, a.env)).toEqual({ ok: false, error: 'already-adopted' });
+
+    a.env.advance(TUNING.hatchMs);
+    b.env.advance(TUNING.hatchMs);
+    const ha = tick(ra.coop, a.env);
+    const hb = tick(rb.coop, b.env);
+    const ea = ha.events[0];
+    const eb = hb.events[0];
+    if (ea?.type !== 'hatched' || eb?.type !== 'hatched') throw new Error('expected hatch');
+    const pa = ha.coop.pets[ea.petId]!.pet;
+    const pb = hb.coop.pets[eb.petId]!.pet;
+    expect(pa.genes.speciesId).toBe(p.pet.genes.speciesId);
+    expect(pb.genes.speciesId).toBe(p.pet.genes.speciesId);
+    expect(pa.seed).not.toBe(pb.seed);
+    expect(pa.genes).not.toEqual(pb.genes);
+    expect(pa.origin).toEqual({ coopId: p.senderCoopId, coopName: p.senderCoopName, how: 'egg' });
+    expect(pa.lineage).toEqual([{ shortId: shortIdOf(p.pet.id), speciesId: p.pet.genes.speciesId, name: p.pet.name }]);
+  });
+
+  it('your own egg gives own-egg', () => {
+    const { coop, env, petId } = hatchedCoop(9);
+    const r = decodeShareCode(makeShare(coop, petId, 'egg', env).code);
+    if (!r.ok) throw new Error(r.error);
+    expect(adopt(coop, r.payload, env)).toEqual({ ok: false, error: 'own-egg' });
+  });
+
+  it('a third egg waits in the basket and starts when the incubator frees', () => {
+    const env = testEnv(T0, 10);
+    let coop = ok(newCoop('Coop', env)); // starter egg incubating
+    env.advance(MIN);
+    const r1 = adopt(coop, donor(500, 'egg'), env);
+    if (!r1.ok) throw new Error(r1.error);
+    expect(r1.placed).toBe('incubator');
+    const r2 = adopt(r1.coop, donor(501, 'egg'), env);
+    if (!r2.ok) throw new Error(r2.error);
+    expect(r2.placed).toBe('basket');
+    coop = r2.coop;
+    const waiting = coop.eggs.find((e) => e.id === r2.eggId)!;
+    expect(waiting.incubating).toBe(false);
+    expect(waiting.hatchAt).toBeUndefined();
+
+    env.advance(TUNING.hatchMs - MIN); // starter is ready, the first adopted egg is not
+    const t = tick(coop, env);
+    expect(t.events).toHaveLength(1);
+    const started = t.coop.eggs.find((e) => e.id === r2.eggId)!;
+    expect(started.incubating).toBe(true);
+    expect(started.hatchAt).toBe(env.now() + TUNING.hatchMs);
+    expect(t.coop.eggs.filter((e) => e.incubating)).toHaveLength(2);
+  });
+
+  it('the registry records the egg parent\'s name and species', () => {
+    const p = donor(600, 'egg');
+    const { coop, env } = hatchedCoop(11);
+    const r = ok(adopt(coop, p, env));
+    expect(r.registry[shortIdOf(p.pet.id)]).toEqual({
+      shortId: shortIdOf(p.pet.id), name: p.pet.name, speciesId: p.pet.genes.speciesId, parents: [],
+    });
+    env.advance(TUNING.hatchMs);
+    const { coop: after, events } = tick(r, env);
+    const e = events[0];
+    if (e?.type !== 'hatched') throw new Error('expected hatch');
+    expect(after.registry[shortIdOf(e.petId)]!.parents).toEqual([shortIdOf(p.pet.id)]);
+  });
+});
+
+describe('feedPet and carePet', () => {
+  it("feeding a special uses one; at zero it's no-food; chow is unlimited", () => {
+    let { coop, env, petId } = hatchedCoop(12);
+    const genes = coop.pets[petId]!.pet.genes;
+    const food = SPECIALS.find((f) => f.id !== genes.hatedFood)!;
+    for (let i = 0; i < 2; i++) {
+      env.advance(10 * 3_600_000); // get hungry
+      const r = feedPet(coop, petId, food.id, env);
+      if (!r.ok) throw new Error(r.error);
+      expect(['yum', 'love']).toContain(r.reaction);
+      coop = r.coop;
+      expect(coop.inventory[food.id]).toBe(1 - i);
+    }
+    env.advance(10 * 3_600_000);
+    expect(feedPet(coop, petId, food.id, env)).toEqual({ ok: false, error: 'no-food' });
+    for (let i = 0; i < 3; i++) {
+      env.advance(10 * 3_600_000);
+      const r = feedPet(coop, petId, BASIC_FOOD_ID, env);
+      if (!r.ok) throw new Error(r.error);
+      expect(r.reaction).toBe('yum');
+      coop = r.coop;
+    }
+    expect(feedPet(coop, 'nope', BASIC_FOOD_ID, env)).toEqual({ ok: false, error: 'no-pet' });
+  });
+
+  it('a hated special is not used up', () => {
+    const { coop, env, petId } = hatchedCoop(13);
+    const hated = coop.pets[petId]!.pet.genes.hatedFood;
+    env.advance(10 * 3_600_000);
+    const r = feedPet(coop, petId, hated, env);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.reaction).toBe('yuck');
+    expect(r.coop.inventory[hated]).toBe(2);
+  });
+
+  it('care works in the coop and is in-meadow in the meadow', () => {
+    const { coop, env, petId } = hatchedCoop(14);
+    env.advance(3_600_000);
+    const r = carePet(coop, petId, 'pat', env);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.reaction).toBe('happy');
+    const rest = carePet(r.coop, petId, 'rest', env);
+    if (!rest.ok) throw new Error(rest.error);
+    expect(rest.coop.pets[petId]!.life.sleeping).toBe(true);
+    const moved = ok(movePet(coop, petId, 'meadow', env));
+    expect(carePet(moved, petId, 'ball', env)).toEqual({ ok: false, error: 'in-meadow' });
+    expect(feedPet(moved, petId, BASIC_FOOD_ID, env)).toEqual({ ok: false, error: 'in-meadow' });
+    expect(carePet(coop, 'nope', 'pat', env)).toEqual({ ok: false, error: 'no-pet' });
+  });
+});
+
+describe('makeShare', () => {
+  it('makeShare codes decode back', () => {
+    const { coop, env, petId } = hatchedCoop(15, 'Sharer');
+    env.advance(3_600_000);
+    const copy = makeShare(coop, petId, 'copy', env);
+    expect(copy.coop.pets[petId]!.life.updatedAt).toBe(env.now());
+    const c = decodeShareCode(copy.code);
+    if (!c.ok) throw new Error(c.error);
+    expect(c.payload.kind).toBe('copy');
+    expect(c.payload.pet.id).toBe(petId);
+    expect(c.payload.senderCoopId).toBe(coop.coopId);
+    expect(c.payload.senderCoopName).toBe('Sharer');
+
+    const egg = decodeShareCode(makeShare(coop, petId, 'egg', env).code);
+    if (!egg.ok) throw new Error(egg.error);
+    expect(egg.payload.kind).toBe('egg');
+    expect(egg.payload.eggId).toMatch(/^[0-9a-f]{12}$/);
+  });
+});
+
+describe('renaming and days', () => {
+  it('renamePet and renameCoop sanitise, and empty is bad-name', () => {
+    const { coop, petId } = hatchedCoop(16);
+    const r = ok(renamePet(coop, petId, ' Bérry! '));
+    expect(r.pets[petId]!.pet.name).toBe('Berry');
+    expect(r.registry[shortIdOf(petId)]!.name).toBe('Berry');
+    expect(renamePet(coop, petId, '!!')).toEqual({ ok: false, error: 'bad-name' });
+    expect(renamePet(coop, 'nope', 'Bo')).toEqual({ ok: false, error: 'no-pet' });
+    expect(ok(renameCoop(coop, 'New Name')).coopName).toBe('New Name');
+    expect(renameCoop(coop, '🦊')).toEqual({ ok: false, error: 'bad-name' });
+    expect(coop.pets[petId]!.pet.name).not.toBe('Berry');
+  });
+
+  it('dayIndex counts UTC days', () => {
+    expect(dayIndex(0)).toBe(0);
+    expect(dayIndex(DAY - 1)).toBe(0);
+    expect(dayIndex(DAY)).toBe(1);
+  });
+});

@@ -1,9 +1,10 @@
+import type { StatKey } from '../data/stories';
 export type PetId = string;
 export type CoopId = string;
 export type EggId = string;
 export type Stage = 'baby' | 'adult';
 export type Size = 'small' | 'normal' | 'chonky';
-export interface Stats { brawn: number; speed: number; wits: number; charm: number } // 0..100
+export type Stats = Record<StatKey, number>; // 0..100
 export interface Genes {
   speciesId: number; formId: number; patternId: number; size: Size;
   traits: [number, number]; favFood: number; hatedFood: number; favGame: number;

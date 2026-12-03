@@ -34,6 +34,10 @@ test('the app works with the network off after the first load', async ({ browser
   await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible();
   await expect(page.getByTestId('share-link')).toContainText('/#/adopt/');
 
+  // Settings confirms the app is set up for offline play.
+  await page.goto('/#/settings');
+  await expect(page.getByText('Ready for offline play')).toBeVisible();
+
   // The pixel font and sprites came from the cache.
   expect(await page.evaluate(() => document.fonts.check('16px "Pixelify Sans"'))).toBe(true);
   expect(failed).toEqual([]);

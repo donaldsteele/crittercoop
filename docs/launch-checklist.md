@@ -33,6 +33,7 @@ Record the result next to each line (date, device, OS/browser version, pass/fail
 - [ ] Android Chrome: Install, open, create a coop, hatch.
 - [ ] In-app scan of a QR shown on the other phone's screen, then adopt.
 - [ ] iPhone Camera app scanning a QR: the Safari home-screen panel appears, Copy link, paste in the installed app, adopt.
+- [ ] Open the installed app once while online, then check Settings says **Ready for offline play**.
 - [ ] Airplane mode, reopen: the coop loads.
 
 ## Notes

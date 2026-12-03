@@ -1,9 +1,10 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { renameCoop } from '../../core/coop';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { CoopState } from '../../core/types';
 import { installPrompt, isIosSafari, isStandalone } from '../../platform/install';
+import { offlineReady } from '../../platform/offline';
 import { backupFileName, exportBackup, parseBackup } from '../../store/backup';
 import type { SaveFile } from '../../store/save';
 import { downloadFile } from '../download';
@@ -213,6 +214,20 @@ function Install() {
   );
 }
 
+/** Whether the app is set up to work with the network off. Nothing shows until the check is done. */
+function OfflineStatus() {
+  const [ready, setReady] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void offlineReady().then((r) => live && setReady(r));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (ready === null) return null;
+  return <p class="hint">{ready ? 'Ready for offline play' : 'Connect once to finish setting up offline play.'}</p>;
+}
+
 export function SettingsScreen({ c }: { c: CoopState }) {
   return (
     <main class="screen">
@@ -227,6 +242,7 @@ export function SettingsScreen({ c }: { c: CoopState }) {
       <Backup c={c} />
       <Restore />
       <Install />
+      <OfflineStatus />
       <p class="hint">
         {STORAGE_TEXT[storage.value]} · Version {__APP_VERSION__}
       </p>

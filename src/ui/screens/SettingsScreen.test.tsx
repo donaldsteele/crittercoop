@@ -244,3 +244,31 @@ describe('backup nudge', () => {
     expect(screen.getByText(/back up/i)).toBeTruthy();
   });
 });
+
+describe('offline status', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+  });
+
+  it('says Ready for offline play once the service worker controls the page and the app is cached', async () => {
+    await setup();
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: {} } });
+    vi.stubGlobal('caches', {
+      keys: async () => ['workbox-precache-v2-http://localhost/'],
+      open: async () => ({ keys: async () => ['/index.html', '/assets/app.js'] }),
+    });
+    navigate('#/settings');
+    render(<App />);
+    expect(await screen.findByText('Ready for offline play')).toBeTruthy();
+  });
+
+  it('asks to connect once when the app is not cached yet', async () => {
+    await setup();
+    navigate('#/settings');
+    render(<App />);
+    expect(await screen.findByText('Connect once to finish setting up offline play.')).toBeTruthy();
+    expect(screen.queryByText('Ready for offline play')).toBeNull();
+  });
+});
+

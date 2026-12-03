@@ -4,6 +4,7 @@ import { clear } from 'idb-keyval';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
 import type { CoopState } from '../../core/types';
+import { sfx } from '../../audio/sfx';
 import { GAMES, GAME_INFO, TUNING, gameKeyOf } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
@@ -143,7 +144,9 @@ describe('PlayScreen', () => {
   });
 
   it('Match can be played to the end', async () => {
-    const { id } = await openPlay();
+    const { env, id } = await openPlay();
+    env.advance(2 * 3_600_000); // Fun has room to rise, so the Fun line shows
+    await runTick();
     const wits = coop.value!.pets[id]!.pet.stats.wits;
     startMatch();
     playMatchToTheEnd();
@@ -284,5 +287,134 @@ describe('GameShell (with Match)', () => {
     expect(document.activeElement).toBe(cards()[3]);
     expect(cards().filter((c) => c.tabIndex === 0)).toEqual([cards()[3]]);
     expect(labelOf(3)).toBe('Card 4, face down');
+  });
+});
+
+describe('accessibility, sounds and leaving mid-game', () => {
+  const matchLive = (): string => screen.getByTestId('match-live').textContent!;
+
+  it('the live region says each face, Match! or No match, and when missed cards turn back', async () => {
+    await openPlay();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    startMatch();
+    expect(screen.getByTestId('match-live').getAttribute('role')).toBe('status');
+    expect(matchLive()).toBe('');
+    // Turn pairs (0,1), (2,3)… until one misses; check the words at every step.
+    let missed: [number, number] | null = null;
+    for (let i = 0; i < 12 && !missed; i += 2) {
+      fireEvent.click(cards()[i]!);
+      const a = labelOf(i).split(', ')[1]!;
+      expect(matchLive()).toBe(`Card ${i + 1}, ${a}`);
+      fireEvent.click(cards()[i + 1]!);
+      const b = labelOf(i + 1).split(', ')[1]!;
+      if (a === b) {
+        expect(matchLive()).toBe(`Card ${i + 2}, ${b}. Match!`);
+      } else {
+        expect(matchLive()).toBe(`Card ${i + 2}, ${b}. No match.`);
+        missed = [i, i + 1];
+      }
+    }
+    expect(missed).not.toBeNull();
+    const [m1, m2] = missed!;
+    frames(1_000);
+    expect(matchLive()).toBe(`Cards ${m1 + 1} and ${m2 + 1} turned back.`);
+    expect(labelOf(m1)).toBe(`Card ${m1 + 1}, face down`);
+  });
+
+  it('turning a third card says the missed pair turned back, then its face', async () => {
+    await openPlay();
+    startMatch();
+    let i = 0;
+    for (; i < 12; i += 2) {
+      fireEvent.click(cards()[i]!);
+      fireEvent.click(cards()[i + 1]!);
+      if (matchLive().endsWith('No match.')) break;
+    }
+    const next = (i + 2) % 12;
+    fireEvent.click(cards()[next]!);
+    const face = labelOf(next).split(', ')[1]!;
+    expect(matchLive()).toBe(`Cards ${i + 1} and ${i + 2} turned back. Card ${next + 1}, ${face}`);
+  });
+
+  it('matched cards are aria-disabled', async () => {
+    await openPlay();
+    startMatch();
+    fireEvent.click(cards()[0]!);
+    const face = labelOf(0).split(', ')[1]!;
+    for (let k = 1; k < 12; k++) {
+      fireEvent.click(cards()[k]!);
+      if (labelOf(0).endsWith(', matched')) break;
+      fireEvent.click(cards()[0]!);
+    }
+    expect(labelOf(0)).toBe(`Card 1, ${face}, matched`);
+    expect(cards().filter((c) => c.getAttribute('aria-disabled') === 'true')).toHaveLength(2);
+    expect(cards()[0]!.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('a full game plays win exactly once', async () => {
+    const play = vi.spyOn(sfx, 'play');
+    await openPlay();
+    startMatch();
+    playMatchToTheEnd();
+    expect(await screen.findByText(/^Score: \d+$/)).toBeTruthy();
+    expect(play.mock.calls.filter(([name]) => name === 'win')).toHaveLength(1);
+  });
+
+  it('the result lines are announced and describe Done', async () => {
+    await openPlay();
+    startMatch();
+    playMatchToTheEnd();
+    const list = screen.getByRole('list', { name: 'Match results' });
+    const region = list.closest('[role="status"]')!;
+    expect(region).not.toBeNull();
+    await within(list).findByText(/^Score: \d+$/);
+    expect(within(region as HTMLElement).getByText(/^Wits \+\d$/)).toBeTruthy();
+    const done = screen.getByRole('button', { name: 'Done' });
+    const described = document.getElementById(done.getAttribute('aria-describedby')!)!;
+    expect(described.textContent).toMatch(/Score: \d+/);
+    expect(described.textContent).toMatch(/Wits \+\d/);
+  });
+
+  it('Paused and the gave-up banner use one live region that stays mounted', async () => {
+    const { pet } = await openPlay();
+    forced.giveUp = 1_000;
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    startMatch();
+    const live = screen.getByTestId('game-live');
+    expect(live.getAttribute('role')).toBe('status');
+    expect(live.textContent).toBe('');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('game-live')).toBe(live);
+    expect(live.textContent).toBe('Paused');
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(live.textContent).toBe('');
+    frames(1_100);
+    expect(screen.getByTestId('game-live')).toBe(live);
+    expect(live.textContent).toBe(`${pet.name} got bored and flopped down.`);
+  });
+
+  it('Quit from the paused panel applies nothing', async () => {
+    await openPlay();
+    await runTick();
+    const before = await savedCoop();
+    startMatch();
+    fireEvent.click(cards()[0]!);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+    expect(screen.getByRole('heading', { name: /^What should/ })).toBeTruthy();
+    expect(await savedCoop()).toEqual(before);
+  });
+
+  it('navigating away mid-game applies nothing', async () => {
+    const { id } = await openPlay();
+    await runTick();
+    const before = await savedCoop();
+    startMatch();
+    fireEvent.click(cards()[0]!);
+    fireEvent.click(cards()[1]!);
+    act(() => navigate(`#/pet/${id}`));
+    expect(await screen.findByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Card / })).toBeNull();
+    expect(await savedCoop()).toEqual(before);
   });
 });

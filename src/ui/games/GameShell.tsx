@@ -65,15 +65,16 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
   );
 
   const start = (): void => {
-    const check = canPlay(latest.current.c, pet.id, now());
+    const { c, entry: fresh } = latest.current; // the pet as it is now, not as this closure saw it
+    const check = canPlay(c, fresh.pet.id, now());
     if (!check.ok) {
       sfx.play('error');
-      setPhase({ name: 'ready', refusal: playRefusalText(pet.name, check.reason) });
+      setPhase({ name: 'ready', refusal: playRefusalText(fresh.pet.name, check.reason) });
       return;
     }
     const { sessionId, seed } = newSession(gameEnv());
     const durationMs = GAME_TUNING[game].durationMs;
-    const next = { sessionId, seed, giveUp: giveUpAt(pet, seed, durationMs), reducedMotion: prefersReducedMotion() };
+    const next = { sessionId, seed, giveUp: giveUpAt(fresh.pet, seed, durationMs), reducedMotion: prefersReducedMotion() };
     current.current = next;
     setSession(next);
     setHud({ score: 0, seconds: durationMs / 1000 });
@@ -87,7 +88,8 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
     const r = await runOp((c, env) => finishGame(c, pet.id, result, env));
     if (!alive.current) return;
     sfx.play(r.ok ? 'win' : 'error');
-    const lines = r.ok ? outcomeLines(pet.name, game, { ...r.outcome, score }) : [finishErrorText(pet.name, r.error)];
+    const petName = latest.current.entry.pet.name;
+    const lines = r.ok ? outcomeLines(petName, game, { ...r.outcome, score }) : [finishErrorText(petName, r.error)];
     // Only while this session's result card is still showing (not after Play again).
     setPhase((ph) => (ph.name === 'result' && current.current === s ? { name: 'result', lines } : ph));
   };
@@ -144,81 +146,88 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
     if (paused) resumeBtn.current?.focus();
   }, [paused]);
 
-  if (phase.name === 'ready') {
-    return (
-      <section class="panel notch game-ready" aria-labelledby="game-ready-head">
-        <h2 id="game-ready-head">{name}</h2>
-        <p>{GAME_INFO[game].blurb}</p>
-        <p class="hint">{CONTROL_HINTS[game]}</p>
-        {phase.refusal && <p role="alert">{phase.refusal}</p>}
-        <div class="actions two">
-          <PixelButton variant="plain" onClick={p.onExit}>
-            Back
-          </PixelButton>
-          <PixelButton ref={startBtn} onClick={start}>
-            Start
-          </PixelButton>
-        </div>
-      </section>
-    );
-  }
-
-  if (phase.name === 'gave-up') {
-    return (
-      <p class="panel notch game-banner" role="status">
-        {gaveUpText(pet.name)}
-      </p>
-    );
-  }
-
-  if (phase.name === 'result') {
-    return (
-      <GameResultCard
-        game={game}
-        lines={phase.lines}
-        onAgain={() => setPhase({ name: 'ready', refusal: null })}
-        onDone={p.onExit}
-      />
-    );
-  }
-
-  const s = session!;
+  const live = phase.name === 'gave-up' ? gaveUpText(pet.name) : paused ? 'Paused' : '';
+  const liveClass = phase.name === 'gave-up' ? ' on banner' : paused ? ' on paused' : '';
   return (
-    <section class="game-play" aria-label={name}>
-      <div class="game-hud panel notch">
-        <span>Score: {hud.score}</span>
-        <span>Time: {hud.seconds}</span>
-        {!paused && (
-          <span class="game-hud-btns">
-            <PixelButton variant="plain" onClick={pause}>
-              Pause
-            </PixelButton>
-            <PixelButton variant="plain" onClick={p.onExit}>
-              Quit
-            </PixelButton>
-          </span>
-        )}
-      </div>
-      {paused && (
-        <div class="panel notch game-paused">
-          <p class="big">Paused</p>
+    <div class="game-shell">
+      {/* One polite live region for the whole game, so "Paused" and the gave-up banner are announced. */}
+      <p class={`game-live${liveClass}`} role="status" aria-live="polite" data-testid="game-live">
+        {live}
+      </p>
+      {body()}
+    </div>
+  );
+
+  function body(): JSX.Element | null {
+    if (phase.name === 'ready') {
+      return (
+        <section class="panel notch game-ready" aria-labelledby="game-ready-head">
+          <h2 id="game-ready-head">{name}</h2>
+          <p>{GAME_INFO[game].blurb}</p>
+          <p class="hint">{CONTROL_HINTS[game]}</p>
+          {phase.refusal && <p role="alert">{phase.refusal}</p>}
           <div class="actions two">
             <PixelButton variant="plain" onClick={p.onExit}>
-              Quit
+              Back
             </PixelButton>
-            <PixelButton ref={resumeBtn} onClick={() => setPhase({ name: 'playing', paused: false })}>
-              Resume
+            <PixelButton ref={startBtn} onClick={start}>
+              Start
             </PixelButton>
           </div>
+        </section>
+      );
+    }
+
+    if (phase.name === 'gave-up') return null;
+
+    if (phase.name === 'result') {
+      return (
+        <GameResultCard
+          game={game}
+          lines={phase.lines}
+          onAgain={() => setPhase({ name: 'ready', refusal: null })}
+          onDone={p.onExit}
+        />
+      );
+    }
+
+    const s = session!;
+    return (
+      <>
+        <div class="game-hud panel notch">
+          <span>Score: {hud.score}</span>
+          <span>Time: {hud.seconds}</span>
+          {!paused && (
+            <span class="game-hud-btns">
+              <PixelButton variant="plain" onClick={pause}>
+                Pause
+              </PixelButton>
+              <PixelButton variant="plain" onClick={p.onExit}>
+                Quit
+              </PixelButton>
+            </span>
+          )}
         </div>
-      )}
-      <div key={s.sessionId} class="game-view" hidden={paused}>
-        {p.view({
-          entry, seed: s.seed, giveUp: s.giveUp, running: !paused, reducedMotion: s.reducedMotion,
-          onScore: (score, seconds) => setHud((h) => (h.score === score && h.seconds === seconds ? h : { score, seconds })),
-          onEnd,
-        })}
-      </div>
-    </section>
-  );
+        {paused && (
+          <div class="panel game-paused">
+            <div class="actions two">
+              <PixelButton variant="plain" onClick={p.onExit}>
+                Quit
+              </PixelButton>
+              <PixelButton ref={resumeBtn} onClick={() => setPhase({ name: 'playing', paused: false })}>
+                Resume
+              </PixelButton>
+            </div>
+          </div>
+        )}
+        <div key={s.sessionId} class="game-view" hidden={paused}>
+          {p.view({
+            entry, seed: s.seed, giveUp: s.giveUp, running: !paused, reducedMotion: s.reducedMotion,
+            onScore: (score, seconds) => setHud((h) => (h.score === score && h.seconds === seconds ? h : { score, seconds })),
+            onEnd,
+          })}
+        </div>
+      </>
+    );
+  }
 }

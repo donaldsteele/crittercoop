@@ -9,15 +9,15 @@ import { GAMES, GAME_INFO, gameKeyOf } from '../../data';
 import type { GameKey } from '../../data';
 import { GAME_SPRITES } from '../../render/gameArt';
 import type { GameSprite } from '../../render/gameArt';
+import { REACTION_SOUNDS } from '../careSounds';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { GameShell } from '../games/GameShell';
 import type { GameViewProps } from '../games/GameShell';
 import { MatchGame } from '../games/MatchGame';
-import { playRefusalText, statName } from '../playText';
+import { gameName, playRefusalText, statName } from '../playText';
 import { navigate } from '../router';
 import { now, runOp } from '../state';
-import { REACTION_SOUNDS } from './PetScreen';
 
 /** The playable games. Snack Catch and Hop are listed but not playable yet. */
 const VIEWS: Partial<Record<GameKey, (v: GameViewProps) => JSX.Element>> = {
@@ -27,7 +27,7 @@ const ICONS: Record<GameKey, GameSprite> = { 'snack-catch': 'berry', hop: 'log',
 
 function GameCard({ game, entry, blocked, onPlay }: { game: GameKey; entry: PetEntry; blocked: boolean; onPlay(): void }) {
   const info = GAME_INFO[game];
-  const name = GAMES.find((g) => g.id === info.id)!.name;
+  const name = gameName(game);
   const favourite = entry.pet.genes.favGame === info.id;
   const playable = VIEWS[game] !== undefined;
   return (

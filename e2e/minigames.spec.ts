@@ -18,6 +18,9 @@ test('Match plays to the end offline with the keyboard', async ({ browser }) => 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Game barn' })).toBeVisible();
 
+  // A few hours pass, so Fun has room to rise and the result shows a Fun line.
+  await page.clock.fastForward('03:00:00');
+
   // 3. From the pet page to the picker, and Match started with Enter (Start has focus).
   await page.locator('.pet-chip', { hasText: name }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();

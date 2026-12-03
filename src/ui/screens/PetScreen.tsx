@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import type { SfxName } from '../../audio/sfx';
-import type { Reaction } from '../../core/care';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
 import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
 import { hash32 } from '../../core/hash';
@@ -26,6 +24,7 @@ import { drawBackdrop } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { TraitCard } from '../components/TraitCard';
+import { REACTION_SOUNDS } from '../careSounds';
 import { exploreRefusalText } from '../questText';
 import { navigate } from '../router';
 import { refusalText } from '../sparText';
@@ -38,10 +37,6 @@ const GROUND_Y = 76;
 const BASE = 3;
 const SPRITE = 16;
 
-/** The sound for each care reaction. */
-export const REACTION_SOUNDS: Record<Reaction, SfxName> = {
-  yum: 'feed', love: 'love', yuck: 'yuck', full: 'error', happy: 'play', sleepy: 'sleep', awake: 'tap', 'too-tired': 'error',
-};
 const SIZE_NAMES = { small: 'Small', normal: 'Normal', chonky: 'Chonky' } as const;
 
 function NameHeader({ entry }: { entry: PetEntry }) {

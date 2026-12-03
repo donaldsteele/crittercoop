@@ -3,7 +3,7 @@ import type { GameKey } from '../../data';
 import { PixelButton } from '../components/PixelButton';
 import { gameName } from '../playText';
 
-/** "<Game> over!", the outcome lines (null while the result is being saved), Play again and Done. */
+/** "<Game> over!", the outcome lines in a polite live region (null while the result is being saved), Play again and Done. */
 export function GameResultCard({ game, lines, onAgain, onDone }: {
   game: GameKey; lines: string[] | null; onAgain(): void; onDone(): void;
 }) {
@@ -13,16 +13,19 @@ export function GameResultCard({ game, lines, onAgain, onDone }: {
   return (
     <section class="panel notch game-result" aria-labelledby="game-result-head">
       <h2 id="game-result-head">{name} over!</h2>
-      <ul class="game-lines" aria-label={`${name} results`} aria-busy={lines === null}>
-        {(lines ?? []).map((l) => (
-          <li key={l}>{l}</li>
-        ))}
-      </ul>
+      {/* Mounted empty so the lines are announced when the save lands; Done is described by them once ready. */}
+      <div role="status" aria-live="polite">
+        <ul id="game-result-lines" class="game-lines" aria-label={`${name} results`} aria-busy={lines === null}>
+          {(lines ?? []).map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      </div>
       <div class="actions two">
         <PixelButton variant="plain" onClick={onAgain}>
           Play again
         </PixelButton>
-        <PixelButton ref={done} onClick={onDone}>
+        <PixelButton ref={done} aria-describedby={lines ? 'game-result-lines' : undefined} onClick={onDone}>
           Done
         </PixelButton>
       </div>

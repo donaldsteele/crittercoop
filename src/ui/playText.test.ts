@@ -70,8 +70,12 @@ describe('outcomeLines', () => {
   });
 
   it('rounds the Fun gained, which can be fractional', () => {
-    expect(outcomeLines('Pip', 'match', outcome({ fun: 0.0033 }))[2]).toBe('Fun +0');
     expect(outcomeLines('Pip', 'match', outcome({ fun: 24.6 }))[2]).toBe('Fun +25');
+  });
+
+  it('drops the Fun line when the rounded Fun gained is 0', () => {
+    expect(outcomeLines('Pip', 'match', outcome({ fun: 0.0033 }))).toEqual(['Score: 64', 'Wits +3']);
+    expect(outcomeLines('Pip', 'match', outcome({ fun: 0, favourite: true }))).toEqual(['Score: 64', 'Wits +3', 'Pip loves Match!']);
   });
 
   it('puts the gave-up line first', () => {

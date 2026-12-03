@@ -13,6 +13,7 @@ const ROWS = MATCH_RULES.rows;
 const DURATION = GAME_TUNING.match.durationMs;
 const BACK_CELL = GAME_SPRITES.indexOf('card');
 
+const turnedBack = (up: readonly number[]): string => `Cards ${up[0]! + 1} and ${up[1]! + 1} turned back`;
 const secondsLeft = (s: MatchState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 
 /** Where an arrow key moves focus from card `i`, wrapping within the row and the column. */
@@ -34,6 +35,8 @@ export function MatchGame({ seed, giveUp, running, reducedMotion, onScore, onEnd
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [focus, setFocus] = useState(0);
   const [, setVersion] = useState(0);
+  /** What the polite live region says: each face, the pair verdict, and missed cards turning back. */
+  const [said, setSaid] = useState('');
   const props = useRef({ onScore, onEnd });
   props.current = { onScore, onEnd };
 
@@ -49,7 +52,12 @@ export function MatchGame({ seed, giveUp, running, reducedMotion, onScore, onEnd
     }
   };
 
-  useGameLoop((dt) => update(stepMatch(state.current!, dt)), running);
+  useGameLoop((dt) => {
+    const prev = state.current!;
+    const next = stepMatch(prev, dt);
+    if (prev.up.length === 2 && next.up.length === 0) setSaid(`${turnedBack(prev.up)}.`);
+    update(next);
+  }, running);
 
   // Focus follows the game: the current card on start and on resume.
   useEffect(() => {
@@ -60,8 +68,11 @@ export function MatchGame({ seed, giveUp, running, reducedMotion, onScore, onEnd
     if (!running) return;
     const { state: next, event } = flipCard(state.current!, i);
     if (event === 'ignored') return;
-    sfx.play('flip');
-    if (next.done && !next.gaveUp) sfx.play('win');
+    sfx.play('flip'); // the shell plays win once the result is saved
+    const prev = state.current!;
+    const face = `Card ${i + 1}, ${SNACK_FACES[next.faces[i]!]}`;
+    const back = prev.hideAt !== null ? `${turnedBack(prev.up)}. ` : '';
+    setSaid(event === 'match' ? `${face}. Match!` : event === 'miss' ? `${face}. No match.` : `${back}${face}`);
     update(next);
   };
 
@@ -75,29 +86,35 @@ export function MatchGame({ seed, giveUp, running, reducedMotion, onScore, onEnd
 
   const s = state.current;
   return (
-    <div class={`match-grid${reducedMotion ? ' still' : ''}`} role="group" aria-label="Cards">
-      {s.faces.map((face, i) => {
-        const matched = s.matched[i]!;
-        const shown = matched || s.up.includes(i);
-        const label = shown ? `Card ${i + 1}, ${SNACK_FACES[face]}${matched ? ', matched' : ''}` : `Card ${i + 1}, face down`;
-        return (
-          <button
-            key={i}
-            ref={(el) => {
-              cardRefs.current[i] = el;
-            }}
-            type="button"
-            class={`match-card notch${shown ? ' up' : ''}${matched ? ' matched' : ''}`}
-            aria-label={label}
-            tabIndex={i === focus ? 0 : -1}
-            onFocus={() => setFocus(i)}
-            onKeyDown={(e) => onKeyDown(e, i)}
-            onClick={() => turn(i)}
-          >
-            <span key={shown ? 'up' : 'down'} class="game-card-face card-art" style={{ '--cell': String(shown ? face : BACK_CELL) }} />
-          </button>
-        );
-      })}
-    </div>
+    <>
+      <p class="visually-hidden" role="status" aria-live="polite" data-testid="match-live">
+        {said}
+      </p>
+      <div class={`match-grid${reducedMotion ? ' still' : ''}`} role="group" aria-label="Cards">
+        {s.faces.map((face, i) => {
+          const matched = s.matched[i]!;
+          const shown = matched || s.up.includes(i);
+          const label = shown ? `Card ${i + 1}, ${SNACK_FACES[face]}${matched ? ', matched' : ''}` : `Card ${i + 1}, face down`;
+          return (
+            <button
+              key={i}
+              ref={(el) => {
+                cardRefs.current[i] = el;
+              }}
+              type="button"
+              class={`match-card notch${shown ? ' up' : ''}${matched ? ' matched' : ''}`}
+              aria-label={label}
+              aria-disabled={matched ? 'true' : undefined}
+              tabIndex={i === focus ? 0 : -1}
+              onFocus={() => setFocus(i)}
+              onKeyDown={(e) => onKeyDown(e, i)}
+              onClick={() => turn(i)}
+            >
+              <span key={shown ? 'up' : 'down'} class="game-card-face card-art" style={{ '--cell': String(shown ? face : BACK_CELL) }} />
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }

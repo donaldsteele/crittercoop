@@ -40,13 +40,14 @@ function statLine(name: string, o: PlayOutcome): string {
   return 'No training this time.';
 }
 
-/** The result card's lines, in order: gave up, score, training, Fun, favourite. */
+/** The result card's lines, in order: gave up, score, training, Fun (unless it rounds to 0), favourite. */
 export function outcomeLines(name: string, game: GameKey, o: PlayOutcome & { score: number }): string[] {
   return [
     ...(o.gaveUp ? [gaveUpText(name)] : []),
     `Score: ${o.score}`,
     statLine(name, o),
-    `Fun +${Math.round(o.fun)}`, // needs are fractional; a nearly full pet gains a sliver
+    // Needs are fractional: a nearly full pet gains a sliver, and +0 is left out.
+    ...(Math.round(o.fun) > 0 ? [`Fun +${Math.round(o.fun)}`] : []),
     ...(o.favourite ? [`${name} loves ${gameName(game)}!`] : []),
   ];
 }

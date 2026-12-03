@@ -1,13 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
+import { carePet } from '../../core/coop';
 import { testEnv } from '../../core/env';
 import { FEARS, PLACES, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, coop, createCoop, onboarding, resetState, runTick } from '../state';
+import { boot, coop, createCoop, gameEnv, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -40,6 +41,18 @@ async function openQuest() {
 }
 
 describe('QuestScreen', () => {
+  it('a pet-wide refusal shows once under the heading and disables every Go button', async () => {
+    const { id, pet } = await openQuest();
+    await runOp((c) => carePet(c, id, 'rest', gameEnv()));
+    expect(await screen.findByText(`${pet.name} is asleep`)).toBeTruthy();
+    expect(screen.getAllByText(`${pet.name} is asleep`)).toHaveLength(1);
+    for (const place of PLACES) {
+      const go = screen.getByRole<HTMLButtonElement>('button', { name: `Go to ${place.name}` });
+      expect(go.disabled).toBe(true);
+      expect(go.getAttribute('aria-describedby')).toBe('quest-why');
+    }
+  });
+
   it('lists all four places with their trip lengths', async () => {
     const { pet } = await openQuest();
     expect(screen.getByRole('heading', { name: `Where should ${pet.name} go?` })).toBeTruthy();

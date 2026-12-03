@@ -15,12 +15,11 @@ import { now, runOp } from '../state';
 const fearName = (key: string): string => FEARS.find((f) => f.key === key)?.name ?? key;
 
 /** One destination: its icon, trip length, eggs, hazards and the Go button. */
-function PlaceCard({ place, pet, refusal, onGo }: { place: PlaceDef; pet: Pet; refusal: string | null; onGo: () => void }) {
+function PlaceCard({ place, pet, blocked, onGo }: { place: PlaceDef; pet: Pet; blocked: boolean; onGo: () => void }) {
   const tuning = PLACE_TUNING[place.key];
   const eggs = tuning.eggs.map(([id]) => getSpecies(id)?.name ?? 'Mystery').join(', ');
   const petFear = FEARS.find((f) => f.id === pet.genes.fear);
   const scared = petFear && place.hazards.includes(petFear.key) ? ` (${pet.name} is scared of ${petFear.name}!)` : '';
-  const whyId = `quest-why-${place.id}`;
   return (
     <section class="panel notch quest-place" aria-labelledby={`place-${place.id}`}>
       <div class="quest-place-head">
@@ -41,14 +40,9 @@ function PlaceCard({ place, pet, refusal, onGo }: { place: PlaceDef; pet: Pet; r
         Watch out for: {place.hazards.map(fearName).join(', ')}
         {scared}
       </p>
-      <PixelButton disabled={refusal !== null} aria-describedby={refusal ? whyId : undefined} onClick={onGo}>
+      <PixelButton disabled={blocked} aria-describedby={blocked ? 'quest-why' : undefined} onClick={onGo}>
         Go to {place.name}
       </PixelButton>
-      {refusal && (
-        <p class="hint" id={whyId}>
-          {refusal}
-        </p>
-      )}
     </section>
   );
 }
@@ -57,6 +51,7 @@ function QuestView({ c, pet }: { c: CoopState; pet: Pet }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const check = canExplore(c, pet.id, now());
+  // Every refusal is about the pet, not the place, so one line under the heading covers all four cards.
   const refusal = check.ok ? null : exploreRefusalText(pet.name, check.reason);
   const go = async (placeId: number): Promise<void> => {
     if (busy) return;
@@ -77,9 +72,14 @@ function QuestView({ c, pet }: { c: CoopState; pet: Pet }) {
       <header class="screen-head">
         <h2>Where should {pet.name} go?</h2>
       </header>
+      {refusal && (
+        <p class="hint" id="quest-why">
+          {refusal}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {PLACES.map((p) => (
-        <PlaceCard key={p.id} place={p} pet={pet} refusal={refusal} onGo={() => void go(p.id)} />
+        <PlaceCard key={p.id} place={p} pet={pet} blocked={refusal !== null} onGo={() => void go(p.id)} />
       ))}
       <a href={`#/pet/${pet.id}`}>Back to {pet.name}</a>
     </>

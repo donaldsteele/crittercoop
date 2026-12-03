@@ -137,7 +137,9 @@ describe('PetScreen', () => {
     }
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Share' }).disabled).toBe(false);
     expect(screen.getByText(`${pet.name} is away exploring`)).toBeTruthy();
-    expect(screen.getByText(/^Back in \d+:\d\d$/)).toBeTruthy();
+    const countdown = screen.getByText(/^Back in \d+:\d\d$/);
+    expect(countdown.closest('[aria-live]')).toBeNull();
+    expect(screen.getByRole('list', { name: 'The trip so far' }).getAttribute('aria-live')).toBe('polite');
   });
 
   it('after endsAt the report card shows and Nice! hides it and re-enables Feed', async () => {
@@ -173,6 +175,7 @@ describe('PetScreen', () => {
     expect(await screen.findByText(`${pet.name} ran away.`)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Read the note' }).getAttribute('href')).toBe(`#/note/${id}`);
     expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Feed' }).parentElement!.className).toBe('actions');
     for (const name of ['Feed', 'Play', 'Rest', 'Spar', 'Quest', 'To Meadow']) {
       expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
     }

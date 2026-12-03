@@ -88,7 +88,7 @@ function drawNest(ctx: CanvasRenderingContext2D, x: number, y: number, w: number
 }
 
 /** Runaway notes lie on the ground from x = NOTE_X, NOTE_STEP apart. */
-const NOTE_X = 24;
+const NOTE_X = 40; // clear of the 32 px signpost at the left edge
 const NOTE_STEP = 40;
 const ICON = 16 * BASE;
 const noteY = GROUND_Y + 10 - ICON;

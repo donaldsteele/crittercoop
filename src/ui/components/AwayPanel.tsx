@@ -13,18 +13,18 @@ export function AwayPanel({ name, trip }: { name: string; trip: Expedition }) {
   const place = placeName(trip.placeId);
   const steps = revealedSteps(trip, t);
   return (
-    <section class="away-panel notch stack" aria-live="polite">
+    <section class="away-panel notch stack">
       <p>
         <strong>{trip.kind === 'search' ? `Looking for ${name} in ${place}.` : `${name} is exploring ${place}.`}</strong>
       </p>
-      <p class="sub">Back in {countdown(timeLeft(trip, t))}</p>
-      {steps.length > 0 && (
-        <ul class="trip-log">
-          {steps.map((s, i) => (
-            <li key={i}>{s.text}</li>
-          ))}
-        </ul>
-      )}
+      {/* The countdown stays outside the live region, or screen readers would read it every second. */}
+      <p class="sub" data-testid="away-countdown">Back in {countdown(timeLeft(trip, t))}</p>
+      {/* Always rendered, so steps revealed later are announced. */}
+      <ul class="trip-log" aria-live="polite" aria-label="The trip so far">
+        {steps.map((s, i) => (
+          <li key={i}>{s.text}</li>
+        ))}
+      </ul>
     </section>
   );
 }

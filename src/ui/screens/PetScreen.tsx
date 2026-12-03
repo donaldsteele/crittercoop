@@ -207,7 +207,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
             {pet.name} ran away. <a href={`#/note/${id}`}>Read the note</a>
           </p>
         )}
-        <div class="actions five">
+        <div class={ranAway ? 'actions' : 'actions five'}>
           <PixelButton
             disabled={inMeadow || asleep || gone}
             aria-expanded={picking}

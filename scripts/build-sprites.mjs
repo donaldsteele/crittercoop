@@ -9,19 +9,26 @@
 // - overlays.txt, spar.txt, arena.txt, expedition.txt and games.txt are written in fixed palette colours
 //   (OVERLAY_COLORS, SPAR_COLORS, ARENA_COLORS, EXPEDITION_COLORS, GAME_COLORS), because the app draws them straight
 //   from the PNG without recolouring.
+// - art/sprites/adult/<key>.txt holds a species' adult sheet: 24×24 frames, the six pet frames then
+//   pattern1..pattern3, one mask per pattern (only "." and "7"). Written to public/sprites/<key>-adult.png
+//   in role key colours; the app turns each mask into that pattern's pixels.
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
 // If a PNG is later edited by hand in a pixel editor, delete its .txt so there is one source.
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import { PALETTE } from '../src/data/palette.ts';
 import { ROLE_KEY_RGB, ROLE_ORDER } from '../src/data/roles.ts';
 
 const ART = new URL('../art/sprites/', import.meta.url);
+const ADULT_ART = new URL('adult/', ART);
 const SPRITES = new URL('../public/sprites/', import.meta.url);
 const ICONS = new URL('../public/icons/', import.meta.url);
 
-const PET_FRAMES = ['idle0', 'idle1', 'eat', 'sleep', 'happy', 'sad']; // FrameKey order (src/render/sprites.ts)
+export const PET_FRAMES = ['idle0', 'idle1', 'eat', 'sleep', 'happy', 'sad']; // FrameKey order (src/render/sprites.ts)
+export const ADULT_FRAMES = [...PET_FRAMES, 'pattern1', 'pattern2', 'pattern3']; // ADULT_FRAME_ORDER (src/render/sprites.ts)
+const ADULT_SIZE = 24;
 const SPECIAL = {
   egg: { frames: ['egg0', 'egg1', 'crack'], size: 16 }, // EggFrameKey order
   overlays: { frames: ['heart', 'zzz', 'sparkle', 'note'], size: 8 }, // order in src/render/overlays.ts
@@ -47,13 +54,15 @@ const ICON_BG = 2; // cream
 
 const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-/** Parses a grid file into { key: rows[] }, checking frame keys, order and sizes. */
-function parseGrid(name, expectedFrames, size) {
-  const text = readFileSync(new URL(`${name}.txt`, ART), 'utf8');
+/** Parses a grid file in `dir` into frames of rows, checking frame keys, order and sizes. */
+function parseGrid(dir, name, expectedFrames, size) {
+  const url = new URL(`${name}.txt`, dir);
+  const file = url.pathname.replace(/.*\/art\/sprites\//, ''); // fox.txt or adult/fox.txt
+  const text = readFileSync(url, 'utf8');
   const frames = [];
   for (const [n, raw] of text.split('\n').entries()) {
     const line = raw.trimEnd();
-    const where = `${name}.txt:${n + 1}`;
+    const where = `${file}:${n + 1}`;
     if (line === '') continue;
     const header = /^# frame: (\S+)$/.exec(line);
     if (header) { frames.push({ key: header[1], rows: [] }); continue; }
@@ -62,14 +71,15 @@ function parseGrid(name, expectedFrames, size) {
     if (!frame) throw new Error(`${where}: pixel row before any "# frame:" header`);
     if (line.length !== size) throw new Error(`${where}: row is ${line.length} wide, expected ${size}`);
     if (!/^[.1-8]+$/.test(line)) throw new Error(`${where}: only "." and 1-8 are allowed`);
+    if (frame.key.startsWith('pattern') && !/^[.7]+$/.test(line)) throw new Error(`${where}: mask frame ${frame.key} may hold only "." and 7`);
     frame.rows.push(line);
   }
   const keys = frames.map((f) => f.key);
   if (keys.join() !== expectedFrames.join()) {
-    throw new Error(`${name}.txt: frames are [${keys}], expected [${expectedFrames}]`);
+    throw new Error(`${file}: frames are [${keys}], expected [${expectedFrames}]`);
   }
   for (const f of frames) {
-    if (f.rows.length !== size) throw new Error(`${name}.txt: frame ${f.key} has ${f.rows.length} rows, expected ${size}`);
+    if (f.rows.length !== size) throw new Error(`${file}: frame ${f.key} has ${f.rows.length} rows, expected ${size}`);
   }
   return frames.map((f) => f.rows);
 }
@@ -111,26 +121,36 @@ function iconPng(rows, size, scale) {
   return png;
 }
 
-const names = readdirSync(ART).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4)).sort();
-for (const name of names) {
-  if (name in SPECIAL) continue;
-  write(SPRITES, `${name}.png`, sheetPng(parseGrid(name, PET_FRAMES, 16), 16, roleKey));
-}
-write(SPRITES, 'egg.png', sheetPng(parseGrid('egg', SPECIAL.egg.frames, 16), 16, roleKey));
 /** A fixed-colour sheet: role chars map to palette indices through `colors`. */
 const fixedSheet = (name, colors) => {
   const { frames, size } = SPECIAL[name];
-  write(SPRITES, `${name}.png`, sheetPng(parseGrid(name, frames, size), size, (ch) => hexRgb(PALETTE[colors[ch]])));
+  write(SPRITES, `${name}.png`, sheetPng(parseGrid(ART, name, frames, size), size, (ch) => hexRgb(PALETTE[colors[ch]])));
 };
-fixedSheet('overlays', OVERLAY_COLORS);
-fixedSheet('spar', SPAR_COLORS);
-fixedSheet('arena', ARENA_COLORS);
-fixedSheet('expedition', EXPEDITION_COLORS);
-fixedSheet('games', GAME_COLORS);
 
-const [icon] = parseGrid('icon', SPECIAL.icon.frames, 16);
-write(ICONS, 'icon-192.png', iconPng(icon, 192, 11));
-write(ICONS, 'icon-512.png', iconPng(icon, 512, 30));
-// Maskable: the art (18 × 16 = 288 px square, diagonal 407 px) stays inside the 80% safe circle (410 px).
-write(ICONS, 'icon-maskable-512.png', iconPng(icon, 512, 18));
-write(ICONS, 'apple-touch-icon.png', iconPng(icon, 180, 10));
+/** Writes every sheet and icon. Runs only when this file is executed, so tests can import the frame lists. */
+function main() {
+  const names = readdirSync(ART).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4)).sort();
+  for (const name of names) {
+    if (name in SPECIAL) continue;
+    write(SPRITES, `${name}.png`, sheetPng(parseGrid(ART, name, PET_FRAMES, 16), 16, roleKey));
+  }
+  const adults = existsSync(ADULT_ART) ? readdirSync(ADULT_ART).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4)).sort() : [];
+  for (const name of adults) {
+    write(SPRITES, `${name}-adult.png`, sheetPng(parseGrid(ADULT_ART, name, ADULT_FRAMES, ADULT_SIZE), ADULT_SIZE, roleKey));
+  }
+  write(SPRITES, 'egg.png', sheetPng(parseGrid(ART, 'egg', SPECIAL.egg.frames, 16), 16, roleKey));
+  fixedSheet('overlays', OVERLAY_COLORS);
+  fixedSheet('spar', SPAR_COLORS);
+  fixedSheet('arena', ARENA_COLORS);
+  fixedSheet('expedition', EXPEDITION_COLORS);
+  fixedSheet('games', GAME_COLORS);
+
+  const [icon] = parseGrid(ART, 'icon', SPECIAL.icon.frames, 16);
+  write(ICONS, 'icon-192.png', iconPng(icon, 192, 11));
+  write(ICONS, 'icon-512.png', iconPng(icon, 512, 30));
+  // Maskable: the art (18 × 16 = 288 px square, diagonal 407 px) stays inside the 80% safe circle (410 px).
+  write(ICONS, 'icon-maskable-512.png', iconPng(icon, 512, 18));
+  write(ICONS, 'apple-touch-icon.png', iconPng(icon, 180, 10));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

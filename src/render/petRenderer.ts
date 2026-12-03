@@ -1,7 +1,7 @@
 import { SPECIES, getSpecies } from '../data';
 import type { FormDef, PatternDef, SpeciesDef } from '../data';
-import type { Egg, PetEntry, Size } from '../core/types';
-import { EGG_FRAME_ORDER, FRAME_ORDER, loadSpriteSheet } from './sprites';
+import type { Egg, Pet, PetEntry, Size, Stage } from '../core/types';
+import { ADULT_FRAME_ORDER, ADULT_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, loadSpriteSheet, maskPixels } from './sprites';
 import type { EggFrameKey, FrameKey, IndexedSprite } from './sprites';
 import { paintFrame } from './recolor';
 import { OVERLAY_HOME, poseFor } from './habits';
@@ -10,7 +10,35 @@ import { preloadExpeditionArt } from './expeditionArt';
 import { preloadGameArt } from './gameArt';
 
 const sheets = new Map<string, IndexedSprite>();
-const painted = new Map<string, HTMLCanvasElement>(); // species:frame:form:pattern
+const painted = new Map<string, HTMLCanvasElement>(); // species:stage:frame:form:pattern (eggs: egg:frame:species)
+
+/** Adult overlays (hearts, zzz, sparkles) sit this much further out, since the adult art is 24 px, not 16. */
+export const ADULT_OVERLAY_SCALE = 1.5;
+
+/**
+ * Species with an adult sheet in public/sprites/ (art.test pins this to the drawn sheets). Only these
+ * are fetched, so a species still waiting for its art makes no request that would fail offline.
+ */
+export const ADULT_ART: readonly string[] = ['fox', 'owl', 'axolotl', 'dragon'];
+
+const adultSheetKey = (speciesKey: string) => `${speciesKey}-adult`;
+
+/** True once the species' adult sheet has loaded; without it an adult is drawn with its baby art. */
+export function hasAdultArt(speciesKey: string): boolean {
+  return sheets.has(adultSheetKey(speciesKey));
+}
+
+/** The stage whose art is drawn: an adult falls back to the baby art when its sheet is missing. */
+function artStage(pet: Pet, species: SpeciesDef): Stage {
+  return pet.stage === 'adult' && hasAdultArt(species.key) ? 'adult' : 'baby';
+}
+
+/** Drawn width and height in canvas px: (24 for adult art, else 16) × the size scale. */
+export function spriteSize(pet: Pet, base: number): number {
+  const species = getSpecies(pet.genes.speciesId);
+  const side = species && artStage(pet, species) === 'adult' ? ADULT_SIZE : 16;
+  return side * sizeScale(pet.genes.size, base);
+}
 
 export function sizeScale(size: Size, base: number): number {
   const s = size === 'small' ? base - 1 : size === 'chonky' ? base + 1 : base;
@@ -20,6 +48,9 @@ export function sizeScale(size: Size, base: number): number {
 export async function preloadSprites(): Promise<void> {
   await Promise.all([
     ...SPECIES.map(async (s) => { sheets.set(s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)); }),
+    // A species whose adult sheet is missing or fails to load just keeps its baby art.
+    ...ADULT_ART.map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
+      .then((a) => { sheets.set(adultSheetKey(key), a); }, () => undefined)),
     loadSpriteSheet('/sprites/egg.png', 16, 16).then((e) => { sheets.set('egg', e); }),
     preloadOverlays(),
     preloadExpeditionArt(),
@@ -34,6 +65,25 @@ function pick(species: SpeciesDef, formId: number, patternId: number): { form: F
   };
 }
 
+/** The sheet, frame index and pattern for one pet frame; adults take their pattern from the sheet's mask frame. */
+function petArt(species: SpeciesDef, stage: Stage, frame: FrameKey, pattern: PatternDef): { sheetKey: string; index: number; pattern: PatternDef } {
+  if (stage === 'baby') return { sheetKey: species.key, index: FRAME_ORDER.indexOf(frame), pattern };
+  const sheetKey = adultSheetKey(species.key);
+  const mask = ADULT_FRAME_ORDER.indexOf(`pattern${pattern.id}` as (typeof ADULT_FRAME_ORDER)[number]);
+  const pixels = mask < 0 ? [] : maskPixels(sheets.get(sheetKey)!, mask); // patternId 0 (none) has no mask
+  return { sheetKey, index: ADULT_FRAME_ORDER.indexOf(frame), pattern: { ...pattern, pixels } };
+}
+
+/** The painted canvas for a pet frame, cached per species, stage, frame, form and pattern. */
+function petFrame(pet: Pet, species: SpeciesDef, frame: FrameKey): HTMLCanvasElement | null {
+  const { form, pattern } = pick(species, pet.genes.formId, pet.genes.patternId);
+  const stage = artStage(pet, species);
+  const key = `${species.key}:${stage}:${frame}:${form.id}:${pattern.id}`;
+  if (painted.has(key)) return painted.get(key)!;
+  const art = petArt(species, stage, frame, pattern);
+  return cached(key, art.sheetKey, art.index, form, art.pattern);
+}
+
 function cached(key: string, sheetKey: string, frame: number, form: FormDef, pattern: PatternDef): HTMLCanvasElement | null {
   const sheet = sheets.get(sheetKey);
   if (!sheet || !sheet.frames[frame]) return null;
@@ -46,10 +96,8 @@ export function drawPet(ctx: CanvasRenderingContext2D, entry: PetEntry, x: numbe
   const { genes } = entry.pet;
   const species = getSpecies(genes.speciesId);
   if (!species) return;
-  const { form, pattern } = pick(species, genes.formId, genes.patternId);
   const pose = poseFor(entry, tMs, reducedMotion);
-  const frame: FrameKey = pose.frame;
-  const img = cached(`${species.key}:${frame}:${form.id}:${pattern.id}`, species.key, FRAME_ORDER.indexOf(frame), form, pattern);
+  const img = petFrame(entry.pet, species, pose.frame);
   if (!img) return;
   const s = sizeScale(genes.size, base);
   const px = x + pose.dx * s;
@@ -65,7 +113,10 @@ export function drawPet(ctx: CanvasRenderingContext2D, entry: PetEntry, x: numbe
     ctx.drawImage(img, px, py, img.width * s, img.height * s);
   }
   if (pose.overlay) {
-    drawOverlay(ctx, pose.overlay, x + (pose.overlayDx ?? OVERLAY_HOME.dx) * s, y + (pose.overlayDy ?? OVERLAY_HOME.dy) * s, s);
+    const k = artStage(entry.pet, species) === 'adult' ? ADULT_OVERLAY_SCALE : 1;
+    const ox = Math.round((pose.overlayDx ?? OVERLAY_HOME.dx) * k);
+    const oy = Math.round((pose.overlayDy ?? OVERLAY_HOME.dy) * k);
+    drawOverlay(ctx, pose.overlay, x + ox * s, y + oy * s, s);
   }
 }
 
@@ -89,8 +140,7 @@ export function drawPetStill(ctx: CanvasRenderingContext2D, entry: PetEntry, x: 
   const { genes } = entry.pet;
   const species = getSpecies(genes.speciesId);
   if (!species) return;
-  const { form, pattern } = pick(species, genes.formId, genes.patternId);
-  const img = cached(`${species.key}:idle0:${form.id}:${pattern.id}`, species.key, FRAME_ORDER.indexOf('idle0'), form, pattern);
+  const img = petFrame(entry.pet, species, 'idle0');
   if (!img) return;
   const s = sizeScale(genes.size, base);
   ctx.imageSmoothingEnabled = false;

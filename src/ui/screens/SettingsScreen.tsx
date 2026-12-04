@@ -9,6 +9,7 @@ import { backupFileName, exportBackup, parseBackup } from '../../store/backup';
 import type { SaveFile } from '../../store/save';
 import { downloadFile } from '../download';
 import { NavBar } from '../components/NavBar';
+import { diagnosticsReport } from '../../platform/diagnostics';
 import { PixelButton } from '../components/PixelButton';
 import { SoundToggle } from '../components/SoundToggle';
 import { currentSave, now, replaceCoop, runOp, storage } from '../state';
@@ -219,6 +220,43 @@ function Install() {
   );
 }
 
+/**
+ * The freeze report: what the app logged about stalled frames, dropped canvases and errors, to copy and send after the
+ * screen froze. Where copying is blocked, the report shows in a box to select by hand.
+ */
+function FreezeReport() {
+  const [shown, setShown] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const copy = async (): Promise<void> => {
+    const report = diagnosticsReport();
+    try {
+      await navigator.clipboard.writeText(report);
+    } catch {
+      setShown(report);
+      setMessage("Couldn't copy. Select the text below and copy it.");
+      return;
+    }
+    sfx.play('tap');
+    setMessage('Freeze report copied.');
+  };
+  return (
+    <section class="panel notch stack">
+      <h3>Freeze report</h3>
+      <p class="hint">If the screen freezes, press Back, then copy this report and send it to us. It has no pet names or codes in it.</p>
+      <div class="actions two">
+        <PixelButton variant="plain" onClick={() => void copy()}>
+          Copy report
+        </PixelButton>
+        <PixelButton variant="plain" onClick={() => setShown(shown === null ? diagnosticsReport() : null)}>
+          {shown === null ? 'Show report' : 'Hide report'}
+        </PixelButton>
+      </div>
+      {message && <p role="status">{message}</p>}
+      {shown !== null && <textarea class="pixel-input notch" readOnly rows={8} aria-label="Freeze report" value={shown} />}
+    </section>
+  );
+}
+
 /** Whether the app is set up to work with the network off. Nothing shows until the check is done. */
 function OfflineStatus() {
   const [ready, setReady] = useState<boolean | null>(null);
@@ -247,6 +285,7 @@ export function SettingsScreen({ c }: { c: CoopState }) {
       <Backup c={c} />
       <Restore />
       <Install />
+      <FreezeReport />
       <OfflineStatus />
       <p class="hint">
         {STORAGE_TEXT[storage.value]} · Version {__APP_VERSION__}

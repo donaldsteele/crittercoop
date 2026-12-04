@@ -7,6 +7,8 @@ import { rollPet } from './generate';
 import { decodeAnyCode, encodeSparCode, encodeShareCode } from './sharecode';
 import type { Plan, SparPayload } from './sharecode';
 import { sideOf, simulateSpar } from './spar';
+import { LEAGUE } from '../data';
+import { LEAGUE_COOP_ID, leaguePayload, partnerPayload } from './league';
 import { applySpar, canSpar, checkFriendCode, makeSparPayload, opponentPayload } from './sparOps';
 import type { SparMode } from './sparOps';
 import type { CoopState, Expedition, PetId } from './types';
@@ -443,5 +445,129 @@ describe('hardening', () => {
     const again = apply(first.coop, env, { mode: 'practice', mine: a, theirs: b, myOtherPetId: MATE });
     expect(again.repeat).toBe(true);
     expect(again.coop).toEqual(first.coop);
+  });
+});
+
+describe('league and partner fights', () => {
+  const strong = (coop: CoopState, id: PetId = MINE): CoopState => {
+    const e = coop.pets[id]!;
+    const stats = Object.fromEntries(Object.keys(e.pet.stats).map((k) => [k, 100])) as unknown as typeof e.pet.stats;
+    return { ...coop, pets: { ...coop.pets, [id]: { ...e, pet: { ...e.pet, stats } } } };
+  };
+  const weak = (coop: CoopState): CoopState => {
+    const e = coop.pets[MINE]!;
+    const stats = Object.fromEntries(Object.keys(e.pet.stats).map((k) => [k, 0])) as unknown as typeof e.pet.stats;
+    return { ...coop, pets: { ...coop.pets, [MINE]: { ...e, pet: { ...e.pet, stats } } } };
+  };
+  const mineOf = (c: CoopState, env: Env) => makeSparPayload(c, MINE, PLAN, env);
+  /** A league payload for `index` that gives the wanted outcome for `mine`. */
+  function leagueFight(mine: SparPayload, index: number, env: Env, want = true): SparPayload {
+    for (let i = 0; i < 400; i++) {
+      const t = leaguePayload(index, env);
+      const r = simulateSpar(mine, t);
+      if ((r.winner === sideOf(r, mine)) === want) return t;
+    }
+    throw new Error('no fight found');
+  }
+  const beat = (c: CoopState, index: number, env: Env): CoopState => {
+    const mine = mineOf(c, env);
+    return apply(rested(c), env, { mode: 'league', mine, theirs: leagueFight(mine, index, env), leagueIndex: index }).coop;
+  };
+
+  it('applies needs and the food cap, marks the win, gives a ribbon once, and trains Charm', () => {
+    const { coop: c0, env } = setup();
+    const coop = withCharm(strong(c0), 20);
+    const mine = mineOf(coop, env);
+    const r = apply(coop, env, { mode: 'league', mine, theirs: leagueFight(mine, 0, env), leagueIndex: 0 });
+    expect(r.won).toBe(true);
+    expect(r.ribbon).toBe(true);
+    expect(r.league).toEqual({ firstWin: true, tierUp: null, champion: false });
+    const life = r.coop.pets[MINE]!.life;
+    expect(life.league).toEqual({ tier: 1, beaten: [0] });
+    expect(life.needs.energy).toBeLessThan(80);
+    expect(life.spar!.ribbons).toBe(1);
+    expect(r.coop.pets[MINE]!.pet.stats.charm).toBe(21);
+    expect(r.coop.sparRewardsToday).toBe(1);
+    expect(r.coop.rivals).toEqual([]);
+    const again = r.coop;
+    const m2 = mineOf(again, env);
+    const r2 = apply(rested(again), env, { mode: 'league', mine: m2, theirs: leagueFight(m2, 0, env), leagueIndex: 0 });
+    expect(r2.ribbon).toBe(false);
+    expect(r2.league!.firstWin).toBe(false);
+    expect(r2.coop.pets[MINE]!.life.league).toEqual({ tier: 1, beaten: [0] });
+  });
+
+  it('three tier-1 wins reach tier 2, and a loss changes no progress', () => {
+    const { coop: c0, env } = setup();
+    let coop = strong(c0);
+    const first = LEAGUE.filter((o) => o.tier === 1).map((o) => o.index);
+    for (const i of first) coop = beat(coop, i, env);
+    expect(coop.pets[MINE]!.life.league).toEqual({ tier: 2, beaten: first });
+    const lost = weak(coop);
+    const mine = mineOf(lost, env);
+    const r = apply(rested(lost), env, { mode: 'league', mine, theirs: leagueFight(mine, 3, env, false), leagueIndex: 3 });
+    expect(r.won).toBe(false);
+    expect(r.ribbon).toBe(false);
+    expect(r.coop.pets[MINE]!.life.league).toEqual({ tier: 2, beaten: first });
+  });
+
+  it('refuses a locked tier and a forged or foreign opponent', () => {
+    const { coop, env } = setup();
+    const mine = mineOf(coop, env);
+    expect(applySpar(coop, { mode: 'league', mine, theirs: leaguePayload(3, env), leagueIndex: 3 }, env)).toEqual({ ok: false, error: 'locked' });
+    const real = leaguePayload(0, env);
+    const forged = { ...real, pet: { ...real.pet, stats: { ...real.pet.stats, brawn: (real.pet.stats.brawn + 7) % 100 } } };
+    expect(applySpar(coop, { mode: 'league', mine, theirs: forged, leagueIndex: 0 }, env)).toEqual({ ok: false, error: 'bad-opponent' });
+    expect(applySpar(coop, { mode: 'league', mine, theirs: leaguePayload(1, env), leagueIndex: 0 }, env)).toEqual({ ok: false, error: 'bad-opponent' });
+    expect(applySpar(coop, { mode: 'league', mine, theirs: { ...real, senderCoopId: 'eeeeeeee' }, leagueIndex: 0 }, env))
+      .toEqual({ ok: false, error: 'bad-opponent' });
+    expect(applySpar(coop, { mode: 'league', mine, theirs: real }, env)).toEqual({ ok: false, error: 'bad-opponent' });
+  });
+
+  it('a partner fight counts toward the food cap but gives no ribbon, Charm or league change', () => {
+    const { coop: c0, env } = setup();
+    const coop = withCharm(strong(c0), 20);
+    const mine = mineOf(coop, env);
+    const theirs = partnerPayload(mine.pet, env);
+    const r = apply(coop, env, { mode: 'partner', mine, theirs });
+    expect(r.ribbon).toBe(false);
+    expect(r.league).toBeUndefined();
+    const life = r.coop.pets[MINE]!.life;
+    expect(life.league).toBeUndefined();
+    expect(r.coop.pets[MINE]!.pet.stats.charm).toBe(20);
+    expect(life.spar!.ribbons).toBe(0);
+    expect(r.coop.sparRewardsToday).toBe(1);
+    expect(r.coop.rivals).toEqual([]);
+    // an exact repeat changes nothing
+    const rep = apply(r.coop, env, { mode: 'partner', mine, theirs });
+    expect(rep.repeat).toBe(true);
+    expect(rep.coop).toBe(r.coop);
+  });
+
+  it('refuses a partner that is not a computer opponent or is one of mine', () => {
+    const { coop, env } = setup();
+    const mine = mineOf(coop, env);
+    const p = partnerPayload(mine.pet, env);
+    expect(applySpar(coop, { mode: 'partner', mine, theirs: { ...p, senderCoopId: 'eeeeeeee' } }, env)).toEqual({ ok: false, error: 'bad-opponent' });
+    expect(applySpar(coop, { mode: 'partner', mine, theirs: { ...p, pet: { ...p.pet, id: MATE } } }, env)).toEqual({ ok: false, error: 'bad-opponent' });
+    expect(applySpar(coop, { mode: 'partner', mine, theirs: { ...p, pet: { ...p.pet, id: MINE } } }, env)).toEqual({ ok: false, error: 'bad-opponent' });
+  });
+
+  it('a coop with the reserved id can still fight both', () => {
+    const { coop: c0, env } = setup();
+    const coop = { ...strong(c0), coopId: LEAGUE_COOP_ID };
+    const mine = mineOf(coop, env);
+    expect(applySpar(coop, { mode: 'league', mine, theirs: leagueFight(mine, 0, env), leagueIndex: 0 }, env).ok).toBe(true);
+    expect(applySpar(coop, { mode: 'partner', mine, theirs: partnerPayload(mine.pet, env) }, env).ok).toBe(true);
+  });
+
+  it('readiness refusals apply', () => {
+    const { coop, env } = setup();
+    const mine = mineOf(coop, env);
+    const theirs = leaguePayload(0, env);
+    const go = (c: CoopState) => applySpar(c, { mode: 'league', mine, theirs, leagueIndex: 0 }, env);
+    expect(go(patch(coop, MINE, { place: 'meadow' }))).toEqual({ ok: false, error: 'in-meadow' });
+    expect(go(patch(coop, MINE, { sleeping: true }))).toEqual({ ok: false, error: 'asleep' });
+    expect(go(patch(coop, MINE, { needs: { hunger: 100, fun: 50, energy: 0 } }))).toEqual({ ok: false, error: 'tired' });
   });
 });

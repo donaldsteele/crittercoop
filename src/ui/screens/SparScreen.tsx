@@ -94,7 +94,7 @@ type Phase =
   /** `shown`: after a friend fight, your locked code and the friend's coop name, in case they have not scanned it. */
   | { step: 'fight' | 'result'; fight: Fight; shown?: { code: string; friend: string } };
 
-const MODES: { mode: SparMode; title: string; blurb: string }[] = [
+const MODES: { mode: Exclude<SparMode, 'league' | 'partner'>; title: string; blurb: string }[] = [
   { mode: 'friend', title: 'Friend nearby', blurb: 'Swap codes' },
   { mode: 'practice', title: 'Practice', blurb: 'Your pets' },
   { mode: 'rival', title: 'Rival', blurb: 'Saved rivals' },

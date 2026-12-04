@@ -1,7 +1,8 @@
-import { FOODS, TUNING } from '../data';
+import { FOODS, LEAGUE, TUNING } from '../data';
 import { dayIndex } from './day';
 import type { Env } from './env';
 import { hash32 } from './hash';
+import { LEAGUE_COOP_ID, afterWin, canChallenge, progressOf } from './league';
 import { advance, readiness } from './needs';
 import { createRng } from './rng';
 import { SPAR_SIM_VERSION, decodeAnyCode, encodeSparCode } from './sharecode';
@@ -11,7 +12,7 @@ import type { SparResult } from './spar';
 import { trainCharm } from './training';
 import type { ActivityRefusal, CoopId, CoopState, OpResult, Pet, PetEntry, PetId, Rival } from './types';
 
-export type SparMode = 'friend' | 'practice' | 'rival';
+export type SparMode = 'friend' | 'practice' | 'rival' | 'league' | 'partner';
 /** 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired', shared with the expedition check. */
 export type SparRefusal = ActivityRefusal;
 export type FriendCodeError = 'corrupt' | 'newer-version' | 'unknown-content' | 'not-spar' | 'own-code' | 'wrong-reply';
@@ -89,7 +90,7 @@ function withNeeds(entry: PetEntry, now: number, won: boolean, ribbon: boolean):
 function upsertRival(
   rivals: Rival[], mode: SparMode, theirs: SparPayload, code: string, won: boolean, now: number,
 ): Rival[] {
-  if (mode === 'practice') return rivals;
+  if (mode === 'practice' || mode === 'league' || mode === 'partner') return rivals;
   const old = rivals.find((r) => r.petId === theirs.pet.id);
   const base = old ?? { code, petId: theirs.pet.id, name: '', speciesId: 0, coopName: '', lastAt: now, w: 0, l: 0 };
   const next: Rival = {
@@ -116,9 +117,15 @@ function upsertRival(
  */
 export function applySpar(
   coop: CoopState,
-  input: { mode: SparMode; mine: SparPayload; theirs: SparPayload; myOtherPetId?: PetId; theirCode?: string; lockedNonce?: number | null },
+  input: {
+    mode: SparMode; mine: SparPayload; theirs: SparPayload; myOtherPetId?: PetId; theirCode?: string; lockedNonce?: number | null;
+    leagueIndex?: number;
+  },
   env: Env,
-): OpResult<{ result: SparResult; mySide: 'a' | 'b'; won: boolean; repeat: boolean; rewardFood?: number; ribbon: boolean }> {
+): OpResult<{
+  result: SparResult; mySide: 'a' | 'b'; won: boolean; repeat: boolean; rewardFood?: number; ribbon: boolean;
+  league?: { firstWin: boolean; tierUp: number | null; champion: boolean };
+}> {
   const { mode, mine, theirs } = input;
   if (mode === 'friend' && theirs.replyTo !== 0) {
     const locked = input.lockedNonce ?? null;
@@ -141,6 +148,18 @@ export function applySpar(
       return { ok: false, error: 'bad-opponent' };
     }
     myIds.push(other);
+  } else if (mode === 'league') {
+    const o = input.leagueIndex === undefined ? undefined : LEAGUE[input.leagueIndex];
+    if (!o || theirs.senderCoopId !== LEAGUE_COOP_ID) return { ok: false, error: 'bad-opponent' };
+    // The snapshot must be the frozen opponent as a payload carries it (same normalisation).
+    const want = normalised({ ...theirs, pet: o.pet }).pet;
+    if (JSON.stringify(want) !== JSON.stringify(theirs.pet)) return { ok: false, error: 'bad-opponent' };
+    const own = coop.pets[mine.pet.id];
+    if (own && !canChallenge(progressOf(own.life), input.leagueIndex!)) return { ok: false, error: 'locked' };
+  } else if (mode === 'partner') {
+    if (theirs.senderCoopId !== LEAGUE_COOP_ID || coop.pets[theirs.pet.id] || theirs.pet.id === mine.pet.id) {
+      return { ok: false, error: 'bad-opponent' };
+    }
   } else if (theirs.senderCoopId === coop.coopId) {
     return { ok: false, error: 'own-code' };
   }
@@ -156,14 +175,20 @@ export function applySpar(
     if (!c.ok && !atLock) return { ok: false, error: c.reason };
   }
 
-  const ribbon = mode !== 'practice' && won;
+  const leagueIndex = input.leagueIndex ?? -1;
+  const after = mode === 'league' && won ? afterWin(progressOf(coop.pets[mine.pet.id]!.life), leagueIndex) : undefined;
+  const ribbon = mode === 'league' ? after?.firstWin === true : (mode === 'friend' || mode === 'rival') && won;
   const pets = { ...coop.pets };
   myIds.forEach((id, i) => {
     // The second practice pet is the opponent: it won when mine lost, and never earns a ribbon.
     pets[id] = withNeeds(pets[id]!, now, i === 0 ? won : !won, i === 0 && ribbon);
   });
-  // A social fight (friend or rival) trains my pet's Charm; practice doesn't.
-  if (mode !== 'practice') pets[myIds[0]!] = trainCharm(pets[myIds[0]!]!, now).entry;
+  // A social fight (friend, rival or league) trains my pet's Charm; practice and partner fights don't.
+  if (mode === 'friend' || mode === 'rival' || mode === 'league') pets[myIds[0]!] = trainCharm(pets[myIds[0]!]!, now).entry;
+  if (after) {
+    const e = pets[mine.pet.id]!;
+    pets[mine.pet.id] = { ...e, life: { ...e.life, league: after.progress } };
+  }
 
   const today = dayIndex(now);
   const used = coop.sparDay === today ? coop.sparRewardsToday ?? 0 : 0;
@@ -184,5 +209,6 @@ export function applySpar(
     sparSeen: [...(coop.sparSeen ?? []), result.key].slice(-TUNING.sparSeenMax),
     rivals: upsertRival(coop.rivals ?? [], mode, theirs, code, won, now),
   };
-  return { ok: true, coop: next, result, mySide, won, repeat: false, ...(rewardFood === undefined ? {} : { rewardFood }), ribbon };
+  return { ok: true, coop: next, result, mySide, won, repeat: false, ...(rewardFood === undefined ? {} : { rewardFood }), ribbon,
+    ...(mode === 'league' ? { league: { firstWin: after?.firstWin ?? false, tierUp: after?.tierUp ?? null, champion: after?.champion ?? false } } : {}) };
 }

@@ -47,3 +47,8 @@ export function fromControl(e: Event): boolean {
 
 /** Visitors' choice for the keys 1 2 3 (0..2), else null. */
 export const choiceOfKey = (key: string): 0 | 1 | 2 | null => (key === '1' ? 0 : key === '2' ? 1 : key === '3' ? 2 : null);
+
+const PAD_KEYS: Readonly<Record<string, 0 | 1 | 2 | 3>> = { '1': 0, ArrowUp: 0, '2': 1, ArrowRight: 1, '3': 2, ArrowDown: 2, '4': 3, ArrowLeft: 3 };
+
+/** Copy Me's pad for 1 2 3 4 or ↑ → ↓ ← (Leaf, Sky, Sun, Rose), else null. */
+export const padOfKey = (key: string): 0 | 1 | 2 | 3 | null => PAD_KEYS[key] ?? null;

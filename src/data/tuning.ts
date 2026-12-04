@@ -138,6 +138,7 @@ export const GAME_TUNING: Record<GameKey, GameTuning> = {
   match: { durationMs: 90_000, tiers: [60, 64] },
   dance: { durationMs: 30_000, tiers: [50, 95] },
   visitors: { durationMs: 40_000, tiers: [30, 54] },
+  copy: { durationMs: 60_000, tiers: [30, 72] },
 };
 
 export const SNACK_RULES = {
@@ -191,4 +192,17 @@ export const PLAY_TRAIT_EFFECTS: Record<string, PlayTraitEffect> = {
  */
 export const VISITORS_RULES = {
   fieldW: 120, fieldH: 96, choices: 3, patienceStart: 4000, patienceEnd: 2000, gapMs: 400, rightPoints: 2, quickBonus: 1,
+} as const;
+
+/**
+ * Copy Me: 4 pads. Round n shows the first n steps of a seeded sequence of `seqLen` steps. A step lights for
+ * max(litMin, litStart - litShrink * (n - 1)) ms, then a gap of max(gapMin, gapStart - gapShrink * (n - 1)) ms, so the
+ * show speeds up a little with length. The opening and each round are followed by a pause of pauseMs, and a show opens with a leadMs lead-in ("Watch" is announced before the first pad lights). Each correct
+ * press scores 1 and finishing round n adds n, so a clean round n is worth 2n. A wrong press is a mistake: the same
+ * round replays from its first step, and the maxMistakes-th mistake ends the game. Tiers are 30 and 72: finishing
+ * round 5 (2 * 15 = 30) is tier 1, finishing round 8 (2 * 36 = 72) is tier 2. A player pressing every 600 ms gets
+ * past round 8 inside 60 s (see copy.test.ts).
+ */
+export const COPY_RULES = {
+  pads: 4, seqLen: 32, litStart: 500, litShrink: 20, litMin: 300, gapStart: 150, gapShrink: 6, gapMin: 90, pauseMs: 600, leadMs: 300, maxMistakes: 3,
 } as const;

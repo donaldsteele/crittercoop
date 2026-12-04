@@ -15,6 +15,7 @@ import { PixelButton } from '../components/PixelButton';
 import { GameShell } from '../games/GameShell';
 import type { GameViewProps } from '../games/GameShell';
 import { DanceGame } from '../games/DanceGame';
+import { CopyGame } from '../games/CopyGame';
 import { VisitorsGame } from '../games/VisitorsGame';
 import { HopGame } from '../games/HopGame';
 import { MatchGame } from '../games/MatchGame';
@@ -30,8 +31,9 @@ const VIEWS: Record<GameKey, (v: GameViewProps) => JSX.Element> = {
   match: (v) => <MatchGame {...v} />,
   dance: (v) => <DanceGame {...v} />,
   visitors: (v) => <VisitorsGame {...v} />,
+  copy: (v) => <CopyGame {...v} />,
 };
-const ICONS: Record<GameKey, GameSprite> = { 'snack-catch': 'berry', hop: 'log', match: 'card', dance: 'note', visitors: 'visitor' };
+const ICONS: Record<GameKey, GameSprite> = { 'snack-catch': 'berry', hop: 'log', match: 'card', dance: 'note', visitors: 'visitor', copy: 'star' };
 
 function GameCard(
   { game, entry, blocked, focusOnMount, onPlay }: { game: GameKey; entry: PetEntry; blocked: boolean; focusOnMount: boolean; onPlay(): void },

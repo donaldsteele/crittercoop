@@ -453,6 +453,14 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .visitor-choice .game-card-face { width: 40px; }
 .visitor-choice.waiting { opacity: 0.6; }
 
+/* Copy Me: four coloured pads in a 2×2 grid. A lit pad is shown by style alone (bright, outlined), so reduced motion loses nothing. */
+.copy-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+.copy-pad { min-height: 64px; padding: 6px; border: 0; cursor: pointer; background: var(--pad); color: var(--deep-plum); font: inherit; font-weight: 700; touch-action: manipulation; opacity: 0.7; outline: 3px solid transparent; outline-offset: -3px; }
+.copy-pad.lit { opacity: 1; outline-color: var(--deep-plum); transform: scale(1.04); }
+@media (prefers-reduced-motion: reduce) {
+  .copy-pad.lit { transform: none; }
+}
+
 /* Dance Off: three lane buttons under the canvas. */
 .dance-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
 .dance-pad .pixel-btn { min-height: 56px; touch-action: manipulation; }

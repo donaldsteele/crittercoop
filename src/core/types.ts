@@ -32,6 +32,8 @@ export interface PetLife {
   drift?: DriftRecord;
   /** Wall-clock time of this pet's last combine (M5); absent until then. */
   combinedAt?: number;
+  /** Spar League progress; absent means tier 1 with nothing beaten. */
+  league?: { tier: number; beaten: number[]; champion?: true };
 }
 /** Care history for trait drift (M4). Present only for Adults. Coop-time fields are pet.coopAgeMs values. */
 export interface DriftRecord {

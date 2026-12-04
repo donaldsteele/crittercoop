@@ -24,7 +24,7 @@ export function canSpar(coop: CoopState, petId: PetId, now: number): { ok: true 
 }
 
 /** Round-trips through the spar code, so the payload holds exactly what a code can carry. */
-function normalised(p: SparPayload): SparPayload {
+export function normalised(p: SparPayload): SparPayload {
   const d = decodeAnyCode(encodeSparCode(p));
   if (!d.ok || d.kind !== 'spar') throw new Error('spar payload does not round-trip');
   return d.payload;

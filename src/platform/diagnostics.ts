@@ -84,6 +84,24 @@ export function frameWatch(): { frame: (at: number) => number | null; visibility
 
 const canvasCount = (): number => document.querySelectorAll('canvas').length;
 
+/** The parts of a Navigation API `navigate` event the log uses. */
+export interface NavigateLike { navigationType: string; hashChange: boolean; destination: { url: string } }
+
+/**
+ * One line for a navigation: its type, whether it stays in the page (`hash`) or loads a page, and where to, by screen
+ * name only. A path other than / is shown as `path` without the path itself, which can hold a share code.
+ */
+export function describeNavigate(e: NavigateLike, origin: string): string {
+  let dest = '?';
+  try {
+    const u = new URL(e.destination.url);
+    dest = u.origin !== origin ? 'another site' : `${u.pathname === '/' ? '' : 'path '}${screenName(u.hash)}`;
+  } catch {
+    // keep '?'
+  }
+  return `${e.navigationType} ${e.hashChange ? 'hash' : 'PAGE LOAD'} to ${dest}`;
+}
+
 /** The parts of a Long Animation Frame entry the report uses (PerformanceLongAnimationFrameTiming). */
 export interface FrameTiming {
   startTime: number;
@@ -165,6 +183,12 @@ export function startDiagnostics(): void {
 
   window.addEventListener('hashchange', () => record('screen', screenName(location.hash)));
   window.addEventListener('pageshow', (e) => record('pageshow', e.persisted ? 'from cache' : undefined));
+  window.addEventListener('pagehide', (e) => record('pagehide', e.persisted ? 'to cache' : undefined));
+  // Every navigation Chrome starts (Navigation API, Chrome 102+): a hash change is an in-page screen switch; anything
+  // else is a full page load. A page load that starts and never finishes holds the screen (paint holding) until Back.
+  const navigation = (window as unknown as { navigation?: EventTarget }).navigation;
+  navigation?.addEventListener('navigate', (e) => record('navigate', describeNavigate(e as unknown as NavigateLike, location.origin)));
+  navigation?.addEventListener('navigateerror', (e) => record('navigateerror', String((e as ErrorEvent).message).slice(0, 120)));
   window.addEventListener('error', (e) => record('error', String(e.message).slice(0, 200)));
   window.addEventListener('unhandledrejection', (e) => record('error', `rejected: ${String(e.reason).slice(0, 180)}`));
   // Taps, to see whether input still arrives during a stall. Bottom-nav taps name their tab (fixed labels, nothing personal).

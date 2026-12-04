@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import { record, screenName } from '../platform/diagnostics';
 
 export type JournalTab = 'species' | 'recipes' | 'trinkets' | 'family';
 const JOURNAL_TABS: readonly string[] = ['recipes', 'trinkets', 'family'] satisfies JournalTab[];
@@ -65,6 +66,67 @@ export function useRoute(): Route {
 }
 
 export function navigate(hash: string): void {
+  dropBackWatcher();
   if (location.hash !== hash) location.hash = hash;
   route.value = parseRoute(hash);
+}
+
+/**
+ * Bottom-nav tab switches change the screen without a navigation: no hash change, no history entry.
+ *
+ * Why: on Chrome for Android a same-page navigation now also prepares the back-gesture animation, and on some phones
+ * (seen on an Adreno 840, Chrome 158) the screen then stops updating for seconds, or until Back, while the page itself
+ * keeps running. Freeze reports showed every freeze starting within a few ms of a nav-tap hashchange. Not navigating
+ * for tab switches takes the app out of that path.
+ *
+ * Back still works: while a tab shows a screen other than the one the address names, a CloseWatcher (Chrome 120+)
+ * catches the Back button and returns to that screen. Where CloseWatcher is missing, Back goes through history as usual.
+ */
+interface CloseWatcherLike { destroy(): void; onclose: (() => void) | null }
+type CloseWatcherCtor = new () => CloseWatcherLike;
+let backWatcher: CloseWatcherLike | null = null;
+
+function dropBackWatcher(): void {
+  const w = backWatcher;
+  backWatcher = null;
+  if (w) {
+    w.onclose = null;
+    w.destroy();
+  }
+}
+
+if (hasWindow) {
+  window.addEventListener('hashchange', dropBackWatcher);
+  // A link to the screen the address already names fires no hashchange, yet after a tab switch another screen may be
+  // showing: follow the link anyway.
+  document.addEventListener('click', (e) => {
+    const a = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null;
+    if (!a || e.defaultPrevented || a.getAttribute('href') !== location.hash) return;
+    dropBackWatcher();
+    route.value = parseRoute(location.hash);
+  });
+}
+
+/** Show a bottom-nav tab's screen in place, without a navigation. */
+export function showTab(hash: string): void {
+  const next = parseRoute(hash);
+  const fromAddress = parseRoute(location.hash);
+  route.value = next;
+  record('screen', `${screenName(hash)} (tab)`);
+  if (next.name === fromAddress.name) {
+    dropBackWatcher(); // the address already names this screen: Back can take its usual course
+    return;
+  }
+  const Ctor = (window as unknown as { CloseWatcher?: CloseWatcherCtor }).CloseWatcher;
+  if (!Ctor || backWatcher) return;
+  try {
+    const w = new Ctor();
+    w.onclose = () => {
+      if (backWatcher === w) backWatcher = null;
+      route.value = parseRoute(location.hash);
+    };
+    backWatcher = w;
+  } catch {
+    // no watcher: Back uses history
+  }
 }

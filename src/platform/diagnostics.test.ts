@@ -105,6 +105,10 @@ describe('describeNavigate', () => {
     expect(describeNavigate({ navigationType: 'reload', hashChange: false, destination: { url: O + '/' } }, O)).toBe('reload PAGE LOAD to home');
   });
 
+  it('marks a same-document navigation without a hash change as same page', () => {
+    expect(describeNavigate({ navigationType: 'replace', hashChange: false, destination: { url: O + '/#/adopt', sameDocument: true } }, O)).toBe('replace same page to adopt');
+  });
+
   it('never logs a path or another site\'s address', () => {
     expect(describeNavigate({ navigationType: 'push', hashChange: false, destination: { url: O + '/%23/adopt/SECRETCODE' } }, O)).toBe('push PAGE LOAD to path home');
     expect(describeNavigate({ navigationType: 'push', hashChange: false, destination: { url: 'https://example.com/x' } }, O)).toBe('push PAGE LOAD to another site');

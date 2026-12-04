@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { recordCanvas } from '../../platform/diagnostics';
 
 interface Props {
   /** Size in canvas pixels; CSS scales it up with crisp pixels. */
@@ -26,8 +27,15 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
   drawRef.current = draw;
 
   useEffect(() => {
-    const ctx = ref.current?.getContext('2d');
-    if (!ctx) return;
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    // For the freeze report: the browser dropped (or gave back) this canvas's graphics memory. Logged by class, since
+    // the label holds pet names.
+    const lost = (): void => recordCanvas('contextlost', canvas.className);
+    const restored = (): void => recordCanvas('contextrestored', canvas.className);
+    canvas.addEventListener('contextlost', lost);
+    canvas.addEventListener('contextrestored', restored);
     let frame = 0;
     const loop = (): void => {
       ctx.clearRect(0, 0, width, height);
@@ -35,7 +43,11 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
       frame = requestAnimationFrame(loop);
     };
     loop();
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      canvas.removeEventListener('contextlost', lost);
+      canvas.removeEventListener('contextrestored', restored);
+    };
   }, [width, height]);
 
   /**

@@ -4,6 +4,7 @@ import { clear } from 'idb-keyval';
 import { testEnv } from '../../core/env';
 import type { CoopState } from '../../core/types';
 import { TUNING } from '../../data';
+import { record, screenName } from '../../platform/diagnostics';
 import { installPrompt } from '../../platform/install';
 import { exportBackup } from '../../store/backup';
 import { resetSaveStore, saveStore } from '../../store/db';
@@ -259,6 +260,35 @@ describe('backup nudge', () => {
     expect(await screen.findByText('Backup text copied.')).toBeTruthy();
     await waitFor(() => expect(coop.value!.settings.lastBackupAt).toBe(env.now()));
     expect(JSON.parse(copied).coop.settings.lastBackupAt).toBe(env.now());
+    vi.unstubAllGlobals();
+  });
+
+  it('Copy report copies the freeze report, which holds screen names but no pet names', async () => {
+    await setup();
+    let copied = '';
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(async (t: string) => void (copied = t)) } });
+    record('screen', screenName('#/pet/' + Object.keys(coop.value!.pets)[0]));
+    navigate('#/settings');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy report' }));
+    expect(await screen.findByText('Freeze report copied.')).toBeTruthy();
+    expect(copied.split('\n')[0]).toBe('Critter Coop freeze report');
+    expect(copied).toContain(' screen pet');
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    expect(copied).not.toContain(pet.name);
+    expect(copied).not.toContain(pet.id);
+    vi.unstubAllGlobals();
+  });
+
+  it('when copying is blocked, the freeze report shows in a box to select by hand', async () => {
+    await setup();
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) } });
+    navigate('#/settings');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy report' }));
+    expect(await screen.findByText("Couldn't copy. Select the text below and copy it.")).toBeTruthy();
+    const box = screen.getByRole('textbox', { name: 'Freeze report' }) as HTMLTextAreaElement;
+    expect(box.value.startsWith('Critter Coop freeze report')).toBe(true);
     vi.unstubAllGlobals();
   });
 

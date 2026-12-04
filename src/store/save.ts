@@ -63,6 +63,10 @@ const isPet = (p: unknown): boolean =>
   (p.stage === 'baby' || p.stage === 'adult') && isTime(p.bornAt) && isTime(p.coopAgeMs) && isTime(p.careScore) &&
   isOrigin(p.origin) && isArrayOf(p.lineage, isParentRef);
 const isSparRecord = (r: unknown): boolean => r === undefined || (isObject(r) && isCount(r.w) && isCount(r.l) && isCount(r.ribbons));
+const isLeague = (x: unknown): boolean =>
+  x === undefined || (isObject(x) && Number.isInteger(x.tier) && (x.tier as number) >= 1 && (x.tier as number) <= 8 &&
+    Array.isArray(x.beaten) && x.beaten.every((n) => Number.isInteger(n) && n >= 0 && n <= 23) && new Set(x.beaten).size === x.beaten.length &&
+    (x.champion === undefined || x.champion === true));
 const STEP_KINDS: readonly StepKind[] = ['encounter', 'aside', 'fear', 'find', 'home', 'search', 'win', 'lose'];
 const isCountMap = (v: unknown): boolean => isObject(v) && Object.values(v).every(isCount);
 const isLoot = (l: unknown): boolean =>
@@ -87,7 +91,8 @@ const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
   isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
-  (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt);
+  (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt) &&
+  isLeague(l.league);
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&

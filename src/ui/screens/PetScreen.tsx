@@ -12,7 +12,7 @@ import { canSpar } from '../../core/sparOps';
 import { say, speechContextFor } from '../../core/speech';
 import type { SpeechContext } from '../../core/speech';
 import type { CoopState, PetEntry } from '../../core/types';
-import { TUNING, getSpecies } from '../../data';
+import { LEAGUE_TIER_NAMES, TUNING, getSpecies } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawPet, drawsAdultArt, spriteSize } from '../../render/petRenderer';
 import { AwayPanel } from '../components/AwayPanel';
@@ -308,6 +308,9 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
         </PixelButton>
       </section>
       <TraitCard pet={pet} homeCoopId={c.coopId} ribbons={life.spar?.ribbons ?? 0} />
+      {life.league && (
+        <p class="hint">{life.league.champion ? 'League Champion' : `League: Tier ${life.league.tier} ${LEAGUE_TIER_NAMES[life.league.tier - 1] ?? ''}`}</p>
+      )}
     </>
   );
 }

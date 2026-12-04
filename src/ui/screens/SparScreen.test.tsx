@@ -7,7 +7,7 @@ import { decodeAnyCode, encodeSparCode, extractLink } from '../../core/sharecode
 import { makeSparPayload } from '../../core/sparOps';
 import { simulateSpar } from '../../core/spar';
 import type { CoopState } from '../../core/types';
-import { FOODS, TUNING } from '../../data';
+import { FOODS, LEAGUE, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { App } from '../App';
@@ -553,5 +553,148 @@ describe('spar codes on the Adopt screens', () => {
     expect(await screen.findByText("That's a spar code. Open it from Spar.")).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open in Spar' }));
     await waitFor(() => expect(location.hash).toBe(`#/spar/${code}`));
+  });
+});
+
+/** Put the starter pet at a league state, with top stats so its fights are won. */
+async function setLeague(id: string, league?: { tier: number; beaten: number[] }, power = 100): Promise<void> {
+  const r = await runOp((s) => {
+    const e = s.pets[id]!;
+    const stats = { brawn: power, speed: power, wits: power, charm: power };
+    return {
+      ok: true,
+      coop: { ...s, pets: { ...s.pets, [id]: { pet: { ...e.pet, stats }, life: { ...e.life, ...(league ? { league } : {}) } } } },
+    };
+  });
+  if (!r.ok) throw new Error('setLeague failed');
+}
+
+describe('League and Sparring partner', () => {
+  it('offers League and Sparring partner next to the other opponents', async () => {
+    const { id } = await bootWithCoop();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    expect(screen.getByRole('button', { name: /^League/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Sparring partner/ })).toBeTruthy();
+  });
+
+  it('shows Tier 1 Sprout with its three opponents and the locked tiers', async () => {
+    const { id } = await bootWithCoop();
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^League/ }));
+    expect(screen.getByText('Tier 1 Sprout')).toBeTruthy();
+    const names = LEAGUE.filter((o) => o.tier === 1);
+    expect(names).toHaveLength(3);
+    for (const o of names) expect(screen.getByRole('button', { name: new RegExp(`^${o.pet.name}`) })).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Tier 2 Pebble, locked' }).disabled).toBe(true);
+    // An opponent's card shows its traits.
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${names[0]!.pet.name}`) }));
+    expect(screen.getByLabelText(`About ${names[0]!.pet.name}`)).toBeTruthy();
+  });
+
+  it('fights a league opponent to a result and shows the first-win ribbon', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id);
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^League/ }));
+    const o = LEAGUE[0]!;
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${o.pet.name}`) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
+    expect(screen.getByText(`First win against ${o.pet.name}: +1 ribbon`)).toBeTruthy();
+    expect(coop.value!.pets[id]!.life.league!.beaten).toEqual([0]);
+  });
+
+  it('announces the next tier when a win completes one', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id, { tier: 1, beaten: [0, 1] });
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^League/ }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${LEAGUE[2]!.pet.name}`) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByText('Tier 2 Pebble unlocked!')).toBeTruthy();
+  });
+
+  it('fights a Sparring partner with no ribbon line, and a rematch keeps the same partner', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id);
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^Sparring partner/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
+    expect(screen.queryByText(/ribbon/)).toBeNull();
+    const rounds = screen.getByTestId('spar-rounds');
+    const names = [...rounds.querySelectorAll('[data-name]')].map((n) => (n as HTMLElement).dataset.name);
+    fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    await screen.findByRole('heading', { name: / wins!$/ });
+    const again = [...screen.getByTestId('spar-rounds').querySelectorAll('[data-name]')].map((n) => (n as HTMLElement).dataset.name);
+    expect(new Set(again)).toEqual(new Set(names));
+  });
+
+  async function fightLeague(id: string, index: number): Promise<void> {
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^League/ }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${LEAGUE[index]!.pet.name}`) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    await screen.findByRole('heading', { name: / wins!$/ });
+  }
+
+  it('shows no ribbon line for a win against an already-beaten opponent', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id, { tier: 1, beaten: [0] });
+    await fightLeague(id, 0);
+    expect(screen.queryByText(/ribbon/)).toBeNull();
+    expect(coop.value!.pets[id]!.life.league!.beaten).toEqual([0]);
+  });
+
+  it('shows no ribbon line for a loss', async () => {
+    const { id } = await bootWithCoop();
+    const top = LEAGUE.filter((o) => o.tier === 8)[0]!.index;
+    await setLeague(id, { tier: 8, beaten: [] }, 0);
+    await fightLeague(id, top);
+    expect(coop.value!.pets[id]!.life.spar!.l).toBe(1);
+    expect(screen.queryByText(/ribbon/)).toBeNull();
+  });
+
+  it('crowns a champion when the last tier-8 opponent falls', async () => {
+    const { id, pet } = await bootWithCoop();
+    const t8 = LEAGUE.filter((o) => o.tier === 8);
+    await setLeague(id, { tier: 8, beaten: [t8[0]!.index, t8[1]!.index] });
+    await fightLeague(id, t8[2]!.index);
+    expect(screen.getByText(`${pet.name} is a League Champion!`)).toBeTruthy();
+    expect(coop.value!.pets[id]!.life.league!.champion).toBe(true);
+  });
+
+  it('shows the new tier opponents after a tier-up and Rematch', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id, { tier: 1, beaten: [0, 1] });
+    await fightLeague(id, 2);
+    await screen.findByText('Tier 2 Pebble unlocked!');
+    fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
+    fireEvent.click(screen.getByRole('button', { name: /^League/ }));
+    expect(screen.getByText('Tier 2 Pebble')).toBeTruthy();
+    for (const o of LEAGUE.filter((x) => x.tier === 2)) expect(screen.getByRole('button', { name: new RegExp(`^${o.pet.name}`) })).toBeTruthy();
+  });
+
+  it('refuses a tired pet in both modes', async () => {
+    const { id, pet } = await bootWithCoop(30);
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    for (const name of [/^League/, /^Sparring partner/]) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(screen.getByText(`${pet.name} is too tired to spar`)).toBeTruthy();
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start spar' }).disabled).toBe(true);
+    }
   });
 });

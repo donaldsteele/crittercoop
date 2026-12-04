@@ -85,10 +85,11 @@ export function frameWatch(): { frame: (at: number) => number | null; visibility
 const canvasCount = (): number => document.querySelectorAll('canvas').length;
 
 /** The parts of a Navigation API `navigate` event the log uses. */
-export interface NavigateLike { navigationType: string; hashChange: boolean; destination: { url: string } }
+export interface NavigateLike { navigationType: string; hashChange: boolean; destination: { url: string; sameDocument?: boolean } }
 
 /**
- * One line for a navigation: its type, whether it stays in the page (`hash`) or loads a page, and where to, by screen
+ * One line for a navigation: its type, whether it changes the hash (`hash`), stays in the page without one (`same page`,
+ * such as a tap on the link to the current screen) or loads a page, and where to, by screen
  * name only. A path other than / is shown as `path` without the path itself, which can hold a share code.
  */
 export function describeNavigate(e: NavigateLike, origin: string): string {
@@ -99,7 +100,8 @@ export function describeNavigate(e: NavigateLike, origin: string): string {
   } catch {
     // keep '?'
   }
-  return `${e.navigationType} ${e.hashChange ? 'hash' : 'PAGE LOAD'} to ${dest}`;
+  const how = e.hashChange ? 'hash' : e.destination.sameDocument ? 'same page' : 'PAGE LOAD';
+  return `${e.navigationType} ${how} to ${dest}`;
 }
 
 /** The parts of a Long Animation Frame entry the report uses (PerformanceLongAnimationFrameTiming). */

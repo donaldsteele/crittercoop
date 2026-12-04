@@ -52,3 +52,10 @@ const PAD_KEYS: Readonly<Record<string, 0 | 1 | 2 | 3>> = { '1': 0, ArrowUp: 0, 
 
 /** Copy Me's pad for 1 2 3 4 or ↑ → ↓ ← (Leaf, Sky, Sun, Rose), else null. */
 export const padOfKey = (key: string): 0 | 1 | 2 | 3 | null => PAD_KEYS[key] ?? null;
+
+const HOLE_KEYS: Readonly<Record<string, number>> = {
+  q: 0, Q: 0, w: 1, W: 1, e: 2, E: 2, a: 3, A: 3, s: 4, S: 4, d: 5, D: 5, '1': 0, '2': 1, '3': 2, '4': 3, '5': 4, '6': 5,
+};
+
+/** Burrow Bop's hole (0..5) for Q W E (top row), A S D (bottom row) or 1 to 6, else null. */
+export const holeOfKey = (key: string): number | null => HOLE_KEYS[key] ?? null;

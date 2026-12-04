@@ -139,6 +139,7 @@ export const GAME_TUNING: Record<GameKey, GameTuning> = {
   dance: { durationMs: 30_000, tiers: [50, 95] },
   visitors: { durationMs: 40_000, tiers: [30, 54] },
   copy: { durationMs: 60_000, tiers: [30, 72] },
+  bop: { durationMs: 30_000, tiers: [16, 27] },
 };
 
 export const SNACK_RULES = {
@@ -205,4 +206,18 @@ export const VISITORS_RULES = {
  */
 export const COPY_RULES = {
   pads: 4, seqLen: 32, litStart: 500, litShrink: 20, litMin: 300, gapStart: 150, gapShrink: 6, gapMin: 90, pauseMs: 600, leadMs: 300, maxMistakes: 3,
+} as const;
+
+/**
+ * Burrow Bop: 6 holes. A seeded schedule of pop-ups, each up for upMs (shrinking linearly from upStart to upEnd across
+ * the game). The gap to the next pop-up shrinks from gapStart to gapEnd (ms, each jittered by up to 20%). At most
+ * maxUp are up at once and never two in one hole; when two are up the next waits for the first to go down. From
+ * beeFrom ms, each pop-up is a bee with beeChance. Bopping a mole scores molePoints and it ducks; a bee costs
+ * beePenalty (score floors at 0); an empty hole does nothing. A mole that is not bopped ducks by itself. A game has
+ * about 40 pop-ups, so roughly 36 moles; tiers are 16 and 27 (45% and 75% of 36). Bopping every mole 250 ms after it
+ * pops reaches tier 2 (see bop.test.ts).
+ */
+export const BOP_RULES = {
+  holes: 6, firstAt: 800, gapStart: 900, gapEnd: 450, upStart: 1100, upEnd: 600, maxUp: 2, beeFrom: 8000, beeChance: 0.2,
+  molePoints: 1, beePenalty: 2,
 } as const;

@@ -388,7 +388,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 
 /* Games: a card face drawn from games.png. Set --cell to the sprite's index (0 = berry). */
 .game-card-face {
-  --cells: 14;
+  --cells: 17;
   --cell: 0;
   width: 100%;
   aspect-ratio: 1;
@@ -617,3 +617,12 @@ a.family-card:active { transform: translateY(2px); }
 
 /* Notched elements clip anything outside them (clip-path), so their focus ring is drawn inside. */
 .notch:focus-visible { outline: 3px solid var(--deep-plum); outline-offset: -3px; box-shadow: inset 0 0 0 6px var(--gold); }
+
+/* Burrow Bop: six hole buttons in a 2×3 grid. The hole art sits under the mole or bee, which pops up (no animation under reduced motion). */
+.bop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.bop-hole { position: relative; aspect-ratio: 1; min-height: 64px; padding: 0; border: 0; cursor: pointer; overflow: hidden; background: var(--cream); touch-action: manipulation; }
+.bop-hole .game-card-face { position: absolute; inset: 0; }
+.bop-hole .bop-critter { animation: bop-pop 120ms ease-out; }
+.bop-hole.still .bop-critter { animation: none; }
+@keyframes bop-pop { from { transform: translateY(40%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bop-hole .bop-critter { animation: none; } }

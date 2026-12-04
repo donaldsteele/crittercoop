@@ -105,7 +105,7 @@ describe('PlayScreen', () => {
   it('the picker lists every game with their stats and marks the favourite', async () => {
     const { pet } = await openPlay();
     expect(screen.getByRole('heading', { name: `What should ${pet.name} play?` })).toBeTruthy();
-    const stats = { 'snack-catch': 'Speed', hop: 'Brawn', match: 'Wits', dance: 'Charm', visitors: 'Charm', copy: 'Wits' } as const;
+    const stats = { 'snack-catch': 'Speed', hop: 'Brawn', match: 'Wits', dance: 'Charm', visitors: 'Charm', copy: 'Wits', bop: 'Speed' } as const;
     const cardNames = screen.getAllByRole('region').map((r) => within(r).getByRole('heading').textContent);
     expect(cardNames).toEqual(PLAY_GAMES.map((g) => g.name)); // in ID order
     for (const game of PLAY_GAMES) {

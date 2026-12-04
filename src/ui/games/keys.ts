@@ -39,6 +39,11 @@ const LANE_KEYS: Readonly<Record<string, 0 | 1 | 2>> = { ArrowLeft: 0, a: 0, A: 
 /** Dance Off's lane for ← ↓ → or A S D, else null. */
 export const laneOfKey = (key: string): 0 | 1 | 2 | null => LANE_KEYS[key] ?? null;
 
+const DROP: ReadonlySet<string> = new Set([' ', 'ArrowDown', 'Enter']);
+
+/** Rock Stack drops on Space, ↓ or Enter. */
+export const isDropKey = (key: string): boolean => DROP.has(key);
+
 /** True when a key event belongs to a focused control (a button or link), which keeps its own Space and Enter. */
 export function fromControl(e: Event): boolean {
   const t = e.target;

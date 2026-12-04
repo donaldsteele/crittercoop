@@ -14,12 +14,13 @@ export const EXTRA_GAMES: readonly SimpleDef[] = [
   { id: 5, key: 'visitors', name: 'Visitors' },
   { id: 6, key: 'copy', name: 'Copy Me' },
   { id: 7, key: 'bop', name: 'Burrow Bop' },
+  { id: 8, key: 'stack', name: 'Rock Stack' },
 ];
 
 /** Every game the Play screen offers. */
 export const PLAY_GAMES: readonly SimpleDef[] = [...GAMES, ...EXTRA_GAMES];
 
-export type GameKey = 'snack-catch' | 'hop' | 'match' | 'dance' | 'visitors' | 'copy' | 'bop';
+export type GameKey = 'snack-catch' | 'hop' | 'match' | 'dance' | 'visitors' | 'copy' | 'bop' | 'stack';
 export interface GameInfo { id: number; stat: StatKey; blurb: string }
 
 /** Mini-game metadata, keyed by the frozen GAMES keys. */
@@ -31,6 +32,7 @@ export const GAME_INFO: Record<GameKey, GameInfo> = {
   visitors: { id: 5, stat: 'charm', blurb: 'Give each visitor the snack it wants.' },
   copy: { id: 6, stat: 'wits', blurb: 'Watch the pads light up, then repeat them.' },
   bop: { id: 7, stat: 'speed', blurb: 'Bop the moles as they pop up. Leave the bees alone.' },
+  stack: { id: 8, stat: 'brawn', blurb: 'Drop each swinging rock on the stack. Build it high.' },
 };
 
 export function gameKeyOf(id: number): GameKey | undefined {

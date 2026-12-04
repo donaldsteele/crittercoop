@@ -16,6 +16,7 @@ import { GameShell } from '../games/GameShell';
 import type { GameViewProps } from '../games/GameShell';
 import { DanceGame } from '../games/DanceGame';
 import { BopGame } from '../games/BopGame';
+import { StackGame } from '../games/StackGame';
 import { CopyGame } from '../games/CopyGame';
 import { VisitorsGame } from '../games/VisitorsGame';
 import { HopGame } from '../games/HopGame';
@@ -34,8 +35,9 @@ const VIEWS: Record<GameKey, (v: GameViewProps) => JSX.Element> = {
   visitors: (v) => <VisitorsGame {...v} />,
   copy: (v) => <CopyGame {...v} />,
   bop: (v) => <BopGame {...v} />,
+  stack: (v) => <StackGame {...v} />,
 };
-const ICONS: Record<GameKey, GameSprite> = { 'snack-catch': 'berry', hop: 'log', match: 'card', dance: 'note', visitors: 'visitor', copy: 'star', bop: 'mole' };
+const ICONS: Record<GameKey, GameSprite> = { 'snack-catch': 'berry', hop: 'log', match: 'card', dance: 'note', visitors: 'visitor', copy: 'star', bop: 'mole', stack: 'rock' };
 
 function GameCard(
   { game, entry, blocked, focusOnMount, onPlay }: { game: GameKey; entry: PetEntry; blocked: boolean; focusOnMount: boolean; onPlay(): void },

@@ -140,6 +140,7 @@ export const GAME_TUNING: Record<GameKey, GameTuning> = {
   visitors: { durationMs: 40_000, tiers: [30, 54] },
   copy: { durationMs: 60_000, tiers: [30, 72] },
   bop: { durationMs: 30_000, tiers: [16, 27] },
+  stack: { durationMs: 45_000, tiers: [8, 15] },
 };
 
 export const SNACK_RULES = {
@@ -220,4 +221,18 @@ export const COPY_RULES = {
 export const BOP_RULES = {
   holes: 6, firstAt: 800, gapStart: 900, gapEnd: 450, upStart: 1100, upEnd: 600, maxUp: 2, beeFrom: 8000, beeChance: 0.2,
   molePoints: 1, beePenalty: 2,
+} as const;
+
+/**
+ * Rock Stack: a field fieldW px wide; the base is baseW wide, each rock rockH tall. A rock swings between 0 and
+ * fieldW - its width at speedStart px/s, plus speedStep per rock landed, capped at speedMax. Where it starts (side and
+ * position) is seeded per rock. Dropping lands it on the top: the overlap is the new width and the overhang falls
+ * away; no overlap is a miss and ends the game. A landing whose left edge is within perfectPx of the top's snaps to
+ * the top's full width and scores perfectBonus extra. Each rock landed is +1. topY is where the camera keeps the top of
+ * the stack. Tiers are 8 and 15: sweeping a full-width rock takes about 1.4 s, so 15 careful drops fit in 45 s
+ * (see stack.test.ts).
+ */
+export const STACK_RULES = {
+  fieldW: 120, fieldH: 96, baseW: 48, rockH: 8, speedStart: 50, speedStep: 4, speedMax: 120,
+  perfectPx: 2, perfectBonus: 1, topY: 40,
 } as const;

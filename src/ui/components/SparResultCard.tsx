@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import type { SparResult } from '../../core/spar';
-import { FOODS } from '../../data';
+import { FOODS, LEAGUE_TIER_NAMES } from '../../data';
 import { drawPetStill, spriteSize } from '../../render/petRenderer';
 import { drawSparIcon } from '../../render/sparArt';
 import { PET_CANVASES, petBase } from '../layout';
@@ -8,7 +8,8 @@ import { PixelButton } from './PixelButton';
 import { PixelCanvas } from './PixelCanvas';
 import { displayEntry } from './SparFight';
 
-export interface SparOutcome { won: boolean; repeat: boolean; rewardFood?: number; ribbon: boolean }
+export interface LeagueOutcome { firstWin: boolean; tierUp: number | null; champion: boolean; /** The league opponent's name. */ against?: string }
+export interface SparOutcome { won: boolean; repeat: boolean; rewardFood?: number; ribbon: boolean; league?: LeagueOutcome }
 
 interface Props {
   result: SparResult;
@@ -21,6 +22,8 @@ interface Props {
 }
 
 const { w: W, h: H, ground: GROUND } = PET_CANVASES.sparResult;
+
+const winnerName = (r: SparResult, side: 'a' | 'b'): string => r[side].pet.name;
 
 /** Who won, each round's points (yours first) and what it earned. */
 export function SparResultCard({ result, mySide, outcome, onRematch, onDone, children }: Props) {
@@ -63,7 +66,13 @@ export function SparResultCard({ result, mySide, outcome, onRematch, onDone, chi
         {!outcome.repeat && (
           <div class="spar-rewards">
             {food ? <p class="reward notch">+1 {food}</p> : <p class="hint">No rewards left today</p>}
-            {outcome.ribbon && <p class="reward notch">+1 ribbon</p>}
+            {outcome.ribbon && (
+              <p class="reward notch">{outcome.league?.firstWin && outcome.league.against ? `First win against ${outcome.league.against}: +1 ribbon` : '+1 ribbon'}</p>
+            )}
+            {outcome.league?.tierUp != null && (
+              <p class="reward notch">{`Tier ${outcome.league.tierUp} ${LEAGUE_TIER_NAMES[outcome.league.tierUp - 1] ?? ''} unlocked!`}</p>
+            )}
+            {outcome.league?.champion && <p class="reward notch">{winnerName(result, mySide)} is a League Champion!</p>}
           </div>
         )}
       </div>

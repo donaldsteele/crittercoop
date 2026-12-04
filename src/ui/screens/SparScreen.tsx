@@ -3,17 +3,20 @@ import { sfx } from '../../audio/sfx';
 import { advance } from '../../core/needs';
 import { decodeAnyCode, encodeSparCode, extractLink } from '../../core/sharecode';
 import type { Plan, SparPayload } from '../../core/sharecode';
+import { LEAGUE_TIERS, canChallenge, leaguePayload, opponentsOfTier, partnerPayload, progressOf } from '../../core/league';
 import { applySpar, canSpar, checkFriendCode, makeSparPayload, opponentPayload } from '../../core/sparOps';
 import type { SparMode } from '../../core/sparOps';
-import type { CoopState, PetId } from '../../core/types';
-import { getSpecies } from '../../data';
+import type { CoopState, Pet, PetId } from '../../core/types';
+import { LEAGUE, LEAGUE_TIER_NAMES, getSpecies } from '../../data';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { QrScanner } from '../components/QrScanner';
 import { SparFight } from '../components/SparFight';
+import { TraitCard } from '../components/TraitCard';
 import { SparResultCard } from '../components/SparResultCard';
 import { CANT_SPAR, MessageLine, PlanPicker, SparCodePanel, runSpar, sparErrorText } from '../components/sparParts';
 import type { Fight, Message } from '../components/sparParts';
+import { LEAGUE_COOP_ID } from '../../core/league';
 import { navigate } from '../router';
 import { clearLockedSpar, loadLockedSpar, saveLockedSpar } from '../sharing';
 import { friendCodeText, lockedCodeHint, refusalText } from '../sparText';
@@ -87,23 +90,96 @@ function FriendCodeInput({ onCode }: { onCode: (text: string) => void }) {
   );
 }
 
-type Pick = { mode: 'friend' } | { mode: 'practice' | 'rival'; id: PetId | null };
+type Pick =
+  | { mode: 'friend' }
+  | { mode: 'partner' }
+  | { mode: 'practice' | 'rival'; id: PetId | null }
+  /** `tier`: the tier on show (the pet's own until another is opened); `index`: the chosen opponent. */
+  | { mode: 'league'; tier: number | null; index: number | null };
 type Phase =
   | { step: 'plan' }
   | { step: 'locked'; mine: SparPayload; code: string }
   /** `shown`: after a friend fight, your locked code and the friend's coop name, in case they have not scanned it. */
   | { step: 'fight' | 'result'; fight: Fight; shown?: { code: string; friend: string } };
 
-const MODES: { mode: Exclude<SparMode, 'league' | 'partner'>; title: string; blurb: string }[] = [
+const MODES: { mode: SparMode; title: string; blurb: string }[] = [
   { mode: 'friend', title: 'Friend nearby', blurb: 'Swap codes' },
   { mode: 'practice', title: 'Practice', blurb: 'Your pets' },
   { mode: 'rival', title: 'Rival', blurb: 'Saved rivals' },
+  { mode: 'league', title: 'League', blurb: 'Eight tiers' },
+  { mode: 'partner', title: 'Sparring partner', blurb: 'A fresh rival' },
 ];
 
+const tierName = (tier: number): string => `Tier ${tier} ${LEAGUE_TIER_NAMES[tier - 1] ?? ''}`.trim();
+
+/** The League ladder: current tier, ribbons, the tier on show with its opponents, and a tier strip. */
+function LeaguePanel({ c, petId, pick, onPick }: { c: CoopState; petId: PetId; pick: Extract<Pick, { mode: 'league' }>; onPick: (p: Extract<Pick, { mode: 'league' }>) => void }) {
+  const entry = c.pets[petId]!;
+  const prog = progressOf(entry.life);
+  const shown = pick.tier !== null && pick.tier <= prog.tier ? pick.tier : prog.tier;
+  const chosen = pick.index !== null && LEAGUE[pick.index]?.tier === shown ? LEAGUE[pick.index] : undefined;
+  return (
+    <div class="stack" aria-label="League">
+      <p>
+        <strong>{prog.champion ? 'League Champion' : tierName(prog.tier)}</strong> · Ribbons {entry.life.spar?.ribbons ?? 0}
+      </p>
+      <ul class="opponents">
+        {opponentsOfTier(shown).map((o) => {
+          const beaten = prog.beaten.includes(o.index);
+          return (
+            <li key={o.index}>
+              <button
+                type="button"
+                class="opponent notch"
+                aria-pressed={pick.index === o.index}
+                onClick={() => {
+                  sfx.play('tap');
+                  onPick({ mode: 'league', tier: shown, index: o.index });
+                }}
+              >
+                <strong>{o.pet.name}</strong>
+                <span>
+                  {o.trainer} · {getSpecies(o.pet.genes.speciesId)?.name ?? ''}
+                  {beaten ? ' · beaten' : ''}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {chosen && <TraitCard pet={chosen.pet} homeCoopId={c.coopId} />}
+      <div class="spar-modes" role="group" aria-label="Tiers">
+        {Array.from({ length: LEAGUE_TIERS }, (_, i) => i + 1).map((t) => {
+          const open = t <= prog.tier;
+          return (
+            <button
+              key={t}
+              type="button"
+              class="spar-mode notch"
+              aria-pressed={t === shown}
+              disabled={!open}
+              aria-label={open ? tierName(t) : `${tierName(t)}, locked`}
+              onClick={() => {
+                sfx.play('tap');
+                onPick({ mode: 'league', tier: t, index: null });
+              }}
+            >
+              <strong>{t}</strong>
+              <span>{!open ? 'Locked' : t < prog.tier || prog.champion ? 'Cleared' : 'Now'}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Practice partners or rivals to pick from. */
-function OpponentList({ c, petId, pick, onPick }: { c: CoopState; petId: PetId; pick: Pick; onPick: (id: PetId) => void }) {
+function OpponentList({ c, petId, pick, onPick }: { c: CoopState; petId: PetId; pick: Pick; onPick: (p: Pick) => void }) {
   const t = now();
   if (pick.mode === 'friend') return <p class="hint">Lock your plan, then swap codes with your friend.</p>;
+  if (pick.mode === 'partner') return <p class="hint">A new Sparring partner, close to {c.pets[petId]?.pet.name ?? 'your pet'}'s strength. No ribbons.</p>;
+  if (pick.mode === 'league') return <LeaguePanel c={c} petId={petId} pick={pick} onPick={onPick} />;
   const rows =
     pick.mode === 'practice'
       ? Object.values(c.pets)
@@ -129,7 +205,7 @@ function OpponentList({ c, petId, pick, onPick }: { c: CoopState; petId: PetId; 
             disabled={r.disabled}
             onClick={() => {
               sfx.play('tap');
-              onPick(r.id);
+              onPick({ mode: pick.mode as 'practice' | 'rival', id: r.id });
             }}
           >
             <strong>{r.name}</strong>
@@ -151,6 +227,8 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
     const saved = loadLockedSpar(c, now());
     return saved && saved.petId === petId ? { step: 'locked', mine: saved.payload, code: saved.code } : { step: 'plan' };
   });
+  // The Sparring partner you are fighting: a rematch reuses the same pet (with a fresh plan seed).
+  const [partner, setPartner] = useState<Pet | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -204,13 +282,24 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
   };
 
   const fightSolo = async (): Promise<void> => {
-    if (busy || pick.mode === 'friend' || !pick.id) return;
-    const id = pick.id;
+    if (busy || pick.mode === 'friend') return;
+    const id = pick.mode === 'practice' || pick.mode === 'rival' ? pick.id : null;
+    const leagueIndex = pick.mode === 'league' ? pick.index : null;
+    if (pick.mode === 'partner' ? false : pick.mode === 'league' ? leagueIndex === null : !id) return;
     const mode = pick.mode;
+    const keep = partner;
+    let pet0: Pet | null = null;
     setBusy(true);
     const r = await runSpar((s, env) => {
       try {
         const mine = makeSparPayload(s, petId, plan, env);
+        if (mode === 'league') return applySpar(s, { mode, mine, theirs: leaguePayload(leagueIndex!, env), leagueIndex: leagueIndex! }, env);
+        if (mode === 'partner') {
+          const theirs = keep ? opponentPayload({ pet: keep, senderCoopId: LEAGUE_COOP_ID, senderCoopName: 'Sparring partner' }, env) : partnerPayload(mine.pet, env);
+          pet0 = theirs.pet;
+          return applySpar(s, { mode, mine, theirs }, env);
+        }
+        if (!id) return { ok: false, error: 'bad-opponent' };
         if (mode === 'practice') {
           const other = s.pets[id];
           if (!other) return { ok: false, error: 'no-pet' };
@@ -229,11 +318,14 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
     setBusy(false);
     if (!r.ok) {
       // A refusal names whichever of your pets can't spar: this one first, then the practice partner.
-      const who = mode === 'practice' && canSpar(c, petId, now()).ok ? c.pets[id]?.pet.name ?? pet.name : pet.name;
+      const who = mode === 'practice' && canSpar(c, petId, now()).ok ? c.pets[id ?? '']?.pet.name ?? pet.name : pet.name;
       return fail(sparErrorText(who, r.error));
     }
     setMessage(null);
-    setPhase({ step: 'fight', fight: r.fight });
+    if (mode === 'partner' && pet0) setPartner(pet0);
+    const lg = r.fight.outcome.league;
+    const against = leagueIndex === null ? undefined : LEAGUE[leagueIndex]?.pet.name;
+    setPhase({ step: 'fight', fight: lg && against ? { ...r.fight, outcome: { ...r.fight.outcome, league: { ...lg, against } } } : r.fight });
   };
 
   const rematch = (): void => {
@@ -295,7 +387,9 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
                 onClick={() => {
                   sfx.play('tap');
                   setMessage(null);
-                  setPick(m.mode === 'friend' ? { mode: 'friend' } : { mode: m.mode, id: pick.mode === m.mode ? pick.id : null });
+                  if (pick.mode === m.mode) return;
+                  if (m.mode !== 'partner') setPartner(null);
+                  setPick(m.mode === 'league' ? { mode: 'league', tier: null, index: null } : m.mode === 'friend' ? { mode: 'friend' } : m.mode === 'partner' ? { mode: 'partner' } : { mode: m.mode, id: null });
                 }}
               >
                 <strong>{m.title}</strong>
@@ -303,14 +397,14 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
               </button>
             ))}
           </div>
-          <OpponentList c={c} petId={petId} pick={pick} onPick={(id) => pick.mode !== 'friend' && setPick({ mode: pick.mode, id })} />
+          <OpponentList c={c} petId={petId} pick={pick} onPick={setPick} />
           {!ready.ok && <p class="hint">{refusalText(pet.name, ready.reason)}</p>}
           {pick.mode === 'friend' ? (
             <PixelButton disabled={!ready.ok} onClick={lock}>
               Lock plan
             </PixelButton>
           ) : (
-            <PixelButton disabled={!ready.ok || !pick.id || busy} onClick={() => void fightSolo()}>
+            <PixelButton disabled={!ready.ok || busy || (pick.mode === 'league' ? pick.index === null : pick.mode !== 'partner' && !pick.id)} onClick={() => void fightSolo()}>
               Start spar
             </PixelButton>
           )}

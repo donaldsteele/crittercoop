@@ -1,4 +1,4 @@
-import { LEAGUE, SPECIES } from '../data';
+import { BASE_SPECIES, LEAGUE } from '../data';
 import type { LeagueOpponent } from '../data';
 import { newPetId } from './env';
 import type { Env } from './env';
@@ -6,16 +6,16 @@ import { rollPet, suggestName } from './generate';
 import { createRng } from './rng';
 import type { SparPayload } from './sharecode';
 import { opponentPayload } from './sparOps';
-import type { Pet, PetLife, Stats } from './types';
+import type { LeagueProgress, Pet, PetLife, Stats } from './types';
+
+export type { LeagueProgress };
 
 /** Reserved coop id shared by every computer opponent (League and Sparring partner). */
 export const LEAGUE_COOP_ID = 'ffffffff';
 export const LEAGUE_TIERS = 8;
 const PER_TIER = 3;
-const BASE_SPECIES = SPECIES.filter((s) => s.kind !== 'hybrid');
 const clamp = (n: number): number => Math.min(100, Math.max(0, n));
 
-export interface LeagueProgress { tier: number; beaten: number[]; champion?: true }
 
 export function progressOf(life: PetLife): LeagueProgress {
   const l = life.league;
@@ -35,7 +35,7 @@ export function canChallenge(p: LeagueProgress, index: number): boolean {
 export function afterWin(
   p: LeagueProgress, index: number,
 ): { progress: LeagueProgress; firstWin: boolean; tierUp: number | null; champion: boolean } {
-  if (p.beaten.includes(index)) return { progress: p, firstWin: false, tierUp: null, champion: false };
+  if (!canChallenge(p, index) || p.beaten.includes(index)) return { progress: p, firstWin: false, tierUp: null, champion: false };
   const beaten = [...p.beaten, index];
   let progress: LeagueProgress = { ...p, beaten };
   let tierUp: number | null = null;

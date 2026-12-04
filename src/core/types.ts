@@ -19,6 +19,8 @@ export interface Pet {
 }
 export interface Needs { hunger: number; fun: number; energy: number }
 export type Place = 'coop' | 'meadow';
+/** Spar League progress for one pet: tier is 1-8, beaten holds opponent indexes 0-23. */
+export interface LeagueProgress { tier: number; beaten: number[]; champion?: true }
 export interface PetLife {
   needs: Needs; place: Place; updatedAt: number; lastCareAt: number;
   sleeping: boolean; lastPatAt?: number; ranAwayAt?: number; // set only by checkRunaways (M2)
@@ -33,7 +35,7 @@ export interface PetLife {
   /** Wall-clock time of this pet's last combine (M5); absent until then. */
   combinedAt?: number;
   /** Spar League progress; absent means tier 1 with nothing beaten. */
-  league?: { tier: number; beaten: number[]; champion?: true };
+  league?: LeagueProgress;
 }
 /** Care history for trait drift (M4). Present only for Adults. Coop-time fields are pet.coopAgeMs values. */
 export interface DriftRecord {

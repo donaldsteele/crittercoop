@@ -4,7 +4,7 @@ import type { Pet } from '../core/types';
 
 export interface LeagueOpponent { index: number; tier: number; slot: 1 | 2 | 3; trainer: string; pet: Pet }
 
-export const LEAGUE_TIER_NAMES: readonly string[] = ["Sprout","Pebble","Clover","Acorn","Brook","Thistle","Summit","Champion"];
+export { LEAGUE_TIER_NAMES } from './leagueTiers';
 
 export const LEAGUE: readonly LeagueOpponent[] = [
   {
@@ -22,8 +22,8 @@ export const LEAGUE: readonly LeagueOpponent[] = [
         "patternId": 2,
         "size": "normal",
         "traits": [
-          19,
-          20
+          17,
+          7
         ],
         "favFood": 7,
         "hatedFood": 1,
@@ -55,209 +55,33 @@ export const LEAGUE: readonly LeagueOpponent[] = [
     "index": 1,
     "tier": 1,
     "slot": 2,
-    "trainer": "Coach Sesame",
+    "trainer": "Coach Quill",
     "pet": {
-      "id": "0b71d1d4502f",
-      "name": "Little Bit",
-      "seed": 1334326650,
+      "id": "d1d4502f4f73",
+      "name": "Clover",
+      "seed": 2191691391,
       "genes": {
-        "speciesId": 12,
-        "formId": 2,
-        "patternId": 3,
-        "size": "chonky",
-        "traits": [
-          2,
-          8
-        ],
-        "favFood": 1,
-        "hatedFood": 2,
-        "favGame": 3,
-        "fear": 7,
-        "habit": 5,
-        "speech": 6,
-        "quirk": 6
-      },
-      "stats": {
-        "brawn": 11,
-        "speed": 11,
-        "wits": 10,
-        "charm": 12
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Sesame",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 2,
-    "tier": 1,
-    "slot": 3,
-    "trainer": "Coach Sprinkle",
-    "pet": {
-      "id": "85e81b7906b2",
-      "name": "Whisker",
-      "seed": 1363410548,
-      "genes": {
-        "speciesId": 3,
-        "formId": 2,
+        "speciesId": 1,
+        "formId": 1,
         "patternId": 3,
         "size": "normal",
         "traits": [
-          11,
-          4
+          8,
+          17
         ],
-        "favFood": 10,
-        "hatedFood": 5,
-        "favGame": 2,
-        "fear": 4,
-        "habit": 8,
-        "speech": 6,
-        "quirk": 6
-      },
-      "stats": {
-        "brawn": 13,
-        "speed": 11,
-        "wits": 10,
-        "charm": 10
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Sprinkle",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 3,
-    "tier": 2,
-    "slot": 1,
-    "trainer": "Coach Bean",
-    "pet": {
-      "id": "2c5677fff7ed",
-      "name": "Pom Pom",
-      "seed": 3432659383,
-      "genes": {
-        "speciesId": 7,
-        "formId": 1,
-        "patternId": 1,
-        "size": "chonky",
-        "traits": [
-          10,
-          7
-        ],
-        "favFood": 10,
-        "hatedFood": 7,
-        "favGame": 3,
-        "fear": 7,
-        "habit": 8,
-        "speech": 5,
-        "quirk": 3
-      },
-      "stats": {
-        "brawn": 34,
-        "speed": 34,
-        "wits": 31,
-        "charm": 32
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Bean",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 4,
-    "tier": 2,
-    "slot": 2,
-    "trainer": "Coach Acorn",
-    "pet": {
-      "id": "a721dc581f32",
-      "name": "Ember",
-      "seed": 19826249,
-      "genes": {
-        "speciesId": 11,
-        "formId": 1,
-        "patternId": 3,
-        "size": "small",
-        "traits": [
-          9,
-          1
-        ],
-        "favFood": 9,
-        "hatedFood": 1,
+        "favFood": 6,
+        "hatedFood": 9,
         "favGame": 1,
-        "fear": 8,
-        "habit": 7,
+        "fear": 5,
+        "habit": 3,
         "speech": 1,
-        "quirk": 5
+        "quirk": 2
       },
       "stats": {
-        "brawn": 31,
-        "speed": 29,
-        "wits": 28,
-        "charm": 30
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Acorn",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 5,
-    "tier": 2,
-    "slot": 3,
-    "trainer": "Coach Quill",
-    "pet": {
-      "id": "caa58402a331",
-      "name": "Pickle",
-      "seed": 993356841,
-      "genes": {
-        "speciesId": 12,
-        "formId": 3,
-        "patternId": 0,
-        "size": "chonky",
-        "traits": [
-          2,
-          13
-        ],
-        "favFood": 7,
-        "hatedFood": 10,
-        "favGame": 2,
-        "fear": 2,
-        "habit": 8,
-        "speech": 4,
-        "quirk": 6
-      },
-      "stats": {
-        "brawn": 34,
-        "speed": 28,
-        "wits": 32,
-        "charm": 29
+        "brawn": 10,
+        "speed": 12,
+        "wits": 9,
+        "charm": 14
       },
       "stage": "adult",
       "bornAt": 1796342400000,
@@ -272,36 +96,36 @@ export const LEAGUE: readonly LeagueOpponent[] = [
     }
   },
   {
-    "index": 6,
-    "tier": 3,
-    "slot": 1,
-    "trainer": "Coach Pickle",
+    "index": 2,
+    "tier": 1,
+    "slot": 3,
+    "trainer": "Coach Sesame",
     "pet": {
-      "id": "051876dbe01b",
-      "name": "Muffin",
-      "seed": 179932110,
+      "id": "06b251c48e61",
+      "name": "Poppy",
+      "seed": 1669353118,
       "genes": {
-        "speciesId": 7,
+        "speciesId": 3,
         "formId": 2,
-        "patternId": 2,
-        "size": "chonky",
+        "patternId": 0,
+        "size": "normal",
         "traits": [
-          3,
-          2
+          7,
+          17
         ],
         "favFood": 10,
-        "hatedFood": 6,
-        "favGame": 2,
-        "fear": 3,
-        "habit": 6,
-        "speech": 3,
-        "quirk": 8
+        "hatedFood": 8,
+        "favGame": 3,
+        "fear": 5,
+        "habit": 8,
+        "speech": 6,
+        "quirk": 2
       },
       "stats": {
-        "brawn": 48,
-        "speed": 50,
-        "wits": 48,
-        "charm": 50
+        "brawn": 11,
+        "speed": 14,
+        "wits": 9,
+        "charm": 10
       },
       "stage": "adult",
       "bornAt": 1796342400000,
@@ -309,43 +133,43 @@ export const LEAGUE: readonly LeagueOpponent[] = [
       "careScore": 0,
       "origin": {
         "coopId": "ffffffff",
-        "coopName": "Coach Pickle",
+        "coopName": "Coach Sesame",
         "how": "copy"
       },
       "lineage": []
     }
   },
   {
-    "index": 7,
-    "tier": 3,
-    "slot": 2,
+    "index": 3,
+    "tier": 2,
+    "slot": 1,
     "trainer": "Coach Doodle",
     "pet": {
-      "id": "15885d252fa9",
-      "name": "Marble",
-      "seed": 3539110022,
+      "id": "cce0df75b1e1",
+      "name": "Bean",
+      "seed": 3745366740,
       "genes": {
-        "speciesId": 2,
-        "formId": 3,
-        "patternId": 3,
-        "size": "normal",
+        "speciesId": 12,
+        "formId": 2,
+        "patternId": 2,
+        "size": "chonky",
         "traits": [
-          11,
-          15
+          2,
+          1
         ],
-        "favFood": 2,
+        "favFood": 9,
         "hatedFood": 1,
-        "favGame": 2,
-        "fear": 2,
-        "habit": 6,
-        "speech": 4,
-        "quirk": 1
+        "favGame": 1,
+        "fear": 6,
+        "habit": 4,
+        "speech": 5,
+        "quirk": 5
       },
       "stats": {
-        "brawn": 46,
-        "speed": 50,
-        "wits": 48,
-        "charm": 47
+        "brawn": 35,
+        "speed": 34,
+        "wits": 36,
+        "charm": 35
       },
       "stage": "adult",
       "bornAt": 1796342400000,
@@ -360,36 +184,36 @@ export const LEAGUE: readonly LeagueOpponent[] = [
     }
   },
   {
-    "index": 8,
-    "tier": 3,
-    "slot": 3,
-    "trainer": "Coach Fennel",
+    "index": 4,
+    "tier": 2,
+    "slot": 2,
+    "trainer": "Coach Nutmeg",
     "pet": {
-      "id": "41956c2d4360",
-      "name": "Hazel",
-      "seed": 856198737,
+      "id": "1d4cea70caa5",
+      "name": "Cricket",
+      "seed": 2226841752,
       "genes": {
-        "speciesId": 8,
-        "formId": 3,
-        "patternId": 1,
-        "size": "normal",
+        "speciesId": 6,
+        "formId": 1,
+        "patternId": 0,
+        "size": "small",
         "traits": [
-          3,
-          2
+          17,
+          1
         ],
-        "favFood": 2,
-        "hatedFood": 1,
+        "favFood": 9,
+        "hatedFood": 2,
         "favGame": 2,
-        "fear": 7,
-        "habit": 6,
-        "speech": 6,
-        "quirk": 1
+        "fear": 3,
+        "habit": 8,
+        "speech": 3,
+        "quirk": 2
       },
       "stats": {
-        "brawn": 47,
-        "speed": 48,
-        "wits": 47,
-        "charm": 49
+        "brawn": 34,
+        "speed": 35,
+        "wits": 34,
+        "charm": 34
       },
       "stage": "adult",
       "bornAt": 1796342400000,
@@ -397,7 +221,183 @@ export const LEAGUE: readonly LeagueOpponent[] = [
       "careScore": 0,
       "origin": {
         "coopId": "ffffffff",
-        "coopName": "Coach Fennel",
+        "coopName": "Coach Nutmeg",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 5,
+    "tier": 2,
+    "slot": 3,
+    "trainer": "Coach Peanut",
+    "pet": {
+      "id": "8829051876db",
+      "name": "Waffles",
+      "seed": 3762496775,
+      "genes": {
+        "speciesId": 7,
+        "formId": 2,
+        "patternId": 0,
+        "size": "normal",
+        "traits": [
+          8,
+          17
+        ],
+        "favFood": 4,
+        "hatedFood": 8,
+        "favGame": 2,
+        "fear": 3,
+        "habit": 5,
+        "speech": 4,
+        "quirk": 2
+      },
+      "stats": {
+        "brawn": 34,
+        "speed": 34,
+        "wits": 35,
+        "charm": 36
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Peanut",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 6,
+    "tier": 3,
+    "slot": 1,
+    "trainer": "Coach Pip",
+    "pet": {
+      "id": "885d252fa9d2",
+      "name": "Noodle",
+      "seed": 760474876,
+      "genes": {
+        "speciesId": 3,
+        "formId": 3,
+        "patternId": 2,
+        "size": "small",
+        "traits": [
+          3,
+          18
+        ],
+        "favFood": 2,
+        "hatedFood": 8,
+        "favGame": 3,
+        "fear": 1,
+        "habit": 7,
+        "speech": 4,
+        "quirk": 1
+      },
+      "stats": {
+        "brawn": 42,
+        "speed": 41,
+        "wits": 40,
+        "charm": 41
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Pip",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 7,
+    "tier": 3,
+    "slot": 2,
+    "trainer": "Coach Ginger",
+    "pet": {
+      "id": "6c2d43603356",
+      "name": "Button",
+      "seed": 2330687618,
+      "genes": {
+        "speciesId": 5,
+        "formId": 2,
+        "patternId": 1,
+        "size": "chonky",
+        "traits": [
+          3,
+          18
+        ],
+        "favFood": 3,
+        "hatedFood": 10,
+        "favGame": 1,
+        "fear": 5,
+        "habit": 3,
+        "speech": 3,
+        "quirk": 6
+      },
+      "stats": {
+        "brawn": 40,
+        "speed": 42,
+        "wits": 42,
+        "charm": 42
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Ginger",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 8,
+    "tier": 3,
+    "slot": 3,
+    "trainer": "Coach Biscuit",
+    "pet": {
+      "id": "8fb5e4b966a0",
+      "name": "Pom Pom",
+      "seed": 3668824354,
+      "genes": {
+        "speciesId": 2,
+        "formId": 3,
+        "patternId": 0,
+        "size": "normal",
+        "traits": [
+          3,
+          18
+        ],
+        "favFood": 4,
+        "hatedFood": 9,
+        "favGame": 3,
+        "fear": 8,
+        "habit": 7,
+        "speech": 1,
+        "quirk": 1
+      },
+      "stats": {
+        "brawn": 41,
+        "speed": 42,
+        "wits": 42,
+        "charm": 42
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Biscuit",
         "how": "copy"
       },
       "lineage": []
@@ -407,33 +407,33 @@ export const LEAGUE: readonly LeagueOpponent[] = [
     "index": 9,
     "tier": 4,
     "slot": 1,
-    "trainer": "Coach Muffin",
+    "trainer": "Coach Toffee",
     "pet": {
-      "id": "22028fb5e4b9",
-      "name": "Doodle",
-      "seed": 1725941695,
+      "id": "44ea7181ceaf",
+      "name": "Sir Hops",
+      "seed": 1046725394,
       "genes": {
-        "speciesId": 12,
-        "formId": 2,
-        "patternId": 3,
-        "size": "normal",
+        "speciesId": 6,
+        "formId": 1,
+        "patternId": 2,
+        "size": "chonky",
         "traits": [
-          7,
-          14
+          20,
+          5
         ],
-        "favFood": 5,
-        "hatedFood": 1,
-        "favGame": 3,
-        "fear": 4,
+        "favFood": 3,
+        "hatedFood": 2,
+        "favGame": 1,
+        "fear": 8,
         "habit": 6,
-        "speech": 3,
-        "quirk": 1
+        "speech": 5,
+        "quirk": 4
       },
       "stats": {
-        "brawn": 50,
-        "speed": 51,
-        "wits": 49,
-        "charm": 51
+        "brawn": 44,
+        "speed": 45,
+        "wits": 44,
+        "charm": 45
       },
       "stage": "adult",
       "bornAt": 1796342400000,
@@ -441,7 +441,7 @@ export const LEAGUE: readonly LeagueOpponent[] = [
       "careScore": 0,
       "origin": {
         "coopId": "ffffffff",
-        "coopName": "Coach Muffin",
+        "coopName": "Coach Toffee",
         "how": "copy"
       },
       "lineage": []
@@ -451,561 +451,33 @@ export const LEAGUE: readonly LeagueOpponent[] = [
     "index": 10,
     "tier": 4,
     "slot": 2,
-    "trainer": "Coach Tadpole",
-    "pet": {
-      "id": "747f44ea7181",
-      "name": "Sprout",
-      "seed": 3456287279,
-      "genes": {
-        "speciesId": 11,
-        "formId": 3,
-        "patternId": 0,
-        "size": "normal",
-        "traits": [
-          12,
-          7
-        ],
-        "favFood": 10,
-        "hatedFood": 4,
-        "favGame": 3,
-        "fear": 6,
-        "habit": 5,
-        "speech": 6,
-        "quirk": 7
-      },
-      "stats": {
-        "brawn": 50,
-        "speed": 48,
-        "wits": 47,
-        "charm": 50
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Tadpole",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 11,
-    "tier": 4,
-    "slot": 3,
-    "trainer": "Coach Yarrow",
-    "pet": {
-      "id": "27762776a81a",
-      "name": "Muffin",
-      "seed": 3077004182,
-      "genes": {
-        "speciesId": 4,
-        "formId": 1,
-        "patternId": 1,
-        "size": "small",
-        "traits": [
-          9,
-          8
-        ],
-        "favFood": 2,
-        "hatedFood": 8,
-        "favGame": 2,
-        "fear": 5,
-        "habit": 4,
-        "speech": 2,
-        "quirk": 7
-      },
-      "stats": {
-        "brawn": 51,
-        "speed": 51,
-        "wits": 50,
-        "charm": 50
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Yarrow",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 12,
-    "tier": 5,
-    "slot": 1,
-    "trainer": "Coach Snickers",
-    "pet": {
-      "id": "cccb3bd5ccdd",
-      "name": "Radish",
-      "seed": 3813492422,
-      "genes": {
-        "speciesId": 10,
-        "formId": 3,
-        "patternId": 0,
-        "size": "chonky",
-        "traits": [
-          5,
-          9
-        ],
-        "favFood": 9,
-        "hatedFood": 2,
-        "favGame": 3,
-        "fear": 2,
-        "habit": 2,
-        "speech": 4,
-        "quirk": 2
-      },
-      "stats": {
-        "brawn": 49,
-        "speed": 50,
-        "wits": 50,
-        "charm": 50
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Snickers",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 13,
-    "tier": 5,
-    "slot": 2,
-    "trainer": "Coach Radish",
-    "pet": {
-      "id": "953b1ee4f6be",
-      "name": "Velvet",
-      "seed": 2808755231,
-      "genes": {
-        "speciesId": 8,
-        "formId": 2,
-        "patternId": 1,
-        "size": "normal",
-        "traits": [
-          7,
-          18
-        ],
-        "favFood": 8,
-        "hatedFood": 7,
-        "favGame": 1,
-        "fear": 1,
-        "habit": 7,
-        "speech": 5,
-        "quirk": 8
-      },
-      "stats": {
-        "brawn": 51,
-        "speed": 51,
-        "wits": 52,
-        "charm": 51
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Radish",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 14,
-    "tier": 5,
-    "slot": 3,
-    "trainer": "Coach Umber",
-    "pet": {
-      "id": "465560ac96da",
-      "name": "Pom Pom",
-      "seed": 1332025266,
-      "genes": {
-        "speciesId": 12,
-        "formId": 1,
-        "patternId": 0,
-        "size": "normal",
-        "traits": [
-          17,
-          8
-        ],
-        "favFood": 10,
-        "hatedFood": 7,
-        "favGame": 3,
-        "fear": 2,
-        "habit": 4,
-        "speech": 2,
-        "quirk": 1
-      },
-      "stats": {
-        "brawn": 52,
-        "speed": 49,
-        "wits": 48,
-        "charm": 51
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Umber",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 15,
-    "tier": 6,
-    "slot": 1,
-    "trainer": "Coach Dandelion",
-    "pet": {
-      "id": "87d852348f9d",
-      "name": "Peanut",
-      "seed": 2849660906,
-      "genes": {
-        "speciesId": 7,
-        "formId": 3,
-        "patternId": 2,
-        "size": "normal",
-        "traits": [
-          8,
-          15
-        ],
-        "favFood": 10,
-        "hatedFood": 7,
-        "favGame": 2,
-        "fear": 7,
-        "habit": 1,
-        "speech": 4,
-        "quirk": 8
-      },
-      "stats": {
-        "brawn": 52,
-        "speed": 53,
-        "wits": 50,
-        "charm": 52
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Dandelion",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 16,
-    "tier": 6,
-    "slot": 2,
-    "trainer": "Coach Maple",
-    "pet": {
-      "id": "7399e7df29c8",
-      "name": "Snickers",
-      "seed": 3571322655,
-      "genes": {
-        "speciesId": 2,
-        "formId": 3,
-        "patternId": 2,
-        "size": "chonky",
-        "traits": [
-          15,
-          8
-        ],
-        "favFood": 5,
-        "hatedFood": 4,
-        "favGame": 2,
-        "fear": 2,
-        "habit": 5,
-        "speech": 3,
-        "quirk": 2
-      },
-      "stats": {
-        "brawn": 50,
-        "speed": 49,
-        "wits": 53,
-        "charm": 53
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Maple",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 17,
-    "tier": 6,
-    "slot": 3,
-    "trainer": "Coach Gumdrop",
-    "pet": {
-      "id": "e05c3a992098",
-      "name": "Acorn",
-      "seed": 2582999744,
-      "genes": {
-        "speciesId": 10,
-        "formId": 1,
-        "patternId": 2,
-        "size": "small",
-        "traits": [
-          9,
-          15
-        ],
-        "favFood": 10,
-        "hatedFood": 5,
-        "favGame": 1,
-        "fear": 8,
-        "habit": 8,
-        "speech": 4,
-        "quirk": 7
-      },
-      "stats": {
-        "brawn": 53,
-        "speed": 51,
-        "wits": 52,
-        "charm": 53
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Gumdrop",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 18,
-    "tier": 7,
-    "slot": 1,
-    "trainer": "Coach Velvet",
-    "pet": {
-      "id": "8c6bde1c7b8e",
-      "name": "Radish",
-      "seed": 3371752426,
-      "genes": {
-        "speciesId": 8,
-        "formId": 3,
-        "patternId": 3,
-        "size": "normal",
-        "traits": [
-          2,
-          3
-        ],
-        "favFood": 2,
-        "hatedFood": 10,
-        "favGame": 3,
-        "fear": 1,
-        "habit": 5,
-        "speech": 5,
-        "quirk": 3
-      },
-      "stats": {
-        "brawn": 52,
-        "speed": 52,
-        "wits": 55,
-        "charm": 55
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Velvet",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 19,
-    "tier": 7,
-    "slot": 2,
-    "trainer": "Coach Jellybean",
-    "pet": {
-      "id": "2abe2769a0c4",
-      "name": "Dumpling",
-      "seed": 1584859345,
-      "genes": {
-        "speciesId": 9,
-        "formId": 1,
-        "patternId": 2,
-        "size": "small",
-        "traits": [
-          16,
-          9
-        ],
-        "favFood": 9,
-        "hatedFood": 6,
-        "favGame": 2,
-        "fear": 1,
-        "habit": 5,
-        "speech": 1,
-        "quirk": 3
-      },
-      "stats": {
-        "brawn": 51,
-        "speed": 55,
-        "wits": 54,
-        "charm": 51
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Jellybean",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 20,
-    "tier": 7,
-    "slot": 3,
-    "trainer": "Coach Poppy",
-    "pet": {
-      "id": "18a14774fea7",
-      "name": "Moss",
-      "seed": 270913851,
-      "genes": {
-        "speciesId": 10,
-        "formId": 1,
-        "patternId": 2,
-        "size": "small",
-        "traits": [
-          18,
-          2
-        ],
-        "favFood": 9,
-        "hatedFood": 1,
-        "favGame": 3,
-        "fear": 8,
-        "habit": 1,
-        "speech": 5,
-        "quirk": 2
-      },
-      "stats": {
-        "brawn": 53,
-        "speed": 53,
-        "wits": 53,
-        "charm": 53
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Poppy",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 21,
-    "tier": 8,
-    "slot": 1,
-    "trainer": "Coach Whisker",
-    "pet": {
-      "id": "41c911eb1cf2",
-      "name": "Olive",
-      "seed": 3635010369,
-      "genes": {
-        "speciesId": 8,
-        "formId": 2,
-        "patternId": 1,
-        "size": "normal",
-        "traits": [
-          3,
-          2
-        ],
-        "favFood": 2,
-        "hatedFood": 8,
-        "favGame": 3,
-        "fear": 6,
-        "habit": 5,
-        "speech": 1,
-        "quirk": 3
-      },
-      "stats": {
-        "brawn": 57,
-        "speed": 54,
-        "wits": 54,
-        "charm": 55
-      },
-      "stage": "adult",
-      "bornAt": 1796342400000,
-      "coopAgeMs": 0,
-      "careScore": 0,
-      "origin": {
-        "coopId": "ffffffff",
-        "coopName": "Coach Whisker",
-        "how": "copy"
-      },
-      "lineage": []
-    }
-  },
-  {
-    "index": 22,
-    "tier": 8,
-    "slot": 2,
     "trainer": "Coach Rumble",
     "pet": {
-      "id": "9b4e5637253d",
-      "name": "Poppy",
-      "seed": 1266174974,
+      "id": "2776a81ab7e6",
+      "name": "Umber",
+      "seed": 3664149792,
       "genes": {
-        "speciesId": 5,
-        "formId": 1,
-        "patternId": 3,
+        "speciesId": 2,
+        "formId": 2,
+        "patternId": 1,
         "size": "chonky",
         "traits": [
-          2,
-          17
+          13,
+          10
         ],
-        "favFood": 9,
-        "hatedFood": 1,
-        "favGame": 3,
-        "fear": 5,
-        "habit": 8,
-        "speech": 3,
-        "quirk": 3
+        "favFood": 4,
+        "hatedFood": 6,
+        "favGame": 2,
+        "fear": 6,
+        "habit": 5,
+        "speech": 4,
+        "quirk": 8
       },
       "stats": {
-        "brawn": 55,
-        "speed": 56,
-        "wits": 53,
-        "charm": 57
+        "brawn": 45,
+        "speed": 45,
+        "wits": 45,
+        "charm": 45
       },
       "stage": "adult",
       "bornAt": 1796342400000,
@@ -1020,36 +492,36 @@ export const LEAGUE: readonly LeagueOpponent[] = [
     }
   },
   {
-    "index": 23,
-    "tier": 8,
+    "index": 11,
+    "tier": 4,
     "slot": 3,
-    "trainer": "Coach Fudge",
+    "trainer": "Coach Tadpole",
     "pet": {
-      "id": "68fedf939065",
-      "name": "Wobble",
-      "seed": 1534907291,
+      "id": "3bd5ccdde341",
+      "name": "Bean",
+      "seed": 2201016208,
       "genes": {
         "speciesId": 10,
-        "formId": 1,
-        "patternId": 1,
+        "formId": 3,
+        "patternId": 0,
         "size": "normal",
         "traits": [
-          2,
-          6
+          1,
+          9
         ],
-        "favFood": 6,
-        "hatedFood": 9,
-        "favGame": 2,
-        "fear": 5,
-        "habit": 6,
+        "favFood": 9,
+        "hatedFood": 6,
+        "favGame": 1,
+        "fear": 1,
+        "habit": 2,
         "speech": 6,
-        "quirk": 6
+        "quirk": 8
       },
       "stats": {
-        "brawn": 57,
-        "speed": 57,
-        "wits": 55,
-        "charm": 55
+        "brawn": 44,
+        "speed": 44,
+        "wits": 45,
+        "charm": 45
       },
       "stage": "adult",
       "bornAt": 1796342400000,
@@ -1057,7 +529,535 @@ export const LEAGUE: readonly LeagueOpponent[] = [
       "careScore": 0,
       "origin": {
         "coopId": "ffffffff",
-        "coopName": "Coach Fudge",
+        "coopName": "Coach Tadpole",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 12,
+    "tier": 5,
+    "slot": 1,
+    "trainer": "Coach Tumble",
+    "pet": {
+      "id": "1ee4f6bea7ab",
+      "name": "Flapjack",
+      "seed": 3119688712,
+      "genes": {
+        "speciesId": 10,
+        "formId": 2,
+        "patternId": 1,
+        "size": "normal",
+        "traits": [
+          6,
+          14
+        ],
+        "favFood": 3,
+        "hatedFood": 2,
+        "favGame": 3,
+        "fear": 3,
+        "habit": 1,
+        "speech": 5,
+        "quirk": 1
+      },
+      "stats": {
+        "brawn": 49,
+        "speed": 48,
+        "wits": 49,
+        "charm": 49
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Tumble",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 13,
+    "tier": 5,
+    "slot": 2,
+    "trainer": "Coach Fennel",
+    "pet": {
+      "id": "60ac96da4fdb",
+      "name": "Poppy",
+      "seed": 1071814397,
+      "genes": {
+        "speciesId": 4,
+        "formId": 3,
+        "patternId": 2,
+        "size": "normal",
+        "traits": [
+          8,
+          19
+        ],
+        "favFood": 10,
+        "hatedFood": 9,
+        "favGame": 2,
+        "fear": 4,
+        "habit": 2,
+        "speech": 2,
+        "quirk": 3
+      },
+      "stats": {
+        "brawn": 47,
+        "speed": 49,
+        "wits": 48,
+        "charm": 48
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Fennel",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 14,
+    "tier": 5,
+    "slot": 3,
+    "trainer": "Coach Whisker",
+    "pet": {
+      "id": "52348f9da9a6",
+      "name": "Mochi",
+      "seed": 4147234328,
+      "genes": {
+        "speciesId": 7,
+        "formId": 3,
+        "patternId": 0,
+        "size": "normal",
+        "traits": [
+          2,
+          13
+        ],
+        "favFood": 4,
+        "hatedFood": 7,
+        "favGame": 1,
+        "fear": 6,
+        "habit": 6,
+        "speech": 5,
+        "quirk": 4
+      },
+      "stats": {
+        "brawn": 47,
+        "speed": 49,
+        "wits": 47,
+        "charm": 47
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Whisker",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 15,
+    "tier": 6,
+    "slot": 1,
+    "trainer": "Coach Crumpet",
+    "pet": {
+      "id": "df29c8d44415",
+      "name": "Zephyr",
+      "seed": 3503634674,
+      "genes": {
+        "speciesId": 6,
+        "formId": 3,
+        "patternId": 1,
+        "size": "small",
+        "traits": [
+          9,
+          19
+        ],
+        "favFood": 1,
+        "hatedFood": 9,
+        "favGame": 1,
+        "fear": 5,
+        "habit": 7,
+        "speech": 2,
+        "quirk": 5
+      },
+      "stats": {
+        "brawn": 52,
+        "speed": 52,
+        "wits": 52,
+        "charm": 52
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Crumpet",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 16,
+    "tier": 6,
+    "slot": 2,
+    "trainer": "Coach Honeybee",
+    "pet": {
+      "id": "209899f67cc3",
+      "name": "Tadpole",
+      "seed": 3567605901,
+      "genes": {
+        "speciesId": 4,
+        "formId": 1,
+        "patternId": 0,
+        "size": "normal",
+        "traits": [
+          6,
+          14
+        ],
+        "favFood": 4,
+        "hatedFood": 1,
+        "favGame": 3,
+        "fear": 8,
+        "habit": 3,
+        "speech": 6,
+        "quirk": 7
+      },
+      "stats": {
+        "brawn": 52,
+        "speed": 52,
+        "wits": 52,
+        "charm": 52
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Honeybee",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 17,
+    "tier": 6,
+    "slot": 3,
+    "trainer": "Coach Poppy",
+    "pet": {
+      "id": "de1c7b8ec842",
+      "name": "Moon-Pie",
+      "seed": 879697436,
+      "genes": {
+        "speciesId": 8,
+        "formId": 1,
+        "patternId": 0,
+        "size": "chonky",
+        "traits": [
+          17,
+          2
+        ],
+        "favFood": 9,
+        "hatedFood": 10,
+        "favGame": 2,
+        "fear": 3,
+        "habit": 6,
+        "speech": 2,
+        "quirk": 8
+      },
+      "stats": {
+        "brawn": 52,
+        "speed": 52,
+        "wits": 52,
+        "charm": 52
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Poppy",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 18,
+    "tier": 7,
+    "slot": 1,
+    "trainer": "Coach Pickle",
+    "pet": {
+      "id": "69a0c45e23fe",
+      "name": "Hazel",
+      "seed": 3370479232,
+      "genes": {
+        "speciesId": 3,
+        "formId": 1,
+        "patternId": 1,
+        "size": "chonky",
+        "traits": [
+          9,
+          1
+        ],
+        "favFood": 6,
+        "hatedFood": 1,
+        "favGame": 1,
+        "fear": 1,
+        "habit": 2,
+        "speech": 6,
+        "quirk": 3
+      },
+      "stats": {
+        "brawn": 54,
+        "speed": 56,
+        "wits": 55,
+        "charm": 54
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Pickle",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 19,
+    "tier": 7,
+    "slot": 2,
+    "trainer": "Coach Truffle",
+    "pet": {
+      "id": "74fea7109470",
+      "name": "Gumdrop",
+      "seed": 2405119164,
+      "genes": {
+        "speciesId": 8,
+        "formId": 3,
+        "patternId": 1,
+        "size": "small",
+        "traits": [
+          6,
+          17
+        ],
+        "favFood": 3,
+        "hatedFood": 1,
+        "favGame": 3,
+        "fear": 3,
+        "habit": 1,
+        "speech": 6,
+        "quirk": 1
+      },
+      "stats": {
+        "brawn": 55,
+        "speed": 55,
+        "wits": 56,
+        "charm": 56
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Truffle",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 20,
+    "tier": 7,
+    "slot": 3,
+    "trainer": "Coach Waffles",
+    "pet": {
+      "id": "f2d8fd45448a",
+      "name": "Inky",
+      "seed": 1568327021,
+      "genes": {
+        "speciesId": 4,
+        "formId": 2,
+        "patternId": 0,
+        "size": "normal",
+        "traits": [
+          10,
+          18
+        ],
+        "favFood": 1,
+        "hatedFood": 2,
+        "favGame": 2,
+        "fear": 8,
+        "habit": 3,
+        "speech": 6,
+        "quirk": 8
+      },
+      "stats": {
+        "brawn": 56,
+        "speed": 55,
+        "wits": 55,
+        "charm": 54
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Waffles",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 21,
+    "tier": 8,
+    "slot": 1,
+    "trainer": "Coach Mochi",
+    "pet": {
+      "id": "3d4b74a61ad1",
+      "name": "Dandelion",
+      "seed": 3432691689,
+      "genes": {
+        "speciesId": 5,
+        "formId": 1,
+        "patternId": 0,
+        "size": "normal",
+        "traits": [
+          8,
+          6
+        ],
+        "favFood": 9,
+        "hatedFood": 5,
+        "favGame": 3,
+        "fear": 5,
+        "habit": 5,
+        "speech": 6,
+        "quirk": 3
+      },
+      "stats": {
+        "brawn": 59,
+        "speed": 58,
+        "wits": 59,
+        "charm": 59
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Mochi",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 22,
+    "tier": 8,
+    "slot": 2,
+    "trainer": "Coach Zephyr",
+    "pet": {
+      "id": "e4926b66c5ff",
+      "name": "Clover",
+      "seed": 652176683,
+      "genes": {
+        "speciesId": 4,
+        "formId": 2,
+        "patternId": 2,
+        "size": "normal",
+        "traits": [
+          4,
+          1
+        ],
+        "favFood": 9,
+        "hatedFood": 7,
+        "favGame": 1,
+        "fear": 2,
+        "habit": 1,
+        "speech": 5,
+        "quirk": 8
+      },
+      "stats": {
+        "brawn": 58,
+        "speed": 59,
+        "wits": 59,
+        "charm": 59
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Zephyr",
+        "how": "copy"
+      },
+      "lineage": []
+    }
+  },
+  {
+    "index": 23,
+    "tier": 8,
+    "slot": 3,
+    "trainer": "Coach Pebble",
+    "pet": {
+      "id": "513ebd7172b0",
+      "name": "Button",
+      "seed": 539752842,
+      "genes": {
+        "speciesId": 2,
+        "formId": 3,
+        "patternId": 0,
+        "size": "small",
+        "traits": [
+          1,
+          2
+        ],
+        "favFood": 2,
+        "hatedFood": 1,
+        "favGame": 3,
+        "fear": 7,
+        "habit": 2,
+        "speech": 1,
+        "quirk": 7
+      },
+      "stats": {
+        "brawn": 59,
+        "speed": 58,
+        "wits": 58,
+        "charm": 59
+      },
+      "stage": "adult",
+      "bornAt": 1796342400000,
+      "coopAgeMs": 0,
+      "careScore": 0,
+      "origin": {
+        "coopId": "ffffffff",
+        "coopName": "Coach Pebble",
         "how": "copy"
       },
       "lineage": []

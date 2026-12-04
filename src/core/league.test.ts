@@ -15,7 +15,7 @@ const avg = (p: Pet): number => (p.stats.brawn + p.stats.speed + p.stats.wits + 
 describe('league table', () => {
   it('is frozen: the table hash is pinned', () => {
     // FROZEN. The table is append-only once released; a changed hash means an opponent changed.
-    expect(hash32(JSON.stringify(LEAGUE))).toBe(1611483718);
+    expect(hash32(JSON.stringify(LEAGUE))).toBe(356585634);
   });
 
   it('has 24 opponents with consistent index, tier and slot, and 8 tier names', () => {
@@ -71,6 +71,15 @@ describe('league table', () => {
     for (let t = 2; t <= LEAGUE_TIERS; t++) expect(tierAvg(t)).toBeGreaterThan(tierAvg(t - 1));
   });
 
+  it('ramps evenly from tier 3 up: each tier is 3-7 stat points above the last', () => {
+    const tierAvg = (t: number): number => opponentsOfTier(t).reduce((s, o) => s + avg(o.pet), 0) / 3;
+    for (let t = 3; t <= LEAGUE_TIERS; t++) {
+      const step = tierAvg(t) - tierAvg(t - 1);
+      expect(step, `tier ${t}`).toBeGreaterThanOrEqual(3);
+      expect(step, `tier ${t}`).toBeLessThanOrEqual(7);
+    }
+  });
+
   it('builds a payload for each opponent', () => {
     const env = testEnv(NOW, 3);
     const p = leaguePayload(5, env);
@@ -123,6 +132,13 @@ describe('progress', () => {
     const p: LeagueProgress = { tier: 2, beaten: [0, 1, 2, 3] };
     const r = afterWin(p, 0);
     expect(r).toEqual({ progress: p, firstWin: false, tierUp: null, champion: false });
+  });
+
+  it('ignores locked or unknown opponents', () => {
+    const p: LeagueProgress = { tier: 1, beaten: [0] };
+    for (const index of [3, 23, 24, -1]) {
+      expect(afterWin(p, index)).toEqual({ progress: p, firstWin: false, tierUp: null, champion: false });
+    }
   });
 
   it('crowns the champion exactly once', () => {

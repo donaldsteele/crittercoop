@@ -5,12 +5,14 @@
 //
 // Stat bands (balance, checked by the Monte Carlo test in src/core/league.test.ts). Every one of an opponent's
 // four stats is drawn uniformly from its tier's [lo, hi] band, so a tier is "all stats about (lo+hi)/2".
-//   Chosen: 8-14, 28-34, 46-50, 47-51, 48-52, 49-53, 51-55, 53-57 (all25 beats tier 1 ~65%, loses to tier 3 ~83%;
-//   all50 meets tier 8 ~43-50%).
+//   Chosen: 8-14, 34-36, 40-42, 44-45, 47-49, 51-52, 54-56, 58-59 (tier averages about 11, 35, 41, 45, 48, 52, 55, 59).
+//   Tiers 1, 2 and 8 have neutral traits; tier 3 has Brave + Sneaky. all25 beats tier 1 ~65%, loses to tier 3 ~83%;
+//   all50 meets tier 8 ~47%.
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NAME_SUGGESTIONS, SPECIES } from '../src/data';
+import { BASE_SPECIES, NAME_SUGGESTIONS, SPAR_TRAIT_EFFECTS, TRAITS } from '../src/data';
+import { LEAGUE_COOP_ID, LEAGUE_TIERS } from '../src/core/league';
 import { rollPet } from '../src/core/generate';
 import { createRng } from '../src/core/rng';
 import { bytesToHex } from '../src/core/hash';
@@ -20,17 +22,20 @@ import type { LeagueOpponent } from '../src/data/league';
 
 // LEAGUE_DRY=1 imports the builder without writing the table.
 export const LEAGUE_SEED = 0x1ea6;
-export const LEAGUE_COOP_ID = 'ffffffff';
-export const TIER_NAMES = ['Sprout', 'Pebble', 'Clover', 'Acorn', 'Brook', 'Thistle', 'Summit', 'Champion'] as const;
 /** Inclusive [lo, hi] for each of the four stats, per tier. */
 export const BANDS: readonly (readonly [number, number])[] = [
-  [8, 14], [28, 34], [46, 50], [47, 51], [48, 52], [49, 53], [51, 55], [53, 57],
+  [8, 14], [34, 36], [40, 42], [44, 45], [47, 49], [51, 52], [54, 56], [58, 59],
 ];
 /** 2026-12-04T00:00:00Z, fixed. */
 const NOW = Date.UTC(2026, 11, 4);
 
-const BASE_SPECIES = SPECIES.filter((s) => s.kind !== 'hybrid');
 const TRAINER_NAMES = NAME_SUGGESTIONS.filter((n) => n.length <= 10 && /^[A-Za-z]+$/.test(n));
+
+/** Tiers 1, 2 and 8 only get traits with no spar effect, so their strength is their stats. */
+const TIER3_TRAITS: readonly [number, number][] = [['brave', 'sneaky'], ['brave', 'sneaky'], ['brave', 'sneaky']].map(
+  ([a, b]) => [TRAITS.find((x) => x.key === a)!.id, TRAITS.find((x) => x.key === b)!.id] as [number, number],
+);
+const NEUTRAL_TRAITS = TRAITS.filter((t) => t.rollable && !SPAR_TRAIT_EFFECTS[t.key]).map((t) => t.id);
 
 /** What a spar code can carry, so the stored pet equals its decoded form. */
 function normalisedPet(pet: Pet, trainer: string): Pet {
@@ -62,10 +67,20 @@ export function buildLeague(bands: readonly (readonly [number, number])[] = BAND
         origin: { coopId: LEAGUE_COOP_ID, coopName: trainer, how: 'copy' },
       });
       const stats = { brawn: rng.range(lo, hi), speed: rng.range(lo, hi), wits: rng.range(lo, hi), charm: rng.range(lo, hi) };
-      const pet = normalisedPet({ ...rolled, stage: 'adult', stats }, trainer);
+      let genes = rolled.genes;
+      if (t < 2 || t === 7) {
+        const first = rng.pick(NEUTRAL_TRAITS);
+        let second = rng.pick(NEUTRAL_TRAITS);
+        while (second === first) second = rng.pick(NEUTRAL_TRAITS);
+        genes = { ...genes, traits: [first, second] };
+      }
+      // Tier 3 is the first real test: effect traits (Sneaky +15 Trick, Brave +10 Pounce) on top of its stats.
+      if (t === 2) genes = { ...genes, traits: TIER3_TRAITS[slot - 1]! };
+      const pet = normalisedPet({ ...rolled, genes, stage: 'adult', stats }, trainer);
       out.push({ index, tier: t + 1, slot: slot as 1 | 2 | 3, trainer, pet });
     }
   });
+  if (out.length !== LEAGUE_TIERS * 3) throw new Error('league needs 3 opponents per tier');
   return out;
 }
 
@@ -77,7 +92,7 @@ function render(table: LeagueOpponent[]): string {
     '',
     'export interface LeagueOpponent { index: number; tier: number; slot: 1 | 2 | 3; trainer: string; pet: Pet }',
     '',
-    `export const LEAGUE_TIER_NAMES: readonly string[] = ${JSON.stringify(TIER_NAMES)};`,
+    "export { LEAGUE_TIER_NAMES } from './leagueTiers';",
     '',
     `export const LEAGUE: readonly LeagueOpponent[] = ${JSON.stringify(table, null, 2)};`,
     '',

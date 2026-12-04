@@ -446,6 +446,10 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
   display: block; box-sizing: border-box; width: 100%; height: auto; border: 4px solid var(--plum); touch-action: none; user-select: none; -webkit-user-select: none;
 }
 
+/* Dance Off: three lane buttons under the canvas. */
+.dance-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.dance-pad .pixel-btn { min-height: 56px; touch-action: manipulation; }
+
 /* Combine: the partner list, the confirm card and the result card. */
 .still-wrap { display: contents; }
 .partners { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }

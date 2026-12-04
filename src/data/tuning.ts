@@ -136,6 +136,7 @@ export const GAME_TUNING: Record<GameKey, GameTuning> = {
   'snack-catch': { durationMs: 30_000, tiers: [12, 22] },
   hop: { durationMs: 40_000, tiers: [10, 20] },
   match: { durationMs: 90_000, tiers: [60, 64] },
+  dance: { durationMs: 30_000, tiers: [50, 95] },
 };
 
 export const SNACK_RULES = {
@@ -152,6 +153,18 @@ export const HOP_RULES = {
 
 export const MATCH_RULES = {
   pairs: 6, cols: 4, rows: 3, missShowMs: 800, pairPoints: 10, perfectBonus: 20, missCost: 2,
+} as const;
+
+/**
+ * Dance Off: three lanes, notes falling `fallMs` to the hit line. The chart's gap shrinks from gapStart to gapEnd
+ * (ms), the first note lands at firstAt and the last lastBeforeEnd before the end. A press within greatMs of a note
+ * scores greatPoints, within goodMs goodPoints; a note unjudged goodMs past its time is a miss. The chart has a fixed
+ * number of notes (42: gaps don't depend on the seed), so the best score is 126; tiers are 50 (40%) and 95 (75%).
+ * Every-other-note great and the rest good lands in tier 1, all great in tier 2 (see dance.test.ts).
+ */
+export const DANCE_RULES = {
+  fieldW: 120, fieldH: 96, hitY: 78, fallMs: 1600, firstAt: 1200, lastBeforeEnd: 1500, gapStart: 900, gapEnd: 450,
+  greatMs: 80, goodMs: 160, greatPoints: 3, goodPoints: 1, laneX: [8, 32, 56], laneW: 24, petX: 100,
 } as const;
 
 export interface PlayTraitEffect { giveUpChance?: number; funBonus?: number; energyMul?: number }

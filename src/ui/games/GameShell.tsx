@@ -24,6 +24,7 @@ export const CONTROL_HINTS: Record<GameKey, string> = {
   'snack-catch': 'Move with ← → or A D, or drag.',
   hop: 'Hop with Space or ↑, or tap.',
   match: 'Find the pairs. Arrow keys move, Enter turns a card.',
+  dance: 'Hit the lanes with ← ↓ → or A S D, or tap the buttons.',
 };
 
 interface Session { sessionId: string; seed: number; giveUp: number | null; reducedMotion: boolean }

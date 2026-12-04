@@ -102,19 +102,19 @@ describe('PlayScreen', () => {
     for (const g of PLAY_GAMES) expect(CONTROL_HINTS[g.key as keyof typeof CONTROL_HINTS]).toBeTruthy();
   });
 
-  it('the picker lists the three games with their stats and marks the favourite', async () => {
+  it('the picker lists every game with their stats and marks the favourite', async () => {
     const { pet } = await openPlay();
     expect(screen.getByRole('heading', { name: `What should ${pet.name} play?` })).toBeTruthy();
-    const stats = { 'snack-catch': 'Speed', hop: 'Brawn', match: 'Wits' } as const;
+    const stats = { 'snack-catch': 'Speed', hop: 'Brawn', match: 'Wits', dance: 'Charm' } as const;
     const cardNames = screen.getAllByRole('region').map((r) => within(r).getByRole('heading').textContent);
-    expect(cardNames).toEqual(GAMES.map((g) => g.name)); // in ID order
-    for (const game of GAMES) {
+    expect(cardNames).toEqual(PLAY_GAMES.map((g) => g.name)); // in ID order
+    for (const game of PLAY_GAMES) {
       const key = gameKeyOf(game.id)!;
       const card = within(screen.getByRole('region', { name: game.name }));
       expect(card.getByText(`Trains ${stats[key]}`)).toBeTruthy();
       expect(card.getByText(GAME_INFO[key].blurb)).toBeTruthy();
       expect(card.getByRole('button', { name: `Play ${game.name}` })).toBeTruthy();
-      expect(card.queryByText('Favourite') !== null).toBe(game.id === pet.genes.favGame);
+      expect(card.queryByText('Favourite') !== null).toBe(GAMES.some((g) => g.id === game.id) && game.id === pet.genes.favGame);
     }
     expect(screen.getAllByText('Favourite')).toHaveLength(1);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Play Match' }).disabled).toBe(false);

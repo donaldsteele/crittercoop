@@ -22,12 +22,13 @@ describe('play data', () => {
   it('GAME_INFO matches the frozen GAMES rows', () => {
     for (const key of Object.keys(GAME_INFO) as GameKey[]) {
       const info = GAME_INFO[key];
-      expect(GAMES.find((g) => g.id === info.id)?.key).toBe(key);
+      expect(PLAY_GAMES.find((g) => g.id === info.id)?.key).toBe(key);
       expect(gameKeyOf(info.id)).toBe(key);
     }
     expect(GAME_INFO['snack-catch'].stat).toBe('speed');
     expect(GAME_INFO.hop.stat).toBe('brawn');
     expect(GAME_INFO.match.stat).toBe('wits');
+    expect(GAME_INFO.dance.stat).toBe('charm');
     expect(gameKeyOf(9)).toBeUndefined();
   });
 

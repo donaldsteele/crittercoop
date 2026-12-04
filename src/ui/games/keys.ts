@@ -34,6 +34,11 @@ export const isSnackKey = (key: string): boolean => LEFT.has(key) || RIGHT.has(k
 /** Space, ↑, W or Enter hops. */
 export const isHopKey = (key: string): boolean => HOP.has(key);
 
+const LANE_KEYS: Readonly<Record<string, 0 | 1 | 2>> = { ArrowLeft: 0, a: 0, A: 0, ArrowDown: 1, s: 1, S: 1, ArrowRight: 2, d: 2, D: 2 };
+
+/** Dance Off's lane for ← ↓ → or A S D, else null. */
+export const laneOfKey = (key: string): 0 | 1 | 2 | null => LANE_KEYS[key] ?? null;
+
 /** True when a key event belongs to a focused control (a button or link), which keeps its own Space and Enter. */
 export function fromControl(e: Event): boolean {
   const t = e.target;

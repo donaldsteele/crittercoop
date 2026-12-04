@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  MAX_ENTRIES, STALL_MS, clearDiagnostics, diagnosticsReport, entries, frameDetail, frameWatch, plainCorners, record, recordCanvas, screenName,
+  MAX_ENTRIES, STALL_MS, clearDiagnostics, describeNavigate, diagnosticsReport, entries, frameDetail, frameWatch, plainCorners, record, recordCanvas, screenName,
   setPlainCorners,
 } from './diagnostics';
 
@@ -94,5 +94,19 @@ describe('plain corners', () => {
     setPlainCorners(false);
     expect(document.documentElement.classList.contains('plain-corners')).toBe(false);
     expect(entries().map((e) => e.detail)).toEqual(['plain corners on', 'plain corners off']);
+  });
+});
+
+describe('describeNavigate', () => {
+  const O = 'https://crittercoop.com';
+  it('marks an in-page screen switch as hash and a full load as PAGE LOAD', () => {
+    expect(describeNavigate({ navigationType: 'push', hashChange: true, destination: { url: O + '/#/meadow' } }, O)).toBe('push hash to meadow');
+    expect(describeNavigate({ navigationType: 'push', hashChange: false, destination: { url: O + '/#/' } }, O)).toBe('push PAGE LOAD to home');
+    expect(describeNavigate({ navigationType: 'reload', hashChange: false, destination: { url: O + '/' } }, O)).toBe('reload PAGE LOAD to home');
+  });
+
+  it('never logs a path or another site\'s address', () => {
+    expect(describeNavigate({ navigationType: 'push', hashChange: false, destination: { url: O + '/%23/adopt/SECRETCODE' } }, O)).toBe('push PAGE LOAD to path home');
+    expect(describeNavigate({ navigationType: 'push', hashChange: false, destination: { url: 'https://example.com/x' } }, O)).toBe('push PAGE LOAD to another site');
   });
 });

@@ -5,7 +5,7 @@ import { carePet } from '../../core/coop';
 import { canPlay } from '../../core/playOps';
 import { trainingLeft } from '../../core/training';
 import type { CoopState, PetEntry } from '../../core/types';
-import { GAMES, GAME_INFO, gameKeyOf } from '../../data';
+import { GAMES, GAME_INFO, PLAY_GAMES, gameKeyOf } from '../../data';
 import type { GameKey } from '../../data';
 import { GAME_SPRITES } from '../../render/gameArt';
 import type { GameSprite } from '../../render/gameArt';
@@ -38,7 +38,7 @@ function GameCard(
     if (focusOnMount) playBtn.current?.focus();
   }, []);
   const name = gameName(game);
-  const favourite = entry.pet.genes.favGame === info.id;
+  const favourite = GAMES.some((g) => g.id === info.id) && entry.pet.genes.favGame === info.id;
   return (
     <section class="panel notch game-pick" aria-labelledby={`game-${info.id}`}>
       <div class="game-pick-head">
@@ -79,7 +79,7 @@ function Picker({ c, entry, played, onPick }: { c: CoopState; entry: PetEntry; p
       <header class="screen-head">
         <h2>What should {pet.name} play?</h2>
       </header>
-      {GAMES.map((g) => {
+      {PLAY_GAMES.map((g) => {
         const key = gameKeyOf(g.id)!;
         return (
           <GameCard

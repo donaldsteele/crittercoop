@@ -8,6 +8,12 @@ export const GAMES: readonly SimpleDef[] = [
   { id: 3, key: 'match', name: 'Match' },
 ];
 
+/** Games added after the freeze. Not in GAMES, so not in pet generation, share codes or backups. */
+export const EXTRA_GAMES: readonly SimpleDef[] = [];
+
+/** Every game the Play screen offers. */
+export const PLAY_GAMES: readonly SimpleDef[] = [...GAMES, ...EXTRA_GAMES];
+
 export type GameKey = 'snack-catch' | 'hop' | 'match';
 export interface GameInfo { id: number; stat: StatKey; blurb: string }
 

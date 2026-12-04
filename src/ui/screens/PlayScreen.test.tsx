@@ -5,10 +5,11 @@ import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
 import type { CoopState } from '../../core/types';
 import { sfx } from '../../audio/sfx';
-import { GAMES, GAME_INFO, TUNING, gameKeyOf } from '../../data';
+import { GAMES, GAME_INFO, PLAY_GAMES, TUNING, gameKeyOf } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { App } from '../App';
+import { CONTROL_HINTS } from '../games/GameShell';
 import { navigate } from '../router';
 import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
 
@@ -95,6 +96,12 @@ function frames(ms: number): void {
 }
 
 describe('PlayScreen', () => {
+  it('the picker has one Play button per registered game, each with control hints', async () => {
+    await openPlay();
+    expect(screen.getAllByRole('button', { name: /^Play / })).toHaveLength(PLAY_GAMES.length);
+    for (const g of PLAY_GAMES) expect(CONTROL_HINTS[g.key as keyof typeof CONTROL_HINTS]).toBeTruthy();
+  });
+
   it('the picker lists the three games with their stats and marks the favourite', async () => {
     const { pet } = await openPlay();
     expect(screen.getByRole('heading', { name: `What should ${pet.name} play?` })).toBeTruthy();

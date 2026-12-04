@@ -22,7 +22,7 @@ export { TRAITS } from './traits';
 export type { NeedKey, TraitDef } from './traits';
 export { FOODS, BASIC_FOOD_ID } from './foods';
 export type { FoodDef } from './foods';
-export { GAMES, GAME_INFO, gameKeyOf, SNACK_FACES } from './games';
+export { GAMES, EXTRA_GAMES, PLAY_GAMES, GAME_INFO, gameKeyOf, SNACK_FACES } from './games';
 export type { SimpleDef, GameKey, GameInfo } from './games';
 export { FEARS } from './fears';
 export { QUIRKS } from './quirks';

@@ -1,10 +1,10 @@
 // Game art: the Match snack faces, Snack Catch and Hop sprites and the card back
 // (games.png, 16×16 cells). Like expedition.png it is a fixed-colour sheet, drawn without recolouring.
 
-export type GameSprite = 'berry' | 'fish' | 'honey' | 'beetle' | 'cake' | 'puff' | 'pebble' | 'star' | 'log' | 'rock' | 'card' | 'heart' | 'note';
+export type GameSprite = 'berry' | 'fish' | 'honey' | 'beetle' | 'cake' | 'puff' | 'pebble' | 'star' | 'log' | 'rock' | 'card' | 'heart' | 'note' | 'visitor';
 
-/** Cell order of games.png (208×16). Cells 0..5 are the Match faces, in SNACK_FACES order. */
-export const GAME_SPRITES: readonly GameSprite[] = ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note'];
+/** Cell order of games.png (224×16). Cells 0..5 are the Match faces, in SNACK_FACES order. */
+export const GAME_SPRITES: readonly GameSprite[] = ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor'];
 
 let sheet: HTMLImageElement | null = null;
 

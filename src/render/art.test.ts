@@ -119,7 +119,7 @@ describe('overlays and icons', () => {
     ['sprites/spar.png', 8, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
     ['sprites/arena.png', 16, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
     ['sprites/expedition.png', 16, 6], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost
-    ['sprites/games.png', 16, 13], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note
+    ['sprites/games.png', 16, 14], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor
   ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
     const png = readPng(path);
     expect([png.width, png.height]).toEqual([size * cells, size]);
@@ -146,8 +146,8 @@ describe('game sprites', () => {
     return rows.join(';');
   };
 
-  it('GAME_SPRITES has 12 cells, the first six being the snack faces', () => {
-    expect(GAME_SPRITES).toHaveLength(13);
+  it('GAME_SPRITES has 14 cells, the first six being the snack faces', () => {
+    expect(GAME_SPRITES).toHaveLength(14);
     expect(SNACK_FACES.map((_, i) => faceSprite(i))).toEqual(GAME_SPRITES.slice(0, 6));
     expect(() => faceSprite(6)).toThrow(RangeError);
   });

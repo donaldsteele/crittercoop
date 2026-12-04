@@ -25,6 +25,7 @@ export const CONTROL_HINTS: Record<GameKey, string> = {
   hop: 'Hop with Space or ↑, or tap.',
   match: 'Find the pairs. Arrow keys move, Enter turns a card.',
   dance: 'Hit the lanes with ← ↓ → or A S D, or tap the buttons.',
+  visitors: 'Pick the snack each visitor wants with 1 2 3, or tap it.',
 };
 
 interface Session { sessionId: string; seed: number; giveUp: number | null; reducedMotion: boolean }

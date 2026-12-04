@@ -44,3 +44,6 @@ export function fromControl(e: Event): boolean {
   const t = e.target;
   return t instanceof HTMLElement && t.closest('button, a, input, textarea, select') !== null;
 }
+
+/** Visitors' choice for the keys 1 2 3 (0..2), else null. */
+export const choiceOfKey = (key: string): 0 | 1 | 2 | null => (key === '1' ? 0 : key === '2' ? 1 : key === '3' ? 2 : null);

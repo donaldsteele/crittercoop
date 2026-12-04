@@ -11,12 +11,13 @@ export const GAMES: readonly SimpleDef[] = [
 /** Games added after the freeze. Not in GAMES, so not in pet generation, share codes or backups. */
 export const EXTRA_GAMES: readonly SimpleDef[] = [
   { id: 4, key: 'dance', name: 'Dance Off' },
+  { id: 5, key: 'visitors', name: 'Visitors' },
 ];
 
 /** Every game the Play screen offers. */
 export const PLAY_GAMES: readonly SimpleDef[] = [...GAMES, ...EXTRA_GAMES];
 
-export type GameKey = 'snack-catch' | 'hop' | 'match' | 'dance';
+export type GameKey = 'snack-catch' | 'hop' | 'match' | 'dance' | 'visitors';
 export interface GameInfo { id: number; stat: StatKey; blurb: string }
 
 /** Mini-game metadata, keyed by the frozen GAMES keys. */
@@ -25,6 +26,7 @@ export const GAME_INFO: Record<GameKey, GameInfo> = {
   hop: { id: 2, stat: 'brawn', blurb: 'Hop over logs and rocks.' },
   match: { id: 3, stat: 'wits', blurb: 'Turn over cards and find the pairs.' },
   dance: { id: 4, stat: 'charm', blurb: 'Hit the notes as they reach the line.' },
+  visitors: { id: 5, stat: 'charm', blurb: 'Give each visitor the snack it wants.' },
 };
 
 export function gameKeyOf(id: number): GameKey | undefined {

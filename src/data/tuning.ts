@@ -137,6 +137,7 @@ export const GAME_TUNING: Record<GameKey, GameTuning> = {
   hop: { durationMs: 40_000, tiers: [10, 20] },
   match: { durationMs: 90_000, tiers: [60, 64] },
   dance: { durationMs: 30_000, tiers: [50, 95] },
+  visitors: { durationMs: 40_000, tiers: [30, 54] },
 };
 
 export const SNACK_RULES = {
@@ -179,3 +180,15 @@ export const PLAY_TRAIT_EFFECTS: Record<string, PlayTraitEffect> = {
   aloof: { giveUpChance: 0.2, funBonus: -5 },
   clingy: { funBonus: 10 },
 };
+
+/**
+ * Visitors: each visitor wants one of 6 snacks and is offered `choices` snacks, one of them right. Patience (how long
+ * it waits) shrinks linearly from patienceStart to patienceEnd (ms) by the time it arrives across the game. The right
+ * snack scores rightPoints, plus quickBonus if picked within the first half of its patience; a wrong pick or a timeout
+ * scores nothing and the visitor leaves. The next one arrives gapMs later (the first too). Tiers are 30 and 54: 15
+ * visitors served without any bonus is tier 1, 18 served all quickly (3 points each) is tier 2. A pick every 1.5 s is
+ * about 26 visitors, so both are reachable (see visitors.test.ts).
+ */
+export const VISITORS_RULES = {
+  fieldW: 120, fieldH: 96, choices: 3, patienceStart: 4000, patienceEnd: 2000, gapMs: 400, rightPoints: 2, quickBonus: 1,
+} as const;

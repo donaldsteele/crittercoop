@@ -84,6 +84,79 @@ export function frameWatch(): { frame: (at: number) => number | null; visibility
 
 const canvasCount = (): number => document.querySelectorAll('canvas').length;
 
+/** The parts of a Long Animation Frame entry the report uses (PerformanceLongAnimationFrameTiming). */
+export interface FrameTiming {
+  startTime: number;
+  duration: number;
+  renderStart?: number;
+  styleAndLayoutStart?: number;
+  blockingDuration?: number;
+  scripts?: readonly { invoker?: string; duration: number }[];
+}
+
+/**
+ * Where a slow frame's time went: `blocking` is time the page's own code held the main thread, `waited` is time from
+ * the frame's start until the browser began rendering it, `render` the rendering itself (layout included), and the
+ * longest script by what started it. A frame that is mostly `waited` with no blocking was held up by the browser's
+ * drawing, not by the game.
+ */
+export function frameDetail(e: FrameTiming): string {
+  const ms = (n: number): string => `${Math.round(n)} ms`;
+  const parts = [`frame ${ms(e.duration)}`];
+  if (e.blockingDuration !== undefined) parts.push(`blocking ${ms(e.blockingDuration)}`);
+  if (e.renderStart) {
+    parts.push(`waited ${ms(e.renderStart - e.startTime)}`, `render ${ms(e.startTime + e.duration - e.renderStart)}`);
+    if (e.styleAndLayoutStart) parts.push(`layout ${ms(e.startTime + e.duration - e.styleAndLayoutStart)}`);
+  } else {
+    parts.push('no render');
+  }
+  const top = [...(e.scripts ?? [])].sort((a, b) => b.duration - a.duration)[0];
+  parts.push(top ? `${e.scripts!.length} scripts, longest ${ms(top.duration)} ${(top.invoker ?? '?').slice(0, 60)}` : 'no scripts');
+  return parts.join(', ');
+}
+
+const PLAIN_KEY = 'crittercoop-plain-corners';
+
+/** True when the player switched the notched corners off (Settings → Freeze report). Kept on this device only. */
+export function plainCorners(): boolean {
+  try {
+    return localStorage.getItem(PLAIN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Put the plain-corners choice on the page: `<html class="plain-corners">` turns off every .notch clip. */
+export function applyPlainCorners(on: boolean = plainCorners()): void {
+  if (typeof document !== 'undefined') document.documentElement.classList.toggle('plain-corners', on);
+}
+
+/** Switch the notched corners off or back on, remember it on this device, and log it. */
+export function setPlainCorners(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(PLAIN_KEY, '1');
+    else localStorage.removeItem(PLAIN_KEY);
+  } catch {
+    // ignore: it still applies until the app closes
+  }
+  applyPlainCorners(on);
+  record('setting', `plain corners ${on ? 'on' : 'off'}`);
+}
+
+/** The phone's graphics chip, as WebGL reports it, or 'unknown'. The test context is released straight away. */
+function gpuName(): string {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return 'unknown (no WebGL)';
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return name.slice(0, 120);
+  } catch {
+    return 'unknown';
+  }
+}
+
 /** Start logging (once). Safe where the browser lacks any of the APIs used. */
 export function startDiagnostics(): void {
   if (started || typeof window === 'undefined') return;
@@ -94,6 +167,12 @@ export function startDiagnostics(): void {
   window.addEventListener('pageshow', (e) => record('pageshow', e.persisted ? 'from cache' : undefined));
   window.addEventListener('error', (e) => record('error', String(e.message).slice(0, 200)));
   window.addEventListener('unhandledrejection', (e) => record('error', `rejected: ${String(e.reason).slice(0, 180)}`));
+  // Taps, to see whether input still arrives during a stall. Bottom-nav taps name their tab (fixed labels, nothing personal).
+  document.addEventListener('pointerdown', (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    const nav = t?.closest('.navbar a');
+    record('tap', nav ? `nav ${nav.textContent?.trim() ?? ''}` : (t?.tagName.toLowerCase() ?? '?'));
+  }, { capture: true, passive: true });
 
   const watch = frameWatch();
   document.addEventListener('visibilitychange', () => {
@@ -115,7 +194,8 @@ export function startDiagnostics(): void {
   try {
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
-        if (e.duration >= SLOW_FRAME_MS) record('slow', `${type === 'longtask' ? 'task' : 'frame'} ${Math.round(e.duration)} ms`);
+        if (e.duration < SLOW_FRAME_MS) continue;
+        record('slow', type === 'longtask' ? `task ${Math.round(e.duration)} ms` : frameDetail(e as unknown as FrameTiming));
       }
     }).observe({ type, buffered: false });
   } catch {
@@ -142,6 +222,8 @@ export function diagnosticsReport(): string {
     `version ${__APP_VERSION__}${standalone ? ' (installed app)' : ' (browser tab)'}`,
     `device ${navigator.userAgent}`,
     `screen ${screen.width}x${screen.height} @${window.devicePixelRatio}x, window ${innerWidth}x${innerHeight}`,
+    `gpu ${gpuName()}`,
+    `plain corners ${plainCorners() ? 'on' : 'off'}`,
     `now ${clock(Date.now())}, ${canvasCount()} canvases`,
     '',
     ...log.map((e) => `${clock(e.t)} ${e.kind}${e.detail ? ` ${e.detail}` : ''}`),

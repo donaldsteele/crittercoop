@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MAX_ENTRIES, STALL_MS, clearDiagnostics, diagnosticsReport, entries, frameWatch, record, recordCanvas, screenName } from './diagnostics';
+import {
+  MAX_ENTRIES, STALL_MS, clearDiagnostics, diagnosticsReport, entries, frameDetail, frameWatch, plainCorners, record, recordCanvas, screenName,
+  setPlainCorners,
+} from './diagnostics';
 
 beforeEach(() => clearDiagnostics());
 
@@ -60,5 +63,36 @@ describe('the log', () => {
     expect(lines[1]).toMatch(/^version \S+ \((installed app|browser tab)\)$/);
     expect(lines[2]).toBe(`device ${navigator.userAgent}`);
     expect(lines.slice(-2)).toEqual(['12-03 09:05:07.042 screen meadow', '12-03 09:05:09.000 stall no frame for 4200 ms on home, 1 canvases']);
+  });
+});
+
+describe('frameDetail', () => {
+  it('splits a frame held up by the browser: long wait, no blocking, short render', () => {
+    expect(frameDetail({ startTime: 1000, duration: 9105, renderStart: 10095, styleAndLayoutStart: 10098, blockingDuration: 0, scripts: [] }))
+      .toBe('frame 9105 ms, blocking 0 ms, waited 9095 ms, render 10 ms, layout 7 ms, no scripts');
+  });
+
+  it('names the longest script of a frame the code held up', () => {
+    const e = { startTime: 0, duration: 900, renderStart: 880, blockingDuration: 800, scripts: [{ invoker: 'FrameRequestCallback', duration: 30 }, { invoker: 'Window.onhashchange', duration: 850 }] };
+    expect(frameDetail(e)).toBe('frame 900 ms, blocking 800 ms, waited 880 ms, render 20 ms, 2 scripts, longest 850 ms Window.onhashchange');
+  });
+
+  it('says so when the frame never rendered', () => {
+    expect(frameDetail({ startTime: 0, duration: 300, renderStart: 0 })).toBe('frame 300 ms, no render, no scripts');
+  });
+});
+
+describe('plain corners', () => {
+  it('is off by default, and switching it puts a class on the page, remembers it and logs it', () => {
+    setPlainCorners(false);
+    clearDiagnostics();
+    expect(plainCorners()).toBe(false);
+    setPlainCorners(true);
+    expect(plainCorners()).toBe(true);
+    expect(document.documentElement.classList.contains('plain-corners')).toBe(true);
+    expect(diagnosticsReport()).toContain('plain corners on');
+    setPlainCorners(false);
+    expect(document.documentElement.classList.contains('plain-corners')).toBe(false);
+    expect(entries().map((e) => e.detail)).toEqual(['plain corners on', 'plain corners off']);
   });
 });

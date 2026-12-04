@@ -9,7 +9,7 @@ import { backupFileName, exportBackup, parseBackup } from '../../store/backup';
 import type { SaveFile } from '../../store/save';
 import { downloadFile } from '../download';
 import { NavBar } from '../components/NavBar';
-import { diagnosticsReport } from '../../platform/diagnostics';
+import { diagnosticsReport, plainCorners, setPlainCorners } from '../../platform/diagnostics';
 import { PixelButton } from '../components/PixelButton';
 import { SoundToggle } from '../components/SoundToggle';
 import { currentSave, now, replaceCoop, runOp, storage } from '../state';
@@ -227,6 +227,7 @@ function Install() {
 function FreezeReport() {
   const [shown, setShown] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [plain, setPlain] = useState(plainCorners);
   const copy = async (): Promise<void> => {
     const report = diagnosticsReport();
     try {
@@ -251,6 +252,17 @@ function FreezeReport() {
           {shown === null ? 'Show report' : 'Hide report'}
         </PixelButton>
       </div>
+      <PixelButton
+        variant="plain"
+        aria-pressed={plain}
+        onClick={() => {
+          setPlainCorners(!plain);
+          setPlain(!plain);
+        }}
+      >
+        {plain ? 'Plain corners: on' : 'Plain corners: off'}
+      </PixelButton>
+      <p class="hint">Plain corners draws boxes without their notched corners. Try it if the screen keeps freezing.</p>
       {message && <p role="status">{message}</p>}
       {shown !== null && <textarea class="pixel-input notch" readOnly rows={8} aria-label="Freeze report" value={shown} />}
     </section>

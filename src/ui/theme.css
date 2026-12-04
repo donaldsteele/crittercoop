@@ -593,5 +593,8 @@ a.family-card:active { transform: translateY(2px); }
 .family-group { display: flex; flex-direction: column; gap: 4px; }
 .family-group-name { font-size: 14px; font-weight: 700; }
 
+/* Settings → Freeze report → Plain corners: no clip-path anywhere, to test whether the notches stall drawing on a phone. */
+.plain-corners .notch { clip-path: none; }
+
 /* Notched elements clip anything outside them (clip-path), so their focus ring is drawn inside. */
 .notch:focus-visible { outline: 3px solid var(--deep-plum); outline-offset: -3px; box-shadow: inset 0 0 0 6px var(--gold); }

@@ -280,6 +280,17 @@ describe('backup nudge', () => {
     vi.unstubAllGlobals();
   });
 
+  it('the Plain corners switch turns the notched corners off and back on', async () => {
+    await setup();
+    navigate('#/settings');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Plain corners: off' }));
+    expect(document.documentElement.classList.contains('plain-corners')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Plain corners: on' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Plain corners: on' }));
+    expect(document.documentElement.classList.contains('plain-corners')).toBe(false);
+  });
+
   it('when copying is blocked, the freeze report shows in a box to select by hand', async () => {
     await setup();
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) } });

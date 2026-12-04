@@ -39,6 +39,9 @@ export { TRINKETS } from './trinkets';
 export type { TrinketDef } from './trinkets';
 export { ENCOUNTERS, ASIDES, FEAR_LINES, FIND_LINES, HOME_LINES, SEARCH_LINES, FOUND_LINES, NOTE_LINES, STAT_KEYS, fillStory } from './stories';
 export type { EncounterDef, StatKey } from './stories';
+export { LEAGUE } from './league';
+export { LEAGUE_TIER_NAMES, BASE_SPECIES } from './leagueTiers';
+export type { LeagueOpponent } from './league';
 export { SPAR_EVENTS, SPAR_PLAN_LEANS, SPAR_TRAIT_EFFECTS, SPAR_TUNING } from './spar';
 export type { SparEventDef, SparTraitEffect } from './spar';
 

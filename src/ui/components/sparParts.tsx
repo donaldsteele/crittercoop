@@ -31,8 +31,8 @@ export async function runSpar(
 ): Promise<{ ok: true; fight: Fight } | { ok: false; error: string }> {
   const r = await runOp(build);
   if (!r.ok) return r;
-  const { result, mySide, won, repeat, rewardFood, ribbon } = r;
-  return { ok: true, fight: { result, mySide, outcome: { won, repeat, ribbon, ...(rewardFood === undefined ? {} : { rewardFood }) } } };
+  const { result, mySide, won, repeat, rewardFood, ribbon, league } = r;
+  return { ok: true, fight: { result, mySide, outcome: { won, repeat, ribbon, ...(rewardFood === undefined ? {} : { rewardFood }), ...(league ? { league } : {}) } } };
 }
 
 /** An error from a spar op, in words. */

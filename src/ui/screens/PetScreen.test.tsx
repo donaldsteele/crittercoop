@@ -324,3 +324,24 @@ describe('PetScreen', () => {
     expect(screen.queryByRole('button', { name: 'Combine' })).toBeNull();
   });
 });
+
+describe('PetScreen league line', () => {
+  async function withLeague(league: { tier: number; beaten: number[]; champion?: true }) {
+    const { id } = await openPet();
+    cleanup();
+    await runOp((s) => ({ ok: true, coop: { ...s, pets: { ...s.pets, [id]: { ...s.pets[id]!, life: { ...s.pets[id]!.life, league } } } } }));
+    render(<App />);
+  }
+  it('shows the tier', async () => {
+    await withLeague({ tier: 3, beaten: [] });
+    expect(screen.getByText('League: Tier 3 Clover')).toBeTruthy();
+  });
+  it('shows a champion', async () => {
+    await withLeague({ tier: 8, beaten: [], champion: true });
+    expect(screen.getByText('League Champion')).toBeTruthy();
+  });
+  it('shows nothing before the pet has played the league', async () => {
+    await openPet();
+    expect(screen.queryByText(/^League/)).toBeNull();
+  });
+});

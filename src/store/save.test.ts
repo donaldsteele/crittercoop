@@ -245,6 +245,13 @@ describe('migrate validates every field', () => {
     ['updatedAt missing', (s) => { delete firstPet(s).life.updatedAt; }],
     ['sleeping not boolean', (s) => { firstPet(s).life.sleeping = 'no'; }],
     ['life.spar malformed', (s) => { firstPet(s).life.spar = { w: 1, l: -1, ribbons: 0 }; }],
+    ['league tier 0', (s) => { firstPet(s).life.league = { tier: 0, beaten: [] }; }],
+    ['league tier 9', (s) => { firstPet(s).life.league = { tier: 9, beaten: [] }; }],
+    ['league tier fractional', (s) => { firstPet(s).life.league = { tier: 1.5, beaten: [] }; }],
+    ['league beaten out of range', (s) => { firstPet(s).life.league = { tier: 1, beaten: [24] }; }],
+    ['league beaten duplicate', (s) => { firstPet(s).life.league = { tier: 1, beaten: [2, 2] }; }],
+    ['league beaten not an array', (s) => { firstPet(s).life.league = { tier: 1, beaten: 3 }; }],
+    ['league champion false', (s) => { firstPet(s).life.league = { tier: 8, beaten: [], champion: false }; }],
     ['pet entry null', (s) => { s.coop.pets[firstPet(s).pet.id] = null; }],
     ['egg id not hex12', (s) => { firstEgg(s).id = 7; }],
     ['egg hatchAt not finite', (s) => { firstEgg(s).hatchAt = 'soon'; }],
@@ -348,6 +355,7 @@ describe('migrate validates every field', () => {
       const e = firstPet(s);
       e.life.spar = { w: 2, l: 1, ribbons: 1 };
       e.life.lastPatAt = 5;
+      e.life.league = { tier: 8, beaten: [0, 1, 23], champion: true };
       s.coop.settings.lastBackupAt = 9;
     });
     expect(migrate(ok)).toEqual({ ...ok, coop: { ...ok.coop, trinkets: {}, reports: [], recipes: {} } });

@@ -119,7 +119,7 @@ describe('overlays and icons', () => {
     ['sprites/spar.png', 8, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
     ['sprites/arena.png', 16, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
     ['sprites/expedition.png', 16, 6], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost
-    ['sprites/games.png', 16, 17], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor, mole, bee, hole
+    ['sprites/games.png', 16, GAME_SPRITES.length], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor, mole, bee, hole
   ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
     const png = readPng(path);
     expect([png.width, png.height]).toEqual([size * cells, size]);
@@ -146,8 +146,13 @@ describe('game sprites', () => {
     return rows.join(';');
   };
 
-  it('GAME_SPRITES has 17 cells, the first six being the snack faces', () => {
-    expect(GAME_SPRITES).toHaveLength(17);
+  it('--cells in theme.css (the .game-card-face sheet width) equals GAME_SPRITES.length, the one source of the count', () => {
+    const css = readFileSync(new URL('../ui/theme.css', import.meta.url), 'utf8');
+    const found = [...css.matchAll(/--cells:\s*(\d+)\s*;/g)].map((m) => Number(m[1]));
+    expect(found).toEqual([GAME_SPRITES.length]);
+  });
+
+  it('the first six GAME_SPRITES are the snack faces', () => {
     expect(SNACK_FACES.map((_, i) => faceSprite(i))).toEqual(GAME_SPRITES.slice(0, 6));
     expect(() => faceSprite(6)).toThrow(RangeError);
   });

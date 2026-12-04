@@ -4,6 +4,11 @@ import { endState, lerp, slices } from './common';
 
 const DURATION = GAME_TUNING.dance.durationMs;
 
+/** Each lane is a third of the field, so it sits straight above its button. */
+export const LANE_W = R.fieldW / 3;
+/** The lane holding canvas x (clamped to the field). */
+export const laneOfX = (x: number): 0 | 1 | 2 => Math.min(2, Math.max(0, Math.floor(x / LANE_W))) as 0 | 1 | 2;
+
 export interface Note { at: number; lane: 0 | 1 | 2 }
 export type Judgement = 'great' | 'good' | 'miss';
 export interface DanceEvent { type: Judgement; lane: number; index: number }

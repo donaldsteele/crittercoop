@@ -12,11 +12,14 @@ const DURATION = GAME_TUNING.bop.durationMs;
 const secondsLeft = (s: BopState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 const cellOf = (name: 'mole' | 'bee' | 'hole'): string => String(GAME_SPRITES.indexOf(name));
 const cap = (kind: BopKind): string => (kind === 'mole' ? 'Mole' : 'Bee');
+/** The live region speaks at most once per this many ms of game time. */
+const SAY_GAP_MS = 700;
 
 /**
  * Burrow Bop: six holes in a 2×3 grid, each a real button. Moles and bees pop up and go down again. Bop a mole to
- * score; a bee costs points. Q W E (top row), A S D (bottom row) or 1 to 6 bop too. The live region briefly says each
- * new pop-up ("Mole in 2"); ducking is not announced.
+ * score; a bee costs points. Q W E (top row), A S D (bottom row) or 1 to 6 bop too. The live region briefly says a
+ * new pop-up ("Mole 2", "Bee 5"), at most once per 700 ms: the latest pop-up waiting is said when the window opens,
+ * unless it has gone by then. Ducking is not announced.
  */
 export function BopGame({ seed, giveUp, running, reducedMotion, onScore, onEnd }: GameViewProps) {
   const state = useRef<BopState | null>(null);
@@ -26,6 +29,9 @@ export function BopGame({ seed, giveUp, running, reducedMotion, onScore, onEnd }
   /** n changes with every message, so the span is replaced and a repeat ("Mole in 2" twice) is announced again. */
   const [said, setSaid] = useState({ text: '', n: 0 });
   const say = (text: string): void => setSaid((p) => ({ text, n: p.n + 1 }));
+  /** The latest pop-up not yet said, and when (game time) the last announcement was made. */
+  const pending = useRef<{ hole: number; kind: BopKind } | null>(null);
+  const lastSayAt = useRef(-Infinity);
   const props = useRef({ onScore, onEnd });
   props.current = { onScore, onEnd };
 
@@ -51,8 +57,15 @@ export function BopGame({ seed, giveUp, running, reducedMotion, onScore, onEnd }
     if (prev.done) return;
     const next = stepBop(prev, dt);
     state.current = next;
-    const pops = next.events.flatMap((e) => (e.type === 'up' ? [`${cap(e.kind)} in ${e.hole + 1}`] : []));
-    if (pops.length) say(pops.join(', '));
+    for (const e of next.events) if (e.type === 'up') pending.current = { hole: e.hole, kind: e.kind }; // the latest wins
+    const p = pending.current;
+    if (p && next.t - lastSayAt.current >= SAY_GAP_MS) {
+      pending.current = null;
+      if (holesUp(next)[p.hole] === p.kind) {
+        say(`${cap(p.kind)} ${p.hole + 1}`);
+        lastSayAt.current = next.t;
+      }
+    }
     if (next.events.length) setUp(holesUp(next));
     props.current.onScore(bopScore(next), secondsLeft(next));
     if (next.done && !ended.current) {

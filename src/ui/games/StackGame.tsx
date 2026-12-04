@@ -13,7 +13,6 @@ const DURATION = GAME_TUNING.stack.durationMs;
 const W = R.fieldW;
 const H = R.fieldH;
 const PET_BASE = 0;
-const SHAKE_MS = 200;
 /** The swinging rock hangs this far above the top of the stack. */
 const HOVER = 6;
 const TONES = ['#8f8a9c', '#a39eaf', '#7d7889'] as const;
@@ -52,7 +51,6 @@ export function StackGame({ entry, seed, giveUp, running, reducedMotion, onScore
   const state = useRef<StackState | null>(null);
   if (state.current === null) state.current = newStack(seed, giveUp);
   const ended = useRef(false);
-  const missAt = useRef(-Infinity);
   const [score, setScore] = useState(0);
   /** n changes with every message, so the span is replaced and a repeat is announced again. */
   const [said, setSaid] = useState({ text: '', n: 0 });
@@ -74,7 +72,6 @@ export function StackGame({ entry, seed, giveUp, running, reducedMotion, onScore
     const n = rocksLanded(next);
     if (event === 'miss') {
       sfx.play('bump');
-      missAt.current = next.t;
       say(`Missed. ${n} rock${n === 1 ? '' : 's'}`);
     } else {
       sfx.play('catch');
@@ -108,7 +105,6 @@ export function StackGame({ entry, seed, giveUp, running, reducedMotion, onScore
     ctx.fillStyle = '#d9e6ee';
     ctx.fillRect(0, 0, W, H);
     ctx.save();
-    if (!reducedMotion && s.t - missAt.current < SHAKE_MS) ctx.translate(Math.floor(s.t / 50) % 2 === 0 ? 2 : -2, 0);
     const cam = cameraOf(s.stack.length);
     ctx.translate(0, cam);
     ctx.fillStyle = '#9bbf7a';

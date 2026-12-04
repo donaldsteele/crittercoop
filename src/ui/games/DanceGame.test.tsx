@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { danceChart } from '../../core/games/dance';
+import { LANE_W, danceChart, laneOfX } from '../../core/games/dance';
 import type { PetEntry } from '../../core/types';
-import { GAME_TUNING } from '../../data';
+import { DANCE_RULES, GAME_TUNING } from '../../data';
 import { DanceGame } from './DanceGame';
 import type { GameViewProps } from './GameShell';
 
@@ -80,6 +80,51 @@ describe('DanceGame', () => {
     btn.focus();
     act(() => void fireEvent.keyDown(btn, { key: LANE_KEYS[first.lane] }));
     expect(lastScore(onScore)).toBe(3);
+  });
+
+  it('the lanes are three equal columns across the whole canvas, one above each button', () => {
+    expect(LANE_W * 3).toBe(DANCE_RULES.fieldW);
+    expect([0, LANE_W - 0.1, LANE_W, 2 * LANE_W - 0.1, 2 * LANE_W, DANCE_RULES.fieldW - 0.1].map(laneOfX)).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(laneOfX(-5)).toBe(0);
+    expect(laneOfX(DANCE_RULES.fieldW + 5)).toBe(2);
+  });
+
+  it('a tap on the canvas presses the lane under the finger', () => {
+    const { onScore } = setup();
+    const canvas = screen.getByRole('img', { name: /Dance Off/ });
+    // jsdom lays nothing out: pretend the canvas is shown at 3x
+    Object.defineProperty(canvas, 'clientWidth', { value: DANCE_RULES.fieldW * 3 });
+    Object.defineProperty(canvas, 'clientHeight', { value: DANCE_RULES.fieldH * 3 });
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: DANCE_RULES.fieldW * 3, height: DANCE_RULES.fieldH * 3 } as DOMRect);
+    toFirstNote();
+    const wrong = (first.lane + 1) % 3;
+    act(() => void fireEvent.pointerDown(canvas, { button: 0, clientX: (wrong + 0.5) * LANE_W * 3, clientY: 100 }));
+    expect(lastScore(onScore)).toBe(0);
+    act(() => void fireEvent.pointerDown(canvas, { button: 0, clientX: (first.lane + 0.5) * LANE_W * 3, clientY: 100 }));
+    expect(lastScore(onScore)).toBe(3);
+  });
+
+  it('re-announces an identical judgement: the live span is replaced', () => {
+    setup();
+    const [n0, n1] = danceChart(SEED) as [{ at: number; lane: number }, { at: number; lane: number }];
+    toFirstNote();
+    act(() => void fireEvent.keyDown(window, { key: LANE_KEYS[n0.lane] }));
+    const a = screen.getByTestId('dance-live').firstElementChild;
+    expect(a?.textContent).toBe('Great');
+    act(() => void vi.advanceTimersByTime(n1.at - n0.at));
+    act(() => void fireEvent.keyDown(window, { key: LANE_KEYS[n1.lane] }));
+    const b = screen.getByTestId('dance-live').firstElementChild;
+    expect(b?.textContent).toBe('Great');
+    expect(b).not.toBe(a);
+  });
+
+  it('after the end it stops reporting scores every frame', () => {
+    const { onScore, onEnd } = setup();
+    act(() => void vi.advanceTimersByTime(GAME_TUNING.dance.durationMs + 1000));
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    const calls = onScore.mock.calls.length;
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(onScore.mock.calls.length).toBe(calls);
   });
 
   it('announces a miss, and only the latest judgement', () => {

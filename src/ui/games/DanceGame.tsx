@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import { danceScore, hitLane, newDance, noteY, stepDance } from '../../core/games/dance';
+import { LANE_W, danceScore, hitLane, laneOfX, newDance, noteY, stepDance } from '../../core/games/dance';
 import type { DanceState, Judgement } from '../../core/games/dance';
 import { DANCE_RULES as R, GAME_TUNING } from '../../data';
 import { drawGameSprite } from '../../render/gameArt';
@@ -20,14 +20,10 @@ const LANE_NAMES = ['Left', 'Middle', 'Right'] as const;
 const SAY: Record<Judgement, string> = { great: 'Great', good: 'Good', miss: 'Miss' };
 
 const secondsLeft = (s: DanceState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
-/** The lane whose column holds canvas x, or null over the pet's side. */
-const laneAt = (x: number): number | null => {
-  const i = R.laneX.findIndex((lx) => x >= lx && x < lx + R.laneW);
-  return i < 0 ? null : i;
-};
 
 /**
- * Dance Off: notes fall down three lanes to a hit line, and the pet dances at the side. Keys, the canvas and the
+ * Dance Off: notes fall down three lanes (each above its button) to a hit line, and the pet dances below it, in the
+ * bottom right corner. Keys, the canvas and the
  * three lane buttons all press a lane. The live region says only the latest judgement.
  */
 export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore, onEnd }: GameViewProps) {
@@ -36,7 +32,9 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
   const ended = useRef(false);
   const flash = useRef<{ lane: number; at: number; type: Judgement } | null>(null);
   const [score, setScore] = useState(0);
-  const [said, setSaid] = useState('');
+  /** n changes with every message, so the span is replaced and a repeat ("Great", "Great") is announced again. */
+  const [said, setSaid] = useState({ text: '', n: 0 });
+  const say = (text: string): void => setSaid((p) => ({ text, n: p.n + 1 }));
   const props = useRef({ onScore, onEnd });
   props.current = { onScore, onEnd };
 
@@ -47,7 +45,7 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
     if (!event) return; // a stray press: nothing
     flash.current = { lane, at: next.t, type: event.type };
     sfx.play('catch');
-    setSaid(SAY[event.type]);
+    say(SAY[event.type]);
     setScore(danceScore(next));
     props.current.onScore(danceScore(next), secondsLeft(next));
   };
@@ -60,10 +58,12 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
   });
 
   useGameLoop((dt) => {
-    const next = stepDance(state.current!, dt);
+    const prev = state.current!;
+    if (prev.done) return; // already reported
+    const next = stepDance(prev, dt);
     state.current = next;
     const last = next.events[next.events.length - 1];
-    if (last) setSaid(SAY[last.type]);
+    if (last) say(SAY[last.type]);
     setScore(danceScore(next));
     props.current.onScore(danceScore(next), secondsLeft(next));
     if (next.done && !ended.current) {
@@ -76,19 +76,19 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
     const s = state.current!;
     ctx.fillStyle = '#2a1d2e';
     ctx.fillRect(0, 0, W, H);
-    R.laneX.forEach((lx, i) => {
+    for (let i = 0; i < 3; i++) {
       ctx.fillStyle = i % 2 === 0 ? '#3d2b40' : '#33243a';
-      ctx.fillRect(lx, 0, R.laneW, H);
-    });
+      ctx.fillRect(i * LANE_W, 0, LANE_W, H);
+    }
     const f = flash.current;
     if (f && !reducedMotion && s.t - f.at < FLASH_MS) {
       ctx.fillStyle = f.type === 'great' ? '#f7c84a' : '#b4d98a';
       ctx.globalAlpha = 0.4;
-      ctx.fillRect(R.laneX[f.lane]!, 0, R.laneW, H);
+      ctx.fillRect(f.lane * LANE_W, 0, LANE_W, H);
       ctx.globalAlpha = 1;
     }
     ctx.fillStyle = '#fff4e0';
-    ctx.fillRect(R.laneX[0]!, R.hitY, R.laneX[2]! + R.laneW - R.laneX[0]!, 1);
+    ctx.fillRect(0, R.hitY, W, 1);
     for (let i = 0; i < s.notes.length; i++) {
       const n = s.notes[i]!;
       if (n.at - R.fallMs > s.t) break; // the chart is in time order
@@ -96,26 +96,24 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
       const y = noteY(n, s.t);
       if (y > H + 8) continue;
       ctx.globalAlpha = s.judged[i] === 'miss' ? 0.35 : 1;
-      drawGameSprite(ctx, 'note', R.laneX[n.lane]! + (R.laneW - 16) / 2, Math.round(y) - 8, 1);
+      drawGameSprite(ctx, 'note', n.lane * LANE_W + (LANE_W - 16) / 2, Math.round(y) - 8, 1);
     }
     ctx.globalAlpha = 1;
     const size = spriteSize(entry.pet, PET_BASE);
-    const px = R.petX - size / 2;
-    const py = R.hitY - size;
+    const px = W - size - 2; // below the hit line, in the right corner, clear of the note paths
+    const py = H - size;
     if (reducedMotion) drawPetStill(ctx, entry, px, py, PET_BASE);
     else drawPet(ctx, entry, px, py, PET_BASE, s.t, false);
   };
 
   const pointer = (kind: 'down' | 'move' | 'up', x: number): void => {
-    if (kind !== 'down') return;
-    const lane = laneAt(x);
-    if (lane !== null) press(lane);
+    if (kind === 'down') press(laneOfX(x));
   };
 
   return (
     <>
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="dance-live">
-        {said}
+        <span key={said.n}>{said.text}</span>
       </p>
       <PixelCanvas width={W} height={H} label={`Dance Off, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
       <div class="dance-pad">

@@ -138,9 +138,9 @@ export const GAME_TUNING: Record<GameKey, GameTuning> = {
   match: { durationMs: 90_000, tiers: [60, 64] },
   dance: { durationMs: 30_000, tiers: [50, 95] },
   visitors: { durationMs: 40_000, tiers: [30, 54] },
-  copy: { durationMs: 60_000, tiers: [30, 72] },
+  copy: { durationMs: 60_000, tiers: [30, 56] },
   bop: { durationMs: 30_000, tiers: [16, 27] },
-  stack: { durationMs: 45_000, tiers: [8, 15] },
+  stack: { durationMs: 45_000, tiers: [10, 20] },
 };
 
 export const SNACK_RULES = {
@@ -160,15 +160,15 @@ export const MATCH_RULES = {
 } as const;
 
 /**
- * Dance Off: three lanes, notes falling `fallMs` to the hit line. The chart's gap shrinks from gapStart to gapEnd
+ * Dance Off: three equal lanes spanning the whole field (fieldW / 3 each, so each sits above its button), notes falling `fallMs` to the hit line. The chart's gap shrinks from gapStart to gapEnd
  * (ms), the first note lands at firstAt and the last lastBeforeEnd before the end. A press within greatMs of a note
  * scores greatPoints, within goodMs goodPoints; a note unjudged goodMs past its time is a miss. The chart has a fixed
  * number of notes (42: gaps don't depend on the seed), so the best score is 126; tiers are 50 (40%) and 95 (75%).
  * Every-other-note great and the rest good lands in tier 1, all great in tier 2 (see dance.test.ts).
  */
 export const DANCE_RULES = {
-  fieldW: 120, fieldH: 96, hitY: 78, fallMs: 1600, firstAt: 1200, lastBeforeEnd: 1500, gapStart: 900, gapEnd: 450,
-  greatMs: 80, goodMs: 160, greatPoints: 3, goodPoints: 1, laneX: [8, 32, 56], laneW: 24, petX: 100,
+  fieldW: 120, fieldH: 104, hitY: 78, fallMs: 1600, firstAt: 1200, lastBeforeEnd: 1500, gapStart: 900, gapEnd: 450,
+  greatMs: 80, goodMs: 160, greatPoints: 3, goodPoints: 1,
 } as const;
 
 export interface PlayTraitEffect { giveUpChance?: number; funBonus?: number; energyMul?: number }
@@ -201,9 +201,9 @@ export const VISITORS_RULES = {
  * max(litMin, litStart - litShrink * (n - 1)) ms, then a gap of max(gapMin, gapStart - gapShrink * (n - 1)) ms, so the
  * show speeds up a little with length. The opening and each round are followed by a pause of pauseMs, and a show opens with a leadMs lead-in ("Watch" is announced before the first pad lights). Each correct
  * press scores 1 and finishing round n adds n, so a clean round n is worth 2n. A wrong press is a mistake: the same
- * round replays from its first step, and the maxMistakes-th mistake ends the game. Tiers are 30 and 72: finishing
- * round 5 (2 * 15 = 30) is tier 1, finishing round 8 (2 * 36 = 72) is tier 2. A player pressing every 600 ms gets
- * past round 8 inside 60 s (see copy.test.ts).
+ * round replays from its first step, and the maxMistakes-th mistake ends the game. Tiers are 30 and 56: finishing
+ * round 5 (2 * 15 = 30) is tier 1, finishing round 7 (2 * 28 = 56) is tier 2 (72, round 8, left almost no slack for a
+ * slower player). A player pressing every 600 ms gets past round 7 inside 60 s (see copy.test.ts).
  */
 export const COPY_RULES = {
   pads: 4, seqLen: 32, litStart: 500, litShrink: 20, litMin: 300, gapStart: 150, gapShrink: 6, gapMin: 90, pauseMs: 600, leadMs: 300, maxMistakes: 3,
@@ -229,8 +229,8 @@ export const BOP_RULES = {
  * position) is seeded per rock. Dropping lands it on the top: the overlap is the new width and the overhang falls
  * away; no overlap is a miss and ends the game. A landing whose left edge is within perfectPx of the top's snaps to
  * the top's full width and scores perfectBonus extra. Each rock landed is +1. topY is where the camera keeps the top of
- * the stack. Tiers are 8 and 15: sweeping a full-width rock takes about 1.4 s, so 15 careful drops fit in 45 s
- * (see stack.test.ts).
+ * the stack. Tiers are 10 and 20 in score (a perfect drop is worth 2): sweeping a full-width rock takes about 1.4 s, so 20 points
+ * (ten perfect drops, or twenty plain ones) fit in 45 s (see stack.test.ts).
  */
 export const STACK_RULES = {
   fieldW: 120, fieldH: 96, baseW: 48, rockH: 8, speedStart: 50, speedStep: 4, speedMax: 120,

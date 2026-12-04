@@ -118,7 +118,8 @@ describe('stack core', () => {
     expect(s.done).toBe(true);
     expect(s.stack.every((b) => b.w === R.baseW)).toBe(true);
     expect(gameTier(ID, s.score)).toBe(2);
-    expect(rocksLanded(s)).toBeGreaterThanOrEqual(8);
+    expect(s.score).toBeGreaterThanOrEqual(GAME_TUNING.stack.tiers[1]);
+    expect(rocksLanded(s)).toBeGreaterThanOrEqual(10);
   });
 
   it('a sloppy run (drops within 10 px) thins the tower and ends early on tier 0', () => {

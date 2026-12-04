@@ -183,7 +183,10 @@ describe('reachable tiers', () => {
       expect(gameTier(ID, copyScore(s))).toBe(2);
     }
   });
-  it('finishing round 5 is tier 1; finishing round 4 is not', () => {
+  it('a slower 800 ms player still reaches tier 2', () => {
+    for (const seed of [5, 7924, 15843]) expect(gameTier(ID, copyScore(bot(seed, 800)))).toBe(2);
+  });
+  it('finishing round 5 is tier 1 and round 7 tier 2; rounds 4 and 6 are not', () => {
     const at = (round: number): number => (() => {
       let s = newCopy(SEED, null);
       while (s.round <= round) {
@@ -195,6 +198,10 @@ describe('reachable tiers', () => {
     expect(gameTier(ID, at(5))).toBe(1);
     expect(gameTier(ID, at(4))).toBe(0);
     expect(at(5)).toBeGreaterThanOrEqual(t1);
+    expect(at(7)).toBe(56);
+    expect(gameTier(ID, at(7))).toBe(2);
+    expect(gameTier(ID, at(6))).toBe(1);
+    expect(at(7)).toBeGreaterThanOrEqual(t2);
   });
   it('wrong play does not score', () => {
     let s = toPhase(newCopy(SEED, null), 'input');

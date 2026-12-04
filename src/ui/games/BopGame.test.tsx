@@ -49,7 +49,7 @@ describe('BopGame', () => {
     setup();
     toTime(mole.at);
     expect(holes()[mole.hole]!.getAttribute('aria-label')).toBe(`Hole ${mole.hole + 1}, mole`);
-    expect(live()).toContain(`Mole in ${mole.hole + 1}`);
+    expect(live()).toBe(`Mole ${mole.hole + 1}`);
     toTime(mole.upMs + 100);
     expect(holes()[mole.hole]!.getAttribute('aria-label')).toBe(`Hole ${mole.hole + 1}, empty`);
     expect(live()).not.toMatch(/duck|away/i);
@@ -73,26 +73,111 @@ describe('BopGame', () => {
   it('a bee costs points and an empty bop does nothing', () => {
     const { onScore } = setup();
     toTime(mole.at);
+    const empty = (mole.hole + 3) % 6; // only the first mole is up this early
+    expect(holes()[empty]!.getAttribute('aria-label')).toBe(`Hole ${empty + 1}, empty`);
     const before = onScore.mock.calls.length;
-    key(KEYS[(mole.hole + 1) % 6]!); // empty hole (unless something else is up; check the label first)
-    if (holes()[(mole.hole + 1) % 6]!.getAttribute('aria-label')!.endsWith('empty')) expect(onScore.mock.calls.length).toBe(before);
-    toTime(bee.at);
+    key(KEYS[empty]!);
+    expect(onScore.mock.calls.length).toBe(before);
+    expect(lastScore(onScore)).toBe(0);
+  });
+
+  it('a bee drops the score by 2, and the score never goes below 0', () => {
+    // Floor: a bee stung with nothing scored stays at 0.
+    const a = setup();
+    let now = 0;
+    const goto = (ms: number): void => {
+      advance(ms - now);
+      now = ms;
+    };
+    goto(bee.at + 40);
     fireEvent.click(holes()[bee.hole]!);
     expect(holes()[bee.hole]!.getAttribute('aria-label')).toMatch(/empty/);
-    expect(lastScore(onScore)).toBeGreaterThanOrEqual(0);
+    expect(lastScore(a.onScore)).toBe(0);
+    cleanup();
+    // Drop: bop every mole before the bee first, then sting.
+    const b = setup();
+    now = 0;
+    for (const p of sch.filter((q) => q.at < bee.at && q.kind === 'mole')) {
+      goto(p.at + 40);
+      key(KEYS[p.hole]!);
+    }
+    goto(bee.at + 40);
+    const before = lastScore(b.onScore);
+    expect(before).toBeGreaterThan(2);
+    fireEvent.click(holes()[bee.hole]!);
+    expect(lastScore(b.onScore)).toBe(before - 2);
+    expect(holes()[bee.hole]!.getAttribute('aria-label')).toMatch(/empty/);
   });
 
   it('replaces the live span for each announcement, so a repeat would be read again', () => {
-    // Two pop-ups in a row can never share a hole (the first is still up), so the text itself differs here; the keyed
-    // span is what makes a repeat of the same text announce, as in Visitors.
+    // Pop-ups 1 and 3 are both in hole 1, so the words repeat exactly.
     setup();
-    toTime(sch[0]!.at);
+    let now = 0;
+    const goto = (ms: number): void => {
+      advance(ms - now);
+      now = ms;
+    };
+    goto(sch[1]!.at + 40);
     const first = screen.getByTestId('bop-live').firstElementChild;
-    expect(first?.textContent).toBe(`${sch[0]!.kind === 'mole' ? 'Mole' : 'Bee'} in ${sch[0]!.hole + 1}`);
-    toTime(sch[1]!.at - sch[0]!.at);
+    expect(first?.textContent).toBe('Mole 2');
+    goto(sch[3]!.at + 40); // the same hole again, the same words
     const second = screen.getByTestId('bop-live').firstElementChild;
+    expect(second?.textContent).toBe('Mole 2');
     expect(second).not.toBe(first);
-    expect(second?.textContent).toContain(`in ${sch[1]!.hole + 1}`);
+  });
+
+  describe('live region throttle', () => {
+    let now = 0;
+    const goto = (ms: number): void => {
+      advance(ms - now);
+      now = ms;
+    };
+    beforeEach(() => {
+      now = 0;
+    });
+
+    it('holds a pop-up that comes inside the 700 ms window, then says it when the window opens', () => {
+      setup();
+      // pop 12 (hole 5, 10738) is said at once; pop 13 (a bee in hole 4, 694 ms later) waits for the window.
+      goto(sch[12]!.at + 40);
+      expect(live()).toBe('Mole 6');
+      goto(sch[13]!.at - 10);
+      expect(live()).toBe('Mole 6');
+      goto(sch[13]!.at + 140);
+      expect(live()).toBe('Bee 5');
+    });
+
+    it('never changes the live text twice inside 700 ms, over a whole game', () => {
+      setup();
+      const seen: number[] = [];
+      let last = screen.getByTestId('bop-live').firstElementChild;
+      for (let ms = 16; ms <= DURATION; ms += 16) {
+        goto(ms);
+        const el = screen.getByTestId('bop-live').firstElementChild;
+        if (el !== last) {
+          seen.push(ms);
+          last = el;
+          expect(el?.textContent).toMatch(/^(Mole|Bee) [1-6]$/);
+        }
+      }
+      expect(seen.length).toBeGreaterThan(10);
+      expect(seen.length).toBeLessThan(sch.length); // some pending ones were overtaken
+      for (let i = 1; i < seen.length; i++) expect(seen[i]! - seen[i - 1]!).toBeGreaterThanOrEqual(700 - 16);
+    });
+
+    it('drops a pending message whose pop-up is already gone', () => {
+      setup();
+      // pop 7 (hole 1) is said; pop 8 (hole 0, 642 ms later) is held back. Bopping it first means it is never said.
+      goto(sch[7]!.at + 40);
+      expect(live()).toBe('Mole 2');
+      const said = screen.getByTestId('bop-live').firstElementChild;
+      goto(sch[8]!.at + 40);
+      expect(holes()[0]!.getAttribute('aria-label')).toBe('Hole 1, mole');
+      key(KEYS[0]!);
+      goto(sch[8]!.at + 300);
+      expect(live()).toBe('Mole 2');
+      expect(screen.getByTestId('bop-live').firstElementChild).toBe(said);
+    });
   });
 
   it('ignores keys and time while paused, and resumes where it was', () => {

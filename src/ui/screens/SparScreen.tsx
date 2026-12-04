@@ -3,7 +3,7 @@ import { sfx } from '../../audio/sfx';
 import { advance } from '../../core/needs';
 import { decodeAnyCode, encodeSparCode, extractLink } from '../../core/sharecode';
 import type { Plan, SparPayload } from '../../core/sharecode';
-import { LEAGUE_TIERS, canChallenge, leaguePayload, opponentsOfTier, partnerPayload, progressOf } from '../../core/league';
+import { LEAGUE_COOP_ID, LEAGUE_TIERS, leaguePayload, opponentsOfTier, partnerPayload, progressOf } from '../../core/league';
 import { applySpar, canSpar, checkFriendCode, makeSparPayload, opponentPayload } from '../../core/sparOps';
 import type { SparMode } from '../../core/sparOps';
 import type { CoopState, Pet, PetId } from '../../core/types';
@@ -16,7 +16,6 @@ import { TraitCard } from '../components/TraitCard';
 import { SparResultCard } from '../components/SparResultCard';
 import { CANT_SPAR, MessageLine, PlanPicker, SparCodePanel, runSpar, sparErrorText } from '../components/sparParts';
 import type { Fight, Message } from '../components/sparParts';
-import { LEAGUE_COOP_ID } from '../../core/league';
 import { navigate } from '../router';
 import { clearLockedSpar, loadLockedSpar, saveLockedSpar } from '../sharing';
 import { friendCodeText, lockedCodeHint, refusalText } from '../sparText';
@@ -107,8 +106,14 @@ const MODES: { mode: SparMode; title: string; blurb: string }[] = [
   { mode: 'practice', title: 'Practice', blurb: 'Your pets' },
   { mode: 'rival', title: 'Rival', blurb: 'Saved rivals' },
   { mode: 'league', title: 'League', blurb: 'Eight tiers' },
-  { mode: 'partner', title: 'Sparring partner', blurb: 'A fresh rival' },
+  { mode: 'partner', title: 'Sparring partner', blurb: 'Always ready' },
 ];
+
+/** The chosen opponent belongs to the tier on display. */
+function leagueChoiceShown(pick: Extract<Pick, { mode: 'league' }>, current: number): boolean {
+  const shown = pick.tier !== null && pick.tier <= current ? pick.tier : current;
+  return pick.index !== null && LEAGUE[pick.index]?.tier === shown;
+}
 
 const tierName = (tier: number): string => `Tier ${tier} ${LEAGUE_TIER_NAMES[tier - 1] ?? ''}`.trim();
 
@@ -119,7 +124,7 @@ function LeaguePanel({ c, petId, pick, onPick }: { c: CoopState; petId: PetId; p
   const shown = pick.tier !== null && pick.tier <= prog.tier ? pick.tier : prog.tier;
   const chosen = pick.index !== null && LEAGUE[pick.index]?.tier === shown ? LEAGUE[pick.index] : undefined;
   return (
-    <div class="stack" aria-label="League">
+    <div class="stack" role="group" aria-label="League">
       <p>
         <strong>{prog.champion ? 'League Champion' : tierName(prog.tier)}</strong> · Ribbons {entry.life.spar?.ribbons ?? 0}
       </p>
@@ -404,7 +409,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
               Lock plan
             </PixelButton>
           ) : (
-            <PixelButton disabled={!ready.ok || busy || (pick.mode === 'league' ? pick.index === null : pick.mode !== 'partner' && !pick.id)} onClick={() => void fightSolo()}>
+            <PixelButton disabled={!ready.ok || busy || (pick.mode === 'league' ? !leagueChoiceShown(pick, progressOf(stored.life).tier) : pick.mode !== 'partner' && !pick.id)} onClick={() => void fightSolo()}>
               Start spar
             </PixelButton>
           )}

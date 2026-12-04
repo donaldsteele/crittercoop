@@ -27,4 +27,31 @@ test('League and Sparring partner fights work offline', async ({ browser }) => {
   await expect(opponents).toHaveCount(3);
   await opponents.first().click();
   await fight();
+
+  // Both fights are in the pet's saved record.
+  const total = await page.evaluate(async (petId) => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const q = indexedDB.open('crittercoop');
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+    const save = await new Promise<unknown>((res, rej) => {
+      const q = db.transaction('save').objectStore('save').get('save');
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+    const find = (o: unknown): { w: number; l: number } | undefined => {
+      if (!o || typeof o !== 'object') return undefined;
+      const pets = (o as { pets?: Record<string, { life?: { spar?: { w: number; l: number } } }> }).pets;
+      if (pets?.[petId]) return pets[petId]!.life?.spar;
+      for (const v of Object.values(o)) {
+        const r = find(v);
+        if (r) return r;
+      }
+      return undefined;
+    };
+    const rec = find(save);
+    return rec ? rec.w + rec.l : -1;
+  }, id);
+  expect(total).toBe(2);
 });

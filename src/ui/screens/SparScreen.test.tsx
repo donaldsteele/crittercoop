@@ -676,6 +676,17 @@ describe('League and Sparring partner', () => {
     expect(coop.value!.pets[id]!.life.league!.champion).toBe(true);
   });
 
+  it('shows the new tier opponents after a tier-up and Rematch', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id, { tier: 1, beaten: [0, 1] });
+    await fightLeague(id, 2);
+    await screen.findByText('Tier 2 Pebble unlocked!');
+    fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
+    fireEvent.click(screen.getByRole('button', { name: /^League/ }));
+    expect(screen.getByText('Tier 2 Pebble')).toBeTruthy();
+    for (const o of LEAGUE.filter((x) => x.tier === 2)) expect(screen.getByRole('button', { name: new RegExp(`^${o.pet.name}`) })).toBeTruthy();
+  });
+
   it('refuses a tired pet in both modes', async () => {
     const { id, pet } = await bootWithCoop(30);
     navigate(`#/spar/pet/${id}`);

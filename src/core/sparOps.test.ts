@@ -497,6 +497,22 @@ describe('league and partner fights', () => {
     expect(r2.coop.pets[MINE]!.life.league).toEqual({ tier: 1, beaten: [0] });
   });
 
+  it('repeating the same league fight gives no second ribbon and no second unlock', () => {
+    const { coop: c0, env } = setup();
+    let coop = strong(c0);
+    const first = LEAGUE.filter((o) => o.tier === 1).map((o) => o.index);
+    for (const i of first.slice(0, 2)) coop = beat(coop, i, env);
+    const mine = mineOf(rested(coop), env);
+    const input = { mode: 'league' as const, mine, theirs: leagueFight(mine, first[2]!, env), leagueIndex: first[2]! };
+    const r1 = apply(rested(coop), env, input);
+    expect(r1.league).toEqual({ firstWin: true, tierUp: 2, champion: false });
+    const r2 = apply(rested(r1.coop), env, input);
+    expect(r2.repeat).toBe(true);
+    expect(r2.ribbon).toBe(false);
+    expect(r2.coop.pets[MINE]!.life.league).toEqual({ tier: 2, beaten: first });
+    expect(r2.coop.pets[MINE]!.life.spar!.ribbons).toBe(3);
+  });
+
   it('three tier-1 wins reach tier 2, and a loss changes no progress', () => {
     const { coop: c0, env } = setup();
     let coop = strong(c0);

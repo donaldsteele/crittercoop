@@ -24,7 +24,7 @@ export interface LeagueProgress { tier: number; beaten: number[]; champion?: tru
 export interface PetLife {
   needs: Needs; place: Place; updatedAt: number; lastCareAt: number;
   sleeping: boolean; lastPatAt?: number; ranAwayAt?: number; // set only by checkRunaways (M2)
-  /** Spar record; absent until the first spar. `ribbons` counts friend and rival wins only. */
+  /** Spar record; absent until the first spar. `ribbons` counts friend and rival wins plus first league wins. */
   spar?: { w: number; l: number; ribbons: number };
   /** The trip this pet is on, if any (M2). */
   away?: Expedition;

@@ -326,7 +326,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .spar-mode strong, .opponent strong { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.15; }
 .spar-mode span, .opponent span { font-size: 13px; opacity: 0.8; }
 .spar-mode[aria-pressed='true'], .opponent[aria-pressed='true'] { color: var(--cream); background: var(--plum); }
-.opponent:disabled { cursor: default; opacity: 0.6; }
+.opponent:disabled, .spar-mode:disabled { cursor: default; opacity: 0.6; }
 .opponents { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .opponent { width: 100%; }
 

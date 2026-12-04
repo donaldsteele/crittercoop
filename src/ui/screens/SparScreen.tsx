@@ -180,10 +180,10 @@ function LeaguePanel({ c, petId, pick, onPick }: { c: CoopState; petId: PetId; p
 }
 
 /** Practice partners or rivals to pick from. */
-function OpponentList({ c, petId, pick, onPick }: { c: CoopState; petId: PetId; pick: Pick; onPick: (p: Pick) => void }) {
+function OpponentList({ c, petId, pick, partner, onPick }: { c: CoopState; petId: PetId; pick: Pick; partner: boolean; onPick: (p: Pick) => void }) {
   const t = now();
   if (pick.mode === 'friend') return <p class="hint">Lock your plan, then swap codes with your friend.</p>;
-  if (pick.mode === 'partner') return <p class="hint">A new Sparring partner, close to {c.pets[petId]?.pet.name ?? 'your pet'}'s strength. No ribbons.</p>;
+  if (pick.mode === 'partner') return <p class="hint">{partner ? 'Same Sparring partner as last time. No ribbons.' : `A new Sparring partner, close to ${c.pets[petId]?.pet.name ?? 'your pet'}'s strength. No ribbons.`}</p>;
   if (pick.mode === 'league') return <LeaguePanel c={c} petId={petId} pick={pick} onPick={onPick} />;
   const rows =
     pick.mode === 'practice'
@@ -328,6 +328,8 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
     }
     setMessage(null);
     if (mode === 'partner' && pet0) setPartner(pet0);
+    // A tier-up or crown changes the ladder: show the pet's own tier again after the fight.
+    if (r.fight.outcome.league?.tierUp != null || r.fight.outcome.league?.champion) setPick({ mode: 'league', tier: null, index: null });
     const lg = r.fight.outcome.league;
     const against = leagueIndex === null ? undefined : LEAGUE[leagueIndex]?.pet.name;
     setPhase({ step: 'fight', fight: lg && against ? { ...r.fight, outcome: { ...r.fight.outcome, league: { ...lg, against } } } : r.fight });
@@ -402,7 +404,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
               </button>
             ))}
           </div>
-          <OpponentList c={c} petId={petId} pick={pick} onPick={setPick} />
+          <OpponentList c={c} petId={petId} pick={pick} partner={partner !== null} onPick={setPick} />
           {!ready.ok && <p class="hint">{refusalText(pet.name, ready.reason)}</p>}
           {pick.mode === 'friend' ? (
             <PixelButton disabled={!ready.ok} onClick={lock}>

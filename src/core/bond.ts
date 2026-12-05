@@ -1,0 +1,40 @@
+import { TUNING } from '../data';
+import { dayIndex } from './day';
+import type { BondStep, PetEntry } from './types';
+
+/** A pet's Bond with its keeper, 0 to 100; 0 when it has none yet. */
+export function bondValue(entry: PetEntry): number {
+  return entry.life.bond?.value ?? 0;
+}
+
+/** The named step a Bond value sits on: Friendly, then Close from 25, Trusted from 50, Best from 80. */
+export function bondStep(value: number): BondStep {
+  return value >= 80 ? 'best' : value >= 50 ? 'trusted' : value >= 25 ? 'close' : 'friendly';
+}
+
+/**
+ * Adds Bond, keeping to bondPerDay a UTC day and a cap of 100. Pure: returns a new entry.
+ * `added` is what actually went in; `stepUp` is the new step, set only when it is higher than the one before.
+ */
+export function addBond(entry: PetEntry, amount: number, now: number): { entry: PetEntry; added: number; stepUp?: BondStep } {
+  const day = dayIndex(now);
+  const prev = entry.life.bond;
+  const value = prev?.value ?? 0;
+  const gained = prev && prev.day === day ? prev.gained : 0;
+  const added = Math.max(0, Math.min(amount, TUNING.bondPerDay - gained, 100 - value));
+  const next = { ...prev, value: value + added, day, gained: gained + added };
+  const out = { entry: { ...entry, life: { ...entry.life, bond: next } }, added };
+  const before = bondStep(value);
+  const after = bondStep(next.value);
+  return after !== before && next.value > value ? { ...out, stepUp: after } : out;
+}
+
+/** Extra to a training or expedition roll for a Bond value: 1 for every 20, up to bondExpBonusMax. */
+export function bondRollBonus(value: number): number {
+  return Math.min(TUNING.bondExpBonusMax, Math.floor(value / 20));
+}
+
+/** How much longer than runawayAfterMs a pet with this Bond waits before running away. */
+export function runawayGraceMs(value: number): number {
+  return Math.round((TUNING.bondRunawayGraceMaxMs * value) / 100);
+}

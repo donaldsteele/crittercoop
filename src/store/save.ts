@@ -88,12 +88,16 @@ const isDrift = (x: unknown): boolean =>
   isObject(x) && isNonNeg(x.windowStart) && isNonNeg(x.neglectMs) && isCount(x.pampers) && isCount(x.neglectDays) &&
   isCount(x.pamperDays) && isOptTime(x.lastPamperAt) && (x.lastDriftAt === undefined || isNonNeg(x.lastDriftAt));
 const isTreatsUse = (x: unknown): boolean => isObject(x) && isCount(x.day) && isCount(x.count);
+const isBond = (x: unknown): boolean =>
+  isObject(x) && isCount(x.value) && x.value <= 100 && isCount(x.day) && isCount(x.gained) &&
+  (x.tucked === undefined || isBool(x.tucked)) && (x.visits === undefined || isCount(x.visits));
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
   isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
   (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt) &&
-  isLeague(l.league) && (l.treats === undefined || isTreatsUse(l.treats));
+  isLeague(l.league) && (l.treats === undefined || isTreatsUse(l.treats)) &&
+  (l.bond === undefined || isBond(l.bond));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&

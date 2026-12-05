@@ -33,6 +33,14 @@ describe('backup', () => {
     expect(backupSchema(ate)).toBe(2);
   });
 
+  it('a bond above 0 makes a backup schema 2', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    const [id, entry] = Object.entries(m4.coop.pets)[0]!;
+    const withBond = (value: number): CoopState => ({ ...m4.coop, pets: { ...m4.coop.pets, [id]: { ...entry, life: { ...entry.life, bond: { value, day: 3, gained: 0 } } } } });
+    expect(backupSchema(withBond(1))).toBe(2);
+    expect(backupSchema(withBond(0))).toBe(1);
+  });
+
   it('parseBackup rejects bad input', () => {
     expect(parseBackup('not json')).toEqual({ ok: false, error: 'invalid' });
     expect(parseBackup('{}')).toEqual({ ok: false, error: 'invalid' });

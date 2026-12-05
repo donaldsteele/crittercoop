@@ -38,7 +38,11 @@ export interface PetLife {
   league?: LeagueProgress;
   /** Treats this pet ate on one UTC day (M6); absent until the first. */
   treats?: { day: number; count: number };
+  /** Bond with the keeper (v0.7.0): 0-100, with how much of today's cap (`day`) is used; absent until first gained. */
+  bond?: { value: number; day: number; gained: number; tucked?: boolean; visits?: number };
 }
+/** Named steps of a Bond value. */
+export type BondStep = 'friendly' | 'close' | 'trusted' | 'best';
 /** Care history for trait drift (M4). Present only for Adults. Coop-time fields are pet.coopAgeMs values. */
 export interface DriftRecord {
   /** coopAgeMs where the current Coop day began. */

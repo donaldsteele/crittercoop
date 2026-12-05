@@ -235,7 +235,7 @@ function busyReason(entry: PetEntry): 'ran-away' | 'away' | null {
 }
 
 /** Look up a pet that can be cared for: it must exist, be in the Coop, and be home. */
-function carable(coop: CoopState, petId: PetId): PetEntry | string {
+export function carable(coop: CoopState, petId: PetId): PetEntry | string {
   const entry = coop.pets[petId];
   if (!entry) return 'no-pet';
   if (entry.life.place === 'meadow') return 'in-meadow';

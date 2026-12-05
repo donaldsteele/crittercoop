@@ -782,3 +782,52 @@ describe('drift', () => {
     expect(found).toBe(true);
   });
 });
+
+/** `coop` with today's goals set by hand, and the progress of one goal. */
+const goalsAt = (coop: CoopState, now: number, ids: number[]): CoopState => ({ ...coop, goals: { day: Math.floor(now / 86_400_000), items: ids.map((id) => ({ id, n: 0 })) } });
+const goalN = (coop: CoopState, id: number): number | undefined => coop.goals?.items.find((i) => i.id === id)?.n;
+
+describe('daily goal hooks', () => {
+  it('a eaten feed counts, a refused feed does not', () => {
+    const { coop, env, petId } = hatchedCoop(3);
+    const hungry = { ...coop.pets[petId]!, life: { ...coop.pets[petId]!.life, needs: { hunger: 10, fun: 50, energy: 80 }, updatedAt: env.now() } };
+    const c = goalsAt({ ...coop, pets: { [petId]: hungry } }, env.now(), [3, 4, 6]);
+    const fed = carePetOk(feedPet(c, petId, BASIC_FOOD_ID, env));
+    expect(fed.reaction === 'yum' || fed.reaction === 'love').toBe(true);
+    expect(goalN(fed.coop, 3)).toBe(1);
+    const full = { ...hungry, life: { ...hungry.life, needs: { hunger: 100, fun: 50, energy: 80 } } };
+    const r = carePetOk(feedPet(goalsAt({ ...coop, pets: { [petId]: full } }, env.now(), [3, 4, 6]), petId, BASIC_FOOD_ID, env));
+    expect(r.reaction).toBe('full');
+    expect(goalN(r.coop, 3)).toBe(0);
+  });
+
+  it('a pat off cooldown counts, a pat on cooldown does not', () => {
+    const { coop, env, petId } = hatchedCoop(3);
+    const c = goalsAt(coop, env.now(), [3, 4, 6]);
+    const first = carePetOk(carePet(c, petId, 'pat', env));
+    expect(goalN(first.coop, 4)).toBe(1);
+    const again = carePetOk(carePet(first.coop, petId, 'pat', env));
+    expect(goalN(again.coop, 4)).toBe(1);
+  });
+
+  it('a ball that was played counts, a too-tired ball does not', () => {
+    const { coop, env, petId } = hatchedCoop(3);
+    const life = { ...coop.pets[petId]!.life, needs: { hunger: 80, fun: 20, energy: 90 }, updatedAt: env.now() };
+    const c = goalsAt({ ...coop, pets: { [petId]: { ...coop.pets[petId]!, life } } }, env.now(), [3, 5, 6]);
+    expect(goalN(carePetOk(carePet(c, petId, 'ball', env)).coop, 5)).toBe(1);
+    const tired = goalsAt({ ...coop, pets: { [petId]: { ...coop.pets[petId]!, life: { ...life, needs: { hunger: 80, fun: 20, energy: 0 } } } } }, env.now(), [3, 5, 6]);
+    const r = carePetOk(carePet(tired, petId, 'ball', env));
+    expect(r.reaction).toBe('too-tired');
+    expect(goalN(r.coop, 5)).toBe(0);
+  });
+
+  it('a rest does not touch goals', () => {
+    const { coop, env, petId } = hatchedCoop(3);
+    expect(carePetOk(carePet(coop, petId, 'rest', env)).coop.goals).toBeUndefined();
+  });
+});
+
+function carePetOk<T>(r: OpResult<T>): Extract<OpResult<T>, { ok: true }> {
+  if (!r.ok) throw new Error(r.error);
+  return r as Extract<OpResult<T>, { ok: true }>;
+}

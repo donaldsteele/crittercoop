@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { clear } from 'idb-keyval';
 import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
@@ -500,10 +499,8 @@ describe('PetScreen Bond', () => {
     expect(msg.closest('[aria-live="polite"]')).toBeTruthy();
   });
 
-  it('the Bond toast has its own spot above the event toast', async () => {
+  it('the Bond toast shares the toast stack with the event toast', async () => {
     const { id } = await openPet();
-    const css = readFileSync('src/ui/theme.css', 'utf8');
-    expect(css).toMatch(/\.toast\.bond\s*\{[^}]*bottom:\s*calc\(76px \+ [1-9]/);
     const up = (value: number) => async () => {
       await runOp((c) => {
         const e = c.pets[id]!;
@@ -518,6 +515,8 @@ describe('PetScreen Bond', () => {
     const event = await screen.findByText(/grew up!/);
     expect(event.className).not.toContain('bond');
     expect(event.className).toContain('toast');
+    expect(bond.closest('.toast-stack')).toBeTruthy();
+    expect(event.closest('.toast-stack')).toBe(bond.closest('.toast-stack'));
   });
 
   it('does not toast when an op has no bondStepUp', async () => {

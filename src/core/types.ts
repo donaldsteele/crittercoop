@@ -40,6 +40,8 @@ export interface PetLife {
   treats?: { day: number; count: number };
   /** Bond with the keeper (v0.7.0): 0-100, with how much of today's cap (`day`) is used; absent until first gained. */
   bond?: { value: number; day: number; gained: number; tucked?: boolean; visits?: number };
+  /** Best score per play game id (v0.8.0); absent until a game is finished with a score above 0. */
+  best?: Record<number, number>;
 }
 /** Named steps of a Bond value. */
 export type BondStep = 'friendly' | 'close' | 'trusted' | 'best';
@@ -129,6 +131,10 @@ export interface CoopState {
   recipes?: Record<number, number>;
   /** Cooked treats on hand (M6): dish id → count. Filled with {} by migrate. */
   treats?: Record<number, number>;
+  /** Best score per Kitchen game key (v0.8.0); absent until a game is finished with a score above 0. */
+  kitchenBest?: Record<string, number>;
+  /** Today's three daily goals (v0.8.0), stored once a goal moves; absent until then. */
+  goals?: { day: number; items: { id: number; n: number; done?: true }[] };
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

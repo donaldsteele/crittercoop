@@ -1,3 +1,4 @@
+import type { BestReport, Medal } from '../core/medals';
 import type { PlayOutcome, PlayRefusal } from '../core/playOps';
 import { PLAY_GAMES, GAME_INFO } from '../data';
 import type { GameKey, StatKey } from '../data';
@@ -36,6 +37,20 @@ export function finishErrorText(name: string, error: string): string {
   return 'Something went wrong. Nothing was changed.';
 }
 
+/** 'Best 23'. Bests are shown whole: Kitchen scores can have a fraction. */
+export const bestText = (score: number): string => `Best ${Math.floor(score)}`;
+/** The medal's accessible name; only for a silver or gold one. */
+export const medalName = (medal: Exclude<Medal, 'none'>): string => (medal === 'gold' ? 'Gold medal' : 'Silver medal');
+export const BEST_SCORES_HEADING = 'Best scores';
+export const medalCountText = (n: number, total: number): string => `Medals ${n} of ${total}`;
+export const newBestText = 'New best!';
+export const medalWonText = (medal: Exclude<Medal, 'none'>): string => `${medalName(medal)}!`;
+
+/** The result card's best-score lines: a new best, and a medal won or upgraded. */
+export function bestLines(b: BestReport): string[] {
+  return [...(b.isNew ? [newBestText] : []), ...(b.medalUp && b.medal !== 'none' ? [medalWonText(b.medal)] : [])];
+}
+
 export const gaveUpText = (name: string): string => `${name} got bored and flopped down.`;
 
 function statLine(name: string, o: PlayOutcome): string {
@@ -50,6 +65,7 @@ export function outcomeLines(name: string, game: GameKey, o: PlayOutcome & { sco
   return [
     ...(o.gaveUp ? [gaveUpText(name)] : []),
     `Score: ${o.score}`,
+    ...bestLines(o.best),
     statLine(name, o),
     // Needs are fractional: a nearly full pet gains a sliver, and +0 is left out.
     ...(Math.round(o.fun) > 0 ? [`Fun +${Math.round(o.fun)}`] : []),

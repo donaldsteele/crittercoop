@@ -242,6 +242,38 @@ describe('PlayScreen', () => {
   });
 });
 
+describe('bests and medals', () => {
+  const matchId = PLAY_GAMES.find((g) => g.key === 'match')!.id;
+  const hopId = PLAY_GAMES.find((g) => g.key === 'hop')!.id;
+  const setBest = (id: string, best: Record<number, number>) =>
+    runOp((c) => ({ ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, best } } } } }));
+
+  it('a card with a best shows it and its medal; a card without shows neither', async () => {
+    const { id } = await openPlay();
+    expect(screen.queryByText(/^Best /)).toBeNull();
+    expect(screen.queryByRole('img', { name: /medal$/ })).toBeNull();
+    expect(screen.getByText('Medals 0 of 8')).toBeTruthy();
+    await act(async () => {
+      await setBest(id, { [matchId]: 61, [hopId]: 4 });
+    });
+    const match = within(screen.getByRole('region', { name: 'Match' }));
+    expect(match.getByText('Best 61')).toBeTruthy();
+    expect(match.getByRole('img', { name: 'Silver medal' })).toBeTruthy();
+    const hop = within(screen.getByRole('region', { name: 'Hop' }));
+    expect(hop.getByText('Best 4')).toBeTruthy();
+    expect(hop.queryByRole('img')).toBeNull();
+    expect(screen.getByText('Medals 1 of 8')).toBeTruthy();
+  });
+
+  it('a first finished game shows New best! and the medal won', async () => {
+    await openPlay();
+    startMatch();
+    playMatchToTheEnd();
+    expect(await screen.findByText('New best!')).toBeTruthy();
+    expect(screen.getByText(/^(Silver|Gold) medal!$/)).toBeTruthy();
+  });
+});
+
 describe('GameShell (with Match)', () => {
   it('Escape and P pause; the clock stops until Resume', async () => {
     await openPlay();

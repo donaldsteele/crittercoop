@@ -1,13 +1,13 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
-// since v0.2.0, and save.m7.json since v0.7.0. writeFrozen only ever creates a file; it never rewrites one, and it
+// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0. writeFrozen only ever creates a file; it never rewrites one, and it
 // logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DRIFT_TRAITS, FEARS, TRAITS, TUNING, getSpecies } from '../src/data';
+import { DRIFT_TRAITS, FEARS, GAME_TUNING, TRAITS, TUNING, getSpecies } from '../src/data';
 import { rollPet } from '../src/core/generate';
 import { adopt, carePet, feedPet, movePet, newCoop, refOf, tick, withEntry } from '../src/core/coop';
 import { meadowVisit, tuckIn } from '../src/core/bondOps';
@@ -20,6 +20,8 @@ import { chooseEncounter, markReportSeen, startExpedition, startSearch } from '.
 import { testEnv } from '../src/core/env';
 import { driftSlot } from '../src/core/drift';
 import { createRng } from '../src/core/rng';
+import { goalsToday } from '../src/core/goals';
+import { migrate } from '../src/store/save';
 import type { SaveFile } from '../src/store/save';
 import { exportBackup, parseBackup, rawBackupText } from '../src/store/backup';
 import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from '../src/core/sharecode';
@@ -913,10 +915,10 @@ function tryM7(seed: number): SaveFile | null {
 
   const dayFive = FIXED_NOW + 5 * DAY_MS;
   at(dayFive);
-  const gathered = must(finishGather(coop, { sessionId: 'm7-gather', game: 'berry-patch', score: 12 }, 7001), 'gathering');
+  const gathered = must(finishGather(coop, { sessionId: 'm7-gather', game: 'berry-patch', score: 12 }, 7001, env.now()), 'gathering');
   coop = gathered.coop;
   if (Object.keys(missingFor(coop, 1)).length > 0) return null;
-  coop = must(finishCook(coop, 1, { sessionId: 'm7-stir', game: 'stir', score: 31 }), 'cooking').coop;
+  coop = must(finishCook(coop, 1, { sessionId: 'm7-stir', game: 'stir', score: 31 }, env.now()), 'cooking').coop;
   coop = must(meadowVisit(coop, rowan.id, 'pat', env), 'visit pat').coop;
   move(rowan.id, 'coop');
   move(hush.id, 'coop');
@@ -952,13 +954,49 @@ function tryM7(seed: number): SaveFile | null {
   return { schema: 1, revision: 40, savedAt, coop };
 }
 
-/** The M7 save: the first env seed from 7001 whose trip has the shape `tryM7` needs. */
+/** The M7 save: the first env seed from 7001 whose trip has the shape `tryM7` needs. No longer reproduces the frozen save.m7.json (ops now note goals); never regenerate it. */
 function saveM7(): SaveFile {
   for (let seed = 7001; seed < 7201; seed++) {
     const save = tryM7(seed);
     if (save) return save;
   }
   throw new Error('M7 save fixture: no seed in range gives the trip it needs');
+}
+
+// ---- save file M8 (v0.8.0 medals and goals) --------------------------------------------------
+
+/** Start of the day (UTC) the M8 save is taken on, a few days after the M7 save. */
+const M8_DAY = FIXED_NOW + 6 * DAY_MS;
+
+/**
+ * The frozen M7 save, migrated, with real ops on top at fixed times: the starter plays Snack Catch to a gold score
+ * (a best and a medal), a Berry Patch round and a Stir fill in the Kitchen bests, and two of that day's rolled goals
+ * are completed by those ops. The third stays open.
+ */
+function saveM8(): SaveFile {
+  const m7 = migrate(JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/save.m7.json'), 'utf8')));
+  const env = testEnv(M8_DAY, 8001);
+  let coop: CoopState = m7.coop;
+  const must = <T>(r: OpResult<T>, what: string): OpResult<T> & { ok: true } => {
+    if (!r.ok) throw new Error(`M8 save fixture: ${what}: ${r.error}`);
+    return r;
+  };
+  coop = tick(coop, env).coop;
+  const starter = Object.values(coop.pets).find((e) => e.pet.name !== 'Rowan' && e.pet.name !== 'Hush')!.pet.id;
+  coop = must(movePet(coop, starter, 'coop', env), 'moving the starter home').coop;
+  const gold = GAME_TUNING['snack-catch'].tiers[1];
+  const played = must(finishGame(coop, starter, { sessionId: '8a0c8a0c0001', gameId: 1, score: gold, gaveUp: false }, env), 'playing');
+  coop = played.coop;
+  coop = must(finishGather(coop, { sessionId: 'm8-gather', game: 'berry-patch', score: 12 }, 8001, env.now()), 'gathering').coop;
+  coop = must(finishCook(coop, 1, { sessionId: 'm8-stir', game: 'stir', score: 31 }, env.now()), 'cooking').coop;
+
+  const goals = goalsToday(coop, env.now());
+  const done = goals.items.filter((i) => i.done).length;
+  if (done < 1 || done > 2) throw new Error(`M8 save fixture: ${done} goals done of ${JSON.stringify(goals)}`);
+  const life = coop.pets[starter]!.life;
+  if (!life.best || life.best[1] !== gold) throw new Error('M8 save fixture: no best');
+  if (!coop.kitchenBest?.['berry-patch'] || !coop.kitchenBest.stir) throw new Error('M8 save fixture: no kitchenBest');
+  return { schema: 1, revision: 60, savedAt: env.now(), coop };
 }
 
 // ---- main -----------------------------------------------------------------------------------
@@ -980,3 +1018,4 @@ writeFrozen('tests/fixtures/save.m5.json', saveM5());
 writeFrozen('tests/fixtures/backups.m6.json', backupsM6());
 writeFrozen('tests/fixtures/backups-more.m6.json', backupsMoreM6());
 writeFrozen('tests/fixtures/save.m7.json', saveM7());
+writeFrozen('tests/fixtures/save.m8.json', saveM8());

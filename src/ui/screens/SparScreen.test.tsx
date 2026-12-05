@@ -196,7 +196,9 @@ describe('SparScreen', () => {
     expect(theirs.spar!.w + theirs.spar!.l).toBe(1);
     expect(mine.spar!.ribbons).toBe(0);
     expect(mine.needs.energy).toBeLessThan(before.pets[id]!.life.needs.energy);
-    expect(specials(after)).toBe(specials(before) + 1);
+    // A spar goal rolled for today may also pay 2 of a special food, so count the spar reward apart from it.
+    const goalFoods = 2 * (after.goals?.items.filter((i) => i.done).length ?? 0);
+    expect(specials(after) - goalFoods).toBe(specials(before) + 1);
 
     const saved = await loadSave();
     if (saved.status !== 'ok') throw new Error('not saved');

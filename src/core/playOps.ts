@@ -1,10 +1,14 @@
 import { GAMES, GAME_INFO, TUNING, gameKeyOf } from '../data';
+import type { GoalEvent } from '../data';
 import type { StatKey } from '../data/stories';
 import { playGame } from './care';
 import { withEntry } from './coop';
 import type { Env } from './env';
 import { gameTier, playEffects } from './games/common';
+import { noteGoal } from './goals';
 import type { GameResult } from './games/common';
+import { noteBest, petBest, petMedal } from './medals';
+import type { BestReport } from './medals';
 import { readiness } from './needs';
 import { todayRecord, trainStat, trainingLeft } from './training';
 import type { ActivityRefusal, CoopState, OpResult, PetEntry, PetId } from './types';
@@ -17,6 +21,8 @@ export interface PlayOutcome {
   /** Actual Fun gained after the clamp, measured from the pet's needs advanced to the finish time. */
   fun: number;
   favourite: boolean; gaveUp: boolean; repeat: boolean; trainingLeft: number;
+  /** This pet's best score in the game after this run, and what the run did to it. */
+  best: BestReport;
 }
 
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
@@ -51,6 +57,7 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
     const outcome: PlayOutcome = {
       stat, points: 0, gained: 0, limit: 'none', fun: 0, favourite: fav, gaveUp, repeat: true,
       trainingLeft: trainingLeft(entry, now),
+      best: { score: petBest(entry.life, result.gameId), isNew: false, medal: petMedal(entry.life, result.gameId), medalUp: false },
     };
     return { ok: true, coop, outcome };
   }
@@ -74,10 +81,13 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
 
   const rec = todayRecord(r.entry.life, now);
   const train = { ...rec, points: rec.points + gained, last: sessionId };
-  const next: PetEntry = { pet: trained.pet, life: { ...r.entry.life, train } };
+  const noted = noteBest(petBest(r.entry.life, result.gameId), score, (s) => gameTier(result.gameId, s));
+  const best = noted.best > 0 ? { ...r.entry.life.best, [result.gameId]: noted.best } : r.entry.life.best;
+  const next: PetEntry = { pet: trained.pet, life: { ...r.entry.life, train, ...(best ? { best } : {}) } };
   const outcome: PlayOutcome = {
     stat, points, gained, limit, fun: next.life.needs.fun - r.funBefore, favourite: fav, gaveUp, repeat: false,
-    trainingLeft: Math.max(0, TUNING.trainPointsPerDay - train.points),
+    trainingLeft: Math.max(0, TUNING.trainPointsPerDay - train.points), best: noted.report,
   };
-  return { ok: true, coop: withEntry(coop, next), outcome };
+  const events: GoalEvent[] = tier >= 1 ? ['game', 'game-medal'] : ['game'];
+  return { ok: true, coop: noteGoal(withEntry(coop, next), events, now), outcome };
 }

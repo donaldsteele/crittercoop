@@ -58,9 +58,15 @@ export const visitorsScore = (s: VisitorsState): number => s.score;
 export function pickVisitor(s: VisitorsState, choice: number): { state: VisitorsState; event: PickEvent } {
   const v = s.visitor;
   if (s.done || !v || !Number.isInteger(choice) || choice < 0 || choice >= v.choices.length) return { state: s, event: 'ignored' };
+  if (v.choices[choice] !== v.wanted) {
+    // A wrong pick saves no time: the next visitor comes when it would have after a timeout.
+    // It also costs wrongPenalty (floored at 0), so a blind guess is worth far less than a read one.
+    const score = Math.max(0, s.score - R.wrongPenalty);
+    return { state: { ...s, score, visitor: null, nextAt: v.arrivedAt + v.patience + R.gapMs }, event: 'oops' };
+  }
   const leave = { visitor: null, nextAt: s.t + R.gapMs };
-  if (v.choices[choice] !== v.wanted) return { state: { ...s, ...leave }, event: 'oops' };
-  const quick = s.t - v.arrivedAt <= v.patience / 2;
+  const waited = s.t - v.arrivedAt;
+  const quick = waited >= R.quickFromMs && waited <= v.patience / 2;
   const score = s.score + R.rightPoints + (quick ? R.quickBonus : 0);
   return { state: { ...s, ...leave, score, served: s.served + 1 }, event: 'yum' };
 }

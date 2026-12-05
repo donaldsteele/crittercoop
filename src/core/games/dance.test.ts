@@ -61,12 +61,47 @@ describe('hitLane', () => {
     expect(r.event).toBeNull();
     expect(danceScore(r.state)).toBe(0);
   });
-  it('a press in the wrong lane scores nothing and costs nothing', () => {
+  it('a press 160-350 ms from the nearest note in its lane consumes it as a miss', () => {
     const note = newDance(7, null).notes[0]!;
-    const r = hitLane(at(note.at), (note.lane + 1) % 3);
-    expect(r.event).toBeNull();
-    expect(danceScore(r.state)).toBe(0);
-    expect(r.state.judged[0]).toBeNull();
+    for (const off of [-R.reachMs, -200, -R.goodMs - 1]) {
+      const r = hitLane(at(note.at + off), note.lane);
+      expect(r.event).toEqual({ type: 'miss', lane: note.lane, index: 0 });
+      expect(r.state.judged[0]).toBe('miss');
+      expect(danceScore(r.state)).toBe(0);
+      expect(hitLane(runTo(r.state, note.at), note.lane).event).toBeNull(); // the note is gone
+    }
+  });
+  it('a press with no note within 350 ms in its lane is a stray: no score, no note judged', () => {
+    const note = newDance(7, null).notes[0]!;
+    const far = hitLane(at(note.at - R.reachMs - 20), note.lane);
+    expect(far.event).toBeNull();
+    expect(far.state.judged.every((j) => j === null)).toBe(true);
+    const wrong = hitLane(at(note.at), (note.lane + 1) % 3);
+    expect(wrong.event).toBeNull();
+    expect(danceScore(wrong.state)).toBe(0);
+    expect(wrong.state.judged[0]).toBeNull();
+  });
+  it('a stray locks every lane for strayLockMs; presses while locked are ignored and do not extend it', () => {
+    const note = newDance(7, null).notes[0]!;
+    const s = at(note.at - 100);
+    const stray = hitLane(s, (note.lane + 1) % 3).state;
+    expect(stray.lockedUntil).toBe(s.t + R.strayLockMs);
+    const locked = hitLane(runTo(stray, note.at), note.lane);
+    expect(locked).toEqual({ state: runTo(stray, note.at), event: null });
+    // Pressed on time but locked: the note is left and later missed.
+    const later = runTo(stray, s.t + R.strayLockMs);
+    expect(later.judged[0]).toBe('miss');
+    expect(locked.state.lockedUntil).toBe(stray.lockedUntil);
+    // Once the lock ends, presses count again.
+    const next = newDance(7, null).notes[1]!;
+    expect(hitLane(runTo(stray, next.at), next.lane).event?.type).toBe('great');
+  });
+  it('presses right on the notes never lock', () => {
+    let s = newDance(7, null);
+    for (const n of s.notes.slice(0, 5)) {
+      s = hitLane(runTo(s, n.at), n.lane).state;
+      expect(s.lockedUntil).toBe(0);
+    }
   });
   it('a note is judged once', () => {
     const note = newDance(7, null).notes[0]!;
@@ -157,5 +192,23 @@ describe('scoring and tiers', () => {
   });
   it('good on every note stays below tier 1', () => {
     expect(gameTier(DANCE_ID, danceScore(bot(21, () => 120)))).toBe(0);
+  });
+});
+
+describe('mash resistance', () => {
+  const MASH_SEEDS = Array.from({ length: 30 }, (_, i) => 3 + i * 7919);
+  /** Blind mashing: press lanes 0, 1, 2, 0, ... every `every` ms. */
+  function mash(seed: number, every: number): DanceState {
+    let s = newDance(seed, null);
+    for (let k = 1; !s.done; k++) {
+      s = runTo(s, k * every);
+      s = hitLane(s, (k - 1) % 3).state;
+    }
+    return s;
+  }
+  // 8 and 10 a second are the brief's patterns; 4, 6 and 12 guard the every-lane stray lock (a per-lane lock let 6/s through).
+  it.each([4, 6, 8, 10, 12])('cycling lanes at %i presses a second stays below tier 1 on every seed', (perSec) => {
+    const scores = MASH_SEEDS.map((seed) => danceScore(mash(seed, 1000 / perSec)));
+    expect(Math.max(...scores)).toBeLessThan(GAME_TUNING.dance.tiers[0]);
   });
 });

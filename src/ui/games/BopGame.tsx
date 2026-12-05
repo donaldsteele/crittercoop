@@ -17,7 +17,7 @@ const SAY_GAP_MS = 700;
 
 /**
  * Burrow Bop: six holes in a 2×3 grid, each a real button. Moles and bees pop up and go down again. Bop a mole to
- * score; a bee costs points. Q W E (top row), A S D (bottom row) or 1 to 6 bop too. The live region briefly says a
+ * score; a bee costs points; an empty bop costs a point and locks that hole briefly. Q W E (top row), A S D (bottom row) or 1 to 6 bop too. The live region briefly says a
  * new pop-up ("Mole 2", "Bee 5"), at most once per 700 ms: the latest pop-up waiting is said when the window opens,
  * unless it has gone by then. Ducking is not announced.
  */
@@ -38,9 +38,10 @@ export function BopGame({ seed, giveUp, running, reducedMotion, onScore, onEnd }
   const bop = (hole: number): void => {
     if (!running || state.current!.done) return;
     const { state: next, event } = bopHole(state.current!, hole);
-    if (event === 'ignored' || event === 'empty') return;
+    if (event === 'ignored' || event === 'locked') return;
     state.current = next;
-    sfx.play(event === 'bop' ? 'catch' : 'bump');
+    // An empty bop is quiet: it only costs a point and locks the hole for a moment.
+    if (event !== 'empty') sfx.play(event === 'bop' ? 'catch' : 'bump');
     setUp(holesUp(next));
     props.current.onScore(bopScore(next), secondsLeft(next));
   };
@@ -88,7 +89,13 @@ export function BopGame({ seed, giveUp, running, reducedMotion, onScore, onEnd }
               type="button"
               class={`bop-hole notch${reducedMotion ? ' still' : ''}`}
               aria-label={`Hole ${h + 1}, ${kind ?? 'empty'}`}
-              onClick={() => bop(h)}
+              // A touch or click bops on contact; a keyboard or assistive-tech activation has no pointer, so detail is 0.
+              onPointerDown={(e) => {
+                if (e.button === 0) bop(h);
+              }}
+              onClick={(e) => {
+                if (e.detail === 0) bop(h);
+              }}
               // A tap shouldn't leave the hole focused, or the keys (left to a focused control) would go dead.
               onMouseDown={(e) => e.preventDefault()}
               // The hole keys still work when a hole has focus from Tab.

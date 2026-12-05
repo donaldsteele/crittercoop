@@ -37,8 +37,8 @@ const live = (): string => liveEl().textContent ?? '';
 const lastScore = (f: ReturnType<typeof vi.fn>): number => f.mock.calls.at(-1)?.[0] ?? 0;
 const advance = (ms: number): void => void act(() => void vi.advanceTimersByTime(ms));
 const key = (k: string): void => void act(() => void fireEvent.keyDown(window, { key: k }));
-/** Advance to a little after the first visitor arrives. */
-const toVisitor = (): void => advance(R.gapMs + 50);
+/** Advance to a little after the first visitor arrives, past quickFromMs so a right pick earns the quick bonus. */
+const toVisitor = (): void => advance(R.gapMs + R.quickFromMs + 50);
 
 describe('VisitorsGame', () => {
   it('renders the canvas, a polite live region and three snack buttons', () => {
@@ -52,7 +52,8 @@ describe('VisitorsGame', () => {
     setup();
     expect(live()).toBe('');
     toVisitor();
-    expect(live()).toBe(`A visitor wants ${name(v0.wanted)}. Choices: ${v0.choices.map(name).join(', ')}.`);
+    expect(live()).toBe(`Wants ${name(v0.wanted)}. ${v0.choices.map((c, i) => `${i + 1} ${name(c)}`).join(', ')}.`);
+    expect(live()).toBe('Wants Cake. 1 Honey, 2 Cake, 3 Beetle.'); // seed 4242's first visitor, spelled out
   });
 
   it('the key for the right snack scores and says Yum!', () => {
@@ -99,7 +100,7 @@ describe('VisitorsGame', () => {
     advance(R.patienceStart);
     expect(live()).toBe(`Oh no, it wanted ${name(v0.wanted)}.`);
     advance(R.gapMs + 50);
-    expect(live()).toMatch(/^A visitor wants /);
+    expect(live()).toMatch(/^Wants /);
   });
 
   it('re-announces an identical message: the live span is replaced each time', () => {
@@ -128,7 +129,7 @@ describe('VisitorsGame', () => {
     advance(R.gapMs - 100); // only now does time start
     expect(live()).toBe('');
     advance(150);
-    expect(live()).toMatch(/^A visitor wants /);
+    expect(live()).toMatch(/^Wants /);
     view.rerender(<VisitorsGame {...props} running={false} />);
     const said = live();
     advance(R.patienceStart * 2);

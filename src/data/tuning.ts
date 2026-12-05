@@ -161,14 +161,19 @@ export const MATCH_RULES = {
 
 /**
  * Dance Off: three equal lanes spanning the whole field (fieldW / 3 each, so each sits above its button), notes falling `fallMs` to the hit line. The chart's gap shrinks from gapStart to gapEnd
- * (ms), the first note lands at firstAt and the last lastBeforeEnd before the end. A press within greatMs of a note
- * scores greatPoints, within goodMs goodPoints; a note unjudged goodMs past its time is a miss. The chart has a fixed
+ * (ms), the first note lands at firstAt and the last lastBeforeEnd before the end. A press consumes the nearest
+ * unjudged note in its lane within reachMs: within greatMs it scores greatPoints, within goodMs goodPoints, otherwise
+ * that note is a miss. A note unjudged goodMs past its time is a miss too. A press with no note within reachMs is a
+ * stray: free, but it locks every lane for strayLockMs (presses while locked are ignored and don't extend it), so a
+ * wrong lane loses the note in play. No mashing: a per-lane lock can't bite on a lane-cycling masher (each lane is only
+ * pressed every 300-375 ms at 8-10 presses a second, and a 6/s masher out-scored tier 1 with any per-lane lock), so the
+ * lock covers every lane. Cycling lanes at 3-15 presses a second then stays below tier 1 on 30 seeds. The chart has a fixed
  * number of notes (42: gaps don't depend on the seed), so the best score is 126; tiers are 50 (40%) and 95 (75%).
  * Every-other-note great and the rest good lands in tier 1, all great in tier 2 (see dance.test.ts).
  */
 export const DANCE_RULES = {
   fieldW: 120, fieldH: 104, hitY: 78, fallMs: 1600, firstAt: 1200, lastBeforeEnd: 1500, gapStart: 900, gapEnd: 450,
-  greatMs: 80, goodMs: 160, greatPoints: 3, goodPoints: 1,
+  greatMs: 80, goodMs: 160, reachMs: 350, strayLockMs: 350, greatPoints: 3, goodPoints: 1,
 } as const;
 
 export interface PlayTraitEffect { giveUpChance?: number; funBonus?: number; energyMul?: number }
@@ -187,13 +192,16 @@ export const PLAY_TRAIT_EFFECTS: Record<string, PlayTraitEffect> = {
 /**
  * Visitors: each visitor wants one of 6 snacks and is offered `choices` snacks, one of them right. Patience (how long
  * it waits) shrinks linearly from patienceStart to patienceEnd (ms) by the time it arrives across the game. The right
- * snack scores rightPoints, plus quickBonus if picked within the first half of its patience; a wrong pick or a timeout
- * scores nothing and the visitor leaves. The next one arrives gapMs later (the first too). Tiers are 30 and 54: 15
+ * snack scores rightPoints, plus quickBonus if picked from quickFromMs to half its patience (an instant pick is a guess,
+ * not a read: no bonus); the next visitor arrives gapMs later (the first too). A timeout scores nothing; a wrong pick
+ * costs wrongPenalty (score floors at 0) and saves no time: the next visitor arrives when it would have after a timeout,
+ * arrivedAt + patience + gapMs. No mashing: always picking the first snack at 100-300 ms intervals stays below tier 1
+ * on 30 seeds (without the penalty and the quickFromMs a lucky seed reached 42). Tiers are 30 and 54: 15
  * visitors served without any bonus is tier 1, 18 served all quickly (3 points each) is tier 2. A pick every 1.5 s is
  * about 26 visitors, so both are reachable (see visitors.test.ts).
  */
 export const VISITORS_RULES = {
-  fieldW: 120, fieldH: 96, choices: 3, patienceStart: 4000, patienceEnd: 2000, gapMs: 400, rightPoints: 2, quickBonus: 1,
+  fieldW: 120, fieldH: 96, choices: 3, patienceStart: 4000, patienceEnd: 2000, gapMs: 400, rightPoints: 2, quickBonus: 1, quickFromMs: 300, wrongPenalty: 1,
 } as const;
 
 /**
@@ -214,20 +222,24 @@ export const COPY_RULES = {
  * the game). The gap to the next pop-up shrinks from gapStart to gapEnd (ms, each jittered by up to 20%). At most
  * maxUp are up at once and never two in one hole; when two are up the next waits for the first to go down. From
  * beeFrom ms, each pop-up is a bee with beeChance. Bopping a mole scores molePoints and it ducks; a bee costs
- * beePenalty (score floors at 0); an empty hole does nothing. A mole that is not bopped ducks by itself. A game has
+ * beePenalty (score floors at 0). An empty bop costs emptyPenalty (floored at 0) and locks that hole for emptyLockMs:
+ * a mole popping up in it can be seen but not bopped until the lock ends. The lock alone didn't stop a masher cycling
+ * the six holes (each hole is only hit every 600-750 ms), so the penalty is there too; mashing then scores 0-2. A
+ * mole that is not bopped ducks by itself. A game has
  * about 40 pop-ups, so roughly 36 moles; tiers are 16 and 27 (45% and 75% of 36). Bopping every mole 250 ms after it
  * pops reaches tier 2 (see bop.test.ts).
  */
 export const BOP_RULES = {
   holes: 6, firstAt: 800, gapStart: 900, gapEnd: 450, upStart: 1100, upEnd: 600, maxUp: 2, beeFrom: 8000, beeChance: 0.2,
-  molePoints: 1, beePenalty: 2,
+  molePoints: 1, beePenalty: 2, emptyLockMs: 400, emptyPenalty: 1,
 } as const;
 
 /**
  * Rock Stack: a field fieldW px wide; the base is baseW wide, each rock rockH tall. A rock swings between 0 and
  * fieldW - its width at speedStart px/s, plus speedStep per rock landed, capped at speedMax. Where it starts (side and
  * position) is seeded per rock. Dropping lands it on the top: the overlap is the new width and the overhang falls
- * away; no overlap is a miss and ends the game. A landing whose left edge is within perfectPx of the top's snaps to
+ * away; an overlap under 1 px is a miss and ends the game. A landed rock's x and width are whole pixels (both edges
+ * rounded), so it is never 0 wide. A landing whose left edge is within perfectPx of the top's snaps to
  * the top's full width and scores perfectBonus extra. Each rock landed is +1. topY is where the camera keeps the top of
  * the stack. Tiers are 10 and 20 in score (a perfect drop is worth 2): sweeping a full-width rock takes about 1.4 s, so 20 points
  * (ten perfect drops, or twenty plain ones) fit in 45 s (see stack.test.ts).

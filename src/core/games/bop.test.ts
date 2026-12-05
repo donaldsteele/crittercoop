@@ -63,7 +63,7 @@ describe('bopHole', () => {
     expect(bopScore(r.state)).toBe(1);
     expect(holesUp(r.state)[p.hole]).toBeNull();
     expect(bopHole(r.state, p.hole).event).toBe('empty');
-    expect(bopScore(bopHole(r.state, p.hole).state)).toBe(1);
+    expect(bopScore(bopHole(r.state, p.hole).state)).toBe(1 - R.emptyPenalty);
   });
   it('costs 2 for a bee (floored at 0) and sends it down', () => {
     let s = newBop(SEED, null);
@@ -76,11 +76,33 @@ describe('bopHole', () => {
     const rich = bopHole({ ...s, score: 5 }, bee.hole);
     expect(bopScore(rich.state)).toBe(3);
   });
-  it('does nothing on an empty hole', () => {
+  it('an empty bop costs emptyPenalty (floored at 0) and locks that hole for emptyLockMs', () => {
     const s = newBop(SEED, null);
     const r = bopHole(s, 0);
     expect(r.event).toBe('empty');
-    expect(r.state).toBe(s);
+    expect(bopScore(r.state)).toBe(0);
+    expect(r.state.lockedUntil[0]).toBe(s.t + R.emptyLockMs);
+    expect(r.state.lockedUntil.slice(1).every((t) => t === 0)).toBe(true);
+    expect(bopScore(bopHole({ ...s, score: 4 }, 0).state)).toBe(4 - R.emptyPenalty);
+  });
+  it('a mole up in a locked hole is still shown, but bopping it does nothing until the lock ends', () => {
+    let s = newBop(SEED, null);
+    const p = s.schedule.find((q) => q.kind === 'mole' && q.upMs > R.emptyLockMs)!;
+    s = runTo(s, p.at - 100);
+    expect(holesUp(s)[p.hole]).toBeNull();
+    s = bopHole(s, p.hole).state; // empty: locked until p.at + 300
+    s = runTo(s, p.at + 50);
+    expect(holesUp(s)[p.hole]).toBe('mole');
+    const locked = bopHole(s, p.hole);
+    expect(locked).toEqual({ state: s, event: 'locked' });
+    expect(bopHole(s, (p.hole + 1) % R.holes).event).not.toBe('locked'); // other holes are free
+    s = runTo(s, p.at - 100 + R.emptyLockMs);
+    expect(holesUp(s)[p.hole]).toBe('mole');
+    expect(bopHole(s, p.hole).event).toBe('bop');
+  });
+  it('ignores holes out of range', () => {
+    const s = newBop(SEED, null);
+    for (const h of [-1, R.holes, 1.5, NaN]) expect(bopHole(s, h)).toEqual({ state: s, event: 'ignored' });
   });
   it('a mole that is not bopped ducks by itself with a duck event, and cannot be bopped late', () => {
     let s = newBop(SEED, null);
@@ -141,7 +163,35 @@ describe('bop tiers', () => {
     s = runTo(s, DURATION);
     expect(gameTier(ID, bopScore(s))).toBe(1);
   });
+  it('a player who bops every mole late and makes an empty bop every third mole still reaches tier 1', () => {
+    let s = newBop(SEED, null);
+    const moles = s.schedule.filter((q) => q.kind === 'mole');
+    for (const [i, p] of moles.entries()) {
+      s = runTo(s, p.at + 250);
+      s = bopHole(s, p.hole).state;
+      if (i % 3 === 0) s = bopHole(s, p.hole).state; // a nervous double tap: empty now
+    }
+    s = runTo(s, DURATION);
+    expect(gameTier(ID, bopScore(s))).toBeGreaterThanOrEqual(1);
+  });
   it('doing nothing scores 0 and bopping bees never goes below 0', () => {
     expect(bopScore(runTo(newBop(SEED, null), DURATION))).toBe(0);
+  });
+});
+
+describe('mash resistance', () => {
+  const MASH_SEEDS = Array.from({ length: 30 }, (_, i) => 3 + i * 7919);
+  /** Blind mashing: bop holes 0, 1, ..., 5, 0, ... every `every` ms. */
+  function mash(seed: number, every: number): BopState {
+    let s = newBop(seed, null);
+    for (let k = 1; !s.done; k++) {
+      s = runTo(s, k * every);
+      s = bopHole(s, (k - 1) % R.holes).state;
+    }
+    return s;
+  }
+  it.each([8, 10])('cycling holes at %i bops a second stays below tier 1 on every seed', (perSec) => {
+    const scores = MASH_SEEDS.map((seed) => bopScore(mash(seed, 1000 / perSec)));
+    expect(Math.max(...scores)).toBeLessThan(GAME_TUNING.bop.tiers[0]);
   });
 });

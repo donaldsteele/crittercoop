@@ -70,15 +70,40 @@ describe('BopGame', () => {
     expect(lastScore(onScore)).toBe(1);
   });
 
-  it('a bee costs points and an empty bop does nothing', () => {
+  it('an empty bop costs a point (never below 0) and locks that hole for a moment', () => {
     const { onScore } = setup();
     toTime(mole.at);
     const empty = (mole.hole + 3) % 6; // only the first mole is up this early
     expect(holes()[empty]!.getAttribute('aria-label')).toBe(`Hole ${empty + 1}, empty`);
-    const before = onScore.mock.calls.length;
     key(KEYS[empty]!);
-    expect(onScore.mock.calls.length).toBe(before);
-    expect(lastScore(onScore)).toBe(0);
+    expect(lastScore(onScore)).toBe(0); // floored
+    key(KEYS[mole.hole]!);
+    expect(lastScore(onScore)).toBe(1);
+    key(KEYS[empty]!);
+    expect(lastScore(onScore)).toBe(1); // still locked: nothing happens
+    const other = (mole.hole + 4) % 6;
+    key(KEYS[other]!);
+    expect(lastScore(onScore)).toBe(0); // an empty bop costs 1
+  });
+
+  it('a touch bops on pointerdown, and the click that follows a pointer press does not bop again', () => {
+    const { onScore } = setup();
+    toTime(mole.at);
+    const btn = holes()[mole.hole]!;
+    act(() => void fireEvent.pointerDown(btn, { button: 0 }));
+    expect(lastScore(onScore)).toBe(1);
+    expect(btn.getAttribute('aria-label')).toMatch(/empty/);
+    const calls = onScore.mock.calls.length;
+    act(() => void fireEvent.click(btn, { detail: 1 })); // the pointer's own click: ignored, not an empty bop
+    expect(onScore.mock.calls.length).toBe(calls);
+    expect(lastScore(onScore)).toBe(1);
+  });
+
+  it('a keyboard or assistive-tech click (detail 0) bops', () => {
+    const { onScore } = setup();
+    toTime(mole.at);
+    act(() => void fireEvent.click(holes()[mole.hole]!, { detail: 0 }));
+    expect(lastScore(onScore)).toBe(1);
   });
 
   it('a bee drops the score by 2, and the score never goes below 0', () => {

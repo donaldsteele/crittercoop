@@ -40,6 +40,16 @@ describe('play data', () => {
     ]);
   });
 
+  it('EXTRA_GAMES are exactly the five new games, in order', () => {
+    expect(EXTRA_GAMES).toEqual([
+      { id: 4, key: 'dance', name: 'Dance Off' },
+      { id: 5, key: 'visitors', name: 'Visitors' },
+      { id: 6, key: 'copy', name: 'Copy Me' },
+      { id: 7, key: 'bop', name: 'Burrow Bop' },
+      { id: 8, key: 'stack', name: 'Rock Stack' },
+    ]);
+  });
+
   it('aloof and clingy have play effects', () => {
     expect(PLAY_TRAIT_EFFECTS.aloof).toEqual({ giveUpChance: 0.2, funBonus: -5 });
     expect(PLAY_TRAIT_EFFECTS.clingy).toEqual({ funBonus: 10 });

@@ -18,7 +18,7 @@ const BAR = { x: 8, y: 88, w: 104, h: 4 };
 
 const secondsLeft = (s: VisitorsState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 const nameOf = (face: number): string => SNACK_FACES[face]!;
-const wants = (v: Visitor): string => `A visitor wants ${nameOf(v.wanted)}. Choices: ${v.choices.map(nameOf).join(', ')}.`;
+const wants = (v: Visitor): string => `Wants ${nameOf(v.wanted)}. ${v.choices.map((c, i) => `${i + 1} ${nameOf(c)}`).join(', ')}.`;
 const missed = (v: Visitor): string => `Oh no, it wanted ${nameOf(v.wanted)}.`;
 
 /**

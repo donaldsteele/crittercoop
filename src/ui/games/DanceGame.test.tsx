@@ -51,7 +51,14 @@ describe('DanceGame', () => {
     expect(live()).toBe('Great');
   });
 
-  it('A S D work too, and a wrong lane scores nothing', () => {
+  it('A S D work too', () => {
+    const { onScore } = setup();
+    toFirstNote();
+    act(() => void fireEvent.keyDown(window, { key: ['a', 's', 'd'][first.lane] }));
+    expect(lastScore(onScore)).toBe(3);
+  });
+
+  it('a wrong lane scores nothing and locks every lane briefly, so a quick correction does not count', () => {
     const { onScore } = setup();
     toFirstNote();
     const wrong = ['d', 'a', 's'][first.lane]!; // not the note's lane
@@ -59,7 +66,8 @@ describe('DanceGame', () => {
     expect(lastScore(onScore)).toBe(0);
     expect(live()).toBe('');
     act(() => void fireEvent.keyDown(window, { key: ['a', 's', 'd'][first.lane] }));
-    expect(lastScore(onScore)).toBe(3);
+    expect(lastScore(onScore)).toBe(0);
+    expect(live()).toBe('');
   });
 
   it('a lane button scores (pointer, and keyboard activation)', () => {
@@ -98,10 +106,10 @@ describe('DanceGame', () => {
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: DANCE_RULES.fieldW * 3, height: DANCE_RULES.fieldH * 3 } as DOMRect);
     toFirstNote();
     const wrong = (first.lane + 1) % 3;
-    act(() => void fireEvent.pointerDown(canvas, { button: 0, clientX: (wrong + 0.5) * LANE_W * 3, clientY: 100 }));
-    expect(lastScore(onScore)).toBe(0);
     act(() => void fireEvent.pointerDown(canvas, { button: 0, clientX: (first.lane + 0.5) * LANE_W * 3, clientY: 100 }));
     expect(lastScore(onScore)).toBe(3);
+    act(() => void fireEvent.pointerDown(canvas, { button: 0, clientX: (wrong + 0.5) * LANE_W * 3, clientY: 100 }));
+    expect(lastScore(onScore)).toBe(3); // the other lane has no note: nothing
   });
 
   it('re-announces an identical judgement: the live span is replaced', () => {

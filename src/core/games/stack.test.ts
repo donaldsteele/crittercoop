@@ -72,12 +72,36 @@ describe('stack core', () => {
     expect(event).toBe('perfect');
     expect(state.stack.at(-1)).toEqual({ x: 60, w: 1 });
     expect(state.done).toBe(false);
-    // a 1 px rock offset by half a pixel still overlaps, but is not wider than before
-    const off = dropRock({ ...thin, rock: { x: 60.5, w: 1, dir: 1, speed: 50 } });
-    expect(off.event).toBe('perfect');
-    expect(off.state.stack.at(-1)!.w).toBe(1);
-    // and one that does not touch is a miss
+    // a 1 px rock offset by half a pixel overlaps by under a pixel: a miss
+    expect(dropRock({ ...thin, rock: { x: 60.5, w: 1, dir: 1, speed: 50 } }).event).toBe('miss');
+    // and so is one that does not touch
     expect(dropRock({ ...thin, rock: { x: 61, w: 1, dir: 1, speed: 50 } }).event).toBe('miss');
+  });
+
+  it('an overlap under 1 px is a miss', () => {
+    const s = newStack(SEED, null); // top spans 36..84
+    for (const x of [83.01, 83.5, 84 - 1e-9]) {
+      const r = dropRock({ ...s, rock: { x, w: 48, dir: 1, speed: 50 } });
+      expect(r.event).toBe('miss');
+      expect(r.state.done).toBe(true);
+    }
+    expect(dropRock({ ...s, rock: { x: 83, w: 48, dir: 1, speed: 50 } }).state.stack.at(-1)).toEqual({ x: 83, w: 1 });
+  });
+
+  it('landed x and width are whole pixels, never 0 wide', () => {
+    const s = newStack(SEED, null); // top spans 36..84
+    for (let x = 0; x <= 72; x += 0.37) {
+      const r = dropRock({ ...s, rock: { x, w: 48, dir: 1, speed: 50 } });
+      if (r.event === 'miss') continue;
+      const b = r.state.stack.at(-1)!;
+      expect(Number.isInteger(b.x)).toBe(true);
+      expect(Number.isInteger(b.w)).toBe(true);
+      expect(b.w).toBeGreaterThanOrEqual(1);
+      expect(b.x).toBeGreaterThanOrEqual(36);
+      expect(b.x + b.w).toBeLessThanOrEqual(84);
+    }
+    expect(dropRock({ ...s, rock: { x: 50.4, w: 48, dir: 1, speed: 50 } }).state.stack.at(-1)).toEqual({ x: 50, w: 34 });
+    expect(dropRock({ ...s, rock: { x: 20.6, w: 48, dir: 1, speed: 50 } }).state.stack.at(-1)).toEqual({ x: 36, w: 33 });
   });
 
   it('a miss ends the game without gaveUp, and drops after are ignored', () => {

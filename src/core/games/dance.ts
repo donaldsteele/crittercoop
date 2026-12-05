@@ -16,6 +16,8 @@ export interface DanceState {
   t: number; endAt: number; notes: readonly Note[];
   /** Per note: how it was judged, or null while still to come. */
   judged: readonly (Judgement | null)[];
+  /** Presses in any lane before this time are ignored: a stray press sets it strayLockMs ahead. */
+  lockedUntil: number;
   score: number; done: boolean; gaveUp: boolean;
   /** Misses from the last step only (a press's judgement comes back from hitLane). */
   events: DanceEvent[];
@@ -37,7 +39,7 @@ export function danceChart(seed: number): Note[] {
 export function newDance(seed: number, giveUp: number | null): DanceState {
   const notes = danceChart(seed);
   return {
-    t: 0, endAt: Math.min(DURATION, giveUp ?? Infinity), notes, judged: notes.map(() => null),
+    t: 0, endAt: Math.min(DURATION, giveUp ?? Infinity), notes, judged: notes.map(() => null), lockedUntil: 0,
     score: 0, done: false, gaveUp: false, events: [],
   };
 }
@@ -49,21 +51,26 @@ export function noteY(n: Note, t: number): number {
   return ((t - (n.at - R.fallMs)) / R.fallMs) * R.hitY;
 }
 
-/** Judge a press in `lane` against the nearest unjudged note in it. Other presses are strays: no score, no penalty. */
+/**
+ * Judge a press in `lane`. It consumes the nearest unjudged note in that lane if one is within reachMs: great within
+ * greatMs, good within goodMs, otherwise that note is judged a miss (so mashing burns notes). A press with no note
+ * within reachMs is a stray: it scores nothing and costs nothing, but it locks every lane for strayLockMs, and presses
+ * while locked are ignored (they don't extend the lock).
+ */
 export function hitLane(s: DanceState, lane: number): { state: DanceState; event: DanceEvent | null } {
-  if (s.done) return { state: s, event: null };
+  if (s.done || s.t < s.lockedUntil) return { state: s, event: null };
   let best = -1;
   let bestD = Infinity;
   s.notes.forEach((n, i) => {
     if (n.lane !== lane || s.judged[i] !== null) return;
     const d = Math.abs(s.t - n.at);
-    if (d <= R.goodMs && d < bestD) { best = i; bestD = d; }
+    if (d <= R.reachMs && d < bestD) { best = i; bestD = d; }
   });
-  if (best < 0) return { state: s, event: null };
-  const type: Judgement = bestD <= R.greatMs ? 'great' : 'good';
+  if (best < 0) return { state: { ...s, lockedUntil: s.t + R.strayLockMs }, event: null };
+  const type: Judgement = bestD <= R.greatMs ? 'great' : bestD <= R.goodMs ? 'good' : 'miss';
   const judged = [...s.judged];
   judged[best] = type;
-  const score = s.score + (type === 'great' ? R.greatPoints : R.goodPoints);
+  const score = s.score + (type === 'great' ? R.greatPoints : type === 'good' ? R.goodPoints : 0);
   return { state: { ...s, judged, score }, event: { type, lane, index: best } };
 }
 

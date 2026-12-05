@@ -42,9 +42,9 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
     if (!running || state.current!.done) return;
     const { state: next, event } = hitLane(state.current!, lane);
     state.current = next;
-    if (!event) return; // a stray press: nothing
+    if (!event) return; // a stray press: nothing to show (it locks the lanes for a moment)
     flash.current = { lane, at: next.t, type: event.type };
-    sfx.play('catch');
+    sfx.play(event.type === 'miss' ? 'bump' : 'catch');
     say(SAY[event.type]);
     setScore(danceScore(next));
     props.current.onScore(danceScore(next), secondsLeft(next));

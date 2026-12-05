@@ -75,7 +75,8 @@ test('Match plays to the end offline with the keyboard', async ({ browser }) => 
   await expect(page.getByText(/^Wits \+[1-3]$/)).toBeVisible();
   await expect(page.getByText(/^Fun \+/)).toBeVisible();
 
-  // 7. Done: back to the picker, with some of today's training used. Nothing went to the network.
+  // 7. Done (ignored for its first 400 ms): back to the picker, with some of today's training used. Nothing went to the network.
+  await page.clock.runFor(500);
   await page.getByRole('button', { name: 'Done' }).click();
   const left = page.getByText(/^Training left today: \d+$/);
   await expect(left).toBeVisible();
@@ -187,5 +188,21 @@ test('the new games are offered, and Copy Me plays with the keyboard offline', a
   await page.clock.runFor('01:10');
   await expect(over).toBeVisible();
   await expect(page.getByText(/^(Wits \+\d|No training this time\.)$/)).toBeVisible();
+
+  // Done is ignored for a moment after the card shows (so a held game key can't exit); then back to the picker.
+  await page.clock.runFor(500);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('heading', { name: `What should ${name} play?` })).toBeVisible();
+
+  // Dance Off from the picker: the lane buttons and the canvas show, then Quit.
+  await page.getByRole('button', { name: 'Play Dance Off' }).click();
+  await page.clock.runFor(100); // the clock is paused, and the effect that focuses Start waits on a frame
+  await expect(page.getByRole('button', { name: 'Start' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.clock.runFor(100);
+  for (const lane of ['Left', 'Middle', 'Right']) await expect(page.getByRole('button', { name: lane, exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Dance Off, score \d+$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Quit' }).click();
+  await expect(page.getByRole('heading', { name: `What should ${name} play?` })).toBeVisible();
   expect(failed).toEqual([]);
 });

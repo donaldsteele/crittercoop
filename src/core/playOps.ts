@@ -1,4 +1,4 @@
-import { GAME_INFO, TUNING, gameKeyOf } from '../data';
+import { GAMES, GAME_INFO, TUNING, gameKeyOf } from '../data';
 import type { StatKey } from '../data/stories';
 import { playGame } from './care';
 import { withEntry } from './coop';
@@ -43,7 +43,8 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
   if (!entry) return fail('no-pet');
   const now = env.now();
   const stat = GAME_INFO[key].stat;
-  const fav = entry.pet.genes.favGame === result.gameId;
+  // Favourites come from the frozen GAMES only; a hand-made favGame of a newer game earns no bonus.
+  const fav = entry.pet.genes.favGame === result.gameId && GAMES.some((g) => g.id === result.gameId);
   const gaveUp = result.gaveUp === true;
 
   if (entry.life.train?.last === sessionId) {

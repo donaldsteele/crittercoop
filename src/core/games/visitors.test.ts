@@ -114,8 +114,9 @@ describe('stepVisitors', () => {
 });
 
 describe('pickVisitor', () => {
-  it('the right snack scores 3 when quick (first half of patience), 2 when slower', () => {
+  it('the right snack scores 3 when quick (from quickFromMs to half the patience), 2 when slower', () => {
     let s = toVisitor(newVisitors(5, null));
+    s = runTo(s, s.visitor!.arrivedAt + R.quickFromMs);
     let r = pickVisitor(s, rightChoice(s));
     expect(r.event).toBe('yum');
     expect(visitorsScore(r.state)).toBe(R.rightPoints + R.quickBonus);
@@ -127,29 +128,47 @@ describe('pickVisitor', () => {
     expect(r.event).toBe('yum');
     expect(visitorsScore(r.state)).toBe(R.rightPoints);
   });
+  it('an instant pick, before quickFromMs, scores the plain points with no quick bonus', () => {
+    let s = toVisitor(newVisitors(5, null));
+    expect(pickVisitor(s, rightChoice(s)).state.score).toBe(R.rightPoints);
+    s = { ...s, t: s.visitor!.arrivedAt + R.quickFromMs - 1 };
+    expect(pickVisitor(s, rightChoice(s)).state.score).toBe(R.rightPoints);
+  });
   it('exactly at half the patience still counts as quick', () => {
     let s = toVisitor(newVisitors(5, null));
     s = { ...s, t: s.visitor!.arrivedAt + s.visitor!.patience / 2 };
     expect(visitorsScore(pickVisitor(s, rightChoice(s)).state)).toBe(R.rightPoints + R.quickBonus);
   });
-  it('a wrong snack scores nothing and the visitor leaves', () => {
+  it('a wrong snack costs wrongPenalty (never below 0), serves no one, and the visitor leaves', () => {
     const s = toVisitor(newVisitors(5, null));
     const r = pickVisitor(s, wrongChoice(s));
     expect(r.event).toBe('oops');
     expect(visitorsScore(r.state)).toBe(0);
     expect(r.state.served).toBe(0);
     expect(r.state.visitor).toBeNull();
+    expect(pickVisitor({ ...s, score: 5 }, wrongChoice(s)).state.score).toBe(5 - R.wrongPenalty);
   });
-  it('the next visitor comes about 400 ms after a pick, and a pick in the gap is ignored', () => {
-    const s = toVisitor(newVisitors(5, null));
-    const r = pickVisitor(s, wrongChoice(s)).state;
+  it('after a right pick the next visitor comes about gapMs later, and a pick in the gap is ignored', () => {
+    let s = toVisitor(newVisitors(5, null));
+    s = runTo(s, s.visitor!.arrivedAt + 500);
+    const r = pickVisitor(s, rightChoice(s)).state;
     const gap = pickVisitor(r, 0);
     expect(gap.event).toBe('ignored');
     expect(gap.state).toBe(r);
-    const before = runTo(r, r.t + R.gapMs - 20);
-    expect(before.visitor).toBeNull();
-    const after = runTo(r, r.t + R.gapMs + 20);
+    expect(runTo(r, r.t + R.gapMs - 20).visitor).toBeNull();
+    expect(runTo(r, r.t + R.gapMs + 20).visitor?.index).toBe(1);
+  });
+  it('a wrong pick saves no time: the next visitor comes when it would have after a timeout', () => {
+    const s = toVisitor(newVisitors(5, null));
+    const v = s.visitor!;
+    const r = pickVisitor(s, wrongChoice(s)).state;
+    expect(r.nextAt).toBe(v.arrivedAt + v.patience + R.gapMs);
+    expect(runTo(r, v.arrivedAt + v.patience + R.gapMs - 20).visitor).toBeNull();
+    const after = runTo(r, v.arrivedAt + v.patience + R.gapMs + 20);
     expect(after.visitor?.index).toBe(1);
+    // The same arrival time as when the visitor is left to time out.
+    const timedOut = runTo(s, v.arrivedAt + v.patience + R.gapMs + 20);
+    expect(after.visitor!.arrivedAt - timedOut.visitor!.arrivedAt).toBeLessThanOrEqual(16);
   });
   it('ignores out-of-range, fractional and NaN choices, and any pick after done', () => {
     const s = toVisitor(newVisitors(5, null));
@@ -185,5 +204,22 @@ describe('scripted runs', () => {
       }
       expect(gameTier(ID, visitorsScore(s))).toBe(0);
     }
+  });
+});
+
+describe('mash resistance', () => {
+  const MASH_SEEDS = Array.from({ length: 30 }, (_, i) => 3 + i * 7919);
+  /** Blind mashing: pick option 0 every `every` ms, whoever is there. */
+  function mash(seed: number, every: number): VisitorsState {
+    let s = newVisitors(seed, null);
+    for (let at = every; !s.done; at += every) {
+      s = runTo(s, at);
+      s = pickVisitor(s, 0).state;
+    }
+    return s;
+  }
+  it.each([100, 200, 300])('always picking 0 every %i ms stays below tier 1 on every seed', (every) => {
+    const scores = MASH_SEEDS.map((seed) => visitorsScore(mash(seed, every)));
+    expect(Math.max(...scores)).toBeLessThan(GAME_TUNING.visitors.tiers[0]);
   });
 });

@@ -9,6 +9,7 @@ import { GAMES, GAME_INFO, PLAY_GAMES, TUNING, gameKeyOf } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { App } from '../App';
+import { RESULT_GUARD_MS } from '../games/GameResultCard';
 import { CONTROL_HINTS } from '../games/GameShell';
 import { navigate } from '../router';
 import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
@@ -88,6 +89,12 @@ function playMatchToTheEnd(): void {
   }
 }
 
+/** Move performance.now past the result card's guard, so Play again and Done act at once. */
+function pastResultGuard(): void {
+  const real = performance.now.bind(performance);
+  vi.spyOn(performance, 'now').mockImplementation(() => real() + RESULT_GUARD_MS);
+}
+
 /** Run the fake animation frames forward. */
 function frames(ms: number): void {
   act(() => {
@@ -164,6 +171,7 @@ describe('PlayScreen', () => {
     await waitFor(async () => expect((await savedCoop()).pets[id]!.pet.stats.wits).toBeGreaterThan(wits));
     expect((await savedCoop()).pets[id]!.life.train!.points).toBeGreaterThan(0);
 
+    pastResultGuard();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByRole('heading', { name: /^What should/ })).toBeTruthy();
     expect(screen.getByText(/^Training left today: [0-5]$/)).toBeTruthy();
@@ -176,6 +184,7 @@ describe('PlayScreen', () => {
     startMatch();
     playMatchToTheEnd();
     // Before the save lands: Play again and Start a new game straight away.
+    pastResultGuard();
     fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(async () => expect((await savedCoop()).pets[Object.keys(coop.value!.pets)[0]!]!.life.train).toBeDefined());
@@ -190,7 +199,9 @@ describe('PlayScreen', () => {
     await openPlay();
     startMatch();
     playMatchToTheEnd();
-    fireEvent.click(await screen.findByRole('button', { name: 'Play again' }));
+    const again = await screen.findByRole('button', { name: 'Play again' });
+    pastResultGuard();
+    fireEvent.click(again);
     expect(screen.getByRole('heading', { name: 'Match' })).toBeTruthy();
     expect(screen.getByText('Find the pairs. Arrow keys move, Enter turns a card.')).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Start' }));

@@ -66,9 +66,12 @@ export function dropRock(s: StackState): { state: StackState; event: StackEvent 
   const top = s.stack[s.stack.length - 1]!;
   const left = Math.max(top.x, s.rock.x);
   const overlap = Math.min(top.x + top.w, s.rock.x + s.rock.w) - left;
-  if (overlap <= 0) return { state: { ...s, done: true, gaveUp: false }, event: 'miss' };
+  // Under a pixel of overlap is a miss, so a landed rock is always at least 1 px wide.
+  if (overlap < 1) return { state: { ...s, done: true, gaveUp: false }, event: 'miss' };
   const perfect = Math.abs(s.rock.x - top.x) <= R.perfectPx;
-  const landed: Block = perfect ? { x: top.x, w: top.w } : { x: left, w: overlap };
+  // Whole pixels: both edges are rounded (the top's are whole already), so it stays within the top and is >= 1 wide.
+  const x = Math.round(left);
+  const landed: Block = perfect ? { x: top.x, w: top.w } : { x, w: Math.round(left + overlap) - x };
   const stack = [...s.stack, landed];
   return {
     state: { ...s, stack, score: s.score + 1 + (perfect ? R.perfectBonus : 0), rock: swingFor(s.seed, stack.length - 1, landed.w) },

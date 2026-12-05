@@ -422,3 +422,15 @@ describe('PetScreen league line', () => {
     expect(screen.queryByText(/^League/)).toBeNull();
   });
 });
+
+describe('PetScreen tuck in', () => {
+  it('Tuck in shows on a sleeping pet, says so, then hides', async () => {
+    const { id, pet } = await openPet();
+    expect(screen.queryByRole('button', { name: 'Tuck in' })).toBeNull();
+    setUp(id, { treats: {}, sleeping: true, energy: 10 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Tuck in' }));
+    await waitFor(() => expect(coop.value!.pets[id]!.life.bond?.tucked).toBe(true));
+    expect((await screen.findByText(`${pet.name} snuggles in.`)).getAttribute('role')).toBe('status');
+    expect(screen.queryByRole('button', { name: 'Tuck in' })).toBeNull();
+  });
+});

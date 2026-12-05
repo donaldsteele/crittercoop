@@ -68,3 +68,22 @@ describe('MeadowScreen', () => {
     expect(screen.getByText('Your coop is full (4/4)')).toBeTruthy();
   });
 });
+
+describe('MeadowScreen visits', () => {
+  it('Visit opens Pat, Brush and Toss a ball; a used one shows "done today" and Bond rises', async () => {
+    await openMeadow(0, 1);
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    const visit = screen.getByRole('button', { name: `Visit ${pet.name}` });
+    expect(visit.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(visit);
+    expect(visit.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Pat' }));
+    await waitFor(() => expect(coop.value!.pets[pet.id]!.life.bond).toMatchObject({ value: TUNING.bondVisit, visits: 1 }));
+    expect((await screen.findByRole('status')).textContent).toMatch(new RegExp(pet.name));
+    const used = screen.getByRole<HTMLButtonElement>('button', { name: /Pat.*done today/ });
+    expect(used.disabled).toBe(true);
+    expect(used.textContent).toMatch(/done today/);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Brush' }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Toss a ball' }).disabled).toBe(false);
+  });
+});

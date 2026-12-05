@@ -1,6 +1,6 @@
 import { GATHER_DROPS, KITCHEN_TUNING, TUNING, getDish } from '../data';
 import type { GatherKey, KitchenGameKey } from '../data';
-import { addBond } from './bond';
+import { addBond, wellRested } from './bond';
 import { applyCare } from './care';
 import type { Reaction } from './care';
 import { carable, dayIndex, withEntry } from './coop';
@@ -100,9 +100,10 @@ export function feedTreat(
   if ('refusal' in r) return { ok: true, coop: withEntry(coop, e), reaction: r.refusal, gain: 0 };
   const dish = getDish(dishId)!;
   const fav = Object.keys(dish.ingredients).some((id) => Number(id) === e.pet.genes.favFood);
-  const { needs } = e.life;
+  const woke = { ...e, life: wellRested({ ...e.life, sleeping: false }) };
+  const { needs } = woke.life;
   const cared = applyCare(
-    { ...e, life: { ...e.life, sleeping: false } }, now,
+    woke, now,
     { ...needs, energy: needs.energy + r.gain, fun: needs.fun + TUNING.treatFun + (fav ? TUNING.favFoodFunBonus : 0) },
     'energy', 'perky', { treats: { day: dayIndex(now), count: eatenToday(e, now) + 1 } },
   );

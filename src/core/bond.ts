@@ -1,6 +1,6 @@
 import { TUNING } from '../data';
 import { dayIndex } from './day';
-import type { BondStep, PetEntry } from './types';
+import type { BondStep, PetEntry, PetLife } from './types';
 
 /** A pet's Bond with its keeper, 0 to 100; 0 when it has none yet. */
 export function bondValue(entry: PetEntry): number {
@@ -22,7 +22,10 @@ export function addBond(entry: PetEntry, amount: number, now: number): { entry: 
   const value = prev?.value ?? 0;
   const gained = prev && prev.day === day ? prev.gained : 0;
   const added = Math.max(0, Math.min(amount, TUNING.bondPerDay - gained, 100 - value));
-  const next = { ...prev, value: value + added, day, gained: gained + added };
+  // A new day starts a fresh set of visits; tucked carries on, since a pet can sleep through midnight.
+  const { visits: _old, ...kept } = prev ?? {};
+  const base = prev && prev.day !== day ? kept : prev;
+  const next = { ...base, value: value + added, day, gained: gained + added };
   const out = { entry: { ...entry, life: { ...entry.life, bond: next } }, added };
   const before = bondStep(value);
   const after = bondStep(next.value);
@@ -37,4 +40,11 @@ export function bondRollBonus(value: number): number {
 /** How much longer than runawayAfterMs a pet with this Bond waits before running away. */
 export function runawayGraceMs(value: number): number {
   return Math.round((TUNING.bondRunawayGraceMaxMs * value) / 100);
+}
+
+/** Waking a tucked pet: it is well rested, so Fun rises by wellRestedFun (clamped at 100) and tucked is cleared. */
+export function wellRested(life: PetLife): PetLife {
+  if (!life.bond?.tucked) return life;
+  const { tucked: _t, ...bond } = life.bond;
+  return { ...life, bond, needs: { ...life.needs, fun: Math.min(100, life.needs.fun + TUNING.wellRestedFun) } };
 }

@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
+import { VISIT_BITS, meadowVisit, visitsToday } from '../../core/bondOps';
+import type { VisitAction } from '../../core/bondOps';
 import { coopCount, movePet } from '../../core/coop';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING, getSpecies } from '../../data';
@@ -9,9 +11,15 @@ import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { SoundToggle } from '../components/SoundToggle';
 import { PET_CANVASES, petBase } from '../layout';
-import { runOp } from '../state';
+import { now, runOp } from '../state';
 
 const { w: W, h: H, ground: GROUND_Y } = PET_CANVASES.meadow;
+
+const VISITS: { action: VisitAction; label: string; line: string; sound: 'love' | 'play' }[] = [
+  { action: 'pat', label: 'Pat', line: '{name} leans into the pat.', sound: 'love' },
+  { action: 'brush', label: 'Brush', line: '{name} shines like new.', sound: 'love' },
+  { action: 'ball', label: 'Toss a ball', line: '{name} chases the ball.', sound: 'play' },
+];
 
 function MeadowPet({ entry, full, onBring }: { entry: PetEntry; full: boolean; onBring: (id: string) => void }) {
   const { pet } = entry;
@@ -21,11 +29,52 @@ function MeadowPet({ entry, full, onBring }: { entry: PetEntry; full: boolean; o
     const size = spriteSize(pet, base);
     drawPetStill(ctx, entry, Math.round((W - size) / 2), GROUND_Y - size, base);
   };
+  const [open, setOpen] = useState(false);
+  const [said, setSaid] = useState('');
+  const seen = visitsToday(entry, now());
+  const visit = async (v: (typeof VISITS)[number]): Promise<void> => {
+    const r = await runOp((s, env) => meadowVisit(s, pet.id, v.action, env));
+    if (!r.ok) {
+      sfx.play('error');
+      setSaid("That didn't work. Try again.");
+      return;
+    }
+    sfx.play(v.sound);
+    setSaid(v.line.replace('{name}', pet.name));
+  };
   return (
     <li class="meadow-pet panel notch">
       <PixelCanvas width={W} height={H} label={`${pet.name}, resting`} class="meadow-sprite" draw={draw} />
       <strong>{pet.name}</strong>
       <span class="sub">{species}</span>
+      <PixelButton
+        variant="plain"
+        aria-expanded={open}
+        aria-label={`Visit ${pet.name}`}
+        onClick={() => {
+          sfx.play('tap');
+          setOpen(!open);
+        }}
+      >
+        Visit
+      </PixelButton>
+      {open && (
+        <div class="actions three" role="group" aria-label={`Visit ${pet.name}`}>
+          {VISITS.map((v) => {
+            const done = (seen & VISIT_BITS[v.action]) !== 0;
+            return (
+              <PixelButton key={v.action} variant="plain" disabled={done} onClick={() => void visit(v)}>
+                {done ? `${v.label} \u00b7 done today` : v.label}
+              </PixelButton>
+            );
+          })}
+        </div>
+      )}
+      {said && (
+        <p class="hint" role="status">
+          {said}
+        </p>
+      )}
       <PixelButton variant="plain" disabled={full} aria-label={`Bring ${pet.name} to Coop`} onClick={() => onBring(pet.id)}>
         Bring to Coop
       </PixelButton>

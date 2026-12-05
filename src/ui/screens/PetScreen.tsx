@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canCombine, cooldownLeftMs } from '../../core/combine';
+import { tuckIn } from '../../core/bondOps';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
 import { feedTreat } from '../../core/kitchen';
 import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
@@ -119,6 +120,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const id = pet.id;
   const { line, speak } = useSpeech(entry);
   const [picking, setPicking] = useState(false);
+  const [tuckMsg, setTuckMsg] = useState<string | null>(null);
   const inMeadow = life.place === 'meadow';
   const asleep = life.sleeping;
   const hasTreats = Object.values(c.treats ?? {}).some((n) => n > 0);
@@ -143,6 +145,16 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     }
     speak(r.reaction);
     sfx.play(action === 'pat' && r.reaction === 'happy' ? 'love' : REACTION_SOUNDS[r.reaction]);
+  };
+
+  const tuck = async (): Promise<void> => {
+    const r = await runOp((s, env) => tuckIn(s, id, env));
+    if (!r.ok) {
+      sfx.play('error');
+      return;
+    }
+    sfx.play('sleep');
+    setTuckMsg(`${pet.name} snuggles in.`);
   };
 
   const move = async (): Promise<void> => {
@@ -260,6 +272,16 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           </PixelButton>
           {!ranAway && <PixelButton onClick={() => navigate(`#/share/${id}`)}>Share</PixelButton>}
         </div>
+        {asleep && !life.bond?.tucked && !inMeadow && !gone && (
+          <PixelButton variant="plain" onClick={() => void tuck()}>
+            Tuck in
+          </PixelButton>
+        )}
+        {asleep && life.bond?.tucked && tuckMsg && (
+          <p class="hint" role="status">
+            {tuckMsg}
+          </p>
+        )}
         {picking && (!asleep || hasTreats) && !inMeadow && !gone && (
           <FoodPicker
             inventory={c.inventory}

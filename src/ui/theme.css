@@ -250,6 +250,7 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 /* Two 192 px sprites need 2 × (192 + 24) + 10 + 32 = 474 px; narrower, one column keeps babies at their M3 size. */
 @media (max-width: 473px) { .meadow-grid { grid-template-columns: 1fr; } }
 .actions.two { grid-template-columns: 1fr 1fr; }
+.actions.three { grid-template-columns: 1fr; width: 100%; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 textarea.pixel-input { resize: vertical; font-size: 14px; }
 .confirm { padding: 10px; background: var(--butter); color: var(--deep-plum); }

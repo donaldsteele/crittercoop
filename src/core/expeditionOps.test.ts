@@ -9,6 +9,7 @@ import { hideoutOf, resolveExpedition } from './expedition';
 import {
   canExplore, checkRunaways, markReportSeen, petStatus, settleReturns, startExpedition, startSearch, unseenReports,
 } from './expeditionOps';
+import { runawayGraceMs } from './bond';
 import { hash32 } from './hash';
 import { decodeShareCode } from './sharecode';
 import { canSpar } from './sparOps';
@@ -403,6 +404,22 @@ describe('runaways', () => {
     expect(later.pet.coopAgeMs).toBe(frozen.pet.coopAgeMs);
   });
 
+  it('Bond 100 adds the grace: no runaway at 72 h + 1 min, runs at 120 h + 1 min', () => {
+    const { coop, env, petId, hatchedAt } = setup();
+    const bonded = patchLife(coop, petId, { bond: { value: 100, day: 0, gained: 0 } });
+    to(env, hatchedAt + RUN + MIN);
+    const r = tick(bonded, env);
+    expect(lifeOf(r.coop, petId).ranAwayAt).toBeUndefined();
+    to(env, hatchedAt + 120 * H + MIN);
+    expect(lifeOf(tick(r.coop, env).coop, petId).ranAwayAt).toBe(hatchedAt + RUN + TUNING.bondRunawayGraceMaxMs);
+  });
+
+  it('Bond 0 runs away at 72 h + 1 min as before', () => {
+    const { coop, env, petId, hatchedAt } = setup();
+    to(env, hatchedAt + RUN + MIN);
+    expect(lifeOf(tick(coop, env).coop, petId).ranAwayAt).toBe(hatchedAt + RUN);
+  });
+
   it('care resets the clock', () => {
     const { coop: c0, env, petId, hatchedAt } = setup();
     to(env, hatchedAt + 48 * H);
@@ -411,8 +428,8 @@ describe('runaways', () => {
     to(env, hatchedAt + RUN + MIN);
     const r = tick(fed, env);
     expect(lifeOf(r.coop, petId).ranAwayAt).toBeUndefined();
-    to(env, hatchedAt + 120 * H + MIN);
-    expect(lifeOf(tick(r.coop, env).coop, petId).ranAwayAt).toBe(hatchedAt + 48 * H + RUN);
+    to(env, hatchedAt + 120 * H + runawayGraceMs(1) + MIN);
+    expect(lifeOf(tick(r.coop, env).coop, petId).ranAwayAt).toBe(hatchedAt + 48 * H + RUN + runawayGraceMs(1)); // the feed gave 1 Bond
   });
 
   it('the first M2 tick arms the clock', () => {

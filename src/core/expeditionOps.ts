@@ -1,4 +1,5 @@
 import { PLACES, TUNING } from '../data';
+import { bondValue, runawayGraceMs } from './bond';
 import type { CoopEvent } from './coop';
 import { newEggId } from './env';
 import type { Env } from './env';
@@ -144,7 +145,7 @@ export function checkRunaways(coop: CoopState, now: number): { coop: CoopState; 
 
   const due = Object.values(coop.pets)
     .filter((e) => e.life.place === 'coop' && e.life.away === undefined && e.life.ranAwayAt === undefined)
-    .map((e) => ({ e, runAt: Math.max(e.life.lastCareAt, armed) + TUNING.runawayAfterMs }))
+    .map((e) => ({ e, runAt: Math.max(e.life.lastCareAt, armed) + TUNING.runawayAfterMs + runawayGraceMs(bondValue(e)) }))
     .filter((d) => d.runAt <= now)
     .sort((a, b) => a.runAt - b.runAt || (a.e.pet.id < b.e.pet.id ? -1 : 1));
 

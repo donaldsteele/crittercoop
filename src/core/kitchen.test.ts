@@ -84,6 +84,13 @@ describe('feedTreat', () => {
     expect(e.life.treats).toEqual({ day: dayIndex(T0), count: 1 });
     expect(r.coop.treats![1]).toBe(1);
   });
+  it('a treat adds 1 Bond; a refusal adds none', () => {
+    const r = ok(feedTreat(coopWith(entry(), { 1: 2 }), 'abcdef0123456789', 1, env()));
+    expect(r.coop.pets['abcdef0123456789']!.life.bond?.value).toBe(1);
+    const c = coopWith(entry({ needs: { energy: 96 } }), { 1: 2 });
+    const x = ok(feedTreat(c, 'abcdef0123456789', 1, env()));
+    expect(x.coop.pets['abcdef0123456789']!.life.bond).toBeUndefined();
+  });
   it('a favFood ingredient adds the fav fun bonus', () => {
     const c = coopWith(entry(), { 3: 1 });
     const r = ok(feedTreat(c, 'abcdef0123456789', 3, env()));

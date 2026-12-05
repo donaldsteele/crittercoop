@@ -1,5 +1,6 @@
 import { GATHER_DROPS, KITCHEN_TUNING, TUNING, getDish } from '../data';
 import type { GatherKey, KitchenGameKey } from '../data';
+import { addBond } from './bond';
 import { applyCare } from './care';
 import type { Reaction } from './care';
 import { carable, dayIndex, withEntry } from './coop';
@@ -8,7 +9,7 @@ import type { Tier } from './games/common';
 import { hash32 } from './hash';
 import { advance } from './needs';
 import { createRng } from './rng';
-import type { CoopState, OpResult, PetEntry, PetId } from './types';
+import type { BondStep, CoopState, OpResult, PetEntry, PetId } from './types';
 
 /** A finished Kitchen game: gathering games (Berry Patch, Pond, Forage) or Stir for cooking. */
 export interface KitchenResult { sessionId: string; game: KitchenGameKey; score: number }
@@ -88,7 +89,7 @@ export function treatGain(
 /** Feed a cooked treat: wakes a sleeping pet, restores Energy and Fun, and counts as care. */
 export function feedTreat(
   coop: CoopState, petId: PetId, dishId: number, env: Env,
-): OpResult<{ reaction: Reaction; gain: number }> {
+): OpResult<{ reaction: Reaction; gain: number; bondStepUp?: BondStep }> {
   const found = carable(coop, petId);
   if (typeof found === 'string') return fail(found);
   const stock = coop.treats?.[dishId] ?? 0;
@@ -105,10 +106,12 @@ export function feedTreat(
     { ...needs, energy: needs.energy + r.gain, fun: needs.fun + TUNING.treatFun + (fav ? TUNING.favFoodFunBonus : 0) },
     'energy', 'perky', { treats: { day: dayIndex(now), count: eatenToday(e, now) + 1 } },
   );
+  const bond = addBond(cared.entry, TUNING.bondCare, now);
   return {
     ok: true,
-    coop: { ...withEntry(coop, cared.entry), treats: { ...coop.treats, [dishId]: stock - 1 } },
+    coop: { ...withEntry(coop, bond.entry), treats: { ...coop.treats, [dishId]: stock - 1 } },
     reaction: 'perky',
     gain: r.gain,
+    ...(bond.stepUp ? { bondStepUp: bond.stepUp } : {}),
   };
 }

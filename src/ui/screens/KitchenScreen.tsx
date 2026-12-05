@@ -16,7 +16,7 @@ import type { KitchenViewProps } from '../games/KitchenShell';
 import { PondGame } from '../games/PondGame';
 import { StirGame } from '../games/StirGame';
 import { cookedText, foundText, kitchenErrorText, missingText } from '../kitchenText';
-import { bestLines, bestText, medalCountText } from '../playText';
+import { BEST_SCORES_HEADING, bestLines, bestText, medalCountText } from '../playText';
 import { navigate } from '../router';
 import { gameEnv, runOp } from '../state';
 
@@ -59,11 +59,11 @@ export function KitchenScreen({ c }: { c: CoopState }) {
         ))}
       </div>
       <section class="panel notch" aria-labelledby="kitchen-bests-head">
-        <h3 id="kitchen-bests-head">Best scores</h3>
+        <h3 id="kitchen-bests-head">{BEST_SCORES_HEADING}</h3>
         <p class="hint medal-count">
           {medalCountText(KITCHEN_KEYS.filter((k) => kitchenMedal(c, k) !== 'none').length, KITCHEN_KEYS.length)}
         </p>
-        <ul class="kitchen-bests" aria-label="Best scores">
+        <ul class="kitchen-bests">
           {KITCHEN_GAMES.map((g) => (
             <li key={g.key}>
               {g.name}

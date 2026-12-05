@@ -81,7 +81,8 @@ export function goalsDoneSince(
 ): { goal: GoalDef; reward: { foodId: number; count: number }; bonusDishId?: number }[] {
   const now = after.goals;
   if (!now) return [];
-  const was = before.goals?.day === now.day ? before.goals.items : [];
+  // A clock moved back leaves before.day ahead of after.day; its items are still the baseline.
+  const was = before.goals && before.goals.day >= now.day ? before.goals.items : [];
   const out: { goal: GoalDef; reward: { foodId: number; count: number }; bonusDishId?: number }[] = [];
   for (const item of now.items) {
     const goal = getGoal(item.id);

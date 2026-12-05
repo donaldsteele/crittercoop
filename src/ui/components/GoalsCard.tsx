@@ -1,11 +1,13 @@
-import { goalReward, goalsToday } from '../../core/goals';
+import { goalBonus, goalReward, goalsToday } from '../../core/goals';
 import type { CoopState } from '../../core/types';
-import { FOODS, getGoal } from '../../data';
-import { GOALS_BONUS, GOALS_HEADING, GOAL_DONE, goalProgressText, goalRewardText } from '../goalText';
+import { FOODS, getDish, getGoal } from '../../data';
+import { GOALS_BONUS, GOALS_HEADING, GOAL_DONE, goalBonusDoneText, goalProgressText, goalRewardText } from '../goalText';
 
 /** Today's three goals with progress, and what each paid once done. */
 export function GoalsCard({ c, now }: { c: CoopState; now: number }) {
   const goals = goalsToday(c, now);
+  const allDone = goals.items.length === 3 && goals.items.every((i) => i.done);
+  const dish = allDone ? (getDish(goalBonus(c.coopId, goals.day).dishId)?.name ?? 'a treat') : '';
   return (
     <section class="panel notch goals-card stack" aria-labelledby="goals-heading">
       <h3 id="goals-heading">{GOALS_HEADING}</h3>
@@ -25,7 +27,7 @@ export function GoalsCard({ c, now }: { c: CoopState; now: number }) {
           );
         })}
       </ul>
-      <p class="hint">{GOALS_BONUS}</p>
+      <p class="hint">{allDone ? goalBonusDoneText(dish) : GOALS_BONUS}</p>
     </section>
   );
 }

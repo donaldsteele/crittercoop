@@ -1,10 +1,10 @@
 import { cleanup, render, screen } from '@testing-library/preact';
 import { afterEach, describe, expect, it } from 'vitest';
-import { goalReward } from '../../core/goals';
+import { goalBonus, goalReward } from '../../core/goals';
 import { newCoop } from '../../core/coop';
 import { testEnv } from '../../core/env';
 import { dayIndex } from '../../core/day';
-import { FOODS } from '../../data';
+import { DISHES, FOODS } from '../../data';
 import { GoalsCard } from './GoalsCard';
 
 afterEach(cleanup);
@@ -33,6 +33,14 @@ describe('GoalsCard', () => {
     render(<GoalsCard c={c} now={NOW} />);
     expect(screen.getByText(`Done +2 ${food}`)).toBeTruthy();
     expect(screen.queryByText('2/2')).toBeNull();
+  });
+
+  it('names the bonus dish once all three are done', () => {
+    const c = withItems([{ id: 1, n: 2, done: true }, { id: 3, n: 3, done: true }, { id: 6, n: 1, done: true }]);
+    const dish = DISHES.find((d) => d.id === goalBonus(c.coopId, day).dishId)!.name;
+    render(<GoalsCard c={c} now={NOW} />);
+    expect(screen.getByText(`All 3 done: +1 ${dish}`)).toBeTruthy();
+    expect(screen.queryByText('All 3: a treat')).toBeNull();
   });
 
   it('skips a goal with an unknown id', () => {

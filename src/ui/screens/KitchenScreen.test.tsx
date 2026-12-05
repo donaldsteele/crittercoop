@@ -88,7 +88,7 @@ describe('KitchenScreen', () => {
     cleanup();
     await runOp((c) => ({ ok: true, coop: { ...c, kitchenBest: { pond: 999.7 } } }));
     render(<App />);
-    const list = within(screen.getByRole('list', { name: 'Best scores' }));
+    const list = within(within(screen.getByRole('heading', { name: 'Best scores' }).closest('section')!).getByRole('list'));
     expect(list.getByText(/Best 999$/)).toBeTruthy();
     expect(list.getByRole('img', { name: 'Gold medal' })).toBeTruthy();
     expect(screen.getByText('Medals 1 of 4')).toBeTruthy();

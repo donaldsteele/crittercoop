@@ -42,3 +42,36 @@ test('the Coop shows three daily goals, and a finished game leaves a Best on its
   const card = page.locator('section', { has: page.getByRole('heading', { name: 'Hop', exact: true }) });
   await expect(card.getByText(/^Best/)).toBeVisible();
 });
+
+test('toasts share one stack above the nav bar: a lone one sits low, several never overlap', async ({ browser }) => {
+  const page = await freshPage(browser);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await onboard(page, 'Stack barn');
+  await page.goto('/#/');
+  await expect(page.getByRole('heading', { name: 'Stack barn' })).toBeVisible();
+  // Forcing a real Bond toast and goal toast together is impractical here, so two-line toasts with the real classes
+  // are added to the real stack element.
+  const add = (cls: string, text: string): Promise<void> =>
+    page.evaluate(
+      ([c, t]) => {
+        const p = document.createElement('p');
+        p.className = `toast ${c} notch`;
+        p.textContent = t;
+        document.getElementById('toast-stack')!.appendChild(p);
+      },
+      [cls, text] as [string, string],
+    );
+  const long = 'Goal done: Send a pet exploring. +2 Honeycomb. All 3 done: +1 Berry Tart.';
+  await add('goal', long);
+  const nav = page.getByRole('navigation').first();
+  const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+  const navTop = (await nav.boundingBox())!.y;
+  const lone = await box('.toast.goal');
+  expect(navTop - (lone.y + lone.height)).toBeLessThan(100);
+  expect(navTop - (lone.y + lone.height)).toBeGreaterThanOrEqual(0);
+  await add('bond', 'Hop and you are now Close! Hop and you are now Close! Hop and you are now Close!');
+  const goal = await box('.toast.goal');
+  const bond = await box('.toast.bond');
+  const apart = goal.y + goal.height <= bond.y || bond.y + bond.height <= goal.y;
+  expect(apart).toBe(true);
+});

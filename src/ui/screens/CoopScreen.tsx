@@ -5,6 +5,7 @@ import { timeLeft } from '../../core/expedition';
 import { openEncounter } from '../../core/expeditionPlan';
 import type { CoopState } from '../../core/types';
 import { TUNING } from '../../data';
+import { EventToast } from '../components/EventToast';
 import { Banner } from '../components/Banner';
 import { NavBar } from '../components/NavBar';
 import { ReportCard } from '../components/ReportCard';
@@ -93,9 +94,7 @@ export function CoopScreen({ c }: { c: CoopState }) {
         </Banner>
       )}
       {toast && (
-        <p class="toast notch" role="status">
-          {toast}
-        </p>
+        <EventToast role="status">{toast}</EventToast>
       )}
       {report && <ReportCard key={report.id} report={report} />}
       <div class="panel notch scene-panel">
@@ -141,7 +140,7 @@ export function CoopScreen({ c }: { c: CoopState }) {
       ) : (
         <p class="hint">No pets in the coop right now. Bring some back from the Meadow.</p>
       )}
-      <GoalsCard c={c} now={t} />
+      <GoalsCard c={c} now={now()} />
       <NavBar current="home" />
     </main>
   );

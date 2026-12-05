@@ -139,7 +139,7 @@ function announceGoals<T>(before: CoopState, result: OpResult<T>): OpResult<T> {
     .map((d) => {
       const food = FOODS.find((f) => f.id === d.reward.foodId)?.name ?? 'a snack';
       const dish = d.bonusDishId === undefined ? undefined : (getDish(d.bonusDishId)?.name ?? 'a treat');
-      return goalToastText(d.goal.text, food, dish);
+      return goalToastText(d.goal.text, food, d.reward.count, dish);
     })
     .join(' ');
   goalToast.value = { text, id: ++goalToastId };

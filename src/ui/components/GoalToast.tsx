@@ -15,9 +15,9 @@ export function GoalToast() {
     return () => clearTimeout(timer);
   }, [id]);
   return (
-    <div>
+    <div role="status">
       {toast && (
-        <p key={toast.id} class="toast goal notch" role="status">
+        <p key={toast.id} class="toast goal notch">
           {toast.text}
         </p>
       )}

@@ -970,8 +970,8 @@ const M8_DAY = FIXED_NOW + 6 * DAY_MS;
 
 /**
  * The frozen M7 save, migrated, with real ops on top at fixed times: the starter plays Snack Catch to a gold score
- * (a best and a medal), a Berry Patch round and a Stir fill in the Kitchen bests, and one of that day's rolled goals
- * is completed by those ops. The others stay open.
+ * (a best and a medal), a Berry Patch round and a Stir fill in the Kitchen bests, and two of that day's rolled goals
+ * are completed by those ops. The third stays open.
  */
 function saveM8(): SaveFile {
   const m7 = migrate(JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/save.m7.json'), 'utf8')));

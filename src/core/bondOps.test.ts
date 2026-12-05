@@ -121,6 +121,19 @@ describe('meadowVisit', () => {
     if (!ball.ok) throw new Error(ball.error);
     expect(pet(ball.coop).life.bond!.visits).toBe(7);
   });
+  it('counts a pat and a ball for goals, a brush for nothing, and a refused repeat not at all', () => {
+    const env = testEnv(T0, 1);
+    const c: CoopState = { ...meadow(), goals: { day: dayIndex(T0), items: [{ id: 4, n: 0 }, { id: 5, n: 0 }, { id: 1, n: 0 }] } };
+    const counts = (r: ReturnType<typeof meadowVisit>): number[] => {
+      if (!r.ok) throw new Error(r.error);
+      return r.coop.goals!.items.map((i) => i.n);
+    };
+    const pat = meadowVisit(c, ID, 'pat', env);
+    expect(counts(pat)).toEqual([1, 0, 0]);
+    expect(counts(meadowVisit(c, ID, 'ball', env))).toEqual([0, 1, 0]);
+    expect(counts(meadowVisit(c, ID, 'brush', env))).toEqual([0, 0, 0]);
+    expect(meadowVisit(pat.ok ? pat.coop : c, ID, 'pat', env)).toEqual({ ok: false, error: 'visited' });
+  });
   it('works again the next day', () => {
     const r = meadowVisit(meadow(), ID, 'pat', testEnv(T0, 1));
     if (!r.ok) throw new Error(r.error);

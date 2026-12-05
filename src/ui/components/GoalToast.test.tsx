@@ -36,9 +36,8 @@ describe('GoalToast', () => {
     });
     const c = (await import('../state')).coop.value!;
     const food = FOODS.find((f) => f.id === goalReward(c.coopId, day, 1).foodId)!.name;
-    const toast = screen.getByRole('status');
-    expect(toast.textContent).toBe(`Goal done: Play 2 games. +2 ${food}`);
-    expect(toast.className).toContain('goal');
+    expect(screen.getByRole('status').textContent).toBe(`Goal done: Play 2 games. +2 ${food}`);
+    expect(document.querySelector('p.goal')!.getAttribute('role')).toBeNull();
   });
 
   it('adds the bonus when the third goal finishes', async () => {
@@ -55,7 +54,7 @@ describe('GoalToast', () => {
     });
     const c = (await import('../state')).coop.value!;
     const dish = DISHES.find((d) => d.id === goalBonus(c.coopId, day).dishId)!.name;
-    expect(screen.getByRole('status').textContent).toContain(` All 3 done: +1 ${dish}`);
+    expect(screen.getByRole('status').textContent).toContain(`. All 3 done: +1 ${dish}.`);
     expect(goalToast.value?.text).toContain('Send a pet exploring');
   });
 
@@ -66,6 +65,6 @@ describe('GoalToast', () => {
     await act(async () => {
       await runOp((c) => ({ ok: true, coop: c }));
     });
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 });

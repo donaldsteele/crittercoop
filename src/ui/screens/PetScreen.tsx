@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { EventToast } from '../components/EventToast';
 import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canCombine, cooldownLeftMs } from '../../core/combine';
@@ -369,9 +370,7 @@ export function PetScreen({ c, id }: { c: CoopState; id: string }) {
   return (
     <main class="screen">
       {toast && (
-        <p class="toast notch" role="status">
-          {toast}
-        </p>
+        <EventToast role="status">{toast}</EventToast>
       )}
       {stored ? (
         <PetView c={c} stored={stored} />

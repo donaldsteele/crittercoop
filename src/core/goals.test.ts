@@ -143,6 +143,11 @@ describe('goalsDoneSince', () => {
     expect(last[0]!.bonusDishId).toBe(goalBonus(c.coopId, today).dishId);
     expect(goalsDoneSince(b, b)).toEqual([]);
   });
+  it('does not announce done goals again after the clock moves back a day', () => {
+    const doneBefore = noteGoal(withGoals(coop(), [1, 3, 6], today + 1), ['game', 'game'], T0 + DAY);
+    const after = { ...doneBefore, goals: { day: today, items: doneBefore.goals!.items } };
+    expect(goalsDoneSince(doneBefore, after)).toEqual([]);
+  });
   it('treats a before without goals as nothing done', () => {
     const c = coop();
     const withOne = withGoals(c, [1, 3, 6]);

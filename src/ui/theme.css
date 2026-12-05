@@ -155,13 +155,21 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 /* Scenes: a pixel canvas stretched to the column width. */
 .pixel-canvas.scene { display: block; width: 100%; height: auto; }
 
-.toast {
+/* One stack above the nav bar holds every toast: a lone one sits at the bottom, several pile upward in DOM order. */
+.toast-stack {
   position: fixed;
   bottom: calc(76px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   width: min(440px, calc(100% - 32px));
+  pointer-events: none;
+}
+.toast-stack .toast { margin-top: 8px; pointer-events: auto; }
+.toast {
   padding: 10px 12px;
   font-weight: 700;
   text-align: center;
@@ -169,10 +177,6 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   background: var(--butter);
 }
 
-/* The Bond toast sits above the event toast, so both can show at once. */
-.toast.bond { bottom: calc(76px + 64px + env(safe-area-inset-bottom)); }
-/* The goal toast sits above the Bond toast, so all three can show at once at 360 px wide. */
-.toast.goal { bottom: calc(76px + 128px + env(safe-area-inset-bottom)); }
 
 .goal-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .goal { display: flex; justify-content: space-between; gap: 12px; font-weight: 700; }
@@ -703,6 +707,6 @@ a.family-card:active { transform: translateY(2px); }
 .quest-treats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 
 /* Medals: a small badge in the pixel style. */
-.medal { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; border: 2px solid var(--ink); border-radius: 50%; box-sizing: border-box; }
+.medal { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; vertical-align: -5px; border: 2px solid var(--ink); border-radius: 50%; box-sizing: border-box; font-size: 11px; font-weight: 700; line-height: 1; color: var(--deep-plum); }
 .medal-silver { background: #c0c8d0; }
 .medal-gold { background: #f2c14e; }

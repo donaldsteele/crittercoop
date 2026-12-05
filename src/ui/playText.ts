@@ -41,6 +41,7 @@ export function finishErrorText(name: string, error: string): string {
 export const bestText = (score: number): string => `Best ${Math.floor(score)}`;
 /** The medal's accessible name; only for a silver or gold one. */
 export const medalName = (medal: Exclude<Medal, 'none'>): string => (medal === 'gold' ? 'Gold medal' : 'Silver medal');
+export const BEST_SCORES_HEADING = 'Best scores';
 export const medalCountText = (n: number, total: number): string => `Medals ${n} of ${total}`;
 export const newBestText = 'New best!';
 export const medalWonText = (medal: Exclude<Medal, 'none'>): string => `${medalName(medal)}!`;

@@ -4,15 +4,16 @@
 // `.` is transparent; `1`-`8` are the roles in ROLE_ORDER (1 outline, 2 main, 3 light,
 // 4 accent, 5 eye, 6 shine, 7 pattern, 8 extra).
 //
-// - Pet sheets (every grid not listed in SPECIAL) and egg.txt are written in role key
-//   colours; the app recolours them per form at runtime.
+// - Pet sheets (every grid not listed in SPECIAL): 32×32 frames, the six pet frames then pattern1..pattern3, one
+//   mask per pattern (only "." and "7"), like the adult sheets. They and egg.txt are written in role key colours; the
+//   app recolours them per form at runtime and turns each mask into that pattern's pixels.
 // - overlays.txt, spar.txt, arena.txt, expedition.txt and games.txt are written in fixed palette colours
 //   (OVERLAY_COLORS, SPAR_COLORS, ARENA_COLORS, EXPEDITION_COLORS, GAME_COLORS), because the app draws them straight
 //   from the PNG without recolouring.
-// - art/sprites/adult/<key>.txt holds a species' adult sheet: 24×24 frames, the six pet frames then
+// - art/sprites/adult/<key>.txt holds a species' adult sheet: 48×48 frames, the six pet frames then
 //   pattern1..pattern3, one mask per pattern (only "." and "7"). Written to public/sprites/<key>-adult.png
 //   in role key colours; the app turns each mask into that pattern's pixels.
-// - art/sprites/eggs/<key>.txt holds a hybrid's own egg: the egg.txt frames (egg0, egg1, crack), 16×16.
+// - art/sprites/eggs/<key>.txt holds a hybrid's own egg: the egg.txt frames (egg0, egg1, crack), 32×32.
 //   Written to public/sprites/<key>-egg.png in role key colours and recoloured like egg.png.
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
@@ -31,15 +32,17 @@ const ICONS = new URL('../public/icons/', import.meta.url);
 
 export const PET_FRAMES = ['idle0', 'idle1', 'eat', 'sleep', 'happy', 'sad']; // FrameKey order (src/render/sprites.ts)
 export const ADULT_FRAMES = [...PET_FRAMES, 'pattern1', 'pattern2', 'pattern3']; // ADULT_FRAME_ORDER (src/render/sprites.ts)
-const ADULT_SIZE = 24;
+export const BABY_FRAMES = ADULT_FRAMES; // baby sheets carry the same pattern masks (SHEET_FRAME_ORDER)
+const BABY_SIZE = 32; // BABY_ART_SIZE (src/render/sprites.ts)
+const ADULT_SIZE = 48; // ADULT_ART_SIZE
 const SPECIAL = {
-  egg: { frames: ['egg0', 'egg1', 'crack'], size: 16 }, // EggFrameKey order
-  overlays: { frames: ['heart', 'zzz', 'sparkle', 'note'], size: 8 }, // order in src/render/overlays.ts
-  spar: { frames: ['pounce', 'guard', 'trick', 'flinch', 'hit', 'crit', 'ribbon', 'shield'], size: 8 }, // SparIcon order (src/render/sparArt.ts)
-  arena: { frames: ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'], size: 16 }, // ArenaProp order
-  expedition: { frames: ['mossy-woods', 'crystal-caves', 'cloud-peaks', 'sunken-shore', 'note', 'signpost'], size: 16 }, // ExpeditionIcon order (src/render/expeditionArt.ts)
-  games: { frames: ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole'], size: 16 }, // GameSprite order (src/render/gameArt.ts)
-  icon: { frames: ['icon'], size: 16 },
+  egg: { frames: ['egg0', 'egg1', 'crack'], size: 32 }, // EggFrameKey order
+  overlays: { frames: ['heart', 'zzz', 'sparkle', 'note'], size: 16 }, // order in src/render/overlays.ts
+  spar: { frames: ['pounce', 'guard', 'trick', 'flinch', 'hit', 'crit', 'ribbon', 'shield'], size: 16 }, // SparIcon order (src/render/sparArt.ts)
+  arena: { frames: ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'], size: 32 }, // ArenaProp order
+  expedition: { frames: ['mossy-woods', 'crystal-caves', 'cloud-peaks', 'sunken-shore', 'note', 'signpost'], size: 32 }, // ExpeditionIcon order (src/render/expeditionArt.ts)
+  games: { frames: ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole'], size: 32 }, // GameSprite order (src/render/gameArt.ts)
+  icon: { frames: ['icon'], size: 32 },
 };
 
 // Palette index per role char for overlays (drawn as-is, never recoloured).
@@ -106,12 +109,12 @@ function write(dir, file, png) {
 
 const roleKey = (ch) => ROLE_KEY_RGB[ROLE_ORDER[Number(ch) - 1]];
 
-/** Square icon of `size` px: the 16×16 art scaled by `scale` (nearest-neighbour), centred on cream. */
+/** Square icon of `size` px: the 32×32 art scaled by `scale` (nearest-neighbour), centred on cream. */
 function iconPng(rows, size, scale) {
   const png = new PNG({ width: size, height: size });
   const bg = hexRgb(PALETTE[ICON_BG]);
   for (let i = 0; i < size * size; i++) png.data.set([...bg, 255], i * 4);
-  const off = Math.floor((size - 16 * scale) / 2);
+  const off = Math.floor((size - rows.length * scale) / 2);
   rows.forEach((row, y) => [...row].forEach((ch, x) => {
     if (ch === '.') return;
     const rgb = hexRgb(PALETTE[ICON_COLORS[Number(ch) - 1]]);
@@ -135,16 +138,16 @@ function main() {
   const names = readdirSync(ART).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4)).sort();
   for (const name of names) {
     if (name in SPECIAL) continue;
-    write(SPRITES, `${name}.png`, sheetPng(parseGrid(ART, name, PET_FRAMES, 16), 16, roleKey));
+    write(SPRITES, `${name}.png`, sheetPng(parseGrid(ART, name, BABY_FRAMES, BABY_SIZE), BABY_SIZE, roleKey));
   }
   const adults = existsSync(ADULT_ART) ? readdirSync(ADULT_ART).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4)).sort() : [];
   for (const name of adults) {
     write(SPRITES, `${name}-adult.png`, sheetPng(parseGrid(ADULT_ART, name, ADULT_FRAMES, ADULT_SIZE), ADULT_SIZE, roleKey));
   }
-  write(SPRITES, 'egg.png', sheetPng(parseGrid(ART, 'egg', SPECIAL.egg.frames, 16), 16, roleKey));
+  write(SPRITES, 'egg.png', sheetPng(parseGrid(ART, 'egg', SPECIAL.egg.frames, SPECIAL.egg.size), SPECIAL.egg.size, roleKey));
   const eggs = existsSync(EGG_ART) ? readdirSync(EGG_ART).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4)).sort() : [];
   for (const name of eggs) {
-    write(SPRITES, `${name}-egg.png`, sheetPng(parseGrid(EGG_ART, name, SPECIAL.egg.frames, 16), 16, roleKey));
+    write(SPRITES, `${name}-egg.png`, sheetPng(parseGrid(EGG_ART, name, SPECIAL.egg.frames, SPECIAL.egg.size), SPECIAL.egg.size, roleKey));
   }
   fixedSheet('overlays', OVERLAY_COLORS);
   fixedSheet('spar', SPAR_COLORS);
@@ -152,12 +155,12 @@ function main() {
   fixedSheet('expedition', EXPEDITION_COLORS);
   fixedSheet('games', GAME_COLORS);
 
-  const [icon] = parseGrid(ART, 'icon', SPECIAL.icon.frames, 16);
-  write(ICONS, 'icon-192.png', iconPng(icon, 192, 11));
-  write(ICONS, 'icon-512.png', iconPng(icon, 512, 30));
-  // Maskable: the art (18 × 16 = 288 px square, diagonal 407 px) stays inside the 80% safe circle (410 px).
-  write(ICONS, 'icon-maskable-512.png', iconPng(icon, 512, 18));
-  write(ICONS, 'apple-touch-icon.png', iconPng(icon, 180, 10));
+  const [icon] = parseGrid(ART, 'icon', SPECIAL.icon.frames, SPECIAL.icon.size);
+  write(ICONS, 'icon-192.png', iconPng(icon, 192, 5));
+  write(ICONS, 'icon-512.png', iconPng(icon, 512, 15));
+  // Maskable: the art (9 × 32 = 288 px square, diagonal 407 px) stays inside the 80% safe circle (410 px).
+  write(ICONS, 'icon-maskable-512.png', iconPng(icon, 512, 9));
+  write(ICONS, 'apple-touch-icon.png', iconPng(icon, 180, 5));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

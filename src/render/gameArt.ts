@@ -1,9 +1,11 @@
 // Game art: the Match snack faces, Snack Catch and Hop sprites and the card back
-// (games.png, 16×16 cells). Like expedition.png it is a fixed-colour sheet, drawn without recolouring.
+// (games.png, 32×32 cells drawn 16 layout px square). Like expedition.png it is a fixed-colour sheet, drawn without recolouring.
+
+import { ART_SCALE } from './sprites';
 
 export type GameSprite = 'berry' | 'fish' | 'honey' | 'beetle' | 'cake' | 'puff' | 'pebble' | 'star' | 'log' | 'rock' | 'card' | 'heart' | 'note' | 'visitor' | 'mole' | 'bee' | 'hole';
 
-/** Cell order of games.png (272×16). Cells 0..5 are the Match faces, in SNACK_FACES order. */
+/** Cell order of games.png (544×32, each cell drawn 16 layout px square). Cells 0..5 are the Match faces, in SNACK_FACES order. */
 export const GAME_SPRITES: readonly GameSprite[] = ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole'];
 
 let sheet: HTMLImageElement | null = null;
@@ -17,10 +19,11 @@ export function preloadGameArt(url = '/sprites/games.png'): Promise<void> {
   });
 }
 
-/** Draws a sprite with its top-left at (x, y), `scale` canvas pixels per art pixel. */
+/** Draws a sprite with its top-left at (x, y), 16 layout px square at `scale` canvas px per layout px. */
 export function drawGameSprite(ctx: CanvasRenderingContext2D, key: GameSprite, x: number, y: number, scale: number): void {
   if (!sheet) return;
-  ctx.drawImage(sheet, GAME_SPRITES.indexOf(key) * 16, 0, 16, 16, x, y, 16 * scale, 16 * scale);
+  const c = 16 * ART_SCALE;
+  ctx.drawImage(sheet, GAME_SPRITES.indexOf(key) * c, 0, c, c, x, y, 16 * scale, 16 * scale);
 }
 
 /** The snack sprite for a Match face (0..5). */

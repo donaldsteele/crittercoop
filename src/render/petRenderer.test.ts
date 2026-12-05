@@ -4,8 +4,8 @@ import type { PatternDef } from '../data';
 import type { Egg, PetEntry, Size, Stage } from '../core/types';
 import type { IndexedSprite } from './sprites';
 
-// Sheets are hand-built: frame f of every sheet is filled with role 1 (outline), except the adult
-// mask frames, which hold one pattern pixel each at (n, n) for pattern n. The dragon has no adult sheet,
+// Sheets are hand-built: frame f of every sheet is filled with role 1 (outline), except the mask frames
+// of the baby and adult sheets, which hold one pattern pixel each at (n, n) for pattern n. The dragon has no adult sheet,
 // the griffin no Baby sheet, and the Wyrmlotl's own egg fails to load. Every species has its art now, so the
 // test injects a pending species (Sunjelly) to prove that pending art is never requested or drawn.
 const sheet = (size: number, frames: number): IndexedSprite => ({
@@ -24,7 +24,7 @@ const FAILING = ['/sprites/dragon-adult.png', '/sprites/griffin.png', '/sprites/
 const loadSpriteSheet = vi.fn(async (url: string, w: number, h: number) => {
   loads.push([url, w, h]);
   if (FAILING.includes(url)) throw new Error(`Failed to load sprite sheet ${url}`);
-  const s = url.endsWith('-adult.png') ? sheet(w, 9) : sheet(w, 6);
+  const s = url.endsWith('egg.png') ? sheet(w, 3) : sheet(w, 9); // pet sheets (baby and adult) carry 3 masks
   loaded.set(url, s);
   return s;
 });
@@ -77,13 +77,19 @@ beforeAll(async () => { await preloadSprites(); });
 beforeEach(() => { paintFrame.mockClear(); paintSilhouette.mockClear(); drawOverlay.mockClear(); });
 
 describe('adult art loading', () => {
-  it('preloads /sprites/<key>-adult.png at 24×24 for every species in ADULT_ART, and no other', () => {
-    expect(loads.filter(([url]) => url.endsWith('-adult.png'))).toEqual(ADULT_ART.filter((key) => !ART_PENDING.has(key)).map((key) => [`/sprites/${key}-adult.png`, 24, 24]));
+  it('preloads /sprites/<key>-adult.png at 48×48 for every species in ADULT_ART, and no other', () => {
+    expect(loads.filter(([url]) => url.endsWith('-adult.png'))).toEqual(ADULT_ART.filter((key) => !ART_PENDING.has(key)).map((key) => [`/sprites/${key}-adult.png`, 48, 48]));
   });
 
   it('a failed adult load leaves the species without adult art, and the preload still resolves', () => {
     expect(hasAdultArt('fox')).toBe(true);
     expect(hasAdultArt('dragon')).toBe(false);
+  });
+
+  it('preloads every Baby sheet at 32×32', () => {
+    const babies = loads.filter(([url]) => !/-(adult|egg)\.png$|^\/sprites\/egg\.png$/.test(url));
+    expect(babies.length).toBeGreaterThan(0);
+    for (const [url, w, h] of babies) expect([url, w, h]).toEqual([url, 32, 32]);
   });
 
   it('requests no sheet for a species whose art is pending', () => {
@@ -122,10 +128,10 @@ describe('eggs', () => {
     return drawn[0]!.img.sprite;
   };
 
-  it('preloads /sprites/<key>-egg.png at 16×16 for every hybrid with art (EGG_ART), and no other', () => {
+  it('preloads /sprites/<key>-egg.png at 32×32 for every hybrid with art (EGG_ART), and no other', () => {
     // Every hybrid but the injected pending Sunjelly (art.test pins the real list to all eight).
     expect(EGG_ART).toEqual(['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope', 'puddleguin', 'rustgriff', 'bogalotl']);
-    expect(loads.filter(([url]) => url.endsWith('-egg.png'))).toEqual(EGG_ART.map((key) => [`/sprites/${key}-egg.png`, 16, 16]));
+    expect(loads.filter(([url]) => url.endsWith('-egg.png'))).toEqual(EGG_ART.map((key) => [`/sprites/${key}-egg.png`, 32, 32]));
   });
 
   it('a hybrid egg draws from its own sheet, any other egg from the shared egg', () => {
@@ -157,16 +163,16 @@ describe('spriteSize', () => {
 });
 
 describe('drawing adults', () => {
-  it('an adult draws its 24 px adult frame, and its pattern comes from the mask frame', () => {
+  it('an adult draws its 48 px adult frame in a 24 px layout box, and its pattern comes from the mask frame', () => {
     const { ctx, drawn } = fakeCtx();
     drawPetStill(ctx, entry('fox', 'adult', 'normal', 2), 0, 0, 2);
     expect(drawn).toHaveLength(1);
-    expect(drawn[0]!.img.sprite.w).toBe(24);
+    expect(drawn[0]!.img.sprite.w).toBe(48);
     expect(drawn[0]!.img.frame).toBe(0); // idle0
     expect([drawn[0]!.w, drawn[0]!.h]).toEqual([48, 48]);
     const p = paintFrame.mock.calls[0]![3];
     expect(p.id).toBe(2);
-    expect(p.pixels).toEqual([[2, 2]]); // pattern2's mask, not the baby's 16 px pattern pixels
+    expect(p.pixels).toEqual([[2, 2]]); // pattern2's mask, not the species' retired 16 px pattern pixels
   });
 
   it('patternId 0 paints no pattern pixels', () => {
@@ -175,19 +181,22 @@ describe('drawing adults', () => {
     expect(paintFrame.mock.calls[0]![3].pixels).toEqual([]);
   });
 
-  it('a baby keeps the baby frame and the species pattern pixels', () => {
+  it('a baby draws its 32 px baby frame in a 16 px layout box, and its pattern comes from the baby mask frame', () => {
     const { ctx, drawn } = fakeCtx();
     drawPetStill(ctx, entry('owl', 'baby', 'normal', 1), 0, 0, 2);
-    expect(drawn[0]!.img.sprite.w).toBe(16);
-    expect(paintFrame.mock.calls[0]![3]).toBe(species('owl').patterns[1]);
+    expect(drawn[0]!.img.sprite.w).toBe(32);
+    expect([drawn[0]!.w, drawn[0]!.h]).toEqual([32, 32]);
+    const p = paintFrame.mock.calls[0]![3];
+    expect([p.id, p.key]).toEqual([1, species('owl').patterns[1]!.key]);
+    expect(p.pixels).toEqual([[1, 1]]); // pattern1's mask on the baby sheet
   });
 
   it('an adult without an adult sheet falls back to the baby frame', () => {
     const { ctx, drawn } = fakeCtx();
     drawPetStill(ctx, entry('dragon', 'adult', 'normal', 1), 0, 0, 2);
-    expect(drawn[0]!.img.sprite.w).toBe(16);
+    expect(drawn[0]!.img.sprite.w).toBe(32);
     expect([drawn[0]!.w, drawn[0]!.h]).toEqual([32, 32]);
-    expect(paintFrame.mock.calls[0]![3]).toBe(species('dragon').patterns[1]);
+    expect(paintFrame.mock.calls[0]![3].pixels).toEqual([[1, 1]]); // the baby sheet's pattern1 mask
   });
 
   it('the paint cache keys on the stage: baby and adult of the same genes paint separately, once each', () => {
@@ -199,13 +208,13 @@ describe('drawing adults', () => {
     drawPetStill(ctx, baby, 0, 0, 2);
     drawPetStill(ctx, adult, 0, 0, 2);
     expect(paintFrame).toHaveBeenCalledTimes(2);
-    expect(paintFrame.mock.calls.map((c) => c[0].w)).toEqual([16, 24]);
+    expect(paintFrame.mock.calls.map((c) => c[0].w)).toEqual([32, 48]);
   });
 
   it('drawPet uses the adult sheet for the pose frame', () => {
     const { ctx, drawn } = fakeCtx();
     drawPet(ctx, entry('owl', 'adult', 'normal', 0, { sleeping: true }), 0, 0, 2, 0, true);
-    expect(drawn[0]!.img.sprite.w).toBe(24);
+    expect(drawn[0]!.img.sprite.w).toBe(48);
     expect(drawn[0]!.img.frame).toBe(3); // sleep
   });
 

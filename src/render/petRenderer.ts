@@ -1,7 +1,7 @@
 import { PALETTE, SPECIES, getSpecies } from '../data';
 import type { FormDef, PatternDef, SpeciesDef } from '../data';
 import type { Egg, Pet, PetEntry, Size, Stage } from '../core/types';
-import { ADULT_FRAME_ORDER, ADULT_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, loadSpriteSheet, maskPixels } from './sprites';
+import { ADULT_ART_SIZE, ADULT_SIZE, ART_SCALE, BABY_ART_SIZE, BABY_SIZE, EGG_ART_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, SHEET_FRAME_ORDER, loadSpriteSheet, maskPixels } from './sprites';
 import type { EggFrameKey, FrameKey, IndexedSprite } from './sprites';
 import { paintFrame, paintSilhouette } from './recolor';
 import { ART_PENDING } from './artPending';
@@ -12,6 +12,9 @@ import { preloadGameArt } from './gameArt';
 
 const sheets = new Map<string, IndexedSprite>();
 const painted = new Map<string, HTMLCanvasElement>(); // species:stage:frame:form:pattern (eggs: sheet:frame:species)
+
+/** A painted frame's side in layout px: every sheet is drawn at ART_SCALE art px per layout px. */
+const side = (img: HTMLCanvasElement): number => img.width / ART_SCALE;
 
 /** Adult overlays (hearts, zzz, sparkles) sit this much further out, since the adult art is 24 px, not 16. */
 export const ADULT_OVERLAY_SCALE = 1.5;
@@ -51,7 +54,7 @@ export function drawsAdultArt(pet: Pet): boolean {
 
 /** Drawn width and height in canvas px: (24 for adult art, else 16) × the size scale. */
 export function spriteSize(pet: Pet, base: number): number {
-  return (drawsAdultArt(pet) ? ADULT_SIZE : 16) * sizeScale(pet.genes.size, base);
+  return (drawsAdultArt(pet) ? ADULT_SIZE : BABY_SIZE) * sizeScale(pet.genes.size, base);
 }
 
 export function sizeScale(size: Size, base: number): number {
@@ -62,14 +65,14 @@ export function sizeScale(size: Size, base: number): number {
 export async function preloadSprites(): Promise<void> {
   await Promise.all([
     // Pending species are not requested; a Baby sheet that still fails to load is skipped, not fatal.
-    ...SPECIES.filter((s) => !ART_PENDING.has(s.key)).map((s) => loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)
+    ...SPECIES.filter((s) => !ART_PENDING.has(s.key)).map((s) => loadSpriteSheet(`/sprites/${s.key}.png`, BABY_ART_SIZE, BABY_ART_SIZE)
       .then((b) => { sheets.set(s.key, b); }, () => undefined)),
     // A species whose adult sheet is missing or fails to load just keeps its baby art.
-    ...ADULT_ART.filter((key) => !ART_PENDING.has(key)).map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
+    ...ADULT_ART.filter((key) => !ART_PENDING.has(key)).map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_ART_SIZE, ADULT_ART_SIZE)
       .then((a) => { sheets.set(adultSheetKey(key), a); }, () => undefined)),
-    loadSpriteSheet('/sprites/egg.png', 16, 16).then((e) => { sheets.set('egg', e); }),
+    loadSpriteSheet('/sprites/egg.png', EGG_ART_SIZE, EGG_ART_SIZE).then((e) => { sheets.set('egg', e); }),
     // A hybrid whose own egg fails to load is drawn with the shared egg.
-    ...EGG_ART.map((key) => loadSpriteSheet(`/sprites/${key}-egg.png`, 16, 16)
+    ...EGG_ART.map((key) => loadSpriteSheet(`/sprites/${key}-egg.png`, EGG_ART_SIZE, EGG_ART_SIZE)
       .then((e) => { sheets.set(eggSheetKey(key), e); }, () => undefined)),
     preloadOverlays(),
     preloadExpeditionArt(),
@@ -84,13 +87,16 @@ function pick(species: SpeciesDef, formId: number, patternId: number): { form: F
   };
 }
 
-/** The sheet, frame index and pattern for one pet frame; adults take their pattern from the sheet's mask frame. */
+/**
+ * The sheet, frame index and pattern for one pet frame. Babies and adults both take their pattern from the sheet's
+ * mask frame (since v0.5.0); a PatternDef's own pixels are on the retired 16×16 baby art and are no longer drawn.
+ */
 function petArt(species: SpeciesDef, stage: Stage, frame: FrameKey, pattern: PatternDef): { sheetKey: string; index: number; pattern: PatternDef } {
-  if (stage === 'baby') return { sheetKey: species.key, index: FRAME_ORDER.indexOf(frame), pattern };
-  const sheetKey = adultSheetKey(species.key);
-  const mask = ADULT_FRAME_ORDER.indexOf(`pattern${pattern.id}` as (typeof ADULT_FRAME_ORDER)[number]);
-  const pixels = mask < 0 ? [] : maskPixels(sheets.get(sheetKey)!, mask); // patternId 0 (none) has no mask
-  return { sheetKey, index: ADULT_FRAME_ORDER.indexOf(frame), pattern: { ...pattern, pixels } };
+  const sheetKey = stage === 'baby' ? species.key : adultSheetKey(species.key);
+  const sheet = sheets.get(sheetKey);
+  const mask = SHEET_FRAME_ORDER.indexOf(`pattern${pattern.id}` as (typeof SHEET_FRAME_ORDER)[number]);
+  const pixels = mask < 0 || !sheet ? [] : maskPixels(sheet, mask); // patternId 0 (none) has no mask
+  return { sheetKey, index: SHEET_FRAME_ORDER.indexOf(frame), pattern: { ...pattern, pixels } };
 }
 
 /** The painted canvas for one species frame, cached per species, stage, frame, form and pattern. */
@@ -137,17 +143,17 @@ export function drawPet(
   const img = petFrame(entry.pet, species, pose.frame);
   if (!img) return;
   const s = sizeScale(genes.size, base);
-  const px = bounds ? clampSpan(x + pose.dx * s, img.width * s, bounds.left, bounds.right) : x + pose.dx * s;
+  const px = bounds ? clampSpan(x + pose.dx * s, side(img) * s, bounds.left, bounds.right) : x + pose.dx * s;
   const py = y + pose.dy * s;
   ctx.imageSmoothingEnabled = false;
   if (pose.flip) {
     ctx.save();
-    ctx.translate(px + img.width * s, py);
+    ctx.translate(px + side(img) * s, py);
     ctx.scale(-1, 1);
-    ctx.drawImage(img, 0, 0, img.width * s, img.height * s);
+    ctx.drawImage(img, 0, 0, side(img) * s, side(img) * s);
     ctx.restore();
   } else {
-    ctx.drawImage(img, px, py, img.width * s, img.height * s);
+    ctx.drawImage(img, px, py, side(img) * s, side(img) * s);
   }
   if (pose.overlay) {
     const k = artStage(entry.pet, species) === 'adult' ? ADULT_OVERLAY_SCALE : 1;
@@ -179,7 +185,7 @@ function drawEggFrame(ctx: CanvasRenderingContext2D, species: SpeciesDef, frame:
   const img = cached(`${sheetKey}:${frame}:${species.key}`, sheetKey, EGG_FRAME_ORDER.indexOf(frame), eggForm, species.patterns[0]!);
   if (!img) return;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, x, y, img.width * base, img.height * base);
+  ctx.drawImage(img, x, y, side(img) * base, side(img) * base);
 }
 
 /** A still `idle0` frame with no pose, habit or overlay: for pets resting in the Meadow. */
@@ -191,7 +197,7 @@ export function drawPetStill(ctx: CanvasRenderingContext2D, entry: PetEntry, x: 
   if (!img) return;
   const s = sizeScale(genes.size, base);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, x, y, img.width * s, img.height * s);
+  ctx.drawImage(img, x, y, side(img) * s, side(img) * s);
 }
 
 /** The colour of every Journal silhouette: dusk. */
@@ -207,7 +213,7 @@ export function drawSpeciesStill(ctx: CanvasRenderingContext2D, speciesId: numbe
   const img = speciesFrame(species, stage === 'adult' && hasAdultArt(species.key) ? 'adult' : 'baby', 'idle0', 1, 0);
   if (!img) return;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, x, y, img.width * base, img.height * base);
+  ctx.drawImage(img, x, y, side(img) * base, side(img) * base);
 }
 
 /** A species' egg (`egg0`), coloured as drawEgg colours it. An unknown species draws nothing. */
@@ -235,5 +241,5 @@ export function drawSilhouette(ctx: CanvasRenderingContext2D, of: number | 'egg'
     || silhouette('egg', 'egg', EGG_FRAME_ORDER.indexOf('egg0'));
   if (!img) return;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, x, y, img.width * base, img.height * base);
+  ctx.drawImage(img, x, y, side(img) * base, side(img) * base);
 }

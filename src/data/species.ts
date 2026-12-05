@@ -21,7 +21,10 @@ function form(id: number, key: string, name: string, rare: boolean, c: Cols): Fo
 
 type Px = readonly (readonly [number, number])[];
 
-/** Pattern pixels are [x, y] on the 16×16 sprite (see art/sprites/<key>.txt, frame idle0). */
+/**
+ * Pattern pixels are [x, y] on the retired 16×16 baby art (before v0.5.0). They are kept as data, but the app now draws
+ * every pattern from its sheet's mask frame (pattern1..pattern3 in art/sprites/<key>.txt and art/sprites/adult/<key>.txt).
+ */
 function patterns(defs: readonly (readonly [string, string, Px])[]): PatternDef[] {
   return [
     { id: 0, key: 'none', name: 'None', pixels: [] },

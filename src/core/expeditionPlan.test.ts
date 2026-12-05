@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ENCOUNTERS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, TUNING, fillStory } from '../data';
+import { ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, TUNING, fillStory } from '../data';
 import { testEnv } from './env';
 import { resolveExpedition, revealedSteps, timeLeft } from './expedition';
 import type { ExpeditionInput } from './expedition';
 import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
 import type { PlanInput } from './expeditionPlan';
 import { settleReturns } from './expeditionOps';
+import { migrate } from '../store/save';
 import { rollPet } from './generate';
 import type { CoopState, Expedition, Pet, Stats } from './types';
 
@@ -14,6 +15,8 @@ const PEAKS = 3;
 const FEAR_BUGS = 7; // a Mossy Woods hazard (beetle-swarm)
 const FEAR_WATER = 5; // a Sunken Shore hazard only
 const BRAVE = 3;
+const ENERGETIC = 12; // +10 speed
+const GREEDY = 1; // two foods a win
 const SHY = 4;
 const DRAMATIC = 5;
 const NEUTRAL: [number, number] = [SHY, DRAMATIC];
@@ -40,12 +43,21 @@ const seeds = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 const encs = (e: Expedition) => e.encounters!;
 const name = { name: 'Pip' };
 
-/** A seed whose plan has a fear encounter that isn't the last step before home, with its index. */
-function fearTrip(p: Pet, bond = 0): { exp: Expedition; i: number } {
+/** When a pet scared at `at` gets home, as ms after startedAt. */
+const scaredEnd = (e: Expedition, at: number): number => at + Math.round(TUNING.expFearReturnFrac * (e.endsAt - e.startedAt - at));
+/**
+ * A seed whose plan has a fear encounter, with its index: by default one that isn't the last encounter, or with
+ * `last`, one that is the last encounter and whose window is cut short by the scared return.
+ */
+function fearTrip(p: Pet, bond = 0, last = false): { exp: Expedition; i: number } {
   for (const s of seeds(5000)) {
     const exp = planExpedition(input(p, WOODS, s, bond));
     const i = encs(exp).findIndex((e) => e.fear);
-    if (i >= 0 && i < encs(exp).length - 1) return { exp, i };
+    if (i < 0) continue;
+    const isLast = i === encs(exp).length - 1;
+    if (!last && !isLast && encs(exp)[i]!.closesAt < scaredEnd(exp, encs(exp)[i]!.at)) return { exp, i };
+    const nextAt = exp.steps[exp.steps.findIndex((st) => st.at === encs(exp)[i]!.at) + 1]!.at;
+    if (last && isLast && scaredEnd(exp, encs(exp)[i]!.at) < nextAt && encs(exp)[i]!.closesAt === scaredEnd(exp, encs(exp)[i]!.at)) return { exp, i };
   }
   throw new Error('no fear trip');
 }
@@ -79,6 +91,7 @@ describe('planExpedition', () => {
         expect(enc.roll).toBeLessThanOrEqual(TUNING.expStatRoll);
         expect(enc.options[0]).toBe(enc.stat);
         expect(enc.options[1]).not.toBe(enc.stat);
+        expect(enc.statScore).toBe(25);
         expect(ENCOUNTERS['cloud-peaks'].find((d) => d.key === enc.encId)!.stat).toBe(enc.stat);
         const k = e.steps.findIndex((st) => st.at === enc.at);
         expect(e.steps[k]!.kind).toBe('encounter');
@@ -88,6 +101,27 @@ describe('planExpedition', () => {
         expect(enc.result).toBeUndefined();
       }
     }
+  });
+
+  it('a fear window closes at the next step or the scared return, whichever is first', () => {
+    let fears = 0;
+    for (const s of seeds(300)) {
+      const e = planExpedition(input(pet({ fear: FEAR_BUGS }), WOODS, s));
+      for (const enc of encs(e)) {
+        if (!enc.fear) continue;
+        fears++;
+        const next = e.steps[e.steps.findIndex((st) => st.at === enc.at) + 1]!.at;
+        expect(enc.closesAt).toBe(Math.min(next, scaredEnd(e, enc.at)));
+      }
+    }
+    expect(fears).toBeGreaterThan(0);
+  });
+
+  it('snapshots what deciding needs: stat plus trait bonus, the name, the fear and extra food', () => {
+    const p = pet({ fear: FEAR_BUGS, traits: [ENERGETIC, GREEDY], stats: { brawn: 1, speed: 2, wits: 3, charm: 4 } });
+    const e = planExpedition(input(p, WOODS, 3));
+    for (const enc of encs(e)) expect(enc.statScore).toBe(p.stats[enc.stat] + (enc.stat === 'speed' ? 10 : 0));
+    expect(e.petAtStart).toEqual({ name: 'Pip', fear: 'bugs', fearName: 'Bugs', extraFood: true });
   });
 
   it('a brave pet never has a fear encounter', () => {
@@ -108,7 +142,7 @@ describe('openEncounter', () => {
     expect(openEncounter(e, T0 + first.at)).toBe(0);
     expect(openEncounter(e, T0 + first.closesAt - 1)).toBe(0);
     expect(openEncounter(e, T0 + first.closesAt)).not.toBe(0);
-    const decided = decideEncounter(e, 0, pet(), undefined);
+    const decided = decideEncounter(e, 0, undefined);
     expect(openEncounter(decided, T0 + first.at)).toBeUndefined();
   });
 });
@@ -121,10 +155,10 @@ describe('decideEncounter and decideDue', () => {
         const e = planExpedition(input(p, placeId, s, 40));
         for (const enc of encs(e)) {
           const at = T0 + enc.closesAt;
-          expect(decideDue(e, p, at + 3 * DAY)).toEqual(decideDue(decideDue(e, p, at), p, at + 3 * DAY));
+          expect(decideDue(e, at + 3 * DAY)).toEqual(decideDue(decideDue(e, at), at + 3 * DAY));
         }
-        const end = decideDue(e, p, e.endsAt);
-        expect(decideDue(e, p, e.endsAt + 3 * DAY)).toEqual(end);
+        const end = decideDue(e, e.endsAt);
+        expect(decideDue(e, e.endsAt + 3 * DAY)).toEqual(end);
         expect(encs(end).every((x) => x.result !== undefined)).toBe(true);
       }
     }
@@ -132,8 +166,8 @@ describe('decideEncounter and decideDue', () => {
 
   it('decides only closed windows, and leaves the trip untouched when nothing is due', () => {
     const e = planExpedition(input(pet(), PEAKS, 9));
-    expect(decideDue(e, pet(), T0 + encs(e)[0]!.closesAt - 1)).toBe(e);
-    const one = decideDue(e, pet(), T0 + encs(e)[0]!.closesAt);
+    expect(decideDue(e, T0 + encs(e)[0]!.closesAt - 1)).toBe(e);
+    const one = decideDue(e, T0 + encs(e)[0]!.closesAt);
     expect(encs(one)[0]!.result).toBeDefined();
     expect(encs(one)[1]!.result).toBeUndefined();
   });
@@ -148,8 +182,8 @@ describe('decideEncounter and decideDue', () => {
         encs(e).forEach((enc, i) => {
           if (enc.fear) return;
           const score = p.stats[enc.stat] + enc.roll;
-          const none = encs(decideEncounter(e, i, p, undefined))[i]!.result;
-          const match = encs(decideEncounter(e, i, p, { kind: 'stat', stat: enc.stat }))[i]!.result;
+          const none = encs(decideEncounter(e, i, undefined))[i]!.result;
+          const match = encs(decideEncounter(e, i, { kind: 'stat', stat: enc.stat }))[i]!.result;
           if (score >= diff - 10 && score < diff) {
             checked++;
             expect(none).toBe('lose');
@@ -165,11 +199,14 @@ describe('decideEncounter and decideDue', () => {
   function atGap(gap: number, bond = 0) {
     const diff = PLACE_TUNING['mossy-woods'].difficulty;
     for (const s of seeds(200)) {
-      const e = planExpedition(input(pet(), WOODS, s, bond));
-      const i = encs(e).findIndex((x) => !x.fear && diff - gap - x.roll >= 0 && diff - gap - x.roll <= 100);
+      const probe = planExpedition(input(pet(), WOODS, s, bond));
+      const i = encs(probe).findIndex((x) => !x.fear && diff - gap - x.roll >= 0 && diff - gap - x.roll <= 100);
       if (i < 0) continue;
-      const enc = encs(e)[i]!;
+      const enc = encs(probe)[i]!;
+      // Stats don't change the plan stream, so the same seed plans the same encounters for this pet.
       const p = pet({ stats: { ...flat(0), [enc.stat]: diff - gap - enc.roll } as Stats });
+      const e = planExpedition(input(p, WOODS, s, bond));
+      expect(encs(e)[i]!.statScore).toBe(diff - gap - enc.roll);
       return { e, i, p, enc };
     }
     throw new Error('no encounter');
@@ -178,24 +215,24 @@ describe('decideEncounter and decideDue', () => {
 
   it('the treat bonus is 15, the other stat 3, comfort 0', () => {
     const at15 = atGap(15);
-    expect(resultOf(decideEncounter(at15.e, at15.i, at15.p, undefined), at15.i)).toBe('lose');
-    expect(resultOf(decideEncounter(at15.e, at15.i, at15.p, { kind: 'treat', dishId: 1 }), at15.i)).toBe('win');
+    expect(resultOf(decideEncounter(at15.e, at15.i, undefined), at15.i)).toBe('lose');
+    expect(resultOf(decideEncounter(at15.e, at15.i, { kind: 'treat', dishId: 1 }), at15.i)).toBe('win');
     const at16 = atGap(16);
-    expect(resultOf(decideEncounter(at16.e, at16.i, at16.p, { kind: 'treat', dishId: 1 }), at16.i)).toBe('lose');
+    expect(resultOf(decideEncounter(at16.e, at16.i, { kind: 'treat', dishId: 1 }), at16.i)).toBe('lose');
     const at3 = atGap(3);
     const other = at3.enc.options[1];
-    expect(resultOf(decideEncounter(at3.e, at3.i, at3.p, { kind: 'stat', stat: other }), at3.i)).toBe('win');
-    expect(resultOf(decideEncounter(at3.e, at3.i, at3.p, { kind: 'comfort' }), at3.i)).toBe('lose');
+    expect(resultOf(decideEncounter(at3.e, at3.i, { kind: 'stat', stat: other }), at3.i)).toBe('win');
+    expect(resultOf(decideEncounter(at3.e, at3.i, { kind: 'comfort' }), at3.i)).toBe('lose');
     const at4 = atGap(4);
-    expect(resultOf(decideEncounter(at4.e, at4.i, at4.p, { kind: 'stat', stat: at4.enc.options[1] }), at4.i)).toBe('lose');
+    expect(resultOf(decideEncounter(at4.e, at4.i, { kind: 'stat', stat: at4.enc.options[1] }), at4.i)).toBe('lose');
   });
 
   it('Bond 100 adds 5, from the snapshot taken at the start', () => {
     const at5 = atGap(5, 100);
-    expect(resultOf(decideEncounter(at5.e, at5.i, at5.p, undefined), at5.i)).toBe('win');
-    expect(resultOf(decideEncounter({ ...at5.e, bondAtStart: 0 }, at5.i, at5.p, undefined), at5.i)).toBe('lose');
+    expect(resultOf(decideEncounter(at5.e, at5.i, undefined), at5.i)).toBe('win');
+    expect(resultOf(decideEncounter({ ...at5.e, bondAtStart: 0 }, at5.i, undefined), at5.i)).toBe('lose');
     const at6 = atGap(6, 100);
-    expect(resultOf(decideEncounter(at6.e, at6.i, at6.p, undefined), at6.i)).toBe('lose');
+    expect(resultOf(decideEncounter(at6.e, at6.i, undefined), at6.i)).toBe('lose');
   });
 
   it('a win adds food from the encounter stream and rewrites the step; a choice adds a prefix', () => {
@@ -204,18 +241,18 @@ describe('decideEncounter and decideDue', () => {
     const i = encs(e).findIndex((x) => !x.fear);
     const enc = encs(e)[i]!;
     const def = ENCOUNTERS['mossy-woods'].find((d) => d.key === enc.encId)!;
-    const won = decideEncounter(e, i, p, undefined);
+    const won = decideEncounter(e, i, undefined);
     expect(resultOf(won, i)).toBe('win');
     expect(Object.values(won.loot.foods).reduce((a, b) => a + b, 0)).toBe(1);
     const step = won.steps.find((st) => st.at === enc.at)!;
-    expect(step).toEqual({ at: enc.at, kind: 'win', text: fillStory(def.win, { ...name, place: 'Mossy Woods', fear: expect.any(String) }) });
-    const cheered = decideEncounter(e, i, p, { kind: 'stat', stat: enc.stat });
+    expect(step).toEqual({ at: enc.at, kind: 'win', text: fillStory(def.win, { ...name, place: 'Mossy Woods', fear: FEARS.find((f) => f.id === FEAR_WATER)!.name }) });
+    const cheered = decideEncounter(e, i, { kind: 'stat', stat: enc.stat });
     expect(encs(cheered)[i]!.chosen).toEqual({ kind: 'stat', stat: enc.stat });
     expect(cheered.steps.find((st) => st.at === enc.at)!.text).toMatch(/^You cheered: Pip /);
     // The food doesn't depend on the choice.
     expect(cheered.loot).toEqual(won.loot);
     // Deciding twice changes nothing.
-    expect(decideEncounter(won, i, p, { kind: 'stat', stat: enc.stat })).toBe(won);
+    expect(decideEncounter(won, i, { kind: 'stat', stat: enc.stat })).toBe(won);
   });
 
   it('scared at a fear: endsAt shrinks, no finds, later encounters dropped, and the last step is home', () => {
@@ -223,7 +260,7 @@ describe('decideEncounter and decideDue', () => {
     const { exp, i } = fearTrip(p);
     const enc = encs(exp)[i]!;
     const withFinds = { ...exp, loot: { ...exp.loot, eggSpeciesId: 1, trinketId: 1 } };
-    const out = decideEncounter(withFinds, i, p, undefined);
+    const out = decideEncounter(withFinds, i, undefined);
     const dur = exp.endsAt - exp.startedAt;
     const short = enc.at + Math.round(TUNING.expFearReturnFrac * (dur - enc.at));
     expect(resultOf(out, i)).toBe('scared');
@@ -238,7 +275,7 @@ describe('decideEncounter and decideDue', () => {
     expect(out.steps.find((st) => st.at === enc.at)).toEqual({ at: enc.at, kind: 'fear', text: fillStory(FEAR_LINES.bugs!, name) });
     expect(encs(out)).toHaveLength(i + 1);
     // Later windows are gone, so nothing more is decided or opened.
-    expect(decideDue(out, p, out.endsAt + DAY)).toEqual(out);
+    expect(decideDue(out, out.endsAt + DAY)).toEqual(out);
     expect(openEncounter(out, exp.startedAt + exp.steps.at(-2)!.at)).toBeUndefined();
     // revealedSteps and timeLeft read the shortened trip.
     expect(timeLeft(out, exp.startedAt + enc.at)).toBe(short - enc.at);
@@ -248,7 +285,7 @@ describe('decideEncounter and decideDue', () => {
   it('a stat or treat choice at a fear does not help: only comfort does', () => {
     const p = pet({ fear: FEAR_BUGS });
     const { exp, i } = fearTrip(p);
-    expect(resultOf(decideEncounter(exp, i, p, { kind: 'treat', dishId: 1 }), i)).toBe('scared');
+    expect(resultOf(decideEncounter(exp, i, { kind: 'treat', dishId: 1 }), i)).toBe('scared');
   });
 
   it('with Bond 100 comfort always succeeds; with Bond 0 it sometimes fails', () => {
@@ -260,10 +297,10 @@ describe('decideEncounter and decideDue', () => {
       encs(e).forEach((enc, i) => {
         if (!enc.fear) return;
         tried++;
-        const out = decideEncounter(e, i, p, { kind: 'comfort' });
+        const out = decideEncounter(e, i, { kind: 'comfort' });
         expect(['win', 'lose']).toContain(resultOf(out, i));
         expect(out.steps.find((st) => st.at === enc.at)!.text).toMatch(/^You comforted Pip: /);
-        if (resultOf(decideEncounter({ ...e, bondAtStart: 0 }, i, p, { kind: 'comfort' }), i) === 'scared') failed0++;
+        if (resultOf(decideEncounter({ ...e, bondAtStart: 0 }, i, { kind: 'comfort' }), i) === 'scared') failed0++;
       });
     }
     expect(tried).toBeGreaterThan(100);
@@ -275,23 +312,23 @@ describe('decideEncounter and decideDue', () => {
 describe('finishExpedition', () => {
   it('adds a consolation food when no encounter won, and none when one did or the pet was scared', () => {
     const weak = pet({ stats: flat(0) });
-    const lost = seeds(200).map((s) => decideDue(planExpedition(input(weak, WOODS, s)), weak, Infinity))
+    const lost = seeds(200).map((s) => decideDue(planExpedition(input(weak, WOODS, s)), Infinity))
       .find((e) => encs(e).every((x) => x.result === 'lose'))!;
     expect(lost).toBeDefined();
-    const done = finishExpedition(lost, weak);
+    const done = finishExpedition(lost);
     expect(Object.values(done.loot.foods).reduce((a, b) => a + b, 0)).toBe(1);
     expect(done.steps.at(-2)!.kind).toBe('find');
     expect(done.steps.at(-1)!.kind).toBe('home');
-    expect(finishExpedition(lost, weak)).toEqual(done);
+    expect(finishExpedition(lost)).toEqual(done);
 
     const strong = pet({ stats: flat(100) });
-    const won = decideDue(planExpedition(input(strong, WOODS, 2)), strong, Infinity);
-    expect(finishExpedition(won, strong)).toEqual(won);
+    const won = decideDue(planExpedition(input(strong, WOODS, 2)), Infinity);
+    expect(finishExpedition(won)).toEqual(won);
 
     const scaredPet = pet({ fear: FEAR_BUGS, stats: flat(0) });
-    const scared = decideDue(fearTrip(scaredPet).exp, scaredPet, Infinity);
+    const scared = decideDue(fearTrip(scaredPet).exp, Infinity);
     expect(scared.fearHit).toBe(true);
-    expect(finishExpedition(scared, scaredPet)).toEqual(scared);
+    expect(finishExpedition(scared)).toEqual(scared);
   });
 });
 
@@ -312,7 +349,7 @@ describe('odds unchanged', () => {
         encs(fresh).forEach((enc, i) => {
           if (enc.fear) return;
           newAll++;
-          if (encs(decideEncounter(fresh, i, p, undefined))[i]!.result === 'win') newWin++;
+          if (encs(decideEncounter(fresh, i, undefined))[i]!.result === 'win') newWin++;
         });
       }
       expect(Math.abs(newWin / newAll - oldWin / oldAll)).toBeLessThan(0.02);
@@ -339,19 +376,58 @@ describe('settleReturns', () => {
     }
   });
 
+  const asSave = (coop: CoopState) => ({ schema: 1, revision: 0, savedAt: 0, coop: JSON.parse(JSON.stringify(coop)) });
+
   it('decides due windows on a trip still in flight, and settles a scared trip at its shortened end', () => {
     const { exp, i } = fearTrip(p12);
     const closes = exp.startedAt + encs(exp)[i]!.closesAt;
-    const mid = settleReturns(coopWith(p12, exp), closes, testEnv(closes)).coop;
-    const away = mid.pets[p12.id]!.life.away;
-    const expected = decideDue(exp, p12, closes);
-    if (expected.endsAt <= closes) {
-      expect(away).toBeUndefined();
-      expect(mid.reports!.at(-1)!.endsAt).toBe(expected.endsAt);
-    } else {
-      expect(away).toEqual(expected);
+    const short = exp.startedAt + scaredEnd(exp, encs(exp)[i]!.at);
+    expect(closes).toBeLessThan(short);
+    const mid = settleReturns(coopWith(p12, exp), closes, testEnv(closes));
+    expect(mid.events).toEqual([]);
+    const away = mid.coop.pets[p12.id]!.life.away!;
+    expect(away).toEqual(decideDue(exp, closes));
+    expect(encs(away)[i]!.result).toBe('scared');
+    expect(away.endsAt).toBe(short);
+    expect(() => migrate(asSave(mid.coop))).not.toThrow();
+    const home = settleReturns(mid.coop, short, testEnv(short));
+    expect(home.events).toEqual([{ type: 'returned', petId: p12.id, reportId: exp.id, kind: 'explore' }]);
+    expect(home.coop.pets[p12.id]!.life.lastCareAt).toBe(short);
+  });
+
+  it('an unanswered fear as the last encounter sends the pet home at the shortened time, not the full trip end', () => {
+    const { exp, i } = fearTrip(p12, 0, true);
+    const short = exp.startedAt + scaredEnd(exp, encs(exp)[i]!.at);
+    expect(exp.startedAt + encs(exp)[i]!.closesAt).toBe(short);
+    expect(short).toBeLessThan(exp.endsAt);
+    expect(settleReturns(coopWith(p12, exp), short - 1, testEnv(short - 1)).events).toEqual([]);
+    const r = settleReturns(coopWith(p12, exp), short, testEnv(short));
+    expect(r.events).toEqual([{ type: 'returned', petId: p12.id, reportId: exp.id, kind: 'explore' }]);
+    const life = r.coop.pets[p12.id]!.life;
+    expect(life.away).toBeUndefined();
+    expect(life.lastCareAt).toBe(short);
+    const report = r.coop.reports!.at(-1)!;
+    expect(report.endsAt).toBe(short);
+    expect(report.fearHit).toBe(true);
+    expect(encs(report)[i]!.result).toBe('scared');
+    expect(() => migrate(asSave(r.coop))).not.toThrow();
+  });
+
+  it('outcomes and text use the start-of-trip snapshot, even if the pet is renamed, grows or drifts mid-trip', () => {
+    for (const s of seeds(30)) {
+      const exp = planExpedition(input(p12, PEAKS, s));
+      const first = exp.startedAt + encs(exp)[0]!.closesAt;
+      const mid = settleReturns(coopWith(p12, exp), first, testEnv(first)).coop;
+      // The live pet changes after the first decision: new name, stats and traits.
+      const e = mid.pets[p12.id]!;
+      const changed: Pet = { ...e.pet, name: 'Rover', stats: flat(100), genes: { ...e.pet.genes, traits: [ENERGETIC, GREEDY] } };
+      const later = { ...mid, pets: { [p12.id]: { ...e, pet: changed } } };
+      const end = exp.endsAt + DAY;
+      const report = settleReturns(later, end, testEnv(end)).coop.reports!.at(-1)!;
+      const unchanged = settleReturns(coopWith(p12, exp), end, testEnv(end)).coop.reports!.at(-1)!;
+      expect({ ...report, petName: 'Pip' }).toEqual(unchanged);
+      expect(report.steps.some((st) => st.text.includes('Rover'))).toBe(false);
     }
-    expect(encs(expected)[i]!.result).toBe('scared');
   });
 
   it('a new trip settles with every encounter decided and its finish applied', () => {
@@ -359,7 +435,7 @@ describe('settleReturns', () => {
       const exp = planExpedition(input(p12, PEAKS, s));
       const { coop } = settleReturns(coopWith(p12, exp), exp.endsAt + DAY, testEnv(exp.endsAt + DAY));
       const report = coop.reports!.at(-1)!;
-      const expected = finishExpedition(decideDue(exp, p12, exp.endsAt + DAY), p12);
+      const expected = finishExpedition(decideDue(exp, exp.endsAt + DAY));
       expect(report).toEqual({ ...expected, petId: p12.id, petName: 'Pip', seen: false });
       expect(report.encounters!.every((x) => x.result !== undefined)).toBe(true);
       const total = Object.values(report.loot.foods).reduce((a, b) => a + b, 0);

@@ -353,7 +353,7 @@ describe('migrate validates every field', () => {
     const e = awayPet(s);
     const a = e.life.away;
     const planned = planExpedition({ id: a.id, placeId: a.placeId, pet: e.pet, startedAt: a.startedAt, seed: a.seed, canFindEgg: true, bond: 40 });
-    e.life.away = JSON.parse(JSON.stringify(decideEncounter(planned, 0, e.pet, { kind: 'stat', stat: planned.encounters![0]!.stat })));
+    e.life.away = JSON.parse(JSON.stringify(decideEncounter(planned, 0, { kind: 'stat', stat: planned.encounters![0]!.stat })));
     change(e.life.away);
     return s;
   };
@@ -376,6 +376,11 @@ describe('migrate validates every field', () => {
     ["encounter result 'maybe'", (x) => { x.encounters[0].result = 'maybe'; }],
     ["encounter chosen kind 'dance'", (x) => { x.encounters[0].chosen = { kind: 'dance' }; }],
     ['encounter treat dishId -1', (x) => { x.encounters[0].chosen = { kind: 'treat', dishId: -1 }; }],
+    ['encounter treat dishId 0', (x) => { x.encounters[0].chosen = { kind: 'treat', dishId: 0 }; }],
+    ['encounter statScore missing', (x) => { delete x.encounters[0].statScore; }],
+    ['petAtStart missing', (x) => { delete x.petAtStart; }],
+    ['petAtStart name empty', (x) => { x.petAtStart.name = ''; }],
+    ['petAtStart extraFood 1', (x) => { x.petAtStart.extraFood = 1; }],
     ['bondAtStart 101', (x) => { x.bondAtStart = 101; }],
   ];
   it.each(encounterCases)('Bond: a trip with %s is invalid', (_n, change) => {

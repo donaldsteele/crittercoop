@@ -95,7 +95,7 @@ function decideAllDue(coop: CoopState, now: number): CoopState {
   for (const entry of Object.values(coop.pets)) {
     const away = entry.life.away;
     if (!away?.encounters) continue;
-    const decided = resolved(() => decideDue(away, entry.pet, now));
+    const decided = resolved(() => decideDue(away, now));
     if (decided && decided !== away) next = withEntry(next, { pet: entry.pet, life: { ...entry.life, away: decided } });
   }
   return next;
@@ -117,7 +117,7 @@ export function settleReturns(coopIn: CoopState, now: number, _env: Env): { coop
   let next = coop;
   for (const start of due) {
     const stored = start.life.away;
-    const exp = stored.encounters ? (resolved(() => finishExpedition(stored, start.pet)) ?? stored) : stored;
+    const exp = stored.encounters ? (resolved(() => finishExpedition(stored)) ?? stored) : stored;
     const atEnd = advance(start, exp.endsAt);
     let life: PetLife = { ...without(atEnd.life, 'away'), lastCareAt: exp.endsAt };
     let eggSkipped = false;

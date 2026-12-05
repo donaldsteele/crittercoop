@@ -72,13 +72,14 @@ export type Choice = { kind: 'stat'; stat: StatKey } | { kind: 'treat'; dishId: 
 /**
  * One encounter of an interactive trip (v0.7.0), planned at the start and decided later. `encId` is the ENCOUNTERS key.
  * `options[0]` is the encounter's stat and `options[1]` another one (the UI shuffles them). `fear` means it is the pet's
- * fear and the pet isn't immune. `at` and `closesAt` are ms after startedAt, like ExpeditionStep.at: the window is
- * [at, closesAt). `result` is set once decided; `comforted` is reserved and never set (a comforted fear is decided
+ * fear and the pet isn't immune. `statScore` is the pet's stat plus trait bonus for `stat` when the trip started, so a
+ * pet that grows, drifts or trains meanwhile scores the same. `at` and `closesAt` are ms after startedAt, like
+ * ExpeditionStep.at: the window is [at, closesAt); a fear's window closes no later than its scared return. `result` is set once decided; `comforted` is reserved and never set (a comforted fear is decided
  * as an ordinary win or lose, with `chosen` saying it was comforted).
  */
 export interface PendingEncounter {
-  encId: string; stat: StatKey; roll: number; options: [StatKey, StatKey]; fear: boolean; at: number; closesAt: number;
-  chosen?: Choice; result?: 'win' | 'lose' | 'comforted' | 'scared';
+  encId: string; stat: StatKey; statScore: number; roll: number; options: [StatKey, StatKey]; fear: boolean;
+  at: number; closesAt: number; chosen?: Choice; result?: 'win' | 'lose' | 'comforted' | 'scared';
 }
 export interface Expedition {
   id: string; kind: ExpeditionKind; placeId: number; startedAt: number; endsAt: number; seed: number;
@@ -90,6 +91,12 @@ export interface Expedition {
   encounters?: PendingEncounter[];
   /** Interactive trips only: the pet's Bond value when the trip started. Encounters use it, never live Bond. */
   bondAtStart?: number;
+  /**
+   * Interactive trips only: what deciding needs from the pet, as it was when the trip started. `fear` is the fear key,
+   * `extraFood` whether a win brings two foods. Decisions read this, never the live pet, so deciding late equals
+   * deciding on time even across a rename, growth or drift.
+   */
+  petAtStart?: { name: string; fear: string; fearName: string; extraFood: boolean };
 }
 export interface ExpeditionReport extends Expedition {
   petId: PetId; petName: string; seen: boolean;

@@ -201,8 +201,7 @@ describe('returns', () => {
     const { coop: c0, env, petId } = setup();
     const { coop, exp: planned } = go(c0, env, petId, PEAKS);
     // The trip as it settles: every encounter decided with no choice, then its finish.
-    const pet = coop.pets[petId]!.pet;
-    const exp = finishExpedition(decideDue(planned, pet, planned.endsAt), pet);
+    const exp = finishExpedition(decideDue(planned, planned.endsAt));
     to(env, exp.endsAt + MIN);
     const { coop: after, events } = tick(coop, env);
     const life = lifeOf(after, petId);
@@ -230,7 +229,13 @@ describe('returns', () => {
     expect(settleReturns(coop, exp.startedAt + exp.encounters![0]!.closesAt - 1, env).coop).toBe(coop);
     const r = settleReturns(coop, exp.endsAt - 1, env);
     expect(r.events).toEqual([]);
-    expect(lifeOf(r.coop, petId).away).toEqual(decideDue(exp, coop.pets[petId]!.pet, exp.endsAt - 1));
+    expect(lifeOf(r.coop, petId).away).toEqual(decideDue(exp, exp.endsAt - 1));
+    // Only the trip changed: the rest of the coop and the pet's other life fields are as they were.
+    const { pets: _p, ...rest } = r.coop;
+    const { pets: _q, ...restBefore } = coop;
+    expect(rest).toEqual(restBefore);
+    expect(r.coop.pets[petId]!.pet).toBe(coop.pets[petId]!.pet);
+    expect({ ...lifeOf(r.coop, petId), away: undefined }).toEqual({ ...lifeOf(coop, petId), away: undefined });
     const done = settleReturns(coop, exp.endsAt, env);
     expect(typesOf(done.events)).toEqual(['returned']);
   });
@@ -258,7 +263,7 @@ describe('returns', () => {
     const back = tick(c, env);
     c = back.coop;
     // Encounters closed by 10 min were decided then; endsAt is unchanged.
-    expect(lifeOf(c, petId).away).toEqual(decideDue(exp, coop.pets[petId]!.pet, T + 10 * MIN));
+    expect(lifeOf(c, petId).away).toEqual(decideDue(exp, T + 10 * MIN));
     expect(lifeOf(c, petId).away!.endsAt).toBe(exp.endsAt);
     expect(c.reports ?? []).toEqual([]);
     expect(back.events).toEqual([]);

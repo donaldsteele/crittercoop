@@ -13,6 +13,7 @@ import m2Json from '../../tests/fixtures/save.m2.json';
 import m3Json from '../../tests/fixtures/save.m3.json';
 import m4Json from '../../tests/fixtures/save.m4.json';
 import m5Json from '../../tests/fixtures/save.m5.json';
+import m7Json from '../../tests/fixtures/save.m7.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -31,6 +32,14 @@ describe('backup', () => {
     const [id, entry] = Object.entries(m5.coop.pets)[0]!;
     const ate: CoopState = { ...m5.coop, pets: { ...m5.coop.pets, [id]: { ...entry, life: { ...entry.life, treats: { day: 3, count: 1 } } } } };
     expect(backupSchema(ate)).toBe(2);
+  });
+
+  it('a bond above 0 makes a backup schema 2', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    const [id, entry] = Object.entries(m4.coop.pets)[0]!;
+    const withBond = (value: number): CoopState => ({ ...m4.coop, pets: { ...m4.coop.pets, [id]: { ...entry, life: { ...entry.life, bond: { value, day: 3, gained: 0 } } } } });
+    expect(backupSchema(withBond(1))).toBe(2);
+    expect(backupSchema(withBond(0))).toBe(1);
   });
 
   it('parseBackup rejects bad input', () => {
@@ -163,6 +172,13 @@ describe('backup schema 2', () => {
     expect(BACKUP_SCHEMA_MAX).toBe(2);
     expect(JSON.parse(exportBackup(load(m4Json))).schema).toBe(1);
     expect(JSON.parse(exportBackup(load(m5Json))).schema).toBe(2);
+  });
+
+  it('the M7 save (v0.7.0) backs up as schema 2 and restores unchanged', () => {
+    const m7 = load(m7Json);
+    expect(readableByV010(m7.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m7)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m7))).toEqual({ ok: true, save: { ...m7, coop: { ...m7.coop, recipes: {} } } });
   });
 
   it('parseBackup reads schema 2 as schema 1', () => {

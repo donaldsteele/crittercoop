@@ -365,6 +365,54 @@ describe('feedPet and carePet', () => {
   });
 });
 
+describe('bond from care', () => {
+  const bondOf = (c: CoopState, id: string): number => c.pets[id]!.life.bond?.value ?? 0;
+  it('a feed adds 1 Bond and a refused feed adds none', () => {
+    const { coop, env, petId } = hatchedCoop(21);
+    env.advance(10 * 3_600_000);
+    const r = feedPet(coop, petId, BASIC_FOOD_ID, env);
+    if (!r.ok) throw new Error(r.error);
+    expect(bondOf(r.coop, petId)).toBe(1);
+    const fresh = hatchedCoop(25);
+    const full = feedPet(fresh.coop, fresh.petId, BASIC_FOOD_ID, fresh.env);
+    if (!full.ok) throw new Error(full.error);
+    expect(full.reaction).toBe('full');
+    expect(bondOf(full.coop, fresh.petId)).toBe(0);
+  });
+  it('a pat that moves Fun adds 1, a pat in cooldown adds none, and a ball adds 1', () => {
+    const { coop, env, petId } = hatchedCoop(22);
+    env.advance(3_600_000);
+    const p = carePet(coop, petId, 'pat', env);
+    if (!p.ok) throw new Error(p.error);
+    expect(bondOf(p.coop, petId)).toBe(1);
+    const p2 = carePet(p.coop, petId, 'pat', env);
+    if (!p2.ok) throw new Error(p2.error);
+    expect(bondOf(p2.coop, petId)).toBe(1);
+    const b = carePet(p2.coop, petId, 'ball', env);
+    if (!b.ok) throw new Error(b.error);
+    expect(bondOf(b.coop, petId)).toBe(b.reaction === 'happy' ? 2 : 1);
+  });
+  it('resting adds no Bond', () => {
+    const { coop, env, petId } = hatchedCoop(23);
+    env.advance(3_600_000);
+    const r = carePet(coop, petId, 'rest', env);
+    if (!r.ok) throw new Error(r.error);
+    expect(bondOf(r.coop, petId)).toBe(0);
+  });
+  it('bondStepUp appears only when a step is crossed', () => {
+    const { coop, env, petId } = hatchedCoop(24);
+    env.advance(10 * 3_600_000);
+    const e = coop.pets[petId]!;
+    const near = { ...coop, pets: { ...coop.pets, [petId]: { ...e, life: { ...e.life, bond: { value: 24, day: 0, gained: 0 } } } } };
+    const r = feedPet(near, petId, BASIC_FOOD_ID, env);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.bondStepUp).toBe('close');
+    const plain = feedPet(coop, petId, BASIC_FOOD_ID, env);
+    if (!plain.ok) throw new Error(plain.error);
+    expect('bondStepUp' in plain).toBe(false);
+  });
+});
+
 describe('makeShare', () => {
   it('makeShare codes decode back', () => {
     const { coop, env, petId } = hatchedCoop(15, 'Sharer');

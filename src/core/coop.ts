@@ -7,6 +7,7 @@ import { rollChild, shortIdOf } from './generate';
 import { hash32, hexToBytes } from './hash';
 import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName } from './names';
 import { dayIndex } from './day';
+import { addBond } from './bond';
 import { checkRunaways, settleReturns } from './expeditionOps';
 import { settleDrift } from './drift';
 import { growUp } from './growth';
@@ -15,7 +16,7 @@ import { encodeShareCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
 import { trainCharm } from './training';
 import type {
-  CoopState, Egg, EggId, ExpeditionKind, Needs, OpResult, ParentRef, Pet, PetEntry, PetId, Place, RegistryEntry,
+  BondStep, CoopState, Egg, EggId, ExpeditionKind, Needs, OpResult, ParentRef, Pet, PetEntry, PetId, Place, RegistryEntry,
 } from './types';
 
 export type CoopEvent =
@@ -242,34 +243,45 @@ export function carable(coop: CoopState, petId: PetId): PetEntry | string {
   return busyReason(entry) ?? entry;
 }
 
-export function feedPet(coop: CoopState, petId: PetId, foodId: number, env: Env): OpResult<{ reaction: Reaction }> {
+/** Ordinary care gives bondCare Bond; `stepUp` is set only when a named step was crossed. */
+function withBond(entry: PetEntry, now: number): { entry: PetEntry; bondStepUp?: BondStep } {
+  const b = addBond(entry, TUNING.bondCare, now);
+  return b.stepUp ? { entry: b.entry, bondStepUp: b.stepUp } : { entry: b.entry };
+}
+
+export function feedPet(
+  coop: CoopState, petId: PetId, foodId: number, env: Env,
+): OpResult<{ reaction: Reaction; bondStepUp?: BondStep }> {
   const entry = carable(coop, petId);
   if (typeof entry === 'string') return fail(entry);
   const basic = FOODS.find((f) => f.id === foodId)?.basic === true;
   const have = coop.inventory[foodId] ?? 0;
   if (!basic && have <= 0) return fail('no-food');
   const r = feed(entry, foodId, env.now());
-  let next = withEntry(coop, r.entry);
+  const bond = r.changed ? withBond(r.entry, env.now()) : { entry: r.entry };
+  let next = withEntry(coop, bond.entry);
   if (!basic && (r.reaction === 'love' || r.reaction === 'yum')) {
     next = { ...next, inventory: { ...next.inventory, [foodId]: have - 1 } };
   }
-  return { ok: true, coop: next, reaction: r.reaction };
+  return { ok: true, coop: next, reaction: r.reaction, ...('bondStepUp' in bond ? { bondStepUp: bond.bondStepUp } : {}) };
 }
 
 export function carePet(
   coop: CoopState, petId: PetId, action: 'pat' | 'ball' | 'rest', env: Env,
-): OpResult<{ reaction: Reaction }> {
+): OpResult<{ reaction: Reaction; bondStepUp?: BondStep }> {
   const entry = carable(coop, petId);
   if (typeof entry === 'string') return fail(entry);
   const now = env.now();
   if (action === 'pat') {
     // A pat off cooldown trains Charm, even when Fun was already full.
     const r = pat(entry, now);
-    const next = r.counted ? trainCharm(r.entry, now).entry : r.entry;
-    return { ok: true, coop: withEntry(coop, next), reaction: r.reaction };
+    const trained = r.counted ? trainCharm(r.entry, now).entry : r.entry;
+    const bond = r.changed ? withBond(trained, now) : { entry: trained };
+    return { ok: true, coop: withEntry(coop, bond.entry), reaction: r.reaction, ...('bondStepUp' in bond ? { bondStepUp: bond.bondStepUp } : {}) };
   }
   const r: CareResult = action === 'ball' ? playBall(entry, now) : toggleRest(entry, now);
-  return { ok: true, coop: withEntry(coop, r.entry), reaction: r.reaction };
+  const bond = action === 'ball' && r.changed ? withBond(r.entry, now) : { entry: r.entry };
+  return { ok: true, coop: withEntry(coop, bond.entry), reaction: r.reaction, ...('bondStepUp' in bond ? { bondStepUp: bond.bondStepUp } : {}) };
 }
 
 export function renamePet(coop: CoopState, petId: PetId, name: string): OpResult {

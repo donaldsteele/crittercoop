@@ -38,7 +38,11 @@ export interface PetLife {
   league?: LeagueProgress;
   /** Treats this pet ate on one UTC day (M6); absent until the first. */
   treats?: { day: number; count: number };
+  /** Bond with the keeper (v0.7.0): 0-100, with how much of today's cap (`day`) is used; absent until first gained. */
+  bond?: { value: number; day: number; gained: number; tucked?: boolean; visits?: number };
 }
+/** Named steps of a Bond value. */
+export type BondStep = 'friendly' | 'close' | 'trusted' | 'best';
 /** Care history for trait drift (M4). Present only for Adults. Coop-time fields are pet.coopAgeMs values. */
 export interface DriftRecord {
   /** coopAgeMs where the current Coop day began. */
@@ -63,9 +67,38 @@ export type StepKind = 'encounter' | 'aside' | 'fear' | 'find' | 'home' | 'searc
 /** `at` = ms after startedAt, 0 < at <= endsAt - startedAt. */
 export interface ExpeditionStep { at: number; kind: StepKind; text: string }
 export interface Loot { foods: Record<number, number>; eggSpeciesId?: number; trinketId?: number }
+/** What the player did at an encounter (v0.7.0). `dishId` is the Kitchen dish tossed as a treat. */
+export type Choice = { kind: 'stat'; stat: StatKey } | { kind: 'treat'; dishId: number } | { kind: 'comfort' };
+/**
+ * One encounter of an interactive trip (v0.7.0), planned at the start and decided later. `encId` is the ENCOUNTERS key.
+ * `options[0]` is the encounter's stat and `options[1]` another one (the UI shuffles them). `fear` means it is the pet's
+ * fear and the pet isn't immune. `statScore` is the pet's stat plus trait bonus for `stat` when the trip started, so a
+ * pet that grows, drifts or trains meanwhile scores the same. `at` and `closesAt` are ms after startedAt, like
+ * ExpeditionStep.at: the window is [at, closesAt); a fear's window closes no later than its scared return. `result` is set once decided; `comforted` is reserved and never set (a comforted fear is decided
+ * as an ordinary win or lose, with `chosen` saying it was comforted).
+ */
+export interface PendingEncounter {
+  encId: string; stat: StatKey; statScore: number; roll: number; options: [StatKey, StatKey]; fear: boolean;
+  at: number; closesAt: number; chosen?: Choice; result?: 'win' | 'lose' | 'comforted' | 'scared';
+}
 export interface Expedition {
   id: string; kind: ExpeditionKind; placeId: number; startedAt: number; endsAt: number; seed: number;
   steps: ExpeditionStep[]; loot: Loot; fearHit: boolean;
+  /**
+   * Interactive trips (v0.7.0) only; absent on trips planned by v0.6.0 and on searches. After a scare the encounters
+   * after it are removed, since they never happen.
+   */
+  encounters?: PendingEncounter[];
+  /** Interactive trips only: the pet's Bond value when the trip started. Encounters use it, never live Bond. */
+  bondAtStart?: number;
+  /** Interactive trips only: the place's difficulty when the trip started. Encounters use it, never live TUNING. */
+  difficultyAtStart?: number;
+  /**
+   * Interactive trips only: what deciding needs from the pet, as it was when the trip started. `fear` is the fear key,
+   * `extraFood` whether a win brings two foods. Decisions read this, never the live pet, so deciding late equals
+   * deciding on time even across a rename, growth or drift.
+   */
+  petAtStart?: { name: string; fear: string; fearName: string; extraFood: boolean };
 }
 export interface ExpeditionReport extends Expedition {
   petId: PetId; petName: string; seen: boolean;

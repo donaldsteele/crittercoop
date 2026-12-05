@@ -1,19 +1,22 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
-// Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, and the *.m2.json to *.m6.json
-// files since v0.2.0. writeFrozen only ever creates a file; it never rewrites one, and it logs `frozen, not
-// rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
+// Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
+// since v0.2.0, and save.m7.json since v0.7.0. writeFrozen only ever creates a file; it never rewrites one, and it
+// logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DRIFT_TRAITS, FEARS, TRAITS, TUNING, getSpecies } from '../src/data';
 import { rollPet } from '../src/core/generate';
-import { adopt, feedPet, movePet, newCoop, refOf, tick, withEntry } from '../src/core/coop';
+import { adopt, carePet, feedPet, movePet, newCoop, refOf, tick, withEntry } from '../src/core/coop';
+import { meadowVisit, tuckIn } from '../src/core/bondOps';
+import { finishCook, finishGather, missingFor } from '../src/core/kitchen';
+import { openEncounter } from '../src/core/expeditionPlan';
 import { combinePets } from '../src/core/combine';
 import { finishGame } from '../src/core/playOps';
 import { trainCharm } from '../src/core/training';
-import { markReportSeen, startExpedition, startSearch } from '../src/core/expeditionOps';
+import { chooseEncounter, markReportSeen, startExpedition, startSearch } from '../src/core/expeditionOps';
 import { testEnv } from '../src/core/env';
 import { driftSlot } from '../src/core/drift';
 import { createRng } from '../src/core/rng';
@@ -23,7 +26,7 @@ import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from 
 import type { Plan, SharePayload, SparPayload } from '../src/core/sharecode';
 import { simulateSpar } from '../src/core/spar';
 import type { SparResult } from '../src/core/spar';
-import type { CoopState, Egg, OpResult, Origin, Pet, Rival } from '../src/core/types';
+import type { CoopState, Egg, Expedition, OpResult, Origin, Pet, Rival } from '../src/core/types';
 
 // ---- shared helpers -------------------------------------------------------------------------
 
@@ -866,6 +869,98 @@ function backupsMoreM6(): (BackupFixture & { parses: boolean })[] {
   return rows;
 }
 
+// ---- save file M7 (v0.7.0 Bond) -------------------------------------------------------------
+
+const DAY_MS = 86_400_000;
+const SHORE = 4; // Sunken Shore: three encounters, 45 minutes
+
+/**
+ * One attempt at the M7 save from env seed `seed`, with real ops only; null when this seed's trip doesn't have the
+ * shape the fixture needs (no fear at the first two encounters, and a third one to leave open).
+ * - Days 1 to 4: Rowan (fox) rests in the Meadow and gets all three visits each day: Bond 24.
+ * - Day 5: a Berry Patch round and a Stir make Berry Tarts; Rowan gets a pat (Bond 26, Close, so the trip has a
+ *   Bond line) and comes home, Hush (owl) is put to bed and tucked in, and Rowan sets off for Sunken Shore.
+ *   Encounter 0 is answered with its stat, encounter 1 with a Berry Tart, and the save is taken 1 s into
+ *   encounter 2's window, which is still open.
+ */
+function tryM7(seed: number): SaveFile | null {
+  const env = testEnv(FIXED_NOW, seed);
+  const created = newCoop('Willow barn', env);
+  if (!created.ok) throw new Error(created.error);
+  let coop: CoopState = created.coop;
+  const must = <T>(r: OpResult<T>, what: string): OpResult<T> & { ok: true } => {
+    if (!r.ok) throw new Error(`M7 save fixture: ${what}: ${r.error}`);
+    return r;
+  };
+  const at = (t: number): void => {
+    if (t < env.now()) throw new Error('M7 save fixture: time runs backwards');
+    env.advance(t - env.now());
+    coop = tick(coop, env).coop;
+  };
+  const move = (id: string, place: 'coop' | 'meadow'): void => { coop = must(movePet(coop, id, place, env), `moving ${id}`).coop; };
+
+  at(FIXED_NOW + TUNING.hatchMs);
+  const starter = Object.keys(coop.pets)[0]!;
+  const rowan = m5Adult('7f0c7f0c0001', 1, 7101, 'Rowan');
+  const hush = m5Adult('7ea17ea10002', 2, 7202, 'Hush');
+  for (const p of [rowan, hush]) coop = must(adopt(coop, { kind: 'copy', pet: p, ...LAB }, env), `adopting ${p.name}`).coop;
+  // Everyone waits in the Meadow, where time stands still, so nobody runs away over the days.
+  for (const id of [starter, rowan.id, hush.id]) move(id, 'meadow');
+  for (let day = 1; day <= 4; day++) {
+    at(FIXED_NOW + day * DAY_MS);
+    for (const action of ['pat', 'brush', 'ball'] as const) coop = must(meadowVisit(coop, rowan.id, action, env), `visit ${action}`).coop;
+  }
+
+  const dayFive = FIXED_NOW + 5 * DAY_MS;
+  at(dayFive);
+  const gathered = must(finishGather(coop, { sessionId: 'm7-gather', game: 'berry-patch', score: 12 }, 7001), 'gathering');
+  coop = gathered.coop;
+  if (Object.keys(missingFor(coop, 1)).length > 0) return null;
+  coop = must(finishCook(coop, 1, { sessionId: 'm7-stir', game: 'stir', score: 31 }), 'cooking').coop;
+  coop = must(meadowVisit(coop, rowan.id, 'pat', env), 'visit pat').coop;
+  move(rowan.id, 'coop');
+  move(hush.id, 'coop');
+  coop = must(carePet(coop, hush.id, 'rest', env), 'putting Hush to bed').coop;
+  coop = must(tuckIn(coop, hush.id, env), 'tucking Hush in').coop;
+  coop = must(startExpedition(coop, rowan.id, SHORE, env), 'setting off').coop;
+
+  const trip = (): Expedition => coop.pets[rowan.id]!.life.away!;
+  const plan = trip();
+  const encs = plan.encounters!;
+  if (encs.length < 3 || encs[0]!.fear || encs[1]!.fear) return null;
+  at(plan.startedAt + encs[0]!.at + 1000);
+  coop = must(chooseEncounter(coop, rowan.id, 0, { kind: 'stat', stat: encs[0]!.stat }, env), 'choosing a stat').coop;
+  at(plan.startedAt + encs[1]!.at + 1000);
+  coop = must(chooseEncounter(coop, rowan.id, 1, { kind: 'treat', dishId: 1 }, env), 'tossing a treat').coop;
+  const savedAt = plan.startedAt + encs[2]!.at + 1000;
+  at(savedAt);
+
+  // Checked like saveM5: the state the M7 tests rely on.
+  const now = trip().encounters!;
+  if (now[0]!.chosen?.kind !== 'stat' || now[1]!.chosen?.kind !== 'treat' || now[2]!.result !== undefined) {
+    throw new Error('M7 save fixture: the encounters are not stat, treat, open');
+  }
+  if (openEncounter(trip(), savedAt) !== 2) throw new Error('M7 save fixture: encounter 2 is not open at the save');
+  if (trip().difficultyAtStart === undefined) throw new Error('M7 save fixture: no difficulty snapshot');
+  if ((trip().bondAtStart ?? 0) < 25) throw new Error('M7 save fixture: Rowan set off below Close');
+  const rowanBond = coop.pets[rowan.id]!.life.bond;
+  if (!rowanBond || rowanBond.value <= 26 || rowanBond.visits !== 1) throw new Error(`M7 save fixture: Rowan's Bond ${JSON.stringify(rowanBond)}`);
+  const hushLife = coop.pets[hush.id]!.life;
+  if (!hushLife.sleeping || hushLife.bond?.tucked !== true) throw new Error('M7 save fixture: Hush is not tucked in');
+  if (!Object.values(coop.treats ?? {}).some((n) => n > 0)) throw new Error('M7 save fixture: no treats left on hand');
+  if (Object.values(coop.pets).some((e) => e.life.ranAwayAt !== undefined)) throw new Error('M7 save fixture: a pet ran away');
+  return { schema: 1, revision: 40, savedAt, coop };
+}
+
+/** The M7 save: the first env seed from 7001 whose trip has the shape `tryM7` needs. */
+function saveM7(): SaveFile {
+  for (let seed = 7001; seed < 7201; seed++) {
+    const save = tryM7(seed);
+    if (save) return save;
+  }
+  throw new Error('M7 save fixture: no seed in range gives the trip it needs');
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 // Every file is frozen: it is only ever created, never rewritten.
@@ -884,3 +979,4 @@ writeFrozen('tests/fixtures/spar.m5.json', sparM5());
 writeFrozen('tests/fixtures/save.m5.json', saveM5());
 writeFrozen('tests/fixtures/backups.m6.json', backupsM6());
 writeFrozen('tests/fixtures/backups-more.m6.json', backupsMoreM6());
+writeFrozen('tests/fixtures/save.m7.json', saveM7());

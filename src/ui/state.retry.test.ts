@@ -116,8 +116,10 @@ describe('runOp stale retries', () => {
     for (const c of [after.save.coop, coop.value!]) {
       expect(c.reports).toHaveLength(1);
       expect(c.pets[petId]!.life.away).toBeUndefined();
-      expect(Object.keys(exp.loot.foods).length).toBeGreaterThan(0);
-      for (const [id, n] of Object.entries(exp.loot.foods)) {
+      // Encounters are decided as the trip goes, so the loot is the settled report's.
+      const { loot } = c.reports![0]!;
+      expect(Object.keys(loot.foods).length).toBeGreaterThan(0);
+      for (const [id, n] of Object.entries(loot.foods)) {
         expect(c.inventory[Number(id)]).toBe((hatched.inventory[Number(id)] ?? 0) + n);
       }
     }

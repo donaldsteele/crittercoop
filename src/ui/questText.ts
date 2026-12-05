@@ -1,6 +1,9 @@
 import type { ExploreRefusal } from '../core/expeditionOps';
+import { hash32 } from '../core/hash';
+import { createRng } from '../core/rng';
 import type { Loot } from '../core/types';
 import { FOODS, TRINKETS, getPlace } from '../data';
+import type { StatKey } from '../data';
 import { tiredHint } from './kitchenText';
 
 // Copy for expeditions: refusals, trip lengths and loot.
@@ -14,6 +17,14 @@ export function exploreRefusalText(name: string, reason: ExploreRefusal | string
   if (reason === 'ran-away') return `${name} ran away`;
   if (reason === 'no-pet') return "That pet isn't here.";
   return `${name} can't set off right now. Try again later.`;
+}
+
+/** Why an encounter choice didn't go through. */
+export function choiceErrorText(name: string, error: string): string {
+  if (error === 'no-treat') return 'No treats left.';
+  if (error === 'no-pet') return exploreRefusalText(name, error);
+  // 'closed', 'bad-choice', 'not-away': the encounter was decided, or the trip ended, before the choice landed.
+  return 'That moment has passed.';
 }
 
 /** A trip length: '15 min', '1 h 30 min', '3 h'. */
@@ -54,4 +65,33 @@ export function lootText(loot: Loot): string {
 
 export function placeName(id: number): string {
   return getPlace(id)?.name ?? 'somewhere';
+}
+
+/** The button label for each stat choice at an encounter. */
+export const CHOICE_LABELS: Record<StatKey, string> = {
+  speed: 'Dash for it', brawn: 'Put your back into it', wits: 'Think it through', charm: 'Cheer them on',
+};
+
+export const comfortLabel = (name: string): string => `Comfort ${name}`;
+
+/** '{name} decides in 4 min…' for the time left on an open encounter, rounded up; under a minute reads gently. */
+export function decidesInText(name: string, ms: number): string {
+  const minutes = Math.ceil(ms / 60_000);
+  return ms < 60_000 ? `${name} decides in less than a minute…` : `${name} decides in ${minutes} min…`;
+}
+
+export type ChoiceSlot = 'stat0' | 'stat1' | 'treat';
+
+/**
+ * The order the two stat buttons and Toss a treat appear in at encounter `index` of a trip: shuffled from the trip
+ * seed so the right answer isn't always first, and the same every time it is drawn. Display only, never stored.
+ */
+export function choiceOrder(seed: number, index: number): ChoiceSlot[] {
+  const rng = createRng(hash32('choices', seed, index));
+  const slots: ChoiceSlot[] = ['stat0', 'stat1', 'treat'];
+  for (let i = slots.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1);
+    [slots[i], slots[j]] = [slots[j]!, slots[i]!];
+  }
+  return slots;
 }

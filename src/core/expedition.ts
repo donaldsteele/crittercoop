@@ -10,29 +10,29 @@ import type { Expedition, ExpeditionStep, Pet, StepKind } from './types';
 
 export interface ExpeditionInput { id: string; placeId: number; pet: Pet; startedAt: number; seed: number; canFindEgg: boolean }
 
-interface RawStep { kind: StepKind; text: string }
+export interface RawStep { kind: StepKind; text: string }
 
 // Lookups go by id, never by index (ids start at 1, foods at 0), and a missing id is a bug, so they throw.
-function need<T>(found: T | undefined, what: string, id: number | string): T {
+export function need<T>(found: T | undefined, what: string, id: number | string): T {
   if (found === undefined) throw new Error(`unknown ${what} ${id}`);
   return found;
 }
-const placeOrThrow = (id: number) => need(PLACES.find((p) => p.id === id), 'place', id);
-const foodName = (id: number): string => need(FOODS.find((f) => f.id === id), 'food', id).name;
-const traitOf = (id: number) => need(TRAITS.find((t) => t.id === id), 'trait', id);
-const fearOf = (pet: Pet) => need(FEARS.find((f) => f.id === pet.genes.fear), 'fear', pet.genes.fear);
-const trinketName = (id: number): string => need(TRINKETS.find((t) => t.id === id), 'trinket', id).name;
-const speciesName = (id: number): string => need(getSpecies(id), 'species', id).name;
+export const placeOrThrow = (id: number) => need(PLACES.find((p) => p.id === id), 'place', id);
+export const foodName = (id: number): string => need(FOODS.find((f) => f.id === id), 'food', id).name;
+export const traitOf = (id: number) => need(TRAITS.find((t) => t.id === id), 'trait', id);
+export const fearOf = (pet: Pet) => need(FEARS.find((f) => f.id === pet.genes.fear), 'fear', pet.genes.fear);
+export const trinketName = (id: number): string => need(TRINKETS.find((t) => t.id === id), 'trinket', id).name;
+export const speciesName = (id: number): string => need(getSpecies(id), 'species', id).name;
 
 /** Spreads the non-home steps evenly across the trip and ends with `home` at exactly `duration`. */
-function schedule(raw: readonly RawStep[], home: RawStep, duration: number): ExpeditionStep[] {
+export function schedule(raw: readonly RawStep[], home: RawStep, duration: number): ExpeditionStep[] {
   const k = raw.length;
   const steps = raw.map((s, i): ExpeditionStep => ({ at: Math.round((duration * (i + 1)) / (k + 1)), ...s }));
   steps.push({ at: duration, ...home });
   return steps;
 }
 
-function mergeEffects(pet: Pet): { effects: ExpTraitEffect[]; bonus: (stat: StatKey) => number } {
+export function mergeEffects(pet: Pet): { effects: ExpTraitEffect[]; bonus: (stat: StatKey) => number } {
   const effects = pet.genes.traits.flatMap((id) => {
     const e = EXP_TRAIT_EFFECTS[traitOf(id).key];
     return e ? [e] : [];
@@ -145,9 +145,11 @@ export function runawayNote(pet: Pet, ranAwayAt: number): { text: string; placeI
   return { text: voice(pet, filled, rng), placeId };
 }
 
+/** Steps reached by `now`, never past the trip's end, which a scare can bring forward (v0.7.0). */
 export function revealedSteps(exp: Expedition, now: number): ExpeditionStep[] {
   if (now < exp.startedAt) return [];
-  return exp.steps.filter((s) => s.at <= now - exp.startedAt);
+  const upTo = Math.min(now, exp.endsAt) - exp.startedAt;
+  return exp.steps.filter((s) => s.at <= upTo);
 }
 
 export function timeLeft(exp: Expedition, now: number): number {

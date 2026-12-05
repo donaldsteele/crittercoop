@@ -145,8 +145,26 @@ describe('StirGame', () => {
     expect(onScore.mock.calls.at(-1)![1]).toBe(DURATION / 1000 - 2);
   });
 
-  it('reduced motion adds the still class', () => {
+  it('reduced motion holds the ring still but shows a filled "now" state in the window', () => {
     setup({ reducedMotion: true });
-    expect(screen.getByTestId('stir-stage').className).toContain('still');
+    advance(16);
+    const ring = (): HTMLElement => screen.getByTestId('stir-ring');
+    expect(ring().style.transform).toBe('');
+    expect(ring().getAttribute('data-now')).toBe('false');
+    to(STROKES[0]!.at - 300);
+    expect(ring().style.transform).toBe('');
+    expect(ring().getAttribute('data-now')).toBe('false');
+    to(STROKES[0]!.at - 50);
+    expect(ring().style.transform).toBe('');
+    expect(ring().getAttribute('data-now')).toBe('true');
+  });
+
+  it('with motion the ring scales and also shows "now" in the window', () => {
+    setup();
+    to(STROKES[0]!.at - 300);
+    expect(screen.getByTestId('stir-ring').style.transform).toMatch(/^scale\(/);
+    expect(screen.getByTestId('stir-ring').getAttribute('data-now')).toBe('false');
+    to(STROKES[0]!.at - 50);
+    expect(screen.getByTestId('stir-ring').getAttribute('data-now')).toBe('true');
   });
 });

@@ -2,13 +2,16 @@ import { useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { ARROW_NAMES, currentStroke, newStir, ringAt, stepStir, stirInput } from '../../core/games/stir';
 import type { Arrow, StirState } from '../../core/games/stir';
-import { KITCHEN_TUNING } from '../../data';
+import { kitchenTier } from '../../core/kitchen';
+import { KITCHEN_TUNING, STIR_RULES as R } from '../../data';
 import { GAME_SPRITES } from '../../render/gameArt';
 import type { KitchenViewProps } from './KitchenShell';
 import { arrowOfKey } from './keys';
 import { useGameKeys, useGameLoop } from './useGameLoop';
 
-const { durationMs: DURATION, tiers: TIERS } = KITCHEN_TUNING.stir;
+const DURATION = KITCHEN_TUNING.stir.durationMs;
+/** The ring's closing-in below which a press is in the good window (reduced motion shows this as a filled ring). */
+const NOW = R.goodMs / R.ringMs;
 const secondsLeft = (s: StirState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 const cellOf = (name: 'stirPot' | 'stirArrow'): string => String(GAME_SPRITES.indexOf(name));
 /** The arrow sprite points up; this turns it to each arrow. */
@@ -79,7 +82,7 @@ export function StirGame({ seed, running, reducedMotion, onScore, onEnd }: Kitch
     show(next);
     if (next.done && !ended.current) {
       ended.current = true;
-      say(next.score >= TIERS[1] ? 'Great stirring' : next.score >= TIERS[0] ? 'Good stirring' : 'Stirring done');
+      say(['Stirring done', 'Good stirring', 'Great stirring'][kitchenTier('stir', next.score)]!);
       props.current.onEnd(next.score);
     }
   }, running);
@@ -93,7 +96,13 @@ export function StirGame({ seed, running, reducedMotion, onScore, onEnd }: Kitch
         <span class="game-card-face stir-pot" style={{ '--cell': cellOf('stirPot') }} />
         {look.arrow !== null && (
           <span class="stir-cue" data-testid="stir-cue" data-arrow={look.arrow}>
-            <span class="stir-ring" data-testid="stir-ring" style={{ transform: `scale(${(1 + look.ring * 1.2).toFixed(3)})`, opacity: look.ring > 0 ? 1 : 0.5 }} />
+            <span
+              class={`stir-ring${look.ring <= NOW ? ' now' : ''}`}
+              data-testid="stir-ring"
+              data-now={look.ring <= NOW ? 'true' : 'false'}
+              // Under reduced motion the ring holds still; the filled "now" state is the cue.
+              style={reducedMotion ? {} : { transform: `scale(${(1 + look.ring * 1.2).toFixed(3)})` }}
+            />
             <span class="game-card-face stir-arrow" style={{ '--cell': cellOf('stirArrow'), transform: `rotate(${TURN[look.arrow]}deg)` }} />
           </span>
         )}

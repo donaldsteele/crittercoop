@@ -31,6 +31,15 @@ function masher(seed: number, perSecond: number): StirState {
   }
   return s;
 }
+/** Presses one arrow `perSecond` times a second. */
+function spammer(seed: number, arrow: Arrow, perSecond: number): StirState {
+  let s = newStir(seed);
+  for (let k = 0; !s.done; k++) {
+    s = runTo(s, ((k + 1) * 1000) / perSecond);
+    s = stirInput(s, arrow);
+  }
+  return s;
+}
 /** Great on even strokes, good on odd, one in six missed outright (too late). */
 const average = (i: number): number => (i % 6 === 5 ? 400 : i % 2 ? 140 : 30);
 
@@ -133,6 +142,13 @@ describe('tiers', () => {
   it('mashing every arrow in rotation at 3-15 presses a second stays below tier 1 by 2 or more', () => {
     for (const rate of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
       for (const seed of SEEDS) expect(masher(seed, rate).score, `${rate}/s seed ${seed}`).toBeLessThanOrEqual(TIERS[0] - 2);
+    }
+  });
+  it('spamming a single arrow at 3-15 presses a second stays below tier 1 by 2 or more', () => {
+    for (const arrow of [0, 1, 2, 3] as const) {
+      for (const rate of [3, 6, 9, 12, 15]) {
+        for (const seed of SEEDS) expect(spammer(seed, arrow, rate).score, `${arrow} ${rate}/s seed ${seed}`).toBeLessThanOrEqual(TIERS[0] - 2);
+      }
     }
   });
 });

@@ -1,6 +1,5 @@
-import type { TrickKey } from '../core/bond';
-
 import { bondStep } from '../core/bond';
+import type { TrickKey } from '../core/bond';
 import type { BondStep } from '../core/types';
 
 /** The steps from lowest to highest. */
@@ -24,10 +23,11 @@ export const bondStepUpText = (name: string, step: BondStep): string => {
 /** The line that says a trick played, the only feedback when motion is reduced. */
 export const trickLine = (name: string, trick: TrickKey): string => `${name} does a ${trick}!`;
 
+const UNLOCK_AT: Partial<Record<BondStep, string>> = { close: 'At Close:', trusted: 'At Trusted:', best: 'At Best:' };
+
 /** The visible prefix of an unlock: "Unlocked:" once reached, else "At Close:", "At Trusted:", "At Best:". */
 export const unlockLabel = (step: BondStep, value: number): string =>
-  BOND_STEP_ORDER.indexOf(bondStep(value)) >= BOND_STEP_ORDER.indexOf(step) ? 'Unlocked:' : `At ${step === 'best' ? 'Best' : BOND_STEP_NAMES[step]}:`;
-
+  BOND_STEP_ORDER.indexOf(bondStep(value)) >= BOND_STEP_ORDER.indexOf(step) ? 'Unlocked:' : (UNLOCK_AT[step] ?? '');
 
 export const giftFoundText = (name: string): string => `${name} found you a gift!`;
 export const GIFT_FAILED_TEXT = "That didn't work. Try again.";

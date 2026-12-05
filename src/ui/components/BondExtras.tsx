@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { giftReady, collectGift } from '../../core/bondOps';
-import { tricksKnown } from '../../core/bond';
 import type { TrickKey } from '../../core/bond';
 import type { PetEntry } from '../../core/types';
 import { FOODS } from '../../data';
@@ -10,6 +9,7 @@ import { now, runOp } from '../state';
 import { PixelButton } from './PixelButton';
 
 const TRICK_MS = 1200;
+const GIFT_MSG_MS = 5000;
 
 /** Trick state for the sprite wrapper: the class to put on it, the animationend handler, and the press handler. */
 export function useTricks(name: string, known: TrickKey[]) {
@@ -22,6 +22,7 @@ export function useTricks(name: string, known: TrickKey[]) {
     clearTimeout(timer.current);
     busy.current = false;
     setPlaying(null);
+    setLine('');
   };
   useEffect(() => () => clearTimeout(timer.current), []);
   const play = (): void => {
@@ -56,16 +57,23 @@ export function TrickRow({ show, line, onPlay }: { show: boolean; line: string; 
 /** A Best pet's daily gift: the offer and an Open gift button, then a live line saying what was found. */
 export function GiftRow({ entry, show }: { entry: PetEntry; show: boolean }) {
   const [msg, setMsg] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const say = (text: string): void => {
+    clearTimeout(timer.current);
+    setMsg(text);
+    timer.current = setTimeout(() => setMsg(''), GIFT_MSG_MS);
+  };
   const ready = show && giftReady(entry, now());
   const open = async (): Promise<void> => {
     const r = await runOp((c, env) => collectGift(c, entry.pet.id, env));
     if (!r.ok) {
       sfx.play('error');
-      setMsg(GIFT_FAILED_TEXT);
+      say(GIFT_FAILED_TEXT);
       return;
     }
     sfx.play('feed');
-    setMsg(`+1 ${FOODS.find((f) => f.id === r.foodId)?.name ?? 'food'}`);
+    say(`+1 ${FOODS.find((f) => f.id === r.foodId)?.name ?? 'food'}`);
   };
   return (
     <>

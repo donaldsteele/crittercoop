@@ -4,6 +4,7 @@ import { clear } from 'idb-keyval';
 import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
+import * as bondOps from '../../core/bondOps';
 import * as trinketOps from '../../core/trinketOps';
 import type { PetEntry } from '../../core/types';
 import { DISHES, DRIFT_TRAITS, FOODS, GAMES, TUNING } from '../../data';
@@ -728,5 +729,57 @@ describe('PetScreen tricks, gift and unlocks', () => {
     act(() => setBond(id, 55));
     const items = [...document.querySelectorAll('.bond-unlocks li')].map((li) => li.textContent);
     expect(items).toEqual(['Unlocked: Learns a trick', 'Unlocked: Trains 2 more points a day', 'At Best: Brings you a gift each day']);
+  });
+
+  it('announces a repeat press with one trick: the line clears when the trick ends', async () => {
+    const { id, pet } = await openPet();
+    act(() => setBond(id, 25));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const btn = screen.getByRole('button', { name: 'Trick' });
+      const region = (): string => [...document.querySelectorAll('p[role="status"]')].map((p) => p.textContent).join('|');
+      fireEvent.click(btn);
+      expect(region()).toContain(`${pet.name} does a spin!`);
+      act(() => void vi.advanceTimersByTime(1200));
+      expect(region()).not.toContain('does a spin');
+      fireEvent.click(btn);
+      expect(region()).toContain(`${pet.name} does a spin!`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the gift message after 5 seconds', async () => {
+    const { id } = await openPet();
+    act(() => setBond(id, 85));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Open gift' }));
+      const el = document.querySelector('[data-gift-status]')!;
+      // Only setTimeout is faked, so the save settles on real ticks.
+      for (let i = 0; i < 100 && !el.textContent; i++) await act(async () => { await new Promise((r) => setImmediate(r)); });
+      expect(el.textContent).toMatch(/^\+1 /);
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(el.textContent).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says so when the gift fails, and keeps the button', async () => {
+    const { id } = await openPet();
+    act(() => setBond(id, 85));
+    vi.spyOn(bondOps, 'collectGift').mockReturnValue({ ok: false, reason: 'collected' } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Open gift' }));
+    await waitFor(() => expect(document.querySelector('[data-gift-status]')!.textContent).toBe("That didn't work. Try again."));
+    expect(screen.getByRole('button', { name: 'Open gift' })).toBeTruthy();
+  });
+
+  it('ignores animationend from a child', async () => {
+    const { id } = await openPet();
+    act(() => setBond(id, 30));
+    fireEvent.click(screen.getByRole('button', { name: 'Trick' }));
+    fireEvent.animationEnd(sprite().firstElementChild!);
+    expect(sprite().classList.contains('trick-spin')).toBe(true);
   });
 });

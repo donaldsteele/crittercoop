@@ -20,7 +20,7 @@ import type { CoopState, PetEntry } from '../../core/types';
 import { LEAGUE_TIER_NAMES, TUNING, getSpecies } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawPet, drawsAdultArt, spriteSize } from '../../render/petRenderer';
-import { GiftRow, TrickRow, useTricks } from "../components/BondExtras";
+import { GiftRow, TrickRow, useTricks } from '../components/BondExtras';
 import { BondHearts } from '../components/BondHearts';
 import { AwayPanel } from '../components/AwayPanel';
 import { FoodPicker } from '../components/FoodPicker';
@@ -143,7 +143,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   latest.current = stored;
   const known = tricksKnown(bondValue(entry));
   const tricks = useTricks(pet.name, known);
-  const atHome = status === "home" && !inMeadow;
+  const atHome = status === 'home' && !inMeadow;
 
   const care = async (action: 'pat' | 'rest' | number | { treat: number }): Promise<void> => {
     const r = await runOp((s, env) =>
@@ -233,7 +233,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           disabled={inMeadow || gone}
           onClick={() => void care('pat')}
         >
-          <span class={tricks.playing ? `pet-sprite trick-${tricks.playing}` : "pet-sprite"} onAnimationEnd={tricks.end}>
+          <span class={tricks.playing ? `pet-sprite trick-${tricks.playing}` : 'pet-sprite'} onAnimationEnd={(e) => e.target === e.currentTarget && tricks.end()}>
             <PixelCanvas width={W} height={H} label={pet.name} class="scene notch" draw={draw} />
           </span>
         </button>

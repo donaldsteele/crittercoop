@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import saveV1 from '../../tests/fixtures/save.v1.json';
-import { BASIC_FOOD_ID, TUNING } from '../data';
+import { BASIC_FOOD_ID, DISHES, TUNING } from '../data';
 import { migrate } from '../store/save';
 import { carePet, coopCount, feedPet, makeShare, movePet, newCoop, renamePet, restoredCoop, tick } from './coop';
 import type { CoopEvent } from './coop';
 import { testEnv } from './env';
 import { hideoutOf } from './expedition';
-import { decideDue, finishExpedition, planExpedition } from './expeditionPlan';
+import { decideDue, decideEncounter, finishExpedition, planExpedition } from './expeditionPlan';
 import {
-  canExplore, checkRunaways, markReportSeen, petStatus, settleReturns, startExpedition, startSearch, unseenReports,
+  canExplore, checkRunaways, chooseEncounter, markReportSeen, petStatus, settleReturns, startExpedition, startSearch, unseenReports,
 } from './expeditionOps';
 import { runawayGraceMs } from './bond';
 import { hash32 } from './hash';
 import { decodeShareCode } from './sharecode';
 import { canSpar } from './sparOps';
-import type { CoopState, Egg, Expedition, OpResult, Pet, PetId, PetLife } from './types';
+import type { Choice, CoopState, Egg, Expedition, OpResult, Pet, PetId, PetLife } from './types';
 
 const T0 = Date.UTC(2026, 11, 2, 10, 0, 0);
 const MIN = 60_000;
@@ -622,5 +622,105 @@ describe('tick never crashes a live save', () => {
     const r = tick(odd, env);
     expect(tripTypes(r.events)).toEqual(['returned', 'ran-away']);
     expect(() => tick(r.coop, env)).not.toThrow();
+  });
+});
+
+describe('chooseEncounter', () => {
+  /** A trip at Whispering Woods with its first encounter open; `fear` makes that encounter the pet's fear. */
+  function open(fear = false): { coop: CoopState; env: Env; petId: PetId; exp: Expedition } {
+    const { coop: c0, env, petId } = setup();
+    const trip = go(c0, env, petId, WOODS);
+    const exp: Expedition = fear ? { ...trip.exp, encounters: trip.exp.encounters!.map((e, i) => (i === 0 ? { ...e, fear: true } : e)) } : trip.exp;
+    to(env, exp.startedAt + exp.encounters![0]!.at);
+    return { coop: patchLife(trip.coop, petId, { away: exp }), env, petId, exp };
+  }
+  const dish = DISHES[0]!.id;
+  const stat0 = (exp: Expedition): Choice => ({ kind: 'stat', stat: exp.encounters![0]!.options[0] });
+
+  it('a choice in the window decides that encounter and adds the choice Bond', () => {
+    const { coop, env, petId, exp } = open();
+    const choice = stat0(exp);
+    const r = ok(chooseEncounter(coop, petId, 0, choice, env));
+    const enc = lifeOf(r.coop, petId).away!.encounters![0]!;
+    expect(enc.chosen).toEqual(choice);
+    expect(['win', 'lose']).toContain(enc.result);
+    expect(r.result).toBe(enc.result);
+    expect(lifeOf(r.coop, petId).bond!.value).toBe(3);
+    expect(lifeOf(r.coop, petId).away).toEqual(decideEncounter(decideDue(exp, env.now()), 0, choice));
+  });
+
+  it('a treat costs one treat, not the daily count, and adds the treat Bond', () => {
+    const { coop: c0, env, petId } = open();
+    const coop = { ...c0, treats: { [dish]: 2 } };
+    const r = ok(chooseEncounter(coop, petId, 0, { kind: 'treat', dishId: dish }, env));
+    expect(r.coop.treats).toEqual({ [dish]: 1 });
+    expect(lifeOf(r.coop, petId).treats).toEqual(lifeOf(coop, petId).treats);
+    expect(lifeOf(r.coop, petId).bond!.value).toBe(5);
+    expect(lifeOf(r.coop, petId).away!.encounters![0]!.chosen).toEqual({ kind: 'treat', dishId: dish });
+  });
+
+  it('a treat with no stock or an unknown dish fails no-treat', () => {
+    const { coop, env, petId } = open();
+    expect(chooseEncounter(coop, petId, 0, { kind: 'treat', dishId: dish }, env)).toEqual({ ok: false, error: 'no-treat' });
+    const stocked = { ...coop, treats: { 9999: 3, [dish]: 0 } };
+    expect(chooseEncounter(stocked, petId, 0, { kind: 'treat', dishId: 9999 }, env)).toEqual({ ok: false, error: 'no-treat' });
+    expect(chooseEncounter(stocked, petId, 0, { kind: 'treat', dishId: dish }, env)).toEqual({ ok: false, error: 'no-treat' });
+  });
+
+  it('choosing after closesAt fails closed', () => {
+    const { coop, env, petId, exp } = open();
+    to(env, exp.startedAt + exp.encounters![0]!.closesAt);
+    expect(chooseEncounter(coop, petId, 0, stat0(exp), env)).toEqual({ ok: false, error: 'closed' });
+  });
+
+  it('an index that is not the open encounter, or one already decided, fails closed', () => {
+    const { coop, env, petId, exp } = open();
+    expect(chooseEncounter(coop, petId, 1, stat0(exp), env)).toEqual({ ok: false, error: 'closed' });
+    const r = ok(chooseEncounter(coop, petId, 0, stat0(exp), env));
+    expect(chooseEncounter(r.coop, petId, 0, stat0(exp), env)).toEqual({ ok: false, error: 'closed' });
+  });
+
+  it('refuses without a pet, or a pet that is home', () => {
+    const { coop, env, petId } = setup();
+    expect(chooseEncounter(coop, 'ffffffffffff', 0, { kind: 'comfort' }, env)).toEqual({ ok: false, error: 'no-pet' });
+    expect(chooseEncounter(coop, petId, 0, { kind: 'comfort' }, env)).toEqual({ ok: false, error: 'not-away' });
+  });
+
+  it('comfort on a non-fear encounter, a stat outside the options, or a stat or treat on a fear, fails bad-choice', () => {
+    const calm = open();
+    const opts = calm.exp.encounters![0]!.options;
+    const other = (['brawn', 'speed', 'wits', 'charm'] as const).find((s) => !opts.includes(s))!;
+    expect(chooseEncounter(calm.coop, calm.petId, 0, { kind: 'comfort' }, calm.env)).toEqual({ ok: false, error: 'bad-choice' });
+    expect(chooseEncounter(calm.coop, calm.petId, 0, { kind: 'stat', stat: other }, calm.env)).toEqual({ ok: false, error: 'bad-choice' });
+    const f = open(true);
+    const coop = { ...f.coop, treats: { [dish]: 1 } };
+    expect(chooseEncounter(coop, f.petId, 0, stat0(f.exp), f.env)).toEqual({ ok: false, error: 'bad-choice' });
+    expect(chooseEncounter(coop, f.petId, 0, { kind: 'treat', dishId: dish }, f.env)).toEqual({ ok: false, error: 'bad-choice' });
+  });
+
+  it('comfort on a fear gives comfort Bond whether or not it works', () => {
+    const { coop, env, petId } = open(true);
+    const r = ok(chooseEncounter(coop, petId, 0, { kind: 'comfort' }, env));
+    expect(['win', 'lose', 'scared']).toContain(r.result);
+    expect(lifeOf(r.coop, petId).bond!.value).toBe(3);
+    expect(lifeOf(r.coop, petId).away!.encounters![0]!.chosen).toEqual({ kind: 'comfort' });
+  });
+
+  it('reports a Bond step-up only when one happens', () => {
+    const { coop, env, petId, exp } = open();
+    expect('bondStepUp' in ok(chooseEncounter(coop, petId, 0, stat0(exp), env))).toBe(false);
+    const near = patchLife(coop, petId, { bond: { value: 23, day: 0, gained: 0 } });
+    expect(ok(chooseEncounter(near, petId, 0, stat0(exp), env)).bondStepUp).toBe('close');
+  });
+
+  it('decides an earlier lapsed fear first: it scares, so the later encounter is gone', () => {
+    const { coop: c0, env, petId } = setup();
+    const trip = go(c0, env, petId, WOODS);
+    const [a, b] = trip.exp.encounters!;
+    expect(b!.at).toBeGreaterThanOrEqual(a!.closesAt);
+    const exp = { ...trip.exp, encounters: [{ ...a!, fear: true }, b!] };
+    const coop = patchLife(trip.coop, petId, { away: exp });
+    to(env, exp.startedAt + b!.at);
+    expect(chooseEncounter(coop, petId, 1, { kind: 'stat', stat: b!.options[0] }, env)).toEqual({ ok: false, error: 'closed' });
   });
 });

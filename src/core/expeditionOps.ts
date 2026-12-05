@@ -1,13 +1,13 @@
-import { PLACES, TUNING } from '../data';
-import { bondValue, runawayGraceMs } from './bond';
+import { PLACES, TUNING, getDish } from '../data';
+import { addBond, bondValue, runawayGraceMs } from './bond';
 import type { CoopEvent } from './coop';
 import { newEggId } from './env';
 import type { Env } from './env';
 import { hideoutOf, resolveSearch } from './expedition';
-import { decideDue, finishExpedition, planExpedition } from './expeditionPlan';
+import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
 import { hash32 } from './hash';
 import { advance, readiness } from './needs';
-import type { ActivityRefusal, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PetEntry, PetId, PetLife } from './types';
+import type { ActivityRefusal, BondStep, Choice, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PendingEncounter, PetEntry, PetId, PetLife } from './types';
 
 /** 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired', shared with the spar check. */
 export type ExploreRefusal = ActivityRefusal;
@@ -84,6 +84,40 @@ export function startSearch(coop: CoopState, petId: PetId, env: Env): OpResult<{
   const away = resolved(() => resolveSearch({ id, placeId: hideoutOf(entry.pet, ranAwayAt), pet: entry.pet, startedAt: now, seed }));
   if (!away) return fail('unknown-content');
   return { ok: true, coop: withEntry(coop, { pet: entry.pet, life: { ...entry.life, away } }), expeditionId: id };
+}
+
+/**
+ * Answer the open encounter of a trip. Due encounters are decided first (a lapsed fear may scare and drop this one), then
+ * `index` must be the open encounter. A failed op returns only the error and writes nothing, so those earlier
+ * decisions are not kept: settlement makes the same ones. A treat takes one from `coop.treats`, not the daily treat.
+ * Bond is given for the choice whether or not it works (the daily cap applies).
+ */
+export function chooseEncounter(
+  coop: CoopState, petId: PetId, index: number, choice: Choice, env: Env,
+): OpResult<{ result: PendingEncounter['result']; bondStepUp?: BondStep }> {
+  const entry = coop.pets[petId];
+  if (!entry) return fail('no-pet');
+  const stored = entry.life.away;
+  if (!stored) return fail('not-away');
+  const now = env.now();
+  const away = resolved(() => decideDue(stored, now));
+  if (!away) return fail('unknown-content');
+  if (index !== openEncounter(away, now)) return fail('closed');
+  const enc = away.encounters![index]!;
+  if (choice.kind === 'comfort' ? !enc.fear : enc.fear || (choice.kind === 'stat' && !enc.options.includes(choice.stat))) return fail('bad-choice');
+  let treats = coop.treats;
+  if (choice.kind === 'treat') {
+    const have = getDish(choice.dishId) ? (coop.treats?.[choice.dishId] ?? 0) : 0;
+    if (have < 1) return fail('no-treat');
+    treats = { ...coop.treats, [choice.dishId]: have - 1 };
+  }
+  const decided = resolved(() => decideEncounter(away, index, choice));
+  if (!decided) return fail('unknown-content');
+  const amount = choice.kind === 'treat' ? TUNING.bondTreatChoice : choice.kind === 'comfort' ? TUNING.bondComfort : TUNING.bondChoice;
+  const bonded = addBond({ pet: entry.pet, life: { ...entry.life, away: decided } }, amount, now);
+  const next = withEntry(treats ? { ...coop, treats } : coop, bonded.entry);
+  const result = decided.encounters?.[index]?.result;
+  return { ok: true, coop: next, result, ...(bonded.stepUp ? { bondStepUp: bonded.stepUp } : {}) };
 }
 
 /**

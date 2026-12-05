@@ -496,7 +496,7 @@ describe('PetScreen Bond', () => {
         return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, bond: { value: 25, day: 0, gained: 0 } } } } }, bondStepUp: 'close' };
       });
     });
-    const msg = await screen.findByText(`${pet.name} and you are now Close!`);
+    const msg = await screen.findByText(`${pet.name} and you are now Close! ${pet.name} learned a trick.`);
     expect(msg.closest('[aria-live="polite"]')).toBeTruthy();
   });
 
@@ -637,5 +637,96 @@ describe('Wearing row', () => {
     setCoop((c) => ({ ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, ranAwayAt: now() } } } }));
     await waitFor(() => expect(screen.queryByText(/^Wearing:/)).toBeNull());
     expect(screen.queryByRole('button', { name: 'Choose a trinket' })).toBeNull();
+  });
+});
+
+describe('PetScreen tricks, gift and unlocks', () => {
+  const setBond = (id: string, value: number, extra: Record<string, unknown> = {}): void => {
+    const c = coop.value!;
+    const e = c.pets[id]!;
+    coop.value = { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, bond: { value, day: 0, gained: 0, ...extra } } } } };
+  };
+  const sprite = (): HTMLElement => document.querySelector<HTMLElement>('.pet-sprite')!;
+
+  it('has no Trick button below Close', async () => {
+    const { id } = await openPet();
+    act(() => setBond(id, 24));
+    expect(screen.queryByRole('button', { name: 'Trick' })).toBeNull();
+  });
+
+  it('plays spin, ignores presses while playing, clears on animationend, then alternates', async () => {
+    const { id, pet } = await openPet();
+    act(() => setBond(id, 55));
+    const btn = screen.getByRole('button', { name: 'Trick' });
+    fireEvent.click(btn);
+    expect(sprite().classList.contains('trick-spin')).toBe(true);
+    expect(screen.getByText(`${pet.name} does a spin!`)).toBeTruthy();
+    fireEvent.click(btn); // ignored
+    expect(sprite().classList.contains('trick-spin')).toBe(true);
+    expect(sprite().className).not.toContain('trick-hop');
+    fireEvent.animationEnd(sprite());
+    expect(sprite().className).not.toContain('trick-');
+    fireEvent.click(btn);
+    expect(sprite().classList.contains('trick-hop')).toBe(true);
+    expect(screen.getByText(`${pet.name} does a hop!`)).toBeTruthy();
+    fireEvent.animationEnd(sprite());
+    fireEvent.click(btn);
+    expect(sprite().classList.contains('trick-spin')).toBe(true);
+  });
+
+  it('clears the trick by timeout when no animation event fires', async () => {
+    const { id } = await openPet();
+    act(() => setBond(id, 30));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Trick' }));
+      expect(sprite().classList.contains('trick-spin')).toBe(true);
+      act(() => void vi.advanceTimersByTime(1200));
+      expect(sprite().className).not.toContain('trick-');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hides Trick when asleep or in the Meadow', async () => {
+    const { id } = await openPet();
+    act(() => setBond(id, 55));
+    act(() => {
+      const c = coop.value!;
+      const e = c.pets[id]!;
+      coop.value = { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, updatedAt: now(), sleeping: true, needs: { ...e.life.needs, energy: 20 } } } } };
+    });
+    expect(screen.queryByRole('button', { name: 'Trick' })).toBeNull();
+    act(() => {
+      const c = coop.value!;
+      const e = c.pets[id]!;
+      coop.value = { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, sleeping: false, place: 'meadow' } } } };
+    });
+    expect(screen.queryByRole('button', { name: 'Trick' })).toBeNull();
+  });
+
+  it('shows a daily gift at Best, collects it once', async () => {
+    const { id, pet } = await openPet();
+    act(() => setBond(id, 85));
+    expect(screen.getByText(`${pet.name} found you a gift!`)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open gift' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Open gift' })).toBeNull());
+    const line = document.querySelector('[data-gift-status]')!;
+    await waitFor(() => expect(line.textContent).toMatch(/^\+1 \S/));
+    expect(FOODS.some((f) => line.textContent === `+1 ${f.name}`)).toBe(true);
+    expect(screen.queryByText(`${pet.name} found you a gift!`)).toBeNull();
+  });
+
+  it('shows no gift below Best', async () => {
+    const { id } = await openPet();
+    act(() => setBond(id, 70));
+    expect(screen.queryByRole('button', { name: 'Open gift' })).toBeNull();
+  });
+
+  it('lists the unlocks with Unlocked or At <step>', async () => {
+    const { id } = await openPet();
+    act(() => setBond(id, 55));
+    const items = [...document.querySelectorAll('.bond-unlocks li')].map((li) => li.textContent);
+    expect(items).toEqual(['Unlocked: Learns a trick', 'Unlocked: Trains 2 more points a day', 'At Best: Brings you a gift each day']);
   });
 });

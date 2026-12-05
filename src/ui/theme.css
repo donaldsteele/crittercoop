@@ -713,3 +713,17 @@ a.family-card:active { transform: translateY(2px); }
 .wearing-row { display: grid; gap: 6px; }
 .wearing-line { margin: 0; }
 .trinket-picker .pixel-btn { text-align: left; }
+
+/* Bond: unlock list, gift row and the three trick animations (each under 1 s). */
+.bond-unlocks { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
+.bond-unlocks b { text-transform: uppercase; letter-spacing: 1px; }
+.pet-sprite { display: block; transform-origin: 50% 90%; }
+.trick-spin { animation: trick-spin 0.8s steps(8); }
+.trick-hop { animation: trick-hop 0.6s steps(6); }
+.trick-dance { animation: trick-dance 0.9s steps(6); }
+@keyframes trick-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes trick-hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14%); } }
+@keyframes trick-dance { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-8deg) translateY(-4%); } 75% { transform: rotate(8deg) translateY(-4%); } }
+@media (prefers-reduced-motion: reduce) {
+  .trick-spin, .trick-hop, .trick-dance { animation: none; }
+}

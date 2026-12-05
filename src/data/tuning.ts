@@ -269,5 +269,21 @@ export const STACK_RULES = {
  */
 export const BERRY_RULES = {
   bushes: 6, firstAt: 700, growMs: 500, ripeStart: 1200, ripeEnd: 750, gapStart: 250, gapEnd: 100,
-  ripePoints: 1, missPenalty: 1, lockMs: 500,
+  ripePoints: 1, missPenalty: 1, lockMs: 1000,
+} as const;
+
+/**
+ * Pond (Kitchen): a marker (a bobber) sweeps back and forth along a bar of length 1. Cast lands it. While a fish is
+ * biting, a bite zone of width `width` (a fraction of the bar) sits at a seeded spot: landing the marker inside it
+ * catches the fish and scores catchPoints, and the fish then needs reelMs before the next one bites (casts in that
+ * time do nothing). Landing outside the zone is a miss: it costs missPenalty (floored at 0) and locks Cast for lockMs.
+ * Across the round the marker speeds up from speedStart to speedEnd (bar lengths a second) and the zone narrows from
+ * widthStart to widthEnd. The lockout and the penalty are what stop mashing: a blind masher lands in the zone about
+ * one cast in five, and loses a point and a second on the rest, so mashing scores 0-3. Tiers (in KITCHEN_TUNING) are
+ * 8 and 28, set from the scripted players in pond.test.ts: casting dead centre every time lands 32-41 fish, a player
+ * who misses one cast in eight lands 14-24 (tier 1, not 2), and a miss costs about three seconds of fishing in all.
+ */
+export const POND_RULES = {
+  speedStart: 0.9, speedEnd: 1.5, widthStart: 0.24, widthEnd: 0.12,
+  catchPoints: 1, missPenalty: 1, lockMs: 1000, reelMs: 600, firstBiteMs: 600,
 } as const;

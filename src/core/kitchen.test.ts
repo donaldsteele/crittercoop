@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GATHER_DROPS, TUNING } from '../data';
+import { GATHER_DROPS, KITCHEN_TUNING, TUNING } from '../data';
 import { testEnv } from './env';
 import { newCoop, withEntry, dayIndex } from './coop';
 import {
@@ -133,7 +133,7 @@ describe('gatherYield', () => {
 describe('finishGather', () => {
   const c = coopWith(entry(), {}, { 1: 1 });
   it('adds the yield to the inventory', () => {
-    const r = ok(finishGather(c, { sessionId: 's', game: 'pond', score: 25 }, 5));
+    const r = ok(finishGather(c, { sessionId: 's', game: 'pond', score: KITCHEN_TUNING.pond.tiers[1] }, 5));
     expect(sum(r.found)).toBe(5);
     expect(sum(r.coop.inventory) - sum(c.inventory)).toBe(5);
   });
@@ -178,7 +178,7 @@ function kitchenTierScore(tier: 1 | 2): number {
 describe('kitchenTier', () => {
   it('uses the thresholds', () => {
     expect(kitchenTier('pond', 0)).toBe(0);
-    expect(kitchenTier('pond', 10)).toBe(1);
-    expect(kitchenTier('pond', 20)).toBe(2);
+    expect(kitchenTier('pond', KITCHEN_TUNING.pond.tiers[0])).toBe(1);
+    expect(kitchenTier('pond', KITCHEN_TUNING.pond.tiers[1])).toBe(2);
   });
 });

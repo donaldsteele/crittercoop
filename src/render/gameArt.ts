@@ -3,10 +3,10 @@
 
 import { ART_SCALE } from './sprites';
 
-export type GameSprite = 'berry' | 'fish' | 'honey' | 'beetle' | 'cake' | 'puff' | 'pebble' | 'star' | 'log' | 'rock' | 'card' | 'heart' | 'note' | 'visitor' | 'mole' | 'bee' | 'hole' | 'bush' | 'berryGreen';
+export type GameSprite = 'berry' | 'fish' | 'honey' | 'beetle' | 'cake' | 'puff' | 'pebble' | 'star' | 'log' | 'rock' | 'card' | 'heart' | 'note' | 'visitor' | 'mole' | 'bee' | 'hole' | 'bush' | 'berryGreen' | 'bobber';
 
 /** Cell order of games.png (dynamic width × 32, each cell drawn 16 layout px square). Cells 0..5 are the Match faces, in SNACK_FACES order. */
-export const GAME_SPRITES: readonly GameSprite[] = ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole', 'bush', 'berryGreen'];
+export const GAME_SPRITES: readonly GameSprite[] = ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole', 'bush', 'berryGreen', 'bobber'];
 
 let sheet: HTMLImageElement | null = null;
 

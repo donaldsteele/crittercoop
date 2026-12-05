@@ -36,6 +36,8 @@ export interface PetLife {
   combinedAt?: number;
   /** Spar League progress; absent means tier 1 with nothing beaten. */
   league?: LeagueProgress;
+  /** Treats this pet ate on one UTC day (M6); absent until the first. */
+  treats?: { day: number; count: number };
 }
 /** Care history for trait drift (M4). Present only for Adults. Coop-time fields are pet.coopAgeMs values. */
 export interface DriftRecord {
@@ -92,6 +94,8 @@ export interface CoopState {
   trinkets?: Record<number, number>; reports?: ExpeditionReport[]; runawayArmedAt?: number;
   /** Secret recipes found (M5): recipe id → time first found. Filled with {} by migrate. */
   recipes?: Record<number, number>;
+  /** Cooked treats on hand (M6): dish id → count. Filled with {} by migrate. */
+  treats?: Record<number, number>;
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

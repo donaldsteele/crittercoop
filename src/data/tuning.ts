@@ -46,6 +46,11 @@ export const TUNING = {
   patCooldownMs: 600_000,
   favFoodFunBonus: 15,
   fullAt: 95,
+  // Kitchen treats (M6): Energy fades with each treat a pet eats in a day, down to a floor
+  treatEnergy: [40, 30, 20, 15],
+  treatEnergyFloor: 10,
+  treatHeartyBonus: 10,
+  treatFun: 5,
   // Food supply and arrivals
   starterFoodEach: 2,
   adoptedNeeds: 80,

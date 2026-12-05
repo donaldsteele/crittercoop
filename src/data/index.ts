@@ -1,7 +1,9 @@
+import { DISHES } from './dishes';
 import { FEARS } from './fears';
 import { FOODS } from './foods';
 import { GAMES } from './games';
 import { HABITS } from './habits';
+import { KITCHEN_GAMES } from './kitchen';
 import { PLACES } from './places';
 import { QUIRKS } from './quirks';
 import { RECIPES } from './recipes';
@@ -24,6 +26,10 @@ export { FOODS, BASIC_FOOD_ID } from './foods';
 export type { FoodDef } from './foods';
 export { GAMES, EXTRA_GAMES, PLAY_GAMES, GAME_INFO, gameKeyOf, SNACK_FACES } from './games';
 export type { SimpleDef, GameKey, GameInfo } from './games';
+export { DISHES, getDish } from './dishes';
+export type { DishDef } from './dishes';
+export { KITCHEN_GAMES, KITCHEN_TUNING, GATHER_DROPS } from './kitchen';
+export type { KitchenGameKey, GatherKey } from './kitchen';
 export { FEARS } from './fears';
 export { QUIRKS } from './quirks';
 export { HABITS } from './habits';
@@ -59,6 +65,8 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   places: PLACES,
   trinkets: TRINKETS,
   recipes: RECIPES,
+  dishes: DISHES,
+  kitchenGames: KITCHEN_GAMES,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };

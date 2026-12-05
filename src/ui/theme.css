@@ -388,7 +388,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 
 /* Games: a card face drawn from games.png. Set --cell to the sprite's index (0 = berry). */
 .game-card-face {
-  --cells: 17;
+  --cells: 19;
   --cell: 0;
   width: 100%;
   aspect-ratio: 1;
@@ -627,3 +627,13 @@ a.family-card:active { transform: translateY(2px); }
 .bop-hole.still .bop-critter { animation: none; }
 @keyframes bop-pop { from { transform: translateY(40%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bop-hole .bop-critter { animation: none; } }
+
+/* Berry Patch: six bush buttons in a 2×3 grid. The bush sits under the berry (unripe green or ripe red). A wrong tap dims the bush while it is locked. */
+.berry-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.berry-bush { position: relative; aspect-ratio: 1; min-height: 64px; padding: 0; border: 0; cursor: pointer; overflow: hidden; background: var(--cream); touch-action: manipulation; }
+.berry-bush .game-card-face { position: absolute; inset: 0; }
+.berry-bush .berry-fruit { inset: 25%; width: 50%; }
+.berry-bush.locked .game-card-face { opacity: 0.5; }
+.berry-bush .berry-fruit.ripe { animation: bop-pop 120ms ease-out; }
+.berry-bush.still .berry-fruit.ripe { animation: none; }
+@media (prefers-reduced-motion: reduce) { .berry-bush .berry-fruit.ripe { animation: none; } }

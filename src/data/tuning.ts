@@ -255,3 +255,19 @@ export const STACK_RULES = {
   fieldW: 120, fieldH: 96, baseW: 48, rockH: 8, speedStart: 50, speedStep: 4, speedMax: 120,
   perfectPx: 2, perfectBonus: 1, topY: 40,
 } as const;
+
+/**
+ * Berry Patch (Kitchen): 6 bushes. One berry at a time grows on a seeded schedule: it shows unripe (green) for growMs,
+ * then ripe (red) for ripeMs, then is gone. The ripe window shrinks linearly from ripeStart to ripeEnd across the round,
+ * and the gap before the next berry grows from gapStart to gapEnd (ms, each jittered by up to 20%). The next berry is
+ * never in the same bush as the last. Tapping a ripe berry scores ripePoints. Tapping an unripe berry or an empty bush
+ * costs missPenalty (floored at 0) and locks that bush for lockMs, so a locked bush ignores taps (even if its berry
+ * ripens meanwhile). A round has about 24 berries, so a masher cycling the six bushes finds a ripe one now and then but
+ * loses a point on most taps: mashing scores 0-1. Tiers (in KITCHEN_TUNING) are 10 and 18, about 42% and 75% of the
+ * berries: tapping every berry 250 ms after it ripens reaches tier 2, a player who gets about 60% of them is tier 1
+ * (see berryPatch.test.ts).
+ */
+export const BERRY_RULES = {
+  bushes: 6, firstAt: 700, growMs: 500, ripeStart: 1200, ripeEnd: 750, gapStart: 250, gapEnd: 100,
+  ripePoints: 1, missPenalty: 1, lockMs: 500,
+} as const;

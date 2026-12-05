@@ -10,7 +10,8 @@ import type { GameResult } from './games/common';
 import { noteBest, petBest, petMedal } from './medals';
 import type { BestReport } from './medals';
 import { readiness } from './needs';
-import { todayRecord, trainStat, trainingLeft } from './training';
+import { todayRecord, trainLimit, trainStat, trainingLeft } from './training';
+import { perkOf } from './trinketPerks';
 import type { ActivityRefusal, CoopState, OpResult, PetEntry, PetId } from './types';
 
 /** 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired', shared with the expedition and spar checks. */
@@ -67,8 +68,9 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
 
   const tier = gameTier(result.gameId, score);
   const fx = playEffects(entry.pet);
-  const funDelta = Math.max(0, TUNING.gameFun + tier * TUNING.gameTierFun + (fav ? TUNING.favGameFunBonus : 0) + fx.funBonus);
-  const energyDelta = -Math.round(TUNING.gameEnergy * fx.energyMul);
+  const perk = perkOf(entry.life);
+  const funDelta = Math.max(0, TUNING.gameFun + tier * TUNING.gameTierFun + (fav ? TUNING.favGameFunBonus : 0) + fx.funBonus + (perk.gameFun ?? 0));
+  const energyDelta = -Math.round(TUNING.gameEnergy * fx.energyMul * (perk.gameEnergyMul ?? 1));
   const hungerDelta = -TUNING.gameHunger;
 
   const r = playGame(entry, now, { fun: funDelta, energy: energyDelta, hunger: hungerDelta });
@@ -86,7 +88,7 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
   const next: PetEntry = { pet: trained.pet, life: { ...r.entry.life, train, ...(best ? { best } : {}) } };
   const outcome: PlayOutcome = {
     stat, points, gained, limit, fun: next.life.needs.fun - r.funBefore, favourite: fav, gaveUp, repeat: false,
-    trainingLeft: Math.max(0, TUNING.trainPointsPerDay - train.points), best: noted.report,
+    trainingLeft: Math.max(0, trainLimit(r.entry) - train.points), best: noted.report,
   };
   const events: GoalEvent[] = tier >= 1 ? ['game', 'game-medal'] : ['game'];
   return { ok: true, coop: noteGoal(withEntry(coop, next), events, now), outcome };

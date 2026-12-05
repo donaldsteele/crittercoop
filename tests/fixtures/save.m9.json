@@ -1,0 +1,419 @@
+{
+  "schema": 1,
+  "revision": 70,
+  "savedAt": 1774022940000,
+  "coop": {
+    "coopId": "bed56067",
+    "coopName": "Willow barn",
+    "createdAt": 1773500940000,
+    "pets": {
+      "ec3e93937b27": {
+        "pet": {
+          "id": "ec3e93937b27",
+          "name": "Tumble",
+          "seed": 2264326296,
+          "genes": {
+            "speciesId": 5,
+            "formId": 4,
+            "patternId": 3,
+            "size": "normal",
+            "traits": [
+              19,
+              3
+            ],
+            "favFood": 9,
+            "hatedFood": 5,
+            "favGame": 2,
+            "fear": 7,
+            "habit": 1,
+            "speech": 5,
+            "quirk": 8
+          },
+          "stats": {
+            "brawn": 40,
+            "speed": 17,
+            "wits": 40,
+            "charm": 37
+          },
+          "stage": "baby",
+          "bornAt": 1773501540000,
+          "coopAgeMs": 3600000,
+          "careScore": 0,
+          "origin": {
+            "coopId": "bed56067",
+            "coopName": "Willow barn",
+            "how": "hatched"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 88,
+            "fun": 95,
+            "energy": 82.8
+          },
+          "place": "coop",
+          "updatedAt": 1774022940000,
+          "lastCareAt": 1774019340000,
+          "sleeping": false,
+          "train": {
+            "day": 20532,
+            "points": 3,
+            "charm": 0,
+            "last": "8a0c8a0c0001"
+          },
+          "best": {
+            "1": 22
+          },
+          "wearing": 15
+        }
+      },
+      "7f0c7f0c0001": {
+        "pet": {
+          "id": "7f0c7f0c0001",
+          "name": "Rowan",
+          "seed": 7101,
+          "genes": {
+            "speciesId": 1,
+            "formId": 2,
+            "patternId": 2,
+            "size": "normal",
+            "traits": [
+              7,
+              16
+            ],
+            "favFood": 2,
+            "hatedFood": 1,
+            "favGame": 1,
+            "fear": 3,
+            "habit": 5,
+            "speech": 2,
+            "quirk": 6
+          },
+          "stats": {
+            "brawn": 40,
+            "speed": 40,
+            "wits": 38,
+            "charm": 13
+          },
+          "stage": "adult",
+          "bornAt": 1772780940000,
+          "coopAgeMs": 626400000,
+          "careScore": -10,
+          "origin": {
+            "coopId": "abcdef12",
+            "coopName": "Mossy Hollow",
+            "how": "copy"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 0,
+            "fun": 4.3187500000000085,
+            "energy": 0
+          },
+          "place": "coop",
+          "updatedAt": 1774019340000,
+          "lastCareAt": 1773935640000,
+          "sleeping": false,
+          "drift": {
+            "windowStart": 626400000,
+            "neglectMs": 0,
+            "pampers": 0,
+            "neglectDays": 0,
+            "pamperDays": 0
+          },
+          "bond": {
+            "value": 80,
+            "day": 20531,
+            "gained": 10,
+            "visits": 1,
+            "giftDay": 20532
+          }
+        }
+      },
+      "7ea17ea10002": {
+        "pet": {
+          "id": "7ea17ea10002",
+          "name": "Hush",
+          "seed": 7202,
+          "genes": {
+            "speciesId": 2,
+            "formId": 3,
+            "patternId": 1,
+            "size": "small",
+            "traits": [
+              20,
+              10
+            ],
+            "favFood": 2,
+            "hatedFood": 9,
+            "favGame": 1,
+            "fear": 5,
+            "habit": 8,
+            "speech": 6,
+            "quirk": 7
+          },
+          "stats": {
+            "brawn": 29,
+            "speed": 17,
+            "wits": 35,
+            "charm": 10
+          },
+          "stage": "adult",
+          "bornAt": 1772780940000,
+          "coopAgeMs": 626400000,
+          "careScore": -10,
+          "origin": {
+            "coopId": "abcdef12",
+            "coopName": "Mossy Hollow",
+            "how": "copy"
+          },
+          "lineage": []
+        },
+        "life": {
+          "needs": {
+            "hunger": 0,
+            "fun": 0,
+            "energy": 8
+          },
+          "place": "coop",
+          "updatedAt": 1774019340000,
+          "lastCareAt": 1773932940000,
+          "sleeping": false,
+          "drift": {
+            "windowStart": 626400000,
+            "neglectMs": 0,
+            "pampers": 0,
+            "neglectDays": 0,
+            "pamperDays": 0
+          },
+          "bond": {
+            "value": 2,
+            "day": 20531,
+            "gained": 2
+          }
+        }
+      }
+    },
+    "eggs": [
+      {
+        "id": "ce9fd22420ed",
+        "speciesId": 5,
+        "parents": [],
+        "hatchSeed": 1485379373,
+        "origin": {
+          "coopId": "bed56067",
+          "coopName": "Willow barn",
+          "how": "hatched"
+        },
+        "incubating": true,
+        "arrivedAt": 1773935640000,
+        "foundIn": 4,
+        "hatchAt": 1774019940000
+      }
+    ],
+    "adoptedEggIds": [],
+    "registry": {
+      "ec3e9393": {
+        "shortId": "ec3e9393",
+        "name": "Tumble",
+        "speciesId": 5,
+        "parents": []
+      },
+      "7f0c7f0c": {
+        "shortId": "7f0c7f0c",
+        "name": "Rowan",
+        "speciesId": 1,
+        "parents": []
+      },
+      "7ea17ea1": {
+        "shortId": "7ea17ea1",
+        "name": "Hush",
+        "speciesId": 2,
+        "parents": []
+      }
+    },
+    "inventory": {
+      "1": 3,
+      "2": 5,
+      "3": 6,
+      "4": 7,
+      "5": 2,
+      "6": 2,
+      "7": 2,
+      "8": 4,
+      "9": 3,
+      "10": 4
+    },
+    "lastTreatDay": 20532,
+    "settings": {
+      "muted": false
+    },
+    "rivals": [],
+    "sparSeen": [],
+    "sparDay": 0,
+    "sparRewardsToday": 0,
+    "trinkets": {
+      "15": 1
+    },
+    "reports": [
+      {
+        "id": "ce9fd22420ed",
+        "kind": "explore",
+        "placeId": 4,
+        "startedAt": 1773932940000,
+        "endsAt": 1773935640000,
+        "seed": 2629754735,
+        "steps": [
+          {
+            "at": 300000,
+            "kind": "win",
+            "text": "You cheered: Rowan sweet-talked a shy starfish out of a tide pool."
+          },
+          {
+            "at": 600000,
+            "kind": "aside",
+            "text": "Rowan hummed a happy tune the whole way."
+          },
+          {
+            "at": 900000,
+            "kind": "win",
+            "text": "You tossed a treat: Rowan built a sandcastle with a moat that actually worked."
+          },
+          {
+            "at": 1200000,
+            "kind": "aside",
+            "text": "Rowan hummed a happy tune the whole way."
+          },
+          {
+            "at": 1500000,
+            "kind": "aside",
+            "text": "Rowan kept to the path you pointed out and never strayed far."
+          },
+          {
+            "at": 1800000,
+            "kind": "win",
+            "text": "Rowan made friends with a crab who waved a claw hello."
+          },
+          {
+            "at": 2100000,
+            "kind": "find",
+            "text": "Tucked in the Sunken Shore, Rowan found a warm little egg."
+          },
+          {
+            "at": 2400000,
+            "kind": "find",
+            "text": "Rowan found a Pearl and tucked it away."
+          },
+          {
+            "at": 2700000,
+            "kind": "home",
+            "text": "Rowan is back from the Sunken Shore with a head full of stories."
+          }
+        ],
+        "loot": {
+          "foods": {
+            "8": 1,
+            "10": 2
+          },
+          "eggSpeciesId": 5,
+          "trinketId": 15
+        },
+        "fearHit": false,
+        "encounters": [
+          {
+            "encId": "tide-pool",
+            "stat": "charm",
+            "statScore": 33,
+            "roll": 24,
+            "options": [
+              "charm",
+              "brawn"
+            ],
+            "fear": false,
+            "at": 300000,
+            "closesAt": 600000,
+            "chosen": {
+              "kind": "stat",
+              "stat": "charm"
+            },
+            "result": "win"
+          },
+          {
+            "encId": "sandcastle",
+            "stat": "wits",
+            "statScore": 38,
+            "roll": 32,
+            "options": [
+              "wits",
+              "speed"
+            ],
+            "fear": false,
+            "at": 900000,
+            "closesAt": 1200000,
+            "chosen": {
+              "kind": "treat",
+              "dishId": 1
+            },
+            "result": "win"
+          },
+          {
+            "encId": "crab-chat",
+            "stat": "charm",
+            "statScore": 33,
+            "roll": 43,
+            "options": [
+              "charm",
+              "wits"
+            ],
+            "fear": false,
+            "at": 1800000,
+            "closesAt": 2100000,
+            "result": "win"
+          }
+        ],
+        "bondAtStart": 26,
+        "difficultyAtStart": 45,
+        "petAtStart": {
+          "name": "Rowan",
+          "fear": "being-alone",
+          "fearName": "Being Alone",
+          "extraFood": false
+        },
+        "petId": "7f0c7f0c0001",
+        "petName": "Rowan",
+        "seen": false
+      }
+    ],
+    "runawayArmedAt": 1773501540000,
+    "treats": {
+      "1": 3
+    },
+    "recipes": {},
+    "goals": {
+      "day": 20532,
+      "items": [
+        {
+          "id": 5,
+          "n": 0
+        },
+        {
+          "id": 2,
+          "n": 1,
+          "done": true
+        },
+        {
+          "id": 9,
+          "n": 1,
+          "done": true
+        }
+      ]
+    },
+    "kitchenBest": {
+      "berry-patch": 12,
+      "stir": 31
+    }
+  }
+}

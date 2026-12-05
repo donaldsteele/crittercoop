@@ -7,6 +7,7 @@ import m4Json from '../../tests/fixtures/save.m4.json';
 import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
 import m8Json from '../../tests/fixtures/save.m8.json';
+import m9Json from '../../tests/fixtures/save.m9.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -215,6 +216,22 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m8, revision: m8.revision + 1, savedAt: m8.savedAt + 1 } });
   });
 
+  it('the M9 save fixture (v0.9.0) loads unchanged and round-trips through storage', async () => {
+    const raw = JSON.parse(JSON.stringify(m9Json)) as SaveFile;
+    const m9 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m9).toEqual(raw);
+    // What the fixture is for: a pet wearing a found trinket, and a Best pet with today's gift collected.
+    const lives = Object.values(m9.coop.pets).map((e) => e.life);
+    const worn = lives.find((l) => l.wearing !== undefined)!;
+    expect(m9.coop.trinkets?.[worn.wearing!]).toBeGreaterThan(0);
+    expect(lives.some((l) => (l.bond?.value ?? 0) >= 80 && l.bond?.giftDay !== undefined)).toBe(true);
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m9 });
+    expect(await writeSave(m9.coop, m9.revision, m9.savedAt + 1)).toEqual({ ok: true, revision: m9.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m9, revision: m9.revision + 1, savedAt: m9.savedAt + 1 } });
+  });
+
   it('the M7 trip settled long after it ends gives the same report as settling every window on time', () => {
     const m7 = migrate(JSON.parse(JSON.stringify(m7Json)));
     const env = testEnv(m7.savedAt, 1);
@@ -397,6 +414,7 @@ describe('migrate validates every field', () => {
     ['value 1.5', { value: 1.5, day: 1, gained: 0 }], ['no day', { value: 1, gained: 0 }],
     ['gained -1', { value: 1, day: 1, gained: -1 }], ['tucked 1', { value: 1, day: 1, gained: 0, tucked: 1 }],
     ['visits -1', { value: 1, day: 1, gained: 0, visits: -1 }],
+    ['giftDay string', { value: 1, day: 1, gained: 0, giftDay: '3' }],
   ];
   it.each(bondCases)('Bond: life bond with %s is invalid', (_n, bond) => {
     const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
@@ -407,7 +425,7 @@ describe('migrate validates every field', () => {
   it('Bond: an absent bond and a full one are valid', () => {
     const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
     expect(Object.values(migrate(JSON.parse(JSON.stringify(s))).coop.pets)[0]!.life.bond).toBeUndefined();
-    const bond = { value: 100, day: 3, gained: 4, tucked: true, visits: 2 };
+    const bond = { value: 100, day: 3, gained: 4, tucked: true, visits: 2, giftDay: 3 };
     Object.values(s.coop.pets as Record<string, Raw>)[0]!.life.bond = bond;
     expect(Object.values(migrate(s).coop.pets)[0]!.life.bond).toEqual(bond);
   });
@@ -576,6 +594,26 @@ describe('daily goals validation', () => {
   it.each(bad)('%s is invalid', (_n, goals) => {
     const s = fresh();
     s.coop.goals = goals;
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+});
+
+describe('worn trinket validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+  const life = (s: R): R => (Object.values(s.coop.pets as R)[0] as R).life as R;
+
+  it('accepts no wearing, and an id from 0 to 255', () => {
+    expect(Object.values(migrate(fresh()).coop.pets)[0]!.life.wearing).toBeUndefined();
+    for (const id of [0, 3, 255]) {
+      const s = fresh();
+      life(s).wearing = id;
+      expect(Object.values(migrate(s).coop.pets)[0]!.life.wearing).toBe(id);
+    }
+  });
+  it.each([['negative', -1], ['too big', 256], ['fractional', 1.5], ['a string', 'x'], ['null', null]])('%s is invalid', (_n, v) => {
+    const s = fresh();
+    life(s).wearing = v;
     expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 });

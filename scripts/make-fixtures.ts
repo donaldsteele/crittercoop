@@ -1,7 +1,7 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
-// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0. writeFrozen only ever creates a file; it never rewrites one, and it
+// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0. writeFrozen only ever creates a file; it never rewrites one, and it
 // logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { DRIFT_TRAITS, FEARS, GAME_TUNING, TRAITS, TUNING, getSpecies } from '../src/data';
 import { rollPet } from '../src/core/generate';
 import { adopt, carePet, feedPet, movePet, newCoop, refOf, tick, withEntry } from '../src/core/coop';
-import { meadowVisit, tuckIn } from '../src/core/bondOps';
+import { collectGift, meadowVisit, tuckIn } from '../src/core/bondOps';
+import { wearTrinket } from '../src/core/trinketOps';
 import { finishCook, finishGather, missingFor } from '../src/core/kitchen';
 import { openEncounter } from '../src/core/expeditionPlan';
 import { combinePets } from '../src/core/combine';
@@ -999,6 +1000,40 @@ function saveM8(): SaveFile {
   return { schema: 1, revision: 60, savedAt: env.now(), coop };
 }
 
+// ---- save file M9 (v0.9.0 trinkets and Bond unlocks) -------------------------------------------
+
+/** The M9 save is taken an hour after the M8 save (no tick: a longer gap would let the starved pets run away). */
+const M9_DAY = M8_DAY + HOUR_MS;
+
+/**
+ * The frozen M8 save, migrated, with real ops on top at a fixed time: Tumble wears the found Trinket 15 (wearTrinket),
+ * and Rowan, at Bond 80, collects the daily gift (collectGift). Both are home in the Coop.
+ */
+function saveM9(): SaveFile {
+  const m8 = migrate(JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/save.m8.json'), 'utf8')));
+  const env = testEnv(M9_DAY, 9001);
+  let coop: CoopState = m8.coop;
+  const must = <T>(r: OpResult<T>, what: string): OpResult<T> & { ok: true } => {
+    if (!r.ok) throw new Error(`M9 save fixture: ${what}: ${r.error}`);
+    return r;
+  };
+  const byName = (name: string) => Object.values(coop.pets).find((e) => e.pet.name === name)!.pet.id;
+  const tumble = byName('Tumble');
+  const rowan = byName('Rowan');
+  // The M8 coop already holds one found trinket (id 15), plain data a trip granted. Fail loudly if that ever changes.
+  if (!((coop.trinkets?.[15] ?? 0) > 0)) throw new Error('M9 save fixture: the M8 coop has no found trinket 15');
+  coop = must(wearTrinket(coop, tumble, 15, env), 'wearing').coop;
+  // Bond grows at most 10 a day through real ops, so this stands in for 8 or more days of care; the gift is the real op.
+  const rowanEntry = coop.pets[rowan]!;
+  coop = withEntry(coop, { ...rowanEntry, life: { ...rowanEntry.life, bond: { ...rowanEntry.life.bond!, value: 80 } } });
+  coop = must(collectGift(coop, rowan, env), 'collecting the gift').coop;
+
+  if (coop.pets[tumble]!.life.wearing !== 15 || coop.pets[tumble]!.life.place !== 'coop') throw new Error('M9 save fixture: Tumble is not wearing 15 at home');
+  const bond = coop.pets[rowan]!.life.bond;
+  if (!bond || bond.value < 80 || bond.giftDay === undefined || coop.pets[rowan]!.life.place !== 'coop') throw new Error('M9 save fixture: Rowan has no collected gift');
+  return { schema: 1, revision: 70, savedAt: env.now(), coop };
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 // Every file is frozen: it is only ever created, never rewritten.
@@ -1019,3 +1054,4 @@ writeFrozen('tests/fixtures/backups.m6.json', backupsM6());
 writeFrozen('tests/fixtures/backups-more.m6.json', backupsMoreM6());
 writeFrozen('tests/fixtures/save.m7.json', saveM7());
 writeFrozen('tests/fixtures/save.m8.json', saveM8());
+writeFrozen('tests/fixtures/save.m9.json', saveM9());

@@ -232,7 +232,9 @@ describe('PetScreen', () => {
       await runTick();
     });
     expect(await screen.findByRole('heading', { name: `${pet.name} is back!` })).toBeTruthy();
-    for (const step of away.steps) expect(screen.getAllByText(step.text).length).toBeGreaterThan(0);
+    // The report holds the trip as settled, with every encounter decided.
+    const report = coop.value!.reports!.find((r) => r.id === away.id)!;
+    for (const step of report.steps) expect(screen.getAllByText(step.text).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Nice!' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: `${pet.name} is back!` })).toBeNull());
     expect(coop.value!.reports!.every((r) => r.seen)).toBe(true);

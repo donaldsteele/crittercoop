@@ -1,6 +1,7 @@
 import { get, update } from 'idb-keyval';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
 import { STAT_KEYS } from '../data';
+import type { StatKey } from '../data';
 import type { CoopState, StepKind } from '../core/types';
 import { saveStore } from './db';
 
@@ -72,13 +73,23 @@ const isCountMap = (v: unknown): boolean => isObject(v) && Object.values(v).ever
 const isLoot = (l: unknown): boolean =>
   isObject(l) && isObject(l.foods) && Object.entries(l.foods).every(([k, n]) => /^\d+$/.test(k) && isCount(n)) &&
   (l.eggSpeciesId === undefined || isId8(l.eggSpeciesId)) && (l.trinketId === undefined || isId8(l.trinketId));
+const isStatKey = (v: unknown): boolean => STAT_KEYS.includes(v as StatKey);
+const isChoice = (c: unknown): boolean =>
+  isObject(c) && ((c.kind === 'stat' && isStatKey(c.stat)) || (c.kind === 'treat' && isCount(c.dishId)) || c.kind === 'comfort');
+/** One planned encounter of an interactive trip (v0.7.0). `at` and `closesAt` are ms after startedAt, like steps. */
+const isPendingEncounter = (e: unknown): boolean =>
+  isObject(e) && isString(e.encId) && isStatKey(e.stat) && isCount(e.roll) &&
+  Array.isArray(e.options) && e.options.length === 2 && e.options.every(isStatKey) && isBool(e.fear) &&
+  isNonNeg(e.at) && isTime(e.closesAt) && e.closesAt >= e.at && (e.chosen === undefined || isChoice(e.chosen)) &&
+  (e.result === undefined || ['win', 'lose', 'comforted', 'scared'].includes(e.result as string));
 const isExpedition = (x: unknown): boolean =>
   isObject(x) && isHex12(x.id) && (x.kind === 'explore' || x.kind === 'search') && isId8(x.placeId) &&
   isTime(x.startedAt) && isTime(x.endsAt) && x.endsAt >= x.startedAt && isTime(x.seed) && isBool(x.fearHit) &&
   isArrayOf(x.steps, (st) =>
     isObject(st) && isTime(st.at) && st.at >= 0 && st.at <= (x.endsAt as number) - (x.startedAt as number) &&
     STEP_KINDS.includes(st.kind as StepKind) && isString(st.text)) &&
-  isLoot(x.loot);
+  isLoot(x.loot) && (x.encounters === undefined || isArrayOf(x.encounters, isPendingEncounter)) &&
+  (x.bondAtStart === undefined || (isCount(x.bondAtStart) && x.bondAtStart <= 100));
 const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Record<string, unknown>).petId) &&
   isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen) &&
   ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));

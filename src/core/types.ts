@@ -67,9 +67,29 @@ export type StepKind = 'encounter' | 'aside' | 'fear' | 'find' | 'home' | 'searc
 /** `at` = ms after startedAt, 0 < at <= endsAt - startedAt. */
 export interface ExpeditionStep { at: number; kind: StepKind; text: string }
 export interface Loot { foods: Record<number, number>; eggSpeciesId?: number; trinketId?: number }
+/** What the player did at an encounter (v0.7.0). `dishId` is the Kitchen dish tossed as a treat. */
+export type Choice = { kind: 'stat'; stat: StatKey } | { kind: 'treat'; dishId: number } | { kind: 'comfort' };
+/**
+ * One encounter of an interactive trip (v0.7.0), planned at the start and decided later. `encId` is the ENCOUNTERS key.
+ * `options[0]` is the encounter's stat and `options[1]` another one (the UI shuffles them). `fear` means it is the pet's
+ * fear and the pet isn't immune. `at` and `closesAt` are ms after startedAt, like ExpeditionStep.at: the window is
+ * [at, closesAt). `result` is set once decided; `comforted` is reserved and never set (a comforted fear is decided
+ * as an ordinary win or lose, with `chosen` saying it was comforted).
+ */
+export interface PendingEncounter {
+  encId: string; stat: StatKey; roll: number; options: [StatKey, StatKey]; fear: boolean; at: number; closesAt: number;
+  chosen?: Choice; result?: 'win' | 'lose' | 'comforted' | 'scared';
+}
 export interface Expedition {
   id: string; kind: ExpeditionKind; placeId: number; startedAt: number; endsAt: number; seed: number;
   steps: ExpeditionStep[]; loot: Loot; fearHit: boolean;
+  /**
+   * Interactive trips (v0.7.0) only; absent on trips planned by v0.6.0 and on searches. After a scare the encounters
+   * after it are removed, since they never happen.
+   */
+  encounters?: PendingEncounter[];
+  /** Interactive trips only: the pet's Bond value when the trip started. Encounters use it, never live Bond. */
+  bondAtStart?: number;
 }
 export interface ExpeditionReport extends Expedition {
   petId: PetId; petName: string; seen: boolean;

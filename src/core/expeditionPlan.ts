@@ -1,0 +1,186 @@
+// Interactive expeditions (v0.7.0). A trip is planned when it starts, everything except each encounter's outcome,
+// which is decided when the player answers or when the encounter's window closes. Trips planned by v0.6.0 have no
+// `encounters` and stay on `resolveExpedition`'s path.
+//
+// Randomness, all from the trip seed, so the same seed and choices give the same trip whenever it is decided:
+// - the plan stream, createRng(seed): encounter picks, other stats, asides, finds and the home line, at planning;
+// - one stream per encounter, createRng(hash32('enc', seed, i)), always drawn in the same order: the roll (stored at
+//   planning), the comfort draw, the win food and the early home line;
+// - createRng(hash32('consolation', seed)) for the consolation food at settlement.
+
+import { ASIDES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, STAT_KEYS, TUNING, fillStory } from '../data';
+import type { PlaceTuning } from '../data';
+import { bondRollBonus } from './bond';
+import {
+  fearOf, foodName, mergeEffects, need, placeOrThrow, schedule, speciesName, traitOf, trinketName,
+} from './expedition';
+import type { ExpeditionInput, RawStep } from './expedition';
+import { hash32 } from './hash';
+import { createRng } from './rng';
+import type { Choice, Expedition, ExpeditionStep, PendingEncounter, Pet } from './types';
+
+/** `bond` is the pet's Bond value at the start; it is kept on the trip as `bondAtStart`. */
+export interface PlanInput extends ExpeditionInput { bond: number }
+
+/** Story text of an encounter step until it is decided. */
+const PENDING_LINE = '{name} stops. Something is up ahead…';
+/** What a choice adds in front of the decided step's text. */
+const CHOICE_PREFIX: Record<Choice['kind'], string> = {
+  stat: 'You cheered: ', treat: 'You tossed a treat: ', comfort: 'You comforted {name}: ',
+};
+
+function encounterDraws(seed: number, i: number, tuning: PlaceTuning): { roll: number; comfort: number; foodId: number; earlyHome: string } {
+  const rng = createRng(hash32('enc', seed, i));
+  const roll = rng.range(0, TUNING.expStatRoll);
+  const comfort = rng.next();
+  const foodId = rng.weighted(tuning.foods);
+  const earlyHome = rng.pick(HOME_LINES.early);
+  return { roll, comfort, foodId, earlyHome };
+}
+
+const encountersOf = (exp: Expedition): PendingEncounter[] => exp.encounters ?? [];
+
+/** Plans a new trip: every encounter, with no truncation at a fear, and `endsAt` at the full length. */
+export function planExpedition(input: PlanInput): Expedition {
+  const { id, placeId, pet, startedAt, seed, canFindEgg, bond } = input;
+  const place = placeOrThrow(placeId);
+  const tuning = PLACE_TUNING[place.key];
+  const rng = createRng(seed);
+  const fear = fearOf(pet);
+  const { effects } = mergeEffects(pet);
+  const fearImmune = effects.some((e) => e.fearImmune);
+  const n = Math.max(1, tuning.encounters + (effects.some((e) => e.extraEncounter) ? 1 : 0) - (effects.some((e) => e.fewerEncounters) ? 1 : 0));
+
+  const base = { name: pet.name, place: place.name, fear: fear.name };
+  const raw: RawStep[] = [];
+  const planned: (Omit<PendingEncounter, 'at' | 'closesAt'> & { step: number })[] = [];
+  for (let i = 0; i < n; i++) {
+    const enc = rng.pick(ENCOUNTERS[place.key]);
+    const other = rng.pick(STAT_KEYS.filter((k) => k !== enc.stat));
+    planned.push({
+      encId: enc.key, stat: enc.stat, roll: encounterDraws(seed, i, tuning).roll, options: [enc.stat, other],
+      fear: enc.fearKey === fear.key && !fearImmune, step: raw.length,
+    });
+    raw.push({ kind: 'encounter', text: fillStory(PENDING_LINE, base) });
+    if (rng.chance(TUNING.expAsideChance)) {
+      const trait = traitOf(rng.pick(pet.genes.traits));
+      const line = ASIDES[trait.key]; // non-rollable traits have no aside
+      if (line) raw.push({ kind: 'aside', text: fillStory(line, { ...base, trait: trait.name }) });
+    }
+  }
+
+  const loot: Expedition['loot'] = { foods: {} };
+  if (canFindEgg && rng.chance(tuning.eggChance)) {
+    const speciesId = rng.weighted(tuning.eggs);
+    loot.eggSpeciesId = speciesId;
+    raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.egg), { ...base, species: speciesName(speciesId) }) });
+  }
+  if (rng.chance(tuning.trinketChance)) {
+    const trinketId = rng.pick(place.trinkets);
+    loot.trinketId = trinketId;
+    raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.trinket), { ...base, trinket: trinketName(trinketId) }) });
+  }
+
+  const duration = Math.round(tuning.durationMs / 1000) * 1000;
+  const steps = schedule(raw, { kind: 'home', text: fillStory(rng.pick(HOME_LINES.normal), base) }, duration);
+  const encounters = planned.map(({ step, ...e }): PendingEncounter => ({ ...e, at: steps[step]!.at, closesAt: steps[step + 1]!.at }));
+  return {
+    id, kind: 'explore', placeId, startedAt, endsAt: startedAt + duration, seed, steps, loot, fearHit: false,
+    encounters, bondAtStart: bond,
+  };
+}
+
+function choiceBonus(enc: PendingEncounter, choice: Choice | undefined): number {
+  if (!choice) return 0;
+  if (choice.kind === 'treat') return TUNING.choiceTreatBonus;
+  if (choice.kind === 'stat') return choice.stat === enc.stat ? TUNING.choiceMatchBonus : TUNING.choiceOtherBonus;
+  return 0; // comfort helps only at a fear
+}
+
+/**
+ * Decides encounter `i` with the player's choice, or none. Pure: the result depends only on the stored plan, the pet
+ * and the choice, never on the clock or live Bond. An encounter already decided, or not on the trip, is left alone.
+ */
+export function decideEncounter(exp: Expedition, i: number, pet: Pet, choice: Choice | undefined): Expedition {
+  const all = encountersOf(exp);
+  const enc = all[i];
+  if (!enc || enc.result !== undefined) return exp;
+  const place = placeOrThrow(exp.placeId);
+  const tuning = PLACE_TUNING[place.key];
+  const def = need(ENCOUNTERS[place.key].find((d) => d.key === enc.encId), 'encounter', enc.encId);
+  const fear = fearOf(pet);
+  const base = { name: pet.name, place: place.name, fear: fear.name };
+  const draws = encounterDraws(exp.seed, i, tuning);
+  const bond = exp.bondAtStart ?? 0;
+  const prefix = choice ? fillStory(CHOICE_PREFIX[choice.kind], base) : '';
+  const k = exp.steps.findIndex((s) => s.at === enc.at);
+  const decided = (result: NonNullable<PendingEncounter['result']>): PendingEncounter => (choice ? { ...enc, chosen: choice, result } : { ...enc, result });
+
+  if (enc.fear && !(choice?.kind === 'comfort' && draws.comfort < TUNING.comfortBase + bond / 200)) {
+    // Scared: home early, at the fear step plus a share of what was left. Later steps and the planned finds go.
+    const dur = exp.endsAt - exp.startedAt;
+    const short = enc.at + Math.round(TUNING.expFearReturnFrac * (dur - enc.at));
+    const steps: ExpeditionStep[] = [
+      ...exp.steps.slice(0, k),
+      { at: enc.at, kind: 'fear', text: prefix + fillStory(need(FEAR_LINES[fear.key], 'fear line', fear.key), base) },
+      { at: short, kind: 'home', text: fillStory(draws.earlyHome, base) },
+    ];
+    return {
+      ...exp, endsAt: exp.startedAt + short, steps, loot: { foods: exp.loot.foods }, fearHit: true,
+      encounters: [...all.slice(0, i), decided('scared')],
+    };
+  }
+
+  const { effects, bonus } = mergeEffects(pet);
+  const extra = enc.fear ? 0 : choiceBonus(enc, choice);
+  const win = pet.stats[enc.stat] + bonus(enc.stat) + bondRollBonus(bond) + extra + enc.roll >= tuning.difficulty;
+  const foods = { ...exp.loot.foods };
+  if (win) foods[draws.foodId] = (foods[draws.foodId] ?? 0) + (effects.some((e) => e.extraFood) ? 2 : 1);
+  const steps = exp.steps.map((s, j): ExpeditionStep =>
+    j === k ? { at: s.at, kind: win ? 'win' : 'lose', text: prefix + fillStory(win ? def.win : def.lose, base) } : s);
+  return {
+    ...exp, steps, loot: { ...exp.loot, foods },
+    encounters: all.map((e, j) => (j === i ? decided(win ? 'win' : 'lose') : e)),
+  };
+}
+
+/** The undecided encounter whose window holds `now`, if any. */
+export function openEncounter(exp: Expedition, now: number): number | undefined {
+  if (now >= exp.endsAt) return undefined;
+  const t = now - exp.startedAt;
+  const i = encountersOf(exp).findIndex((e) => e.result === undefined && e.at <= t && t < e.closesAt);
+  return i < 0 ? undefined : i;
+}
+
+/**
+ * Decides, in order and with no choice, every undecided encounter whose window closed by `now`. `now` only picks the
+ * windows, so deciding late gives the same trip as deciding on time. Returns `exp` itself when nothing was due.
+ */
+export function decideDue(exp: Expedition, pet: Pet, now: number): Expedition {
+  let next = exp;
+  // A scare removes the encounters after it, so the length is re-read each time round.
+  for (let i = 0; i < encountersOf(next).length; i++) {
+    const enc = encountersOf(next)[i]!;
+    if (enc.result === undefined && next.startedAt + enc.closesAt <= now) next = decideEncounter(next, i, pet, undefined);
+  }
+  return next;
+}
+
+/**
+ * At settlement: a trip that won no encounter, and wasn't cut short by a scare, finds a consolation food on the way
+ * home. Call once, after every encounter is decided; trips without `encounters` are returned as they are.
+ */
+export function finishExpedition(exp: Expedition, pet: Pet): Expedition {
+  const all = exp.encounters;
+  if (!all || exp.fearHit || all.some((e) => e.result === 'win')) return exp;
+  const place = placeOrThrow(exp.placeId);
+  const rng = createRng(hash32('consolation', exp.seed));
+  const foodId = rng.weighted(PLACE_TUNING[place.key].foods);
+  const text = fillStory(rng.pick(FIND_LINES.consolation), { name: pet.name, place: place.name, fear: fearOf(pet).name, food: foodName(foodId) });
+  const home = exp.steps.at(-1)!;
+  return {
+    ...exp,
+    loot: { ...exp.loot, foods: { ...exp.loot.foods, [foodId]: (exp.loot.foods[foodId] ?? 0) + 1 } },
+    steps: [...exp.steps.slice(0, -1), { at: home.at, kind: 'find', text }, home],
+  };
+}

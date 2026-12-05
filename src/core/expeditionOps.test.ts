@@ -5,7 +5,8 @@ import { migrate } from '../store/save';
 import { carePet, coopCount, feedPet, makeShare, movePet, newCoop, renamePet, restoredCoop, tick } from './coop';
 import type { CoopEvent } from './coop';
 import { testEnv } from './env';
-import { hideoutOf, resolveExpedition } from './expedition';
+import { hideoutOf } from './expedition';
+import { decideDue, finishExpedition, planExpedition } from './expeditionPlan';
 import {
   canExplore, checkRunaways, markReportSeen, petStatus, settleReturns, startExpedition, startSearch, unseenReports,
 } from './expeditionOps';
@@ -118,8 +119,8 @@ describe('startExpedition', () => {
     expect(away.kind).toBe('explore');
     expect(away.placeId).toBe(WOODS);
     expect(away.startedAt).toBe(env.now());
-    expect(away).toEqual(resolveExpedition({
-      id: r.expeditionId, placeId: WOODS, pet: r.coop.pets[petId]!.pet, startedAt: env.now(), seed: away.seed, canFindEgg: true,
+    expect(away).toEqual(planExpedition({
+      id: r.expeditionId, placeId: WOODS, pet: r.coop.pets[petId]!.pet, startedAt: env.now(), seed: away.seed, canFindEgg: true, bond: 0,
     }));
     expect(life.lastCareAt).toBe(env.now());
     expect(life.updatedAt).toBe(env.now());
@@ -127,6 +128,14 @@ describe('startExpedition', () => {
     expect(life.place).toBe('coop');
     expect(coopCount(r.coop)).toBe(before);
     expect(petStatus(r.coop.pets[petId]!)).toBe('away');
+  });
+
+  it('snapshots the pet Bond on the trip and plans every encounter', () => {
+    const { coop, env, petId } = setup();
+    const bonded = patchLife(coop, petId, { bond: { value: 60, day: 0, gained: 0 } });
+    const { exp } = go(bonded, env, petId, WOODS);
+    expect(exp.bondAtStart).toBe(60);
+    expect(exp.encounters).toHaveLength(2);
   });
 
   it('an unknown place is no-place', () => {
@@ -190,7 +199,10 @@ describe('an away pet', () => {
 describe('returns', () => {
   it('the pet returns at endsAt with loot', () => {
     const { coop: c0, env, petId } = setup();
-    const { coop, exp } = go(c0, env, petId, PEAKS);
+    const { coop, exp: planned } = go(c0, env, petId, PEAKS);
+    // The trip as it settles: every encounter decided with no choice, then its finish.
+    const pet = coop.pets[petId]!.pet;
+    const exp = finishExpedition(decideDue(planned, pet, planned.endsAt), pet);
     to(env, exp.endsAt + MIN);
     const { coop: after, events } = tick(coop, env);
     const life = lifeOf(after, petId);
@@ -215,9 +227,10 @@ describe('returns', () => {
   it('settleReturns leaves a pet whose trip is not over', () => {
     const { coop: c0, env, petId } = setup();
     const { coop, exp } = go(c0, env, petId, WOODS);
+    expect(settleReturns(coop, exp.startedAt + exp.encounters![0]!.closesAt - 1, env).coop).toBe(coop);
     const r = settleReturns(coop, exp.endsAt - 1, env);
     expect(r.events).toEqual([]);
-    expect(r.coop).toBe(coop);
+    expect(lifeOf(r.coop, petId).away).toEqual(decideDue(exp, coop.pets[petId]!.pet, exp.endsAt - 1));
     const done = settleReturns(coop, exp.endsAt, env);
     expect(typesOf(done.events)).toEqual(['returned']);
   });
@@ -244,7 +257,9 @@ describe('returns', () => {
     to(env, T + 5 * MIN);
     const back = tick(c, env);
     c = back.coop;
-    expect(lifeOf(c, petId).away).toEqual(exp); // endsAt is unchanged
+    // Encounters closed by 10 min were decided then; endsAt is unchanged.
+    expect(lifeOf(c, petId).away).toEqual(decideDue(exp, coop.pets[petId]!.pet, T + 10 * MIN));
+    expect(lifeOf(c, petId).away!.endsAt).toBe(exp.endsAt);
     expect(c.reports ?? []).toEqual([]);
     expect(back.events).toEqual([]);
     to(env, T + 16 * MIN);
@@ -295,10 +310,10 @@ describe('returns', () => {
       const full = { ...s.coop, eggs: Array.from({ length: TUNING.expEggCap }, (_, i) => basketEgg(i + 1)) };
       const { exp, coop } = go(full, s.env, s.petId, PEAKS);
       const pet = coop.pets[s.petId]!.pet;
-      const args = { id: exp.id, placeId: PEAKS, pet, startedAt: exp.startedAt, seed: exp.seed };
-      expect(exp).toEqual(resolveExpedition({ ...args, canFindEgg: false }));
+      const args = { id: exp.id, placeId: PEAKS, pet, startedAt: exp.startedAt, seed: exp.seed, bond: 0 };
+      expect(exp).toEqual(planExpedition({ ...args, canFindEgg: false }));
       expect(exp.loot.eggSpeciesId).toBeUndefined();
-      if (resolveExpedition({ ...args, canFindEgg: true }).loot.eggSpeciesId !== undefined) eggsWithRoom++;
+      if (planExpedition({ ...args, canFindEgg: true }).loot.eggSpeciesId !== undefined) eggsWithRoom++;
     }
     expect(eggsWithRoom).toBeGreaterThan(0); // the same trips would have found eggs with room
   });

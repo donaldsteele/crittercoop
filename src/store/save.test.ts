@@ -7,6 +7,7 @@ import m4Json from '../../tests/fixtures/save.m4.json';
 import m5Json from '../../tests/fixtures/save.m5.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
+import { decideEncounter, planExpedition } from '../core/expeditionPlan';
 import type { CoopState } from '../core/types';
 import { resetSaveStore, saveStore } from './db';
 import { loadSave, migrate, readRawSave, writeSave } from './save';
@@ -344,6 +345,41 @@ describe('migrate validates every field', () => {
     const bond = { value: 100, day: 3, gained: 4, tucked: true, visits: 2 };
     Object.values(s.coop.pets as Record<string, Raw>)[0]!.life.bond = bond;
     expect(Object.values(migrate(s).coop.pets)[0]!.life.bond).toEqual(bond);
+  });
+
+  /** The M2 fixture with its away explorer on an interactive (v0.7.0) trip, its first encounter decided by `change`. */
+  const interactive = (change: (exp: Raw) => void = () => {}): Raw => {
+    const s = JSON.parse(JSON.stringify(m2Json)) as Raw;
+    const e = awayPet(s);
+    const a = e.life.away;
+    const planned = planExpedition({ id: a.id, placeId: a.placeId, pet: e.pet, startedAt: a.startedAt, seed: a.seed, canFindEgg: true, bond: 40 });
+    e.life.away = JSON.parse(JSON.stringify(decideEncounter(planned, 0, e.pet, { kind: 'stat', stat: planned.encounters![0]!.stat })));
+    change(e.life.away);
+    return s;
+  };
+  it('Bond: a trip with encounters is valid and kept; one without them (v0.6.0) still is', () => {
+    const s = interactive();
+    const away = awayPet(s).life.away;
+    expect(away.encounters[0].chosen).toBeDefined();
+    const kept = Object.values(migrate(s).coop.pets).find((e) => e.life.away?.encounters)!.life.away!;
+    expect(kept).toEqual(away);
+    expect(() => migrate(JSON.parse(JSON.stringify(m2Json)))).not.toThrow();
+  });
+  const encounterCases: [string, (exp: Raw) => void][] = [
+    ['encounters not an array', (x) => { x.encounters = {}; }],
+    ['encounter stat unknown', (x) => { x.encounters[0].stat = 'luck'; }],
+    ['encounter roll -1', (x) => { x.encounters[0].roll = -1; }],
+    ['encounter options of one', (x) => { x.encounters[0].options = ['brawn']; }],
+    ['encounter fear missing', (x) => { delete x.encounters[0].fear; }],
+    ['encounter closesAt before at', (x) => { x.encounters[0].closesAt = x.encounters[0].at - 1; }],
+    ['encounter encId 5', (x) => { x.encounters[0].encId = 5; }],
+    ["encounter result 'maybe'", (x) => { x.encounters[0].result = 'maybe'; }],
+    ["encounter chosen kind 'dance'", (x) => { x.encounters[0].chosen = { kind: 'dance' }; }],
+    ['encounter treat dishId -1', (x) => { x.encounters[0].chosen = { kind: 'treat', dishId: -1 }; }],
+    ['bondAtStart 101', (x) => { x.bondAtStart = 101; }],
+  ];
+  it.each(encounterCases)('Bond: a trip with %s is invalid', (_n, change) => {
+    expect(() => migrate(interactive(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 
   it('M6: a life with treats {day: 3, count: 2} is valid', () => {

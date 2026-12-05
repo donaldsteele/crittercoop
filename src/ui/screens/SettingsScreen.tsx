@@ -3,7 +3,7 @@ import { sfx } from '../../audio/sfx';
 import { renameCoop, restoredCoop } from '../../core/coop';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { CoopState } from '../../core/types';
-import { installPrompt, isIosSafari, isStandalone } from '../../platform/install';
+import { InstallCard } from '../components/InstallCard';
 import { offlineReady } from '../../platform/offline';
 import { backupFileName, exportBackup, parseBackup } from '../../store/backup';
 import type { SaveFile } from '../../store/save';
@@ -198,28 +198,6 @@ function Restore() {
   );
 }
 
-function Install() {
-  const prompt = installPrompt.value;
-  const ios = isIosSafari() && !isStandalone();
-  if (!prompt && !ios) return null;
-  return (
-    <section class="panel notch stack">
-      <h3>Install</h3>
-      {prompt && (
-        <PixelButton
-          onClick={() => {
-            void prompt.prompt().catch(() => {});
-            installPrompt.value = null;
-          }}
-        >
-          Install
-        </PixelButton>
-      )}
-      {ios && <p>Tap Share → Add to Home Screen</p>}
-    </section>
-  );
-}
-
 /**
  * The freeze report: what the app logged about stalled frames, dropped canvases and errors, to copy and send after the
  * screen froze. Where copying is blocked, the report shows in a box to select by hand.
@@ -296,7 +274,7 @@ export function SettingsScreen({ c }: { c: CoopState }) {
       </section>
       <Backup c={c} />
       <Restore />
-      <Install />
+      <InstallCard where="settings" now={now()} />
       <FreezeReport />
       <OfflineStatus />
       <p class="hint">

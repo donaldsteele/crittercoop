@@ -72,6 +72,27 @@ describe('VisitorsGame', () => {
     expect(live()).toBe(`Oh no, it wanted ${name(v0.wanted)}.`);
   });
 
+  it('after a wrong snack, a visible line says the visitor left until the next one comes', () => {
+    setup();
+    toVisitor();
+    expect(screen.queryByText(/The visitor left/)).toBeNull();
+    key(wrongKey);
+    expect(screen.getByText('The visitor left. The next one is on its way…')).toBeTruthy();
+    // Still there while the wrong pick's wait runs (it saves no time), then gone when the next visitor arrives.
+    advance(v0.patience - R.quickFromMs - 200);
+    expect(screen.getByText(/The visitor left/)).toBeTruthy();
+    advance(R.gapMs + R.quickFromMs + 300);
+    expect(live()).toMatch(/^Wants /);
+    expect(screen.queryByText(/The visitor left/)).toBeNull();
+  });
+
+  it('a right snack shows no "left" line', () => {
+    setup();
+    toVisitor();
+    key(rightKey);
+    expect(screen.queryByText(/The visitor left/)).toBeNull();
+  });
+
   it('a button click picks, and a pick in the gap is ignored', () => {
     const { onScore } = setup();
     toVisitor();

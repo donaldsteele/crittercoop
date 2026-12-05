@@ -452,6 +452,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .visitor-choice { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 56px; padding: 6px; border: 0; cursor: pointer; background: var(--cream); color: var(--plum); font: inherit; font-weight: 700; touch-action: manipulation; }
 .visitor-choice .game-card-face { width: 40px; }
 .visitor-choice.waiting { opacity: 0.6; }
+.visitor-note { min-height: 1.4em; margin: 6px 0 0; text-align: center; font-weight: 700; }
 
 /* Copy Me: four coloured pads in a 2×2 grid. A lit pad is shown by style alone (bright, outlined), so reduced motion loses nothing. */
 .copy-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }

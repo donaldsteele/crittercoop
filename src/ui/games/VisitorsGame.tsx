@@ -15,6 +15,9 @@ const W = R.fieldW;
 const H = R.fieldH;
 const PET_BASE = 0;
 const BAR = { x: 8, y: 88, w: 104, h: 4 };
+/** How fast a visitor given the wrong snack walks off to the left, px/s. */
+const WALK_PX_S = 40;
+const VISITOR_X = 12;
 
 const secondsLeft = (s: VisitorsState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 const nameOf = (face: number): string => SNACK_FACES[face]!;
@@ -24,6 +27,8 @@ const missed = (v: Visitor): string => `Oh no, it wanted ${nameOf(v.wanted)}.`;
 /**
  * Visitors: a visitor with a thought bubble shows the snack it wants and a patience bar runs down. Three buttons (or
  * the keys 1 2 3) offer snacks. The pet watches from the side. The live region says each new visitor and each result.
+ * A wrong snack saves no time, so while the next visitor is still on its way the visitor walks off (it just goes, with
+ * reduced motion) and a visible line says so, so the screen doesn't look stuck.
  */
 export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onScore, onEnd }: GameViewProps) {
   const state = useRef<VisitorsState | null>(null);
@@ -36,6 +41,9 @@ export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onSc
   /** n changes with every message, so the span is replaced and a repeat ("Yum!" twice) is announced again. */
   const [said, setSaid] = useState({ text: '', n: 0 });
   const say = (text: string): void => setSaid((p) => ({ text, n: p.n + 1 }));
+  /** The visitor given the wrong snack, and when (game time), until the next one arrives. */
+  const leaving = useRef<{ v: Visitor; at: number } | null>(null);
+  const [left, setLeft] = useState(false);
   const props = useRef({ onScore, onEnd });
   props.current = { onScore, onEnd };
 
@@ -47,6 +55,10 @@ export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onSc
     state.current = next;
     sfx.play(event === 'yum' ? 'catch' : 'bump');
     say(event === 'yum' ? 'Yum!' : missed(prev));
+    if (event === 'oops') {
+      leaving.current = { v: prev, at: next.t };
+      setLeft(true);
+    }
     setVis(null);
     setScore(visitorsScore(next));
     props.current.onScore(visitorsScore(next), secondsLeft(next));
@@ -71,6 +83,8 @@ export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onSc
         setVis(null);
       } else {
         lastVis.current = next.visitor!;
+        leaving.current = null;
+        setLeft(false);
         say(wants(next.visitor!));
         setVis(next.visitor);
       }
@@ -91,7 +105,7 @@ export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onSc
     const v = s.visitor;
     if (v) {
       const bob = reducedMotion ? 0 : Math.round(Math.sin(s.t / 250));
-      drawGameSprite(ctx, 'visitor', 12, 46 + bob, 2);
+      drawGameSprite(ctx, 'visitor', VISITOR_X, 46 + bob, 2);
       // the thought bubble: a rounded box with two dots leading to the visitor
       ctx.fillStyle = '#fff4e0';
       ctx.fillRect(46, 8, 40, 36);
@@ -104,6 +118,11 @@ export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onSc
       ctx.fillRect(BAR.x - 1, BAR.y - 1, BAR.w + 2, BAR.h + 2);
       ctx.fillStyle = left > 0.5 ? '#b4d98a' : left > 0.25 ? '#f7c84a' : '#e0604a';
       ctx.fillRect(BAR.x, BAR.y, Math.round(BAR.w * left), BAR.h);
+    }
+    const gone = leaving.current;
+    if (!v && gone && !reducedMotion) {
+      const x = VISITOR_X - Math.round(((s.t - gone.at) * WALK_PX_S) / 1000);
+      if (x > -40) drawGameSprite(ctx, 'visitor', x, 46, 2);
     }
     const size = spriteSize(entry.pet, PET_BASE);
     const px = W - size - 6;
@@ -119,6 +138,8 @@ export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onSc
         <span key={said.n}>{said.text}</span>
       </p>
       <PixelCanvas width={W} height={H} label={`Visitors, score ${score}`} class="game-canvas notch" draw={draw} />
+      {/* Visible only: the live region has already said "Oh no, it wanted …". */}
+      <p class="visitor-note" aria-hidden="true">{left ? 'The visitor left. The next one is on its way…' : ''}</p>
       <div class="visitor-choices" role="group" aria-label="Snacks">
         {shown.choices.map((face, i) => (
           <button

@@ -162,8 +162,10 @@ export const MATCH_RULES = {
 /**
  * Dance Off: three equal lanes spanning the whole field (fieldW / 3 each, so each sits above its button), notes falling `fallMs` to the hit line. The chart's gap shrinks from gapStart to gapEnd
  * (ms), the first note lands at firstAt and the last lastBeforeEnd before the end. A press consumes the nearest
- * unjudged note in its lane within reachMs: within greatMs it scores greatPoints, within goodMs goodPoints, otherwise
- * that note is a miss. A note unjudged goodMs past its time is a miss too. A press with no note within reachMs is a
+ * unjudged note in its lane from goodMs behind to reachMs ahead (the reach looks forward): within greatMs it scores
+ * greatPoints, within goodMs goodPoints, otherwise that note is a miss. A note unjudged goodMs past its time is a miss
+ * too. A late press (within reachMs after a note in its lane was missed) is ignored, with no lock, so one late press
+ * costs only its own note. Any other press with no note in reach is a
  * stray: free, but it locks every lane for strayLockMs (presses while locked are ignored and don't extend it), so a
  * wrong lane loses the note in play. No mashing: a per-lane lock can't bite on a lane-cycling masher (each lane is only
  * pressed every 300-375 ms at 8-10 presses a second, and a 6/s masher out-scored tier 1 with any per-lane lock), so the

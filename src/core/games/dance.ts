@@ -52,21 +52,30 @@ export function noteY(n: Note, t: number): number {
 }
 
 /**
- * Judge a press in `lane`. It consumes the nearest unjudged note in that lane if one is within reachMs: great within
- * greatMs, good within goodMs, otherwise that note is judged a miss (so mashing burns notes). A press with no note
- * within reachMs is a stray: it scores nothing and costs nothing, but it locks every lane for strayLockMs, and presses
- * while locked are ignored (they don't extend the lock).
+ * Judge a press in `lane`. The reach looks forward: it consumes the nearest unjudged note in that lane from goodMs
+ * behind to reachMs ahead (a note further behind has already been missed by stepDance). Within greatMs it is great,
+ * within goodMs good, otherwise (an early press) that note is a miss, so mashing burns notes.
+ * A late press, within reachMs after a note in its lane was judged a miss, is ignored: no lock, nothing consumed, so
+ * one late press costs only its own note. Any other press with no note in reach is a stray: it scores nothing but
+ * locks every lane for strayLockMs (presses while locked are ignored and don't extend it).
  */
 export function hitLane(s: DanceState, lane: number): { state: DanceState; event: DanceEvent | null } {
   if (s.done || s.t < s.lockedUntil) return { state: s, event: null };
   let best = -1;
   let bestD = Infinity;
+  let late = false;
   s.notes.forEach((n, i) => {
-    if (n.lane !== lane || s.judged[i] !== null) return;
-    const d = Math.abs(s.t - n.at);
-    if (d <= R.reachMs && d < bestD) { best = i; bestD = d; }
+    if (n.lane !== lane) return;
+    const ahead = n.at - s.t;
+    if (s.judged[i] === 'miss' && ahead <= 0 && -ahead <= R.reachMs) late = true;
+    if (s.judged[i] !== null || ahead < -R.goodMs || ahead > R.reachMs) return;
+    const d = Math.abs(ahead);
+    if (d < bestD) { best = i; bestD = d; }
   });
-  if (best < 0) return { state: { ...s, lockedUntil: s.t + R.strayLockMs }, event: null };
+  if (best < 0 || (late && bestD > R.goodMs)) {
+    if (late) return { state: s, event: null };
+    return { state: { ...s, lockedUntil: s.t + R.strayLockMs }, event: null };
+  }
   const type: Judgement = bestD <= R.greatMs ? 'great' : bestD <= R.goodMs ? 'good' : 'miss';
   const judged = [...s.judged];
   judged[best] = type;

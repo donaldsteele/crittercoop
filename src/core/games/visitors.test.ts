@@ -218,7 +218,8 @@ describe('mash resistance', () => {
     }
     return s;
   }
-  it.each([100, 200, 300])('always picking 0 every %i ms stays below tier 1 on every seed', (every) => {
+  // 100-300 ms are the brief's patterns; 700 ms guards a slower blind picker (max 28 of 30 on these seeds).
+  it.each([100, 200, 300, 700])('always picking 0 every %i ms stays below tier 1 on every seed', (every) => {
     const scores = MASH_SEEDS.map((seed) => visitorsScore(mash(seed, every)));
     expect(Math.max(...scores)).toBeLessThan(GAME_TUNING.visitors.tiers[0]);
   });

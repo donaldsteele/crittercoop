@@ -206,9 +206,70 @@ describe('mash resistance', () => {
     }
     return s;
   }
-  // 8 and 10 a second are the brief's patterns; 4, 6 and 12 guard the every-lane stray lock (a per-lane lock let 6/s through).
-  it.each([4, 6, 8, 10, 12])('cycling lanes at %i presses a second stays below tier 1 on every seed', (perSec) => {
+  // 8 and 10 a second are the brief's patterns; 4-7 and 12 guard the every-lane stray lock (a per-lane lock let 6/s through).
+  it.each([4, 5, 6, 7, 8, 10, 12])('cycling lanes at %i presses a second stays below tier 1 on every seed', (perSec) => {
     const scores = MASH_SEEDS.map((seed) => danceScore(mash(seed, 1000 / perSec)));
     expect(Math.max(...scores)).toBeLessThan(GAME_TUNING.dance.tiers[0]);
+  });
+});
+
+describe('late presses', () => {
+  /** The first pair of consecutive notes in the ~450 ms-gap end of the chart where `same` says whether they share a lane. */
+  function latePair(same: boolean): { seed: number; i: number } {
+    for (const seed of SEEDS) {
+      const notes = danceChart(seed);
+      for (let i = notes.length - 2; notes[i + 1]!.at - notes[i]!.at < 500; i--) {
+        if ((notes[i]!.lane === notes[i + 1]!.lane) === same) return { seed, i };
+      }
+    }
+    throw new Error('no pair');
+  }
+  /** An honest player: every note great, except note `late` pressed at +lateBy. */
+  function honest(seed: number, late: number, lateBy: number): DanceState {
+    let s = newDance(seed, null);
+    s.notes.forEach((n, i) => {
+      s = runTo(s, n.at + (i === late ? lateBy : 0));
+      s = hitLane(s, n.lane).state;
+    });
+    return runTo(s, DURATION);
+  }
+  it.each([true, false])('next note in the same lane: %s. A press 200 ms late loses only that note', (same) => {
+    const { seed, i } = latePair(same);
+    const notes = danceChart(seed);
+    expect(notes[i + 1]!.at - notes[i]!.at).toBeLessThan(500); // the fast end of the chart
+    const s = honest(seed, i, 200);
+    expect(s.judged[i]).toBe('miss');
+    expect(s.judged[i + 1]).toBe('great');
+    expect(s.judged.filter((j) => j !== 'great')).toEqual(['miss']);
+    expect(danceScore(s)).toBe(R.greatPoints * (notes.length - 1));
+  });
+  it('a press within reachMs after a note in its lane was missed is ignored: no lock, nothing consumed', () => {
+    const { seed, i } = latePair(true);
+    const [n, nx] = [danceChart(seed)[i]!, danceChart(seed)[i + 1]!];
+    const before = runTo(newDance(seed, null), n.at + R.goodMs + 1);
+    expect(before.judged[i]).toBe('miss');
+    // Up to where the next note in the lane comes into its good window (then the press is an honest hit on it).
+    for (const by of [R.goodMs + 1, 250, Math.min(R.reachMs, nx.at - n.at - R.goodMs - 1)]) {
+      const s = runTo(before, n.at + by);
+      expect(hitLane(s, n.lane)).toEqual({ state: s, event: null });
+    }
+    // A press in the next note's good window still counts for it.
+    const onNext = runTo(before, nx.at - R.goodMs + 10);
+    expect(hitLane(onNext, n.lane).event).toMatchObject({ type: 'good', index: i + 1 });
+    // Past reachMs with no note near it is an ordinary stray again, and locks.
+    const lone = runTo(newDance(seed, null), n.at + R.reachMs + 16);
+    const far = { ...lone, notes: lone.notes.slice(0, i + 1), judged: lone.judged.slice(0, i + 1) };
+    expect(hitLane(far, n.lane).state.lockedUntil).toBe(far.t + R.strayLockMs);
+  });
+  it('a late press never consumes the next note as a miss', () => {
+    for (const seed of SEEDS) {
+      const notes = danceChart(seed);
+      notes.forEach((n, i) => {
+        const nx = notes[i + 1];
+        if (!nx || nx.lane !== n.lane) return;
+        const s = runTo(newDance(seed, null), n.at + R.goodMs + 40);
+        expect(hitLane(s, n.lane).state.judged[i + 1]).toBeNull();
+      });
+    }
   });
 });

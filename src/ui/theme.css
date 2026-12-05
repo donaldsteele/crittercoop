@@ -388,13 +388,14 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 
 /* Games: a card face drawn from games.png. Set --cell to the sprite's index (0 = berry). */
 .game-card-face {
+  --cells: 17;
   --cell: 0;
   width: 100%;
   aspect-ratio: 1;
   background-image: url(/sprites/games.png);
   background-repeat: no-repeat;
-  background-size: 1200% 100%;
-  background-position: calc(var(--cell) * 100% / 11) 0;
+  background-size: calc(var(--cells) * 100%) 100%;
+  background-position: calc(var(--cell) * 100% / (var(--cells) - 1)) 0;
   image-rendering: pixelated;
 }
 
@@ -445,6 +446,25 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .pixel-canvas.game-canvas {
   display: block; box-sizing: border-box; width: 100%; height: auto; border: 4px solid var(--plum); touch-action: none; user-select: none; -webkit-user-select: none;
 }
+
+/* Visitors: three snack buttons under the scene. */
+.visitor-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.visitor-choice { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 56px; padding: 6px; border: 0; cursor: pointer; background: var(--cream); color: var(--plum); font: inherit; font-weight: 700; touch-action: manipulation; }
+.visitor-choice .game-card-face { width: 40px; }
+.visitor-choice.waiting { opacity: 0.6; }
+.visitor-note { min-height: 1.4em; margin: 6px 0 0; text-align: center; font-weight: 700; }
+
+/* Copy Me: four coloured pads in a 2×2 grid. A lit pad is shown by style alone (bright, outlined), so reduced motion loses nothing. */
+.copy-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+.copy-pad { min-height: 64px; padding: 6px; border: 0; cursor: pointer; background: var(--pad); color: var(--deep-plum); font: inherit; font-weight: 700; touch-action: manipulation; opacity: 0.7; outline: 3px solid transparent; outline-offset: -3px; }
+.copy-pad.lit { opacity: 1; outline-color: var(--deep-plum); transform: scale(1.04); }
+@media (prefers-reduced-motion: reduce) {
+  .copy-pad.lit { transform: none; }
+}
+
+/* Dance Off: three lane buttons under the canvas. */
+.dance-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.dance-pad .pixel-btn { min-height: 56px; touch-action: manipulation; }
 
 /* Combine: the partner list, the confirm card and the result card. */
 .still-wrap { display: contents; }
@@ -598,3 +618,12 @@ a.family-card:active { transform: translateY(2px); }
 
 /* Notched elements clip anything outside them (clip-path), so their focus ring is drawn inside. */
 .notch:focus-visible { outline: 3px solid var(--deep-plum); outline-offset: -3px; box-shadow: inset 0 0 0 6px var(--gold); }
+
+/* Burrow Bop: six hole buttons in a 2×3 grid. The hole art sits under the mole or bee, which pops up (no animation under reduced motion). */
+.bop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.bop-hole { position: relative; aspect-ratio: 1; min-height: 64px; padding: 0; border: 0; cursor: pointer; overflow: hidden; background: var(--cream); touch-action: manipulation; }
+.bop-hole .game-card-face { position: absolute; inset: 0; }
+.bop-hole .bop-critter { animation: bop-pop 120ms ease-out; }
+.bop-hole.still .bop-critter { animation: none; }
+@keyframes bop-pop { from { transform: translateY(40%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bop-hole .bop-critter { animation: none; } }

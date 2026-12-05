@@ -5,10 +5,12 @@ import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
 import type { CoopState } from '../../core/types';
 import { sfx } from '../../audio/sfx';
-import { GAMES, GAME_INFO, TUNING, gameKeyOf } from '../../data';
+import { GAMES, GAME_INFO, PLAY_GAMES, TUNING, gameKeyOf } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { App } from '../App';
+import { RESULT_GUARD_MS } from '../games/GameResultCard';
+import { CONTROL_HINTS } from '../games/GameShell';
 import { navigate } from '../router';
 import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
 
@@ -87,6 +89,12 @@ function playMatchToTheEnd(): void {
   }
 }
 
+/** Move performance.now past the result card's guard, so Play again and Done act at once. */
+function pastResultGuard(): void {
+  const real = performance.now.bind(performance);
+  vi.spyOn(performance, 'now').mockImplementation(() => real() + RESULT_GUARD_MS);
+}
+
 /** Run the fake animation frames forward. */
 function frames(ms: number): void {
   act(() => {
@@ -95,19 +103,25 @@ function frames(ms: number): void {
 }
 
 describe('PlayScreen', () => {
-  it('the picker lists the three games with their stats and marks the favourite', async () => {
+  it('the picker has one Play button per registered game, each with control hints', async () => {
+    await openPlay();
+    expect(screen.getAllByRole('button', { name: /^Play / })).toHaveLength(PLAY_GAMES.length);
+    for (const g of PLAY_GAMES) expect(CONTROL_HINTS[g.key as keyof typeof CONTROL_HINTS]).toBeTruthy();
+  });
+
+  it('the picker lists every game with their stats and marks the favourite', async () => {
     const { pet } = await openPlay();
     expect(screen.getByRole('heading', { name: `What should ${pet.name} play?` })).toBeTruthy();
-    const stats = { 'snack-catch': 'Speed', hop: 'Brawn', match: 'Wits' } as const;
+    const stats = { 'snack-catch': 'Speed', hop: 'Brawn', match: 'Wits', dance: 'Charm', visitors: 'Charm', copy: 'Wits', bop: 'Speed', stack: 'Brawn' } as const;
     const cardNames = screen.getAllByRole('region').map((r) => within(r).getByRole('heading').textContent);
-    expect(cardNames).toEqual(GAMES.map((g) => g.name)); // in ID order
-    for (const game of GAMES) {
+    expect(cardNames).toEqual(PLAY_GAMES.map((g) => g.name)); // in ID order
+    for (const game of PLAY_GAMES) {
       const key = gameKeyOf(game.id)!;
       const card = within(screen.getByRole('region', { name: game.name }));
       expect(card.getByText(`Trains ${stats[key]}`)).toBeTruthy();
       expect(card.getByText(GAME_INFO[key].blurb)).toBeTruthy();
       expect(card.getByRole('button', { name: `Play ${game.name}` })).toBeTruthy();
-      expect(card.queryByText('Favourite') !== null).toBe(game.id === pet.genes.favGame);
+      expect(card.queryByText('Favourite') !== null).toBe(GAMES.some((g) => g.id === game.id) && game.id === pet.genes.favGame);
     }
     expect(screen.getAllByText('Favourite')).toHaveLength(1);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Play Match' }).disabled).toBe(false);
@@ -157,6 +171,7 @@ describe('PlayScreen', () => {
     await waitFor(async () => expect((await savedCoop()).pets[id]!.pet.stats.wits).toBeGreaterThan(wits));
     expect((await savedCoop()).pets[id]!.life.train!.points).toBeGreaterThan(0);
 
+    pastResultGuard();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByRole('heading', { name: /^What should/ })).toBeTruthy();
     expect(screen.getByText(/^Training left today: [0-5]$/)).toBeTruthy();
@@ -169,6 +184,7 @@ describe('PlayScreen', () => {
     startMatch();
     playMatchToTheEnd();
     // Before the save lands: Play again and Start a new game straight away.
+    pastResultGuard();
     fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(async () => expect((await savedCoop()).pets[Object.keys(coop.value!.pets)[0]!]!.life.train).toBeDefined());
@@ -183,7 +199,9 @@ describe('PlayScreen', () => {
     await openPlay();
     startMatch();
     playMatchToTheEnd();
-    fireEvent.click(await screen.findByRole('button', { name: 'Play again' }));
+    const again = await screen.findByRole('button', { name: 'Play again' });
+    pastResultGuard();
+    fireEvent.click(again);
     expect(screen.getByRole('heading', { name: 'Match' })).toBeTruthy();
     expect(screen.getByText('Find the pairs. Arrow keys move, Enter turns a card.')).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Start' }));

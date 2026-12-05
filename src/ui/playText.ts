@@ -1,10 +1,10 @@
 import type { PlayOutcome, PlayRefusal } from '../core/playOps';
-import { GAMES, GAME_INFO } from '../data';
+import { PLAY_GAMES, GAME_INFO } from '../data';
 import type { GameKey, StatKey } from '../data';
 
 // Copy for the mini-games: refusals, the result card and finish errors.
 
-export const gameName = (game: GameKey): string => GAMES.find((g) => g.id === GAME_INFO[game].id)?.name ?? 'Game';
+export const gameName = (game: GameKey): string => PLAY_GAMES.find((g) => g.id === GAME_INFO[game].id)?.name ?? 'Game';
 
 /** 'speed' → 'Speed'. */
 export function statName(stat: StatKey): string {

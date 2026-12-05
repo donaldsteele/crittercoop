@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { renameCoop, restoredCoop } from '../../core/coop';
+import { sitterOn, startSitter } from '../../core/sitter';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { CoopState } from '../../core/types';
 import { InstallCard } from '../components/InstallCard';
@@ -198,6 +199,43 @@ function Restore() {
   );
 }
 
+/** Turn the pet sitter on, after a confirm; while it is on, the section only says so (the sitter screen has the way back). */
+function GoingAway({ c }: { c: CoopState }) {
+  const [asking, setAsking] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asking) dialog.current?.querySelector<HTMLButtonElement>('button.plain')?.focus();
+  }, [asking]);
+  const leave = async (): Promise<void> => {
+    const r = await runOp(startSitter);
+    setAsking(false);
+    sfx.play(r.ok ? 'tap' : 'error');
+  };
+  return (
+    <section class="panel notch stack">
+      <h3>Going away?</h3>
+      <p class="hint">
+        Your pets won't get hungry, bored or tired, won't grow up and won't run away. You can't play with them until you're back.
+      </p>
+      {sitterOn(c) ? (
+        <p role="status">The pet sitter has your pets.</p>
+      ) : asking ? (
+        <div class="confirm stack" role="alertdialog" aria-label="Confirm pet sitter" ref={dialog}>
+          <p>Leave your pets with the sitter? You can't play with them until you press I'm back.</p>
+          <div class="actions two">
+            <PixelButton onClick={() => void leave()}>Leave them</PixelButton>
+            <PixelButton variant="plain" onClick={() => setAsking(false)}>
+              Cancel
+            </PixelButton>
+          </div>
+        </div>
+      ) : (
+        <PixelButton onClick={() => setAsking(true)}>Leave pets with the sitter</PixelButton>
+      )}
+    </section>
+  );
+}
+
 /**
  * The freeze report: what the app logged about stalled frames, dropped canvases and errors, to copy and send after the
  * screen froze. Where copying is blocked, the report shows in a box to select by hand.
@@ -272,6 +310,7 @@ export function SettingsScreen({ c }: { c: CoopState }) {
         <CoopName key={c.coopName} name={c.coopName} />
         <SoundToggle muted={c.settings.muted} />
       </section>
+      <GoingAway c={c} />
       <Backup c={c} />
       <Restore />
       <InstallCard where="settings" now={now()} />

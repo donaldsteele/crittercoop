@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { sfx } from '../audio/sfx';
+import { sitterOn } from '../core/sitter';
 import type { CoopState } from '../core/types';
 import { Banner } from './components/Banner';
 import { BondToast } from './components/BondToast';
 import { TOAST_STACK_ID } from './components/EventToast';
 import { GoalToast } from './components/GoalToast';
+import { WelcomeToast } from './components/WelcomeToast';
 import { CorruptSaveBanner } from './components/SaveRescue';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useRoute } from './router';
@@ -25,6 +27,7 @@ import { PlayScreen } from './screens/PlayScreen';
 import { QuestScreen } from './screens/QuestScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ShareScreen } from './screens/ShareScreen';
+import { SitterScreen } from './screens/SitterScreen';
 import { SparLinkScreen } from './screens/SparLinkScreen';
 import { SparScreen } from './screens/SparScreen';
 import { clearPendingAdopt, clearPendingSpar } from './sharing';
@@ -78,10 +81,14 @@ export function App() {
       <div class="toast-stack" id={TOAST_STACK_ID}>
         <GoalToast />
         <BondToast />
+        <WelcomeToast />
       </div>
       {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
       {storage.value === 'corrupt' && <CorruptSaveBanner />}
-      {route.name === 'adoptCode' ? (
+      {c && !onboarding.value && sitterOn(c) && route.name !== 'settings' ? (
+        // Every screen but Settings waits behind the sitter; an adopt or spar link stays in the address and opens after "I'm back".
+        <SitterScreen c={c} route={route} />
+      ) : route.name === 'adoptCode' ? (
         <AdoptLinkScreen key={route.code} code={route.code} c={c} />
       ) : route.name === 'sparCode' ? (
         <SparLinkScreen key={route.code} code={route.code} c={c} />

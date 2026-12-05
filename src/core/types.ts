@@ -133,6 +133,8 @@ export interface CoopState {
   treats?: Record<number, number>;
   /** Best score per Kitchen game key (v0.8.0); absent until a game is finished with a score above 0. */
   kitchenBest?: Record<string, number>;
+  /** Today's three daily goals (v0.8.0), stored once a goal moves; absent until then. */
+  goals?: { day: number; items: { id: number; n: number; done?: true }[] };
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

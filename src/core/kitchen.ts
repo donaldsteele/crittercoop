@@ -8,6 +8,7 @@ import type { Env } from './env';
 import type { Tier } from './games/common';
 import { noteBest } from './medals';
 import type { BestReport } from './medals';
+import { noteGoal } from './goals';
 import { hash32 } from './hash';
 import { advance } from './needs';
 import { createRng } from './rng';
@@ -42,14 +43,15 @@ export function gatherYield(game: GatherKey, tier: Tier, seed: number): Record<n
 }
 
 export function finishGather(
-  coop: CoopState, result: KitchenResult, seed: number,
+  coop: CoopState, result: KitchenResult, seed: number, now: number,
 ): OpResult<{ found: Record<number, number>; best: BestReport }> {
   if (result.game === 'stir' || !validScore(result.score)) return fail('bad-result');
   const found = gatherYield(result.game, kitchenTier(result.game, result.score), seed);
   const inventory = { ...coop.inventory };
   for (const [id, n] of Object.entries(found)) inventory[Number(id)] = (inventory[Number(id)] ?? 0) + n;
   const noted = noteBest(coop.kitchenBest?.[result.game] ?? 0, result.score, (s) => kitchenTier(result.game as GatherKey, s));
-  return { ok: true, coop: { ...coop, inventory, ...withKitchenBest(coop, result.game, noted.best) }, found, best: noted.report };
+  const next: CoopState = { ...coop, inventory, ...withKitchenBest(coop, result.game, noted.best) };
+  return { ok: true, coop: noteGoal(next, ['gather'], now), found, best: noted.report };
 }
 
 /** Food id → how many more of it the dish needs. Empty means it can be cooked. */
@@ -62,7 +64,7 @@ export function missingFor(coop: CoopState, dishId: number): Record<number, numb
   return out;
 }
 
-export function finishCook(coop: CoopState, dishId: number, result: KitchenResult): OpResult<{ made: 1 | 2; best: BestReport }> {
+export function finishCook(coop: CoopState, dishId: number, result: KitchenResult, now: number): OpResult<{ made: 1 | 2; best: BestReport }> {
   const dish = getDish(dishId);
   if (!dish) return fail('no-dish');
   if (result.game !== 'stir' || !validScore(result.score)) return fail('bad-result');
@@ -72,7 +74,8 @@ export function finishCook(coop: CoopState, dishId: number, result: KitchenResul
   const made = kitchenTier('stir', result.score) === 2 ? 2 : 1;
   const treats = { ...coop.treats, [dishId]: (coop.treats?.[dishId] ?? 0) + made };
   const noted = noteBest(coop.kitchenBest?.stir ?? 0, result.score, (s) => kitchenTier('stir', s));
-  return { ok: true, coop: { ...coop, inventory, treats, ...withKitchenBest(coop, 'stir', noted.best) }, made, best: noted.report };
+  const next: CoopState = { ...coop, inventory, treats, ...withKitchenBest(coop, 'stir', noted.best) };
+  return { ok: true, coop: noteGoal(next, ['cook'], now), made, best: noted.report };
 }
 
 /** Treats this pet has eaten today: 0 on a new day. */
@@ -118,7 +121,7 @@ export function feedTreat(
   const bond = addBond(cared.entry, TUNING.bondCare, now);
   return {
     ok: true,
-    coop: { ...withEntry(coop, bond.entry), treats: { ...coop.treats, [dishId]: stock - 1 } },
+    coop: noteGoal({ ...withEntry(coop, bond.entry), treats: { ...coop.treats, [dishId]: stock - 1 } }, ['treat'], now),
     reaction: 'perky',
     gain: r.gain,
     ...(bond.stepUp ? { bondStepUp: bond.stepUp } : {}),

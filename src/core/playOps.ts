@@ -1,9 +1,11 @@
 import { GAMES, GAME_INFO, TUNING, gameKeyOf } from '../data';
+import type { GoalEvent } from '../data';
 import type { StatKey } from '../data/stories';
 import { playGame } from './care';
 import { withEntry } from './coop';
 import type { Env } from './env';
 import { gameTier, playEffects } from './games/common';
+import { noteGoal } from './goals';
 import type { GameResult } from './games/common';
 import { noteBest, petBest, petMedal } from './medals';
 import type { BestReport } from './medals';
@@ -86,5 +88,6 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
     stat, points, gained, limit, fun: next.life.needs.fun - r.funBefore, favourite: fav, gaveUp, repeat: false,
     trainingLeft: Math.max(0, TUNING.trainPointsPerDay - train.points), best: noted.report,
   };
-  return { ok: true, coop: withEntry(coop, next), outcome };
+  const events: GoalEvent[] = tier >= 1 ? ['game', 'game-medal'] : ['game'];
+  return { ok: true, coop: noteGoal(withEntry(coop, next), events, now), outcome };
 }

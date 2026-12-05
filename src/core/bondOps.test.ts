@@ -148,3 +148,18 @@ describe('meadowVisit', () => {
     expect(plain).not.toHaveProperty('bondStepUp');
   });
 });
+
+/** `coop` with today's goals set by hand, and the progress of one goal. */
+const goalsAt = (coop: CoopState, now: number, ids: number[]): CoopState => ({ ...coop, goals: { day: Math.floor(now / 86_400_000), items: ids.map((id) => ({ id, n: 0 })) } });
+const goalN = (coop: CoopState, id: number): number | undefined => coop.goals?.items.find((i) => i.id === id)?.n;
+
+describe('daily goal hooks', () => {
+  it('tuckIn counts a tuck, a failed tuck does not', () => {
+    const c = goalsAt(coopWith(entry({ sleeping: true })), T0, [13, 1, 6]);
+    const r = tuckIn(c, ID, testEnv(T0, 1));
+    if (!r.ok) throw new Error(r.error);
+    expect(goalN(r.coop, 13)).toBe(1);
+    const awake = goalsAt(coopWith(entry()), T0, [13, 1, 6]);
+    expect(tuckIn(awake, ID, testEnv(T0, 1)).ok).toBe(false);
+  });
+});

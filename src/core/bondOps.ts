@@ -2,6 +2,7 @@ import { TUNING } from '../data';
 import { addBond } from './bond';
 import { carable, withEntry } from './coop';
 import { dayIndex } from './day';
+import { noteGoal } from './goals';
 import type { Env } from './env';
 import { advance } from './needs';
 import type { BondStep, CoopState, OpResult, PetEntry, PetId } from './types';
@@ -33,7 +34,8 @@ export function tuckIn(coop: CoopState, petId: PetId, env: Env): OpResult<{ bond
   if (e.life.bond?.tucked) return fail('already-tucked');
   const bonded = addBond(e, TUNING.bondTuck, now);
   const life = { ...bonded.entry.life, bond: { ...bonded.entry.life.bond!, tucked: true } };
-  return result(coop, { ...bonded, entry: { ...bonded.entry, life } });
+  const tucked = result(coop, { ...bonded, entry: { ...bonded.entry, life } });
+  return tucked.ok ? { ...tucked, coop: noteGoal(tucked.coop, ['tuck'], now) } : tucked;
 }
 
 /**

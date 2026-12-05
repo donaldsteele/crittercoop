@@ -115,7 +115,7 @@ export function KitchenScreen({ c }: { c: CoopState }) {
 export function GatherScreen({ game }: { game: GatherKey }) {
   const onFinish = async (score: number, seed: number): Promise<string[]> => {
     const { sessionId } = newSession(gameEnv());
-    const r = await runOp((c) => finishGather(c, { sessionId, game, score }, seed));
+    const r = await runOp((c) => finishGather(c, { sessionId, game, score }, seed, gameEnv().now()));
     sfx.play(r.ok ? 'win' : 'error');
     return [r.ok ? foundText(r.found) : kitchenErrorText(r.error)];
   };
@@ -146,7 +146,7 @@ export function CookScreen({ c, dishId }: { c: CoopState; dishId: number }) {
   };
   const onFinish = async (score: number): Promise<string[]> => {
     const { sessionId } = newSession(gameEnv());
-    const r = await runOp((s) => finishCook(s, dishId, { sessionId, game: 'stir', score }));
+    const r = await runOp((s) => finishCook(s, dishId, { sessionId, game: 'stir', score }, gameEnv().now()));
     sfx.play(r.ok ? 'win' : 'error');
     return [r.ok ? cookedText(dish.name, r.made) : kitchenErrorText(r.error)];
   };

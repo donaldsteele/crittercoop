@@ -140,7 +140,7 @@ describe('gatherYield', () => {
 describe('finishGather', () => {
   const c = coopWith(entry(), {}, { 1: 1 });
   it('adds the yield to the inventory', () => {
-    const r = ok(finishGather(c, { sessionId: 's', game: 'pond', score: KITCHEN_TUNING.pond.tiers[1] }, 5));
+    const r = ok(finishGather(c, { sessionId: 's', game: 'pond', score: KITCHEN_TUNING.pond.tiers[1] }, 5, T0));
     expect(sum(r.found)).toBe(5);
     expect(sum(r.coop.inventory) - sum(c.inventory)).toBe(5);
   });
@@ -149,7 +149,7 @@ describe('finishGather', () => {
       { sessionId: 's', game: 'stir' as const, score: 5 },
       { sessionId: 's', game: 'pond' as const, score: NaN },
       { sessionId: 's', game: 'pond' as const, score: -1 },
-    ]) expect(finishGather(c, bad, 1)).toEqual({ ok: false, error: 'bad-result' });
+    ]) expect(finishGather(c, bad, 1, T0)).toEqual({ ok: false, error: 'bad-result' });
   });
 });
 
@@ -157,24 +157,24 @@ describe('finishCook', () => {
   const stir = (score: number) => ({ sessionId: 's', game: 'stir' as const, score });
   const c = coopWith(entry(), {}, { 1: 2, 3: 1 });
   it('tier 1 makes one, tier 2 makes two, and uses ingredients', () => {
-    const t1 = ok(finishCook(c, 1, stir(kitchenTierScore(1))));
+    const t1 = ok(finishCook(c, 1, stir(kitchenTierScore(1)), T0));
     expect(t1.made).toBe(1);
     expect(t1.coop.inventory).toMatchObject({ 1: 0, 3: 0 });
     expect(t1.coop.treats).toEqual({ 1: 1 });
-    const t2 = ok(finishCook(c, 1, stir(kitchenTierScore(2))));
+    const t2 = ok(finishCook(c, 1, stir(kitchenTierScore(2)), T0));
     expect(t2.made).toBe(2);
     expect(t2.coop.treats).toEqual({ 1: 2 });
   });
   it('fails missing and changes nothing; missingFor says what', () => {
     const short = coopWith(entry(), {}, { 1: 1, 3: 1 });
-    expect(finishCook(short, 1, stir(30))).toEqual({ ok: false, error: 'missing' });
+    expect(finishCook(short, 1, stir(30), T0)).toEqual({ ok: false, error: 'missing' });
     expect(missingFor(short, 1)).toEqual({ 1: 1 });
     expect(missingFor(c, 1)).toEqual({});
   });
   it('rejects unknown dish and bad results', () => {
-    expect(finishCook(c, 99, stir(30))).toEqual({ ok: false, error: 'no-dish' });
-    expect(finishCook(c, 1, { sessionId: 's', game: 'pond', score: 30 })).toEqual({ ok: false, error: 'bad-result' });
-    expect(finishCook(c, 1, stir(NaN))).toEqual({ ok: false, error: 'bad-result' });
+    expect(finishCook(c, 99, stir(30), T0)).toEqual({ ok: false, error: 'no-dish' });
+    expect(finishCook(c, 1, { sessionId: 's', game: 'pond', score: 30 }, T0)).toEqual({ ok: false, error: 'bad-result' });
+    expect(finishCook(c, 1, stir(NaN), T0)).toEqual({ ok: false, error: 'bad-result' });
   });
 });
 
@@ -193,22 +193,47 @@ describe('kitchenTier', () => {
 describe('kitchen best scores', () => {
   it('finishGather records the best and reports it', () => {
     const c = coopWith(entry(), {}, { 1: 1 });
-    const a = ok(finishGather(c, { sessionId: 's', game: 'pond', score: 7.5 }, 1));
+    const a = ok(finishGather(c, { sessionId: 's', game: 'pond', score: 7.5 }, 1, T0));
     expect(a.coop.kitchenBest).toEqual({ pond: 7.5 });
     expect(a.best).toMatchObject({ score: 7.5, isNew: true });
-    const b = ok(finishGather(a.coop, { sessionId: 's', game: 'pond', score: 3 }, 1));
+    const b = ok(finishGather(a.coop, { sessionId: 's', game: 'pond', score: 3 }, 1, T0));
     expect(b.coop.kitchenBest).toEqual({ pond: 7.5 });
     expect(b.best).toMatchObject({ score: 7.5, isNew: false });
   });
   it('finishCook records the stir best and a medal rise', () => {
     const c = coopWith(entry(), {}, { 1: 2, 3: 1 });
-    const r = ok(finishCook(c, 1, { sessionId: 's', game: 'stir', score: kitchenTierScore(2) }));
+    const r = ok(finishCook(c, 1, { sessionId: 's', game: 'stir', score: kitchenTierScore(2) }, T0));
     expect(r.coop.kitchenBest).toEqual({ stir: kitchenTierScore(2) });
     expect(r.best).toMatchObject({ isNew: true, medal: 'gold', medalUp: true });
   });
   it('a score of 0 leaves kitchenBest absent', () => {
     const c = coopWith(entry(), {}, { 1: 1 });
-    const r = ok(finishGather(c, { sessionId: 's', game: 'pond', score: 0 }, 1));
+    const r = ok(finishGather(c, { sessionId: 's', game: 'pond', score: 0 }, 1, T0));
     expect(r.coop.kitchenBest).toBeUndefined();
+  });
+});
+
+/** `coop` with today's goals set by hand, and the progress of one goal. */
+const goalsAt = (coop: CoopState, now: number, ids: number[]): CoopState => ({ ...coop, goals: { day: Math.floor(now / DAY), items: ids.map((id) => ({ id, n: 0 })) } });
+const goalN = (coop: CoopState, id: number): number | undefined => coop.goals?.items.find((i) => i.id === id)?.n;
+
+describe('daily goal hooks', () => {
+  it('finishGather counts a gather, a bad result does not', () => {
+    const c = goalsAt(coopWith(entry(), {}, { 1: 1 }), T0, [8, 9, 1]);
+    expect(goalN(ok(finishGather(c, { sessionId: 's', game: 'pond', score: 3 }, 1, T0)).coop, 8)).toBe(1);
+    expect(finishGather(c, { sessionId: 's', game: 'stir', score: 3 }, 1, T0).ok).toBe(false);
+  });
+  it('finishCook counts a cook, a missing-ingredient cook does not', () => {
+    const c = goalsAt(coopWith(entry(), {}, { 1: 2, 3: 1 }), T0, [8, 9, 1]);
+    expect(goalN(ok(finishCook(c, 1, { sessionId: 's', game: 'stir', score: 30 }, T0)).coop, 9)).toBe(1);
+    expect(finishCook({ ...c, inventory: {} }, 1, { sessionId: 's', game: 'stir', score: 30 }, T0).ok).toBe(false);
+  });
+  it('feedTreat counts a treat that was eaten, not a refusal', () => {
+    const c = goalsAt(coopWith(entry({ needs: { energy: 10 } })), T0, [10, 1, 6]);
+    expect(goalN(ok(feedTreat(c, 'abcdef0123456789', 1, testEnv(T0, 1))).coop, 10)).toBe(1);
+    const full = goalsAt(coopWith(entry({ needs: { energy: 100 } })), T0, [10, 1, 6]);
+    const r = ok(feedTreat(full, 'abcdef0123456789', 1, testEnv(T0, 1)));
+    expect(r.reaction).toBe('not-tired');
+    expect(goalN(r.coop, 10)).toBe(0);
   });
 });

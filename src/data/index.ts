@@ -4,6 +4,7 @@ import { DISHES } from './dishes';
 import { FEARS } from './fears';
 import { FOODS } from './foods';
 import { GAMES } from './games';
+import { GOALS } from './goals';
 import { HABITS } from './habits';
 import { KITCHEN_GAMES } from './kitchen';
 import { PLACES } from './places';
@@ -28,6 +29,8 @@ export { FOODS, BASIC_FOOD_ID } from './foods';
 export type { FoodDef } from './foods';
 export { GAMES, EXTRA_GAMES, PLAY_GAMES, GAME_INFO, gameKeyOf, SNACK_FACES } from './games';
 export type { SimpleDef, GameKey, GameInfo } from './games';
+export { GOALS, getGoal } from './goals';
+export type { GoalDef, GoalEvent, GoalGroup } from './goals';
 export { BOND_LINES } from './bondLines';
 export { ENCOUNTER_PROMPTS, getEncounterPrompt } from './encounterPrompts';
 export type { EncounterPromptDef } from './encounterPrompts';
@@ -75,6 +78,7 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   kitchenGames: KITCHEN_GAMES,
   bondLines: BOND_LINES,
   encounterPrompts: ENCOUNTER_PROMPTS,
+  goals: GOALS,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };

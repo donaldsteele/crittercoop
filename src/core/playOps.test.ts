@@ -323,3 +323,29 @@ describe('finishGame best scores', () => {
     expect(r.coop.pets[petId]!.life.best).toEqual({ [MATCH]: 8 });
   });
 });
+
+/** `coop` with today's goals set by hand, and the progress of one goal. */
+const goalsAt = (coop: CoopState, now: number, ids: number[]): CoopState => ({ ...coop, goals: { day: Math.floor(now / 86_400_000), items: ids.map((id) => ({ id, n: 0 })) } });
+const goalN = (coop: CoopState, id: number): number | undefined => coop.goals?.items.find((i) => i.id === id)?.n;
+
+describe('daily goal hooks', () => {
+  it('a finished game counts as a game, and a medal score also as a medal run', () => {
+    const { coop, env, petId, now } = setup();
+    const c = goalsAt(coop, now, [1, 2, 6]);
+    const none = ok(finishGame(c, petId, match(0, 1), env)).coop;
+    expect(goalN(none, 1)).toBe(1);
+    expect(goalN(none, 2)).toBe(0);
+    const medal = ok(finishGame(c, petId, match(TIER2, 2), env)).coop;
+    expect(goalN(medal, 1)).toBe(1);
+    expect(goalN(medal, 2)).toBe(1);
+  });
+  it('a repeat finish does not count again, and an error leaves goals alone', () => {
+    const { coop, env, petId, now } = setup();
+    const first = ok(finishGame(goalsAt(coop, now, [1, 2, 6]), petId, match(TIER2, 3), env)).coop;
+    const again = ok(finishGame(first, petId, match(TIER2, 3), env));
+    expect(again.outcome.repeat).toBe(true);
+    expect(again.coop).toBe(first);
+    expect(goalN(first, 1)).toBe(1);
+    expect(finishGame(goalsAt(coop, now, [1]), petId, match(-1, 4), env).ok).toBe(false);
+  });
+});

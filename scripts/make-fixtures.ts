@@ -913,10 +913,10 @@ function tryM7(seed: number): SaveFile | null {
 
   const dayFive = FIXED_NOW + 5 * DAY_MS;
   at(dayFive);
-  const gathered = must(finishGather(coop, { sessionId: 'm7-gather', game: 'berry-patch', score: 12 }, 7001), 'gathering');
+  const gathered = must(finishGather(coop, { sessionId: 'm7-gather', game: 'berry-patch', score: 12 }, 7001, env.now()), 'gathering');
   coop = gathered.coop;
   if (Object.keys(missingFor(coop, 1)).length > 0) return null;
-  coop = must(finishCook(coop, 1, { sessionId: 'm7-stir', game: 'stir', score: 31 }), 'cooking').coop;
+  coop = must(finishCook(coop, 1, { sessionId: 'm7-stir', game: 'stir', score: 31 }, env.now()), 'cooking').coop;
   coop = must(meadowVisit(coop, rowan.id, 'pat', env), 'visit pat').coop;
   move(rowan.id, 'coop');
   move(hush.id, 'coop');

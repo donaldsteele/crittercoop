@@ -527,3 +527,35 @@ describe('best scores validation', () => {
     expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 });
+
+describe('daily goals validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+
+  it('accepts no goals, and goals with unknown ids kept as they are', () => {
+    expect(migrate(fresh()).coop.goals).toBeUndefined();
+    const s = fresh();
+    s.coop.goals = { day: 20000, items: [{ id: 1, n: 1 }, { id: 99, n: 0 }, { id: 3, n: 3, done: true }] };
+    expect(migrate(s).coop.goals).toEqual(s.coop.goals);
+  });
+
+  const items = (n: number): R[] => Array.from({ length: n }, (_, i) => ({ id: i + 1, n: 0 }));
+  const bad: [string, unknown][] = [
+    ['goals not an object', 5],
+    ['no day', { items: [] }],
+    ['fractional day', { day: 1.5, items: [] }],
+    ['negative day', { day: -1, items: [] }],
+    ['items not an array', { day: 1, items: {} }],
+    ['too many items', { day: 1, items: items(9) }],
+    ['item id fractional', { day: 1, items: [{ id: 1.5, n: 0 }] }],
+    ['item n negative', { day: 1, items: [{ id: 1, n: -1 }] }],
+    ['item n missing', { day: 1, items: [{ id: 1 }] }],
+    ['done false', { day: 1, items: [{ id: 1, n: 0, done: false }] }],
+    ['item not an object', { day: 1, items: [3] }],
+  ];
+  it.each(bad)('%s is invalid', (_n, goals) => {
+    const s = fresh();
+    s.coop.goals = goals;
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+});

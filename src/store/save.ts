@@ -110,6 +110,10 @@ const isBest = (x: unknown): boolean =>
   isObject(x) && Object.entries(x).every(([k, n]) => /^(0|[1-9]\d*)$/.test(k) && isCount(n));
 const isKitchenBest = (x: unknown): boolean =>
   isObject(x) && Object.values(x).every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0);
+const isGoals = (x: unknown): boolean =>
+  isObject(x) && isCount(x.day) &&
+  isArrayOf(x.items, (i) => isObject(i) && isCount(i.id) && isCount(i.n) && (i.done === undefined || i.done === true)) &&
+  (x.items as unknown[]).length <= 8;
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
@@ -140,7 +144,8 @@ function isValidCoop(c: Record<string, unknown>): boolean {
     isObject(settings) && isBool(settings.muted) && isOptTime(settings.lastBackupAt) &&
     (c.trinkets === undefined || isCountMap(c.trinkets)) && (c.reports === undefined || isArrayOf(c.reports, isReport)) &&
     isOptTime(c.runawayArmedAt) && (c.recipes === undefined || isRecipes(c.recipes)) &&
-    (c.treats === undefined || isCountMap(c.treats)) && (c.kitchenBest === undefined || isKitchenBest(c.kitchenBest))
+    (c.treats === undefined || isCountMap(c.treats)) && (c.kitchenBest === undefined || isKitchenBest(c.kitchenBest)) &&
+    (c.goals === undefined || isGoals(c.goals))
   );
 }
 

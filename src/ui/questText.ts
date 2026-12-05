@@ -1,8 +1,8 @@
 import type { ExploreRefusal } from '../core/expeditionOps';
 import { hash32 } from '../core/hash';
 import { createRng } from '../core/rng';
-import type { Choice, Loot } from '../core/types';
-import { FOODS, TRINKETS, getDish, getPlace } from '../data';
+import type { Loot } from '../core/types';
+import { FOODS, TRINKETS, getPlace } from '../data';
 import type { StatKey } from '../data';
 import { tiredHint } from './kitchenText';
 
@@ -17,6 +17,14 @@ export function exploreRefusalText(name: string, reason: ExploreRefusal | string
   if (reason === 'ran-away') return `${name} ran away`;
   if (reason === 'no-pet') return "That pet isn't here.";
   return `${name} can't set off right now. Try again later.`;
+}
+
+/** Why an encounter choice didn't go through. */
+export function choiceErrorText(name: string, error: string): string {
+  if (error === 'no-treat') return 'No treats left.';
+  if (error === 'no-pet') return exploreRefusalText(name, error);
+  // 'closed', 'bad-choice', 'not-away': the encounter was decided, or the trip ended, before the choice landed.
+  return 'That moment has passed.';
 }
 
 /** A trip length: '15 min', '1 h 30 min', '3 h'. */
@@ -86,12 +94,4 @@ export function choiceOrder(seed: number, index: number): ChoiceSlot[] {
     [slots[i], slots[j]] = [slots[j]!, slots[i]!];
   }
   return slots;
-}
-
-/** 'You chose: Dash for it', for a decided encounter on a report; none for an encounter left to decide itself. */
-export function chosenText(choice: Choice | undefined, name: string): string | undefined {
-  if (!choice) return undefined;
-  if (choice.kind === 'stat') return `You chose: ${CHOICE_LABELS[choice.stat]}`;
-  if (choice.kind === 'treat') return `You chose: Toss ${getDish(choice.dishId)?.name ?? 'a treat'}`;
-  return `You chose: ${comfortLabel(name)}`;
 }

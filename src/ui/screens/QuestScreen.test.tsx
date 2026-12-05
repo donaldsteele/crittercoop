@@ -13,6 +13,8 @@ import { navigate } from '../router';
 import { boot, coop, createCoop, gameEnv, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
+/** Cloud Peaks: four encounters, so there is always a next one. */
+const PEAKS = 3;
 
 beforeEach(async () => {
   vi.restoreAllMocks();
@@ -94,14 +96,15 @@ function literal(s: string): string {
 }
 
 describe('QuestScreen: encounter choices', () => {
-  /** Send the starter pet to Mossy Woods and advance to the first encounter's window. */
-  async function openEncounter(opts: { fear?: boolean; treats?: Record<number, number> } = {}) {
+  /** Send the starter pet to Mossy Woods (or `placeId`) and advance to the first encounter's window. */
+  async function openEncounter(opts: { fear?: boolean; treats?: Record<number, number>; placeId?: number } = {}) {
     const ctx = await openQuest();
-    await runOp((c, e) => startExpedition(c, ctx.id, 1, e));
+    await runOp((c, e) => startExpedition(c, ctx.id, opts.placeId ?? 1, e));
     await runOp((c) => {
       const entry = c.pets[ctx.id]!;
       const away = entry.life.away!;
-      const encounters = away.encounters!.map((e, i) => (i === 0 && opts.fear ? { ...e, fear: true } : e));
+      // Only the first encounter is ever a fear, and only when asked, so every test sees the same buttons.
+      const encounters = away.encounters!.map((e, i) => ({ ...e, fear: i === 0 && !!opts.fear }));
       const next = { ...c, ...(opts.treats ? { treats: opts.treats } : {}), pets: { ...c.pets, [ctx.id]: { ...entry, life: { ...entry.life, away: { ...away, encounters } } } } };
       return { ok: true as const, coop: next };
     });
@@ -147,6 +150,36 @@ describe('QuestScreen: encounter choices', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Berry Tart ×2' }));
     await waitFor(() => expect(coop.value!.treats).toEqual({ 1: 1, 2: 0 }));
     expect(coop.value!.pets[id]!.life.away!.encounters![0]!.chosen).toEqual({ kind: 'treat', dishId: 1 });
+  });
+
+  /** Move the clock into encounter `i`'s window; the screen's clock picks it up on its next 1 s tick. */
+  function advanceTo(ctx: { env: ReturnType<typeof testEnv>; id: string }, i: number): void {
+    const away = coop.value!.pets[ctx.id]!.life.away!;
+    ctx.env.advance(away.startedAt + away.encounters![i]!.at - ctx.env.now() + 1000);
+  }
+
+  it('the last result clears when the next encounter opens', async () => {
+    const ctx = await openEncounter({ placeId: PEAKS });
+    const stat = ctx.away.encounters![0]!.options[0];
+    fireEvent.click(await screen.findByRole('button', { name: CHOICE_LABELS[stat] }));
+    await waitFor(() => expect(coop.value!.pets[ctx.id]!.life.away!.encounters![0]!.chosen).toBeDefined());
+    const step = coop.value!.pets[ctx.id]!.life.away!.steps.find((s) => s.at === ctx.away.encounters![0]!.at)!;
+    expect(await screen.findByText(step.text, { selector: '.reward' })).toBeTruthy();
+    advanceTo(ctx, 1);
+    const next = getEncounterPrompt(ctx.away.encounters![1]!.encId)!.replace('{name}', ctx.pet.name);
+    expect(await screen.findByText(next, {}, { timeout: 3000 })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(step.text, { selector: '.reward' })).toBeNull());
+  });
+
+  it('an open treat list does not carry over to the next encounter', async () => {
+    const ctx = await openEncounter({ treats: { 1: 2 }, placeId: PEAKS });
+    fireEvent.click(await screen.findByRole('button', { name: 'Toss a treat' }));
+    expect(screen.getByRole('button', { name: 'Berry Tart ×2' })).toBeTruthy();
+    advanceTo(ctx, 1);
+    const next = getEncounterPrompt(ctx.away.encounters![1]!.encId)!.replace('{name}', ctx.pet.name);
+    expect(await screen.findByText(next, {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Toss a treat' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Berry Tart ×2' })).toBeNull();
   });
 
   it('a fear encounter offers only Comfort', async () => {

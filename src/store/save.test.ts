@@ -5,9 +5,11 @@ import m2Json from '../../tests/fixtures/save.m2.json';
 import m3Json from '../../tests/fixtures/save.m3.json';
 import m4Json from '../../tests/fixtures/save.m4.json';
 import m5Json from '../../tests/fixtures/save.m5.json';
+import m7Json from '../../tests/fixtures/save.m7.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
-import { decideEncounter, planExpedition } from '../core/expeditionPlan';
+import { decideEncounter, openEncounter, planExpedition } from '../core/expeditionPlan';
+import { settleReturns } from '../core/expeditionOps';
 import type { CoopState } from '../core/types';
 import { resetSaveStore, saveStore } from './db';
 import { loadSave, migrate, readRawSave, writeSave } from './save';
@@ -167,6 +169,48 @@ describe('save', () => {
     // A pet that never combined keeps the key absent: migrate adds no default.
     expect(Object.values(m5.coop.pets).some((e) => !('combinedAt' in e.life))).toBe(true);
     expect(m5.coop.eggs.some((e) => e.parents.length === 2 && e.incubating)).toBe(true);
+  });
+
+  it('the M7 save fixture (v0.7.0) loads with only recipes {} added and round-trips through storage', async () => {
+    const raw = JSON.parse(JSON.stringify(m7Json)) as SaveFile;
+    // A coop that never combined has no recipes key; migrate fills it in, as for every save before M5.
+    expect('recipes' in raw.coop).toBe(false);
+    const m7 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m7).toEqual({ ...raw, coop: { ...raw.coop, recipes: {} } });
+    // What the fixture is for: Bond with a tuck and today's visits, treats on hand, and a trip in flight.
+    const lives = Object.values(m7.coop.pets).map((e) => e.life);
+    expect(lives.some((l) => (l.bond?.value ?? 0) > 0 && (l.bond?.visits ?? 0) > 0)).toBe(true);
+    expect(lives.some((l) => l.sleeping && l.bond?.tucked === true)).toBe(true);
+    expect(Object.values(m7.coop.treats ?? {}).some((n) => n > 0)).toBe(true);
+    const away = lives.find((l) => l.away?.encounters)!.away!;
+    expect(away.difficultyAtStart).toBeGreaterThan(0);
+    expect(away.encounters!.map((e) => e.chosen?.kind)).toEqual(['stat', 'treat', undefined]);
+    expect(openEncounter(away, m7.savedAt)).toBe(2);
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    const loaded = await loadSave();
+    expect(loaded).toEqual({ status: 'ok', save: m7 });
+    expect(await writeSave(m7.coop, m7.revision, m7.savedAt + 1)).toEqual({ ok: true, revision: m7.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m7, revision: m7.revision + 1, savedAt: m7.savedAt + 1 } });
+  });
+
+  it('the M7 trip settled long after it ends gives the same report as settling every window on time', () => {
+    const m7 = migrate(JSON.parse(JSON.stringify(m7Json)));
+    const env = testEnv(m7.savedAt, 1);
+    const petId = Object.keys(m7.coop.pets).find((id) => m7.coop.pets[id]!.life.away?.encounters)!;
+    const late = settleReturns(m7.coop, m7.savedAt + 30 * 86_400_000, env).coop;
+
+    let onTime = m7.coop;
+    for (;;) {
+      const away = onTime.pets[petId]!.life.away;
+      if (!away) break;
+      const due = away.encounters!.find((e) => e.result === undefined);
+      onTime = settleReturns(onTime, due ? away.startedAt + due.closesAt : away.endsAt, env).coop;
+    }
+    const reportOf = (c: CoopState) => c.reports!.find((r) => r.petId === petId);
+    expect(reportOf(late)).toBeDefined();
+    expect(reportOf(late)).toEqual(reportOf(onTime));
+    expect(reportOf(late)!.encounters!.every((e) => e.result !== undefined)).toBe(true);
   });
 
   it('migrate keeps M2 data that is already there', () => {
@@ -382,6 +426,8 @@ describe('migrate validates every field', () => {
     ['petAtStart name empty', (x) => { x.petAtStart.name = ''; }],
     ['petAtStart extraFood 1', (x) => { x.petAtStart.extraFood = 1; }],
     ['bondAtStart 101', (x) => { x.bondAtStart = 101; }],
+    ['difficultyAtStart -1', (x) => { x.difficultyAtStart = -1; }],
+    ["difficultyAtStart 'hard'", (x) => { x.difficultyAtStart = 'hard'; }],
   ];
   it.each(encounterCases)('Bond: a trip with %s is invalid', (_n, change) => {
     expect(() => migrate(interactive(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));

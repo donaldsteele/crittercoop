@@ -33,7 +33,7 @@ test('a pet grows up to an Adult offline', async ({ browser }) => {
   // 6. In the Coop, the rest of the time passes and it grows up.
   await page.goto('/#/');
   await page.clock.fastForward('36:30:00');
-  await expect(page.getByRole('status')).toContainText(`${name} grew up!`);
+  await expect(page.getByRole('status').filter({ hasText: 'grew up!' })).toContainText(`${name} grew up!`);
 
   // 7. Its page says Adult, with no hint.
   await page.locator('.pet-chip', { hasText: name }).click();

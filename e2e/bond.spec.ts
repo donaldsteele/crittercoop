@@ -73,7 +73,7 @@ test('answer an encounter on an expedition and tuck in a sleeper, offline', asyn
   await page.locator('.quest-choices button').first().click();
 
   // 6. The result shows, and Bond crossing a step shows its toast.
-  await expect(page.locator('.reward')).toHaveText(/^You (cheered|comforted Sorrel): .+/);
+  await expect(page.locator('.reward')).toHaveText(/^You (said (dash|push|think)|cheered|comforted Sorrel): .+/);
   await expect(page.getByText('Sorrel and you are now Close!')).toBeVisible();
   await expect(page.getByRole('region', { name: "Sorrel's encounter" })).toHaveCount(0);
 

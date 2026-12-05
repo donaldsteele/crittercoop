@@ -261,6 +261,14 @@ describe('decideEncounter and decideDue', () => {
     expect(resultOf(decideEncounter(at4.e, at4.i, { kind: 'stat', stat: at4.enc.options[1] }), at4.i)).toBe('lose');
   });
 
+  it('uses the difficulty snapshotted at the start, not the live tuning', () => {
+    const e = planExpedition(input(pet(), WOODS, 4));
+    expect(e.difficultyAtStart).toBe(PLACE_TUNING['mossy-woods'].difficulty);
+    const i = encs(e).findIndex((x) => !x.fear);
+    expect(resultOf(decideEncounter({ ...e, difficultyAtStart: 0 }, i, undefined), i)).toBe('win');
+    expect(resultOf(decideEncounter({ ...e, difficultyAtStart: 1000 }, i, undefined), i)).toBe('lose');
+  });
+
   it('Bond 100 adds 5, from the snapshot taken at the start', () => {
     const at5 = atGap(5, 100);
     expect(resultOf(decideEncounter(at5.e, at5.i, undefined), at5.i)).toBe('win');
@@ -282,7 +290,13 @@ describe('decideEncounter and decideDue', () => {
     expect(step).toEqual({ at: enc.at, kind: 'win', text: fillStory(def.win, { ...name, place: 'Mossy Woods', fear: FEARS.find((f) => f.id === FEAR_WATER)!.name }) });
     const cheered = decideEncounter(e, i, { kind: 'stat', stat: enc.stat });
     expect(encs(cheered)[i]!.chosen).toEqual({ kind: 'stat', stat: enc.stat });
-    expect(cheered.steps.find((st) => st.at === enc.at)!.text).toMatch(/^You cheered: Pip /);
+    const textWith = (c: Parameters<typeof decideEncounter>[2]): string => decideEncounter(e, i, c).steps.find((st) => st.at === enc.at)!.text;
+    expect(textWith({ kind: 'stat', stat: 'speed' })).toMatch(/^You said dash: Pip /);
+    expect(textWith({ kind: 'stat', stat: 'brawn' })).toMatch(/^You said push: Pip /);
+    expect(textWith({ kind: 'stat', stat: 'wits' })).toMatch(/^You said think: Pip /);
+    expect(textWith({ kind: 'stat', stat: 'charm' })).toMatch(/^You cheered: Pip /);
+    expect(textWith({ kind: 'treat', dishId: 1 })).toMatch(/^You tossed a treat: Pip /);
+    expect(textWith({ kind: 'comfort' })).toMatch(/^You comforted Pip: Pip /);
     // The food doesn't depend on the choice.
     expect(cheered.loot).toEqual(won.loot);
     // Deciding twice changes nothing.

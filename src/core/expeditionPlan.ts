@@ -10,7 +10,7 @@
 // - createRng(hash32('consolation', seed)) for the consolation food at settlement.
 
 import { ASIDES, BOND_LINES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, STAT_KEYS, TUNING, fillStory } from '../data';
-import type { PlaceTuning } from '../data';
+import type { PlaceTuning, StatKey } from '../data';
 import { bondRollBonus, bondStep } from './bond';
 import {
   fearOf, foodName, mergeEffects, need, placeOrThrow, schedule, speciesName, traitOf, trinketName,
@@ -25,10 +25,13 @@ export interface PlanInput extends ExpeditionInput { bond: number }
 
 /** Story text of an encounter step until it is decided. */
 const PENDING_LINE = '{name} stops. Something is up ahead…';
-/** What a choice adds in front of the decided step's text. */
-const CHOICE_PREFIX: Record<Choice['kind'], string> = {
-  stat: 'You cheered: ', treat: 'You tossed a treat: ', comfort: 'You comforted {name}: ',
+/** What a stat choice adds in front of the decided step's text. */
+const STAT_PREFIX: Record<StatKey, string> = {
+  speed: 'You said dash: ', brawn: 'You said push: ', wits: 'You said think: ', charm: 'You cheered: ',
 };
+/** What a choice adds in front of the decided step's text. */
+const choicePrefix = (choice: Choice): string =>
+  choice.kind === 'stat' ? STAT_PREFIX[choice.stat] : choice.kind === 'treat' ? 'You tossed a treat: ' : 'You comforted {name}: ';
 
 function encounterDraws(seed: number, i: number, tuning: PlaceTuning): { roll: number; comfort: number; foodId: number; earlyHome: string } {
   const rng = createRng(hash32('enc', seed, i));
@@ -106,7 +109,7 @@ export function planExpedition(input: PlanInput): Expedition {
   });
   return {
     id, kind: 'explore', placeId, startedAt, endsAt: startedAt + duration, seed, steps, loot, fearHit: false,
-    encounters, bondAtStart: bond,
+    encounters, bondAtStart: bond, difficultyAtStart: tuning.difficulty,
     petAtStart: { name: pet.name, fear: fear.key, fearName: fear.name, extraFood: effects.some((e) => e.extraFood) },
   };
 }
@@ -134,7 +137,7 @@ export function decideEncounter(exp: Expedition, i: number, choice: Choice | und
   const base = { name: who.name, place: place.name, fear: who.fearName };
   const draws = encounterDraws(exp.seed, i, tuning);
   const bond = exp.bondAtStart ?? 0;
-  const prefix = choice ? fillStory(CHOICE_PREFIX[choice.kind], base) : '';
+  const prefix = choice ? fillStory(choicePrefix(choice), base) : '';
   const found = exp.steps.findIndex((s) => s.at === enc.at);
   const k = need(found >= 0 ? found : undefined, 'step for encounter', i);
   const decided = (result: NonNullable<PendingEncounter['result']>): PendingEncounter => (choice ? { ...enc, chosen: choice, result } : { ...enc, result });
@@ -155,7 +158,8 @@ export function decideEncounter(exp: Expedition, i: number, choice: Choice | und
   }
 
   const extra = enc.fear ? 0 : choiceBonus(enc, choice);
-  const win = enc.statScore + bondRollBonus(bond) + extra + enc.roll >= tuning.difficulty;
+  // The difficulty snapshotted at the start, so a later TUNING change can't alter an in-flight trip.
+  const win = enc.statScore + bondRollBonus(bond) + extra + enc.roll >= (exp.difficultyAtStart ?? tuning.difficulty);
   const foods = { ...exp.loot.foods };
   if (win) foods[draws.foodId] = (foods[draws.foodId] ?? 0) + (who.extraFood ? 2 : 1);
   const steps = exp.steps.map((s, j): ExpeditionStep =>

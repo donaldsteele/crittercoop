@@ -10,7 +10,7 @@ import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas } from '../components/PixelCanvas';
-import { CHOICE_LABELS, choiceOrder, comfortLabel, decidesInText, durationText, exploreRefusalText } from '../questText';
+import { CHOICE_LABELS, choiceErrorText, choiceOrder, comfortLabel, decidesInText, durationText, exploreRefusalText } from '../questText';
 import { navigate } from '../router';
 import { now, runOp } from '../state';
 import { useClock } from './CoopScreen';
@@ -110,7 +110,8 @@ function EncounterPanel({ pet, trip, index, t, treats, onChoose, busy }: {
 function QuestView({ c, pet }: { c: CoopState; pet: Pet }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<string | null>(null);
+  /** The result of the last choice, and the encounter it was for. */
+  const [outcome, setOutcome] = useState<{ index: number; text: string } | null>(null);
   const outcomeRef = useRef<HTMLParagraphElement>(null);
   const trip = c.pets[pet.id]?.life.away;
   const t = useClock(trip?.endsAt ?? Infinity);
@@ -118,6 +119,12 @@ function QuestView({ c, pet }: { c: CoopState; pet: Pet }) {
   useEffect(() => {
     if (outcome) outcomeRef.current?.focus();
   }, [outcome]);
+  // A new encounter opening clears the last result and any error, so neither sits above the next choice.
+  useEffect(() => {
+    if (open === undefined) return;
+    setOutcome((o) => (o && o.index !== open ? null : o));
+    setError(null);
+  }, [open]);
   const check = canExplore(c, pet.id, now());
   // Every refusal is about the pet, not the place, so one line under the heading covers all four cards.
   const refusal = check.ok ? null : exploreRefusalText(pet.name, check.reason);
@@ -143,13 +150,14 @@ function QuestView({ c, pet }: { c: CoopState; pet: Pet }) {
     setBusy(false);
     if (!r.ok) {
       sfx.play('error');
-      setError(r.error === 'closed' ? `${pet.name} has already decided.` : exploreRefusalText(pet.name, r.error));
+      setError(choiceErrorText(pet.name, r.error));
       return;
     }
     sfx.play('tap');
     const decided = r.coop.pets[pet.id]?.life.away;
     const at = decided?.encounters?.[index]?.at;
-    setOutcome(decided?.steps.find((st) => st.at === at)?.text ?? null);
+    const text = decided?.steps.find((st) => st.at === at)?.text;
+    setOutcome(text ? { index, text } : null);
   };
   return (
     <>
@@ -159,13 +167,14 @@ function QuestView({ c, pet }: { c: CoopState; pet: Pet }) {
       </p>
       {trip && open !== undefined && (
         <EncounterPanel
+          key={open}
           pet={pet} trip={trip} index={open} t={t} treats={c.treats ?? {}} busy={busy}
           onChoose={(choice) => void choose(open, choice)}
         />
       )}
       {outcome && (
         <p class="reward notch" role="status" tabIndex={-1} ref={outcomeRef}>
-          {outcome}
+          {outcome.text}
         </p>
       )}
       <header class="screen-head">

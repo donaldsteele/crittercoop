@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHOICE_LABELS, chosenText, choiceOrder, comfortLabel, decidesInText, durationText, exploreRefusalText, lootText, placeName } from './questText';
+import { CHOICE_LABELS, choiceErrorText, choiceOrder, comfortLabel, decidesInText, durationText, exploreRefusalText, lootText, placeName } from './questText';
 
 describe('questText', () => {
   it('words trip lengths', () => {
@@ -53,10 +53,9 @@ describe('questText', () => {
     expect(seen.size).toBeGreaterThan(1);
   });
 
-  it('says what the player chose, if anything', () => {
-    expect(chosenText({ kind: 'stat', stat: 'speed' }, 'Pip')).toBe('You chose: Dash for it');
-    expect(chosenText({ kind: 'treat', dishId: 1 }, 'Pip')).toBe('You chose: Toss Berry Tart');
-    expect(chosenText({ kind: 'comfort' }, 'Pip')).toBe('You chose: Comfort Pip');
-    expect(chosenText(undefined, 'Pip')).toBeUndefined();
+  it('says why a choice did not go through', () => {
+    expect(choiceErrorText('Pip', 'no-treat')).toBe('No treats left.');
+    for (const e of ['closed', 'bad-choice', 'not-away']) expect(choiceErrorText('Pip', e)).toBe('That moment has passed.');
+    expect(choiceErrorText('Pip', 'no-pet')).toBe("That pet isn't here.");
   });
 });

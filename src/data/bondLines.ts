@@ -1,13 +1,13 @@
 export interface BondLineDef { id: number; key: string; text: string }
 
-/** Small moments a pet shares with a keeper it is bonded to. Append-only: ids and keys are never changed or reused. */
+/** Small moments on a trip that show a pet thinking of the keeper it is bonded to, used as expedition asides. Append-only: ids and keys are never changed or reused. */
 export const BOND_LINES: readonly BondLineDef[] = [
-  { id: 1, key: 'near1', text: '{name} sat close beside you and stayed there a while.' },
-  { id: 2, key: 'near2', text: '{name} leaned against you and gave a happy little sigh.' },
-  { id: 3, key: 'near3', text: '{name} curled up near you, warm and content.' },
-  { id: 4, key: 'looked1', text: '{name} looked back at you and held your gaze.' },
-  { id: 5, key: 'looked2', text: '{name} glanced over, as if checking you were still there.' },
-  { id: 6, key: 'looked3', text: '{name} turned around on the way to the {place} to see you wave.' },
-  { id: 7, key: 'brought1', text: '{name} brought you something small from the {place}.' },
-  { id: 8, key: 'brought2', text: '{name} dropped a shiny find at your feet and looked proud.' },
+  { id: 1, key: 'near1', text: '{name} kept to the path you pointed out and never strayed far.' },
+  { id: 2, key: 'near2', text: '{name} hummed a little tune about home while crossing the {place}.' },
+  { id: 3, key: 'near3', text: '{name} stopped for a rest in the {place} and thought of the coop.' },
+  { id: 4, key: 'looked1', text: '{name} looked back, as if checking you were still there.' },
+  { id: 5, key: 'looked2', text: '{name} glanced back toward home and gave a happy little wave.' },
+  { id: 6, key: 'looked3', text: '{name} turned around on the way into the {place} to see you wave.' },
+  { id: 7, key: 'brought1', text: '{name} spotted something shiny in the {place} and thought of you.' },
+  { id: 8, key: 'brought2', text: '{name} saved the best view in the {place} to tell you about later.' },
 ];

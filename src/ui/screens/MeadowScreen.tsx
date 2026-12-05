@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { VISIT_BITS, meadowVisit, visitsToday } from '../../core/bondOps';
 import type { VisitAction } from '../../core/bondOps';
@@ -30,17 +30,23 @@ function MeadowPet({ entry, full, onBring }: { entry: PetEntry; full: boolean; o
     drawPetStill(ctx, entry, Math.round((W - size) / 2), GROUND_Y - size, base);
   };
   const [open, setOpen] = useState(false);
-  const [said, setSaid] = useState('');
+  // `n` counts visits, so focus moves to the line after each one, even when its text repeats.
+  const [said, setSaid] = useState({ text: '', n: 0 });
+  const saidRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    // The visit button just used is now disabled, so focus moves to the line that says how it went.
+    if (said.n > 0) saidRef.current?.focus();
+  }, [said.n]);
   const seen = visitsToday(entry, now());
   const visit = async (v: (typeof VISITS)[number]): Promise<void> => {
     const r = await runOp((s, env) => meadowVisit(s, pet.id, v.action, env));
     if (!r.ok) {
       sfx.play('error');
-      setSaid("That didn't work. Try again.");
+      setSaid((s) => ({ text: "That didn't work. Try again.", n: s.n + 1 }));
       return;
     }
     sfx.play(v.sound);
-    setSaid(v.line.replace('{name}', pet.name));
+    setSaid((s) => ({ text: v.line.replace('{name}', pet.name), n: s.n + 1 }));
   };
   return (
     <li class="meadow-pet panel notch">
@@ -70,11 +76,10 @@ function MeadowPet({ entry, full, onBring }: { entry: PetEntry; full: boolean; o
           })}
         </div>
       )}
-      {said && (
-        <p class="hint" role="status">
-          {said}
-        </p>
-      )}
+      {/* Always rendered, so each line is announced when it is filled in. */}
+      <p class={said.text ? 'hint' : 'visually-hidden'} role="status" aria-live="polite" tabIndex={-1} ref={saidRef}>
+        {said.text}
+      </p>
       <PixelButton variant="plain" disabled={full} aria-label={`Bring ${pet.name} to Coop`} onClick={() => onBring(pet.id)}>
         Bring to Coop
       </PixelButton>

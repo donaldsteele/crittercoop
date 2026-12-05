@@ -92,7 +92,8 @@ const isExpedition = (x: unknown): boolean =>
     isObject(st) && isTime(st.at) && st.at >= 0 && st.at <= (x.endsAt as number) - (x.startedAt as number) &&
     STEP_KINDS.includes(st.kind as StepKind) && isString(st.text)) &&
   isLoot(x.loot) && (x.encounters === undefined || (isArrayOf(x.encounters, isPendingEncounter) && isPetAtStart(x.petAtStart))) &&
-  (x.bondAtStart === undefined || (isCount(x.bondAtStart) && x.bondAtStart <= 100));
+  (x.bondAtStart === undefined || (isCount(x.bondAtStart) && x.bondAtStart <= 100)) &&
+  (x.difficultyAtStart === undefined || isCount(x.difficultyAtStart));
 const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Record<string, unknown>).petId) &&
   isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen) &&
   ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));

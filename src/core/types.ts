@@ -91,6 +91,8 @@ export interface Expedition {
   encounters?: PendingEncounter[];
   /** Interactive trips only: the pet's Bond value when the trip started. Encounters use it, never live Bond. */
   bondAtStart?: number;
+  /** Interactive trips only: the place's difficulty when the trip started. Encounters use it, never live TUNING. */
+  difficultyAtStart?: number;
   /**
    * Interactive trips only: what deciding needs from the pet, as it was when the trip started. `fear` is the fear key,
    * `extraFood` whether a win brings two foods. Decisions read this, never the live pet, so deciding late equals

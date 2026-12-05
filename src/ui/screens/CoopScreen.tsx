@@ -81,8 +81,12 @@ export function CoopScreen({ c }: { c: CoopState }) {
           Time to back up your coop! <a href="#/settings">Open Settings</a>
         </Banner>
       )}
+      {/* Always rendered, so a waiting choice is announced once, when it opens; the banner itself is not a live region. */}
+      <p class="visually-hidden" role="status" aria-live="polite">
+        {needy[0] ? `${needy[0].pet.name} needs you` : ''}
+      </p>
       {needy[0] && (
-        <Banner>
+        <Banner quiet>
           <a href={`#/quest/${needy[0].pet.id}`}>{needy[0].pet.name} needs you!</a>
           {needy.length > 1 && ` +${needy.length - 1} more`}
         </Banner>

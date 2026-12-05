@@ -25,6 +25,7 @@ import { goalsToday } from '../src/core/goals';
 import { migrate } from '../src/store/save';
 import type { SaveFile } from '../src/store/save';
 import { exportBackup, parseBackup, rawBackupText } from '../src/store/backup';
+import { makeFrames } from '../src/store/transfer';
 import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from '../src/core/sharecode';
 import type { Plan, SharePayload, SparPayload } from '../src/core/sharecode';
 import { simulateSpar } from '../src/core/spar';
@@ -1055,3 +1056,17 @@ writeFrozen('tests/fixtures/backups-more.m6.json', backupsMoreM6());
 writeFrozen('tests/fixtures/save.m7.json', saveM7());
 writeFrozen('tests/fixtures/save.m8.json', saveM8());
 writeFrozen('tests/fixtures/save.m9.json', saveM9());
+
+// transfer.m9.txt: the QR frames of save.m9.json's backup text, one per line (sid TEST). Frozen once written.
+async function transferM9(): Promise<void> {
+  const rel = 'tests/fixtures/transfer.m9.txt';
+  if (existsSync(resolve(ROOT, rel))) {
+    console.log(`kept ${rel}`);
+    return;
+  }
+  const save = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/save.m9.json'), 'utf8')) as SaveFile;
+  const frames = await makeFrames(exportBackup(save), 'TEST');
+  writeFileSync(resolve(ROOT, rel), frames.join('\n') + '\n');
+  console.log(`wrote ${rel} (${frames.length} frames)`);
+}
+await transferM9();

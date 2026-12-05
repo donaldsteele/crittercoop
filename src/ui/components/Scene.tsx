@@ -2,17 +2,13 @@ import type { Egg, PetEntry } from '../../core/types';
 import { PALETTE } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawEgg, drawPet } from '../../render/petRenderer';
+import { drawClouds, drawGround, drawHills, drawSky, drawSun } from '../../render/scenery';
 import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, tapBox } from '../layout';
 import type { Lane, PetScale } from '../layout';
 import { now } from '../state';
 import { wanderX } from '../wander';
 import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
 
-const SKY = PALETTE[10]!;
-const CLOUD = PALETTE[2]!;
-const SUN = PALETTE[7]!;
-const GROUND = PALETTE[11]!;
-const GRASS = PALETTE[12]!;
 const STRAW = PALETTE[8]!;
 const STRAW_DARK = PALETTE[7]!;
 
@@ -22,41 +18,17 @@ const CLOUDS: readonly (readonly [number, number])[] = [[6, 5], [40, 9]];
 const TUFTS: readonly (readonly [number, number])[] = [[0.04, -1], [0.33, -1], [0.62, -1], [0.93, -1], [0.18, 2], [0.78, 3], [0.47, 4]];
 
 /**
- * Sky, sun, drifting clouds, ground and grass tufts, drawn in `p`-pixel blocks so the
- * backdrop matches the pixel size of sprites drawn at scale `p`.
+ * Sky with a horizon haze, sun, drifting clouds, far hills, and the meadow with grass, tufts and flowers. Laid out
+ * in `p`-pixel blocks so the backdrop matches sprites drawn at scale `p`, with half-block detail like the 2× art.
  */
 export function drawBackdrop(
   ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, tMs: number, reducedMotion: boolean,
 ): void {
-  const block = (x: number, y: number, bw: number, bh: number): void => ctx.fillRect(x * p, y * p, bw * p, bh * p);
-  const cols = Math.ceil(w / p);
-  ctx.fillStyle = SKY;
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.fillStyle = SUN;
-  const sx = cols - 9;
-  block(sx + 1, 2, 4, 6);
-  block(sx, 3, 6, 4);
-
-  ctx.fillStyle = CLOUD;
-  const drift = reducedMotion ? 0 : Math.floor(tMs / 1500);
-  for (const [cx, cy] of CLOUDS) {
-    const x = ((cx + drift) % (cols + 12)) - 10;
-    block(x, cy, 9, 2);
-    block(x + 2, cy - 1, 5, 1);
-  }
-
-  ctx.fillStyle = GROUND;
-  ctx.fillRect(0, groundY, w, h - groundY);
-  ctx.fillStyle = GRASS;
-  ctx.fillRect(0, groundY, w, p);
-  const gy = Math.round(groundY / p);
-  for (const [fx, dy] of TUFTS) {
-    const x = Math.round(fx * (cols - 3));
-    block(x, gy + dy, 1, 1);
-    block(x + 2, gy + dy, 1, 1);
-    block(x + 1, gy + dy + 1, 1, 1);
-  }
+  drawSky(ctx, w, h, groundY, p);
+  drawSun(ctx, Math.ceil(w / p) - 9, 1, p);
+  drawClouds(ctx, w, p, CLOUDS, tMs, reducedMotion);
+  drawHills(ctx, w, groundY, p);
+  drawGround(ctx, w, h, groundY, p, TUFTS);
 }
 
 const { w: W, h: H, ground: GROUND_Y, base: BASE } = PET_CANVASES.scene;

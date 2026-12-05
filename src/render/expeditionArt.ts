@@ -1,9 +1,11 @@
-// Expedition art: place icons, the runaway note and the signpost (expedition.png, 16×16
-// cells). Like overlays.png it is a fixed-colour sheet, drawn without recolouring.
+// Expedition art: place icons, the runaway note and the signpost (expedition.png, 32×32
+// cells drawn 16 layout px square). Like overlays.png it is a fixed-colour sheet, drawn without recolouring.
+
+import { ART_SCALE } from './sprites';
 
 export type ExpeditionIcon = 'mossy-woods' | 'crystal-caves' | 'cloud-peaks' | 'sunken-shore' | 'note' | 'signpost';
 
-/** Cell order of expedition.png (96×16). */
+/** Cell order of expedition.png (192×32, each cell drawn 16 layout px square). */
 export const EXPEDITION_ICONS: readonly ExpeditionIcon[] = ['mossy-woods', 'crystal-caves', 'cloud-peaks', 'sunken-shore', 'note', 'signpost'];
 
 let sheet: HTMLImageElement | null = null;
@@ -17,8 +19,9 @@ export function preloadExpeditionArt(url = '/sprites/expedition.png'): Promise<v
   });
 }
 
-/** Draws an icon with its top-left at (x, y), `scale` canvas pixels per art pixel. */
+/** Draws an icon with its top-left at (x, y), 16 layout px square at `scale` canvas px per layout px. */
 export function drawExpeditionIcon(ctx: CanvasRenderingContext2D, icon: ExpeditionIcon, x: number, y: number, scale: number): void {
   if (!sheet) return;
-  ctx.drawImage(sheet, EXPEDITION_ICONS.indexOf(icon) * 16, 0, 16, 16, x, y, 16 * scale, 16 * scale);
+  const c = 16 * ART_SCALE;
+  ctx.drawImage(sheet, EXPEDITION_ICONS.indexOf(icon) * c, 0, c, c, x, y, 16 * scale, 16 * scale);
 }

@@ -1,6 +1,7 @@
 import type { OverlayKey } from './habits';
+import { ART_SCALE } from './sprites';
 
-const ORDER: readonly OverlayKey[] = ['heart', 'zzz', 'sparkle', 'note']; // overlays.png: 32x8, 8x8 each
+const ORDER: readonly OverlayKey[] = ['heart', 'zzz', 'sparkle', 'note']; // overlays.png: 64×16, 16×16 cells, each drawn 8 layout px square
 let sheet: HTMLImageElement | null = null;
 
 export function preloadOverlays(url = '/sprites/overlays.png'): Promise<void> {
@@ -14,5 +15,6 @@ export function preloadOverlays(url = '/sprites/overlays.png'): Promise<void> {
 
 export function drawOverlay(ctx: CanvasRenderingContext2D, key: OverlayKey, x: number, y: number, scale: number): void {
   if (!sheet) return;
-  ctx.drawImage(sheet, ORDER.indexOf(key) * 8, 0, 8, 8, x, y, 8 * scale, 8 * scale);
+  const c = 8 * ART_SCALE;
+  ctx.drawImage(sheet, ORDER.indexOf(key) * c, 0, c, c, x, y, 8 * scale, 8 * scale);
 }

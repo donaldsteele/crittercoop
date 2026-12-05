@@ -1,7 +1,9 @@
+import { DISHES } from './dishes';
 import { FEARS } from './fears';
 import { FOODS } from './foods';
 import { GAMES } from './games';
 import { HABITS } from './habits';
+import { KITCHEN_GAMES } from './kitchen';
 import { PLACES } from './places';
 import { QUIRKS } from './quirks';
 import { RECIPES } from './recipes';
@@ -24,6 +26,10 @@ export { FOODS, BASIC_FOOD_ID } from './foods';
 export type { FoodDef } from './foods';
 export { GAMES, EXTRA_GAMES, PLAY_GAMES, GAME_INFO, gameKeyOf, SNACK_FACES } from './games';
 export type { SimpleDef, GameKey, GameInfo } from './games';
+export { DISHES, getDish } from './dishes';
+export type { DishDef } from './dishes';
+export { KITCHEN_GAMES, KITCHEN_TUNING, GATHER_DROPS } from './kitchen';
+export type { KitchenGameKey, GatherKey } from './kitchen';
 export { FEARS } from './fears';
 export { QUIRKS } from './quirks';
 export { HABITS } from './habits';
@@ -31,7 +37,7 @@ export type { HabitDef, HabitKey } from './habits';
 export { SPEECH_STYLES } from './speech';
 export type { SpeechKey, SpeechStyleDef } from './speech';
 export { NAME_SUGGESTIONS } from './names';
-export { TUNING, DRIFT_TRAITS, PLACE_TUNING, EXP_TRAIT_EFFECTS, GAME_TUNING, SNACK_RULES, HOP_RULES, MATCH_RULES, DANCE_RULES, VISITORS_RULES, COPY_RULES, BOP_RULES, STACK_RULES, PLAY_TRAIT_EFFECTS } from './tuning';
+export { TUNING, DRIFT_TRAITS, PLACE_TUNING, EXP_TRAIT_EFFECTS, GAME_TUNING, SNACK_RULES, HOP_RULES, MATCH_RULES, DANCE_RULES, VISITORS_RULES, COPY_RULES, BOP_RULES, BERRY_RULES, POND_RULES, FORAGE_RULES, STACK_RULES, PLAY_TRAIT_EFFECTS, STIR_RULES } from './tuning';
 export type { DriftKind, PlaceTuning, ExpTraitEffect, GameTuning, PlayTraitEffect } from './tuning';
 export { PLACES, HIDEOUT_PLACE_IDS, getPlace } from './places';
 export type { PlaceDef, PlaceKey } from './places';
@@ -59,6 +65,8 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   places: PLACES,
   trinkets: TRINKETS,
   recipes: RECIPES,
+  dishes: DISHES,
+  kitchenGames: KITCHEN_GAMES,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };

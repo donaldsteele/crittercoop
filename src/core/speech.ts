@@ -19,6 +19,8 @@ const LINES: Record<SpeechContext, readonly string[]> = {
   sleepy: ['Zzz. Night night.', 'Time to curl up.', '{name} is off to dreamland.', 'Blankets, here I come.'],
   awake: ['Good morning, world.', 'I am up. Mostly.', 'Stretch. Yawn. {name} is back.', 'Did I miss anything?'],
   'too-tired': ['Too sleepy to play.', 'My legs have gone wobbly.', '{name} needs a rest first.', 'Maybe after a nap.'],
+  perky: ['Whoa, I feel zippy.', 'Energy! Tiny sparks of it.', '{name} is bouncing already.', 'That woke me right up.'],
+  'not-tired': ['I am wide awake, thanks.', 'Not sleepy yet. Save it for later.', '{name} has energy to spare.', 'Maybe when I yawn.'],
 };
 
 /** Idle lines keyed by quirk id (QUIRKS ids 1..8). */

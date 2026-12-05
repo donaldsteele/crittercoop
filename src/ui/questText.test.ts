@@ -18,7 +18,7 @@ describe('questText', () => {
 
   it('words the refusals', () => {
     expect(exploreRefusalText('Pip', 'asleep')).toBe('Pip is asleep');
-    expect(exploreRefusalText('Pip', 'tired')).toBe('Pip is too tired for a trip');
+    expect(exploreRefusalText('Pip', 'tired')).toBe('Pip is too tired. Cook a treat in the Kitchen?');
     expect(exploreRefusalText('Pip', 'in-meadow')).toBe('Pip is resting in the Meadow');
     expect(exploreRefusalText('Pip', 'away')).toBe('Pip is away exploring');
     expect(exploreRefusalText('Pip', 'ran-away')).toBe('Pip ran away');

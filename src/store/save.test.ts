@@ -19,7 +19,7 @@ function makeCoop(): CoopState {
 }
 
 /** A pre-M5 save as migrate returns it: with the M5 default `recipes: {}` filled in. */
-const withRecipes = (s: SaveFile): SaveFile => ({ ...s, coop: { ...s.coop, recipes: {} } });
+const withRecipes = (s: SaveFile): SaveFile => ({ ...s, coop: { ...s.coop, recipes: {}, treats: {} } });
 
 beforeEach(async () => {
   vi.restoreAllMocks();
@@ -124,12 +124,17 @@ describe('save', () => {
 
   it('the v1 save fixture loads with only the M2 and M5 defaults added', async () => {
     const fixture = JSON.parse(JSON.stringify(fixtureJson)) as SaveFile;
-    const expected = { ...fixture, coop: { ...fixture.coop, trinkets: {}, reports: [], recipes: {} } };
+    const expected = { ...fixture, coop: { ...fixture.coop, trinkets: {}, reports: [], recipes: {}, treats: {} } };
     expect(migrate(JSON.parse(JSON.stringify(fixtureJson)))).toEqual(expected);
     expect('runawayArmedAt' in migrate(JSON.parse(JSON.stringify(fixtureJson))).coop).toBe(false);
     const { set } = await import('idb-keyval');
     await set('save', fixture, saveStore());
     expect(await loadSave()).toEqual({ status: 'ok', save: expected });
+  });
+
+  it('a schema-1 save without treats migrates to treats {}', () => {
+    const m = migrate(JSON.parse(JSON.stringify(m5Json)));
+    expect(m.coop.treats).toEqual({});
   });
 
   it('the M2 save fixture loads with only recipes {} added', () => {
@@ -154,7 +159,7 @@ describe('save', () => {
 
   it('the M5 save fixture loads unchanged', () => {
     const m5 = JSON.parse(JSON.stringify(m5Json)) as SaveFile;
-    expect(migrate(JSON.parse(JSON.stringify(m5)))).toEqual(m5);
+    expect(migrate(JSON.parse(JSON.stringify(m5)))).toEqual({ ...m5, coop: { ...m5.coop, treats: {} } });
     expect(Object.keys(m5.coop.recipes ?? {})).toEqual(['2']);
     const combined = Object.values(m5.coop.pets).filter((e) => e.life.combinedAt !== undefined);
     expect(combined.length).toBeGreaterThanOrEqual(2);
@@ -308,10 +313,29 @@ describe('migrate validates every field', () => {
     expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 
+  const m6cases: [string, (s: Raw) => void][] = [
+    ['life treats {day: -1}', (s) => { Object.values(s.coop.pets as Record<string, Raw>)[0]!.life.treats = { day: -1, count: 1 }; }],
+    ['life treats without count', (s) => { Object.values(s.coop.pets as Record<string, Raw>)[0]!.life.treats = { day: 3 }; }],
+    ['coop treats is an array', (s) => { s.coop.treats = [1]; }],
+    ['coop treats count -1', (s) => { s.coop.treats = { 1: -1 }; }],
+  ];
+
+  it.each(m6cases)('M6: %s is invalid', (_name, change) => {
+    const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
+    change(s);
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it('M6: a life with treats {day: 3, count: 2} is valid', () => {
+    const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
+    Object.values(s.coop.pets as Record<string, Raw>)[0]!.life.treats = { day: 3, count: 2 };
+    expect(Object.values(migrate(s).coop.pets)[0]!.life.treats).toEqual({ day: 3, count: 2 });
+  });
+
   it('M5: an unknown recipe id from a later version is kept', () => {
     const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
     s.coop.recipes[99] = 5;
-    expect(migrate(s)).toEqual(s);
+    expect(migrate(s)).toEqual({ ...s, coop: { ...s.coop, treats: {} } });
   });
 
   it.each(m4cases)('M4: %s is invalid', (_name, change) => {
@@ -358,6 +382,6 @@ describe('migrate validates every field', () => {
       e.life.league = { tier: 8, beaten: [0, 1, 23], champion: true };
       s.coop.settings.lastBackupAt = 9;
     });
-    expect(migrate(ok)).toEqual({ ...ok, coop: { ...ok.coop, trinkets: {}, reports: [], recipes: {} } });
+    expect(migrate(ok)).toEqual({ ...ok, coop: { ...ok.coop, trinkets: {}, reports: [], recipes: {}, treats: {} } });
   });
 });

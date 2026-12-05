@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { advance } from '../../core/needs';
 import { decodeAnyCode, encodeSparCode, extractLink } from '../../core/sharecode';
@@ -406,6 +407,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
           </div>
           <OpponentList c={c} petId={petId} pick={pick} partner={partner !== null} onPick={setPick} />
           {!ready.ok && <p class="hint">{refusalText(pet.name, ready.reason)}</p>}
+          {!ready.ok && <KitchenLink text={refusalText(pet.name, ready.reason)} />}
           {pick.mode === 'friend' ? (
             <PixelButton disabled={!ready.ok} onClick={lock}>
               Lock plan

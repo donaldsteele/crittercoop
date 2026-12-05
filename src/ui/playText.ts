@@ -1,6 +1,7 @@
 import type { PlayOutcome, PlayRefusal } from '../core/playOps';
 import { PLAY_GAMES, GAME_INFO } from '../data';
 import type { GameKey, StatKey } from '../data';
+import { tiredHint } from './kitchenText';
 
 // Copy for the mini-games: refusals, the result card and finish errors.
 
@@ -13,7 +14,7 @@ export function statName(stat: StatKey): string {
 
 /** Why a pet can't start a game. */
 export function playRefusalText(name: string, reason: PlayRefusal): string {
-  if (reason === 'tired') return `${name} is too tired to play`;
+  if (reason === 'tired') return tiredHint(name);
   if (reason === 'asleep') return `${name} is asleep`;
   if (reason === 'in-meadow') return `${name} is resting in the Meadow`;
   if (reason === 'away') return `${name} is away exploring`;

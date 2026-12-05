@@ -19,9 +19,20 @@ const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
 if (!r.ok) throw new Error(r.error);
 const save: SaveFile = { schema: 1, revision: 3, savedAt: 99, coop: r.coop };
 /** A pre-M5 save as a restore returns it: with the M5 default `recipes: {}` filled in. */
-const withRecipes = (s: SaveFile): SaveFile => ({ ...s, coop: { ...s.coop, recipes: {} } });
+const withRecipes = (s: SaveFile): SaveFile => ({ ...s, coop: { ...s.coop, recipes: {}, treats: {} } });
 
 describe('backup', () => {
+  it('treats make a backup schema 2', () => {
+    const withTreats = (treats: Record<number, number>): CoopState => ({ ...save.coop, treats });
+    expect(backupSchema(withTreats({ 1: 1 }))).toBe(2);
+    expect(backupSchema(withTreats({ 1: 0 }))).toBe(1);
+    expect(backupSchema(withTreats({}))).toBe(1);
+    const m5 = JSON.parse(JSON.stringify(m5Json)) as SaveFile;
+    const [id, entry] = Object.entries(m5.coop.pets)[0]!;
+    const ate: CoopState = { ...m5.coop, pets: { ...m5.coop.pets, [id]: { ...entry, life: { ...entry.life, treats: { day: 3, count: 1 } } } } };
+    expect(backupSchema(ate)).toBe(2);
+  });
+
   it('parseBackup rejects bad input', () => {
     expect(parseBackup('not json')).toEqual({ ok: false, error: 'invalid' });
     expect(parseBackup('{}')).toEqual({ ok: false, error: 'invalid' });
@@ -39,7 +50,7 @@ describe('backup', () => {
     const m5 = JSON.parse(JSON.stringify(m5Json)) as SaveFile;
     expect(Object.keys(m5.coop.recipes ?? {})).not.toHaveLength(0);
     expect(Object.values(m5.coop.pets).some((e) => e.life.combinedAt !== undefined)).toBe(true);
-    expect(parseBackup(exportBackup(m5))).toEqual({ ok: true, save: m5 });
+    expect(parseBackup(exportBackup(m5))).toEqual({ ok: true, save: { ...m5, coop: { ...m5.coop, treats: {} } } });
   });
 
   it('an M4 backup round-trips', () => {
@@ -157,7 +168,7 @@ describe('backup schema 2', () => {
   it('parseBackup reads schema 2 as schema 1', () => {
     const m5 = load(m5Json);
     const r = parseBackup(exportBackup(m5));
-    expect(r).toEqual({ ok: true, save: m5 });
+    expect(r).toEqual({ ok: true, save: { ...m5, coop: { ...m5.coop, treats: {} } } });
     expect(r.ok && r.save.schema).toBe(1);
   });
 

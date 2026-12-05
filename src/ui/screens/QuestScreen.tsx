@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canExplore, startExpedition } from '../../core/expeditionOps';
 import type { CoopState, Pet } from '../../core/types';
@@ -77,7 +78,9 @@ function QuestView({ c, pet }: { c: CoopState; pet: Pet }) {
           {refusal}
         </p>
       )}
+      <KitchenLink text={refusal} />
       {error && <p role="alert">{error}</p>}
+      <KitchenLink text={error} />
       {PLACES.map((p) => (
         <PlaceCard key={p.id} place={p} pet={pet} blocked={refusal !== null} onGo={() => void go(p.id)} />
       ))}

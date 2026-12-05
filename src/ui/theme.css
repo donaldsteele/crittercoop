@@ -388,7 +388,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 
 /* Games: a card face drawn from games.png. Set --cell to the sprite's index (0 = berry). */
 .game-card-face {
-  --cells: 17;
+  --cells: 25;
   --cell: 0;
   width: 100%;
   aspect-ratio: 1;
@@ -627,3 +627,54 @@ a.family-card:active { transform: translateY(2px); }
 .bop-hole.still .bop-critter { animation: none; }
 @keyframes bop-pop { from { transform: translateY(40%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bop-hole .bop-critter { animation: none; } }
+
+/* Berry Patch: six bush buttons in a 2×3 grid. The bush sits under the berry (unripe green or ripe red). A wrong tap dims the bush while it is locked. */
+.berry-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.berry-bush { position: relative; aspect-ratio: 1; min-height: 64px; padding: 0; border: 0; cursor: pointer; overflow: hidden; background: var(--cream); touch-action: manipulation; }
+.berry-bush .game-card-face { position: absolute; inset: 0; }
+.berry-bush .berry-fruit { inset: 25%; width: 50%; }
+.berry-bush.locked .game-card-face { opacity: 0.5; }
+.berry-bush .berry-fruit.ripe { animation: bop-pop 120ms ease-out; }
+.berry-bush.still .berry-fruit.ripe { animation: none; }
+@media (prefers-reduced-motion: reduce) { .berry-bush .berry-fruit.ripe { animation: none; } }
+
+/* Pond: a water bar with a bobber sweeping along it, a cream zone (with a fish) where a fish bites, and a big Cast button. */
+.pond-water { position: relative; height: 72px; margin: 16px 8px 8px; background: var(--teal); border: 4px solid var(--plum); }
+.pond-zone { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: var(--cream); border-left: 4px solid var(--plum); border-right: 4px solid var(--plum); box-sizing: border-box; }
+.pond-zone .pond-fish { width: 100%; max-width: 32px; }
+.pond-marker .game-card-face { display: block; }
+.pond-marker { position: absolute; top: 50%; width: 32px; transform: translate(-50%, -50%); pointer-events: none; }
+.pond-water.locked .pond-marker { opacity: 0.5; }
+.pond-cast { display: block; width: calc(100% - 16px); min-height: 64px; margin: 8px; border: 0; padding: 12px; font: inherit; font-size: 24px; cursor: pointer; background: var(--gold); color: var(--plum); touch-action: manipulation; }
+.pond-cast.locked { opacity: 0.5; }
+
+.forage-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.forage-tuft { position: relative; aspect-ratio: 1; min-height: 64px; padding: 0; border: 0; cursor: pointer; overflow: hidden; background: var(--cream); touch-action: manipulation; }
+.forage-tuft .game-card-face { position: absolute; inset: 0; }
+.forage-tuft .forage-peek { inset: 6% auto auto 18%; width: 64%; animation: bop-pop 120ms ease-out; }
+.forage-tuft.still .forage-peek { animation: none; }
+.forage-tuft.locked .game-card-face { opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) { .forage-tuft .forage-peek { animation: none; } }
+
+/* Stir: a pot with the next arrow over it, a ring closing in on the arrow, a short queue of arrows to come, and four arrow buttons. */
+.stir-stage { position: relative; height: 176px; margin: 16px 8px 8px; background: var(--dusk); border: 4px solid var(--plum); overflow: hidden; }
+.stir-stage .stir-pot { position: absolute; left: 50%; bottom: 4px; width: 112px; transform: translateX(-50%); }
+.stir-cue { position: absolute; left: 50%; top: 12px; width: 56px; height: 56px; margin-left: -28px; }
+.stir-cue .stir-arrow { position: absolute; inset: 0; }
+.stir-ring { position: absolute; inset: 0; border: 4px solid var(--cream); border-radius: 50%; box-sizing: border-box; }
+.stir-ring.now { background: var(--gold); opacity: 0.6; }
+.stir-stage.locked .stir-cue { opacity: 0.5; }
+.stir-stage.still.locked .stir-cue { opacity: 1; }
+.stir-stage.still.locked .stir-ring { border-style: dashed; }
+.stir-queue { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.stir-queue .stir-next { width: 24px; opacity: 0.75; }
+.stir-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px; }
+.stir-btn { min-height: 64px; border: 0; padding: 8px; font: inherit; font-size: 28px; cursor: pointer; background: var(--gold); color: var(--plum); touch-action: manipulation; }
+.stir-btn.locked { opacity: 0.5; }
+
+/* Kitchen: the stash row, the gather buttons, the Cookbook and the treats on hand. */
+.kitchen-stash-list { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; }
+.kitchen-gather { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.kitchen-book, .kitchen-treats { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.kitchen-dish { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kitchen-dish > div { flex: 1; }

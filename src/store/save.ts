@@ -87,12 +87,13 @@ const isTrain = (x: unknown): boolean =>
 const isDrift = (x: unknown): boolean =>
   isObject(x) && isNonNeg(x.windowStart) && isNonNeg(x.neglectMs) && isCount(x.pampers) && isCount(x.neglectDays) &&
   isCount(x.pamperDays) && isOptTime(x.lastPamperAt) && (x.lastDriftAt === undefined || isNonNeg(x.lastDriftAt));
+const isTreatsUse = (x: unknown): boolean => isObject(x) && isCount(x.day) && isCount(x.count);
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
   isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
   (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt) &&
-  isLeague(l.league);
+  isLeague(l.league) && (l.treats === undefined || isTreatsUse(l.treats));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&
@@ -115,7 +116,8 @@ function isValidCoop(c: Record<string, unknown>): boolean {
     isObject(c.inventory) && Object.values(c.inventory).every(isCount) &&
     isObject(settings) && isBool(settings.muted) && isOptTime(settings.lastBackupAt) &&
     (c.trinkets === undefined || isCountMap(c.trinkets)) && (c.reports === undefined || isArrayOf(c.reports, isReport)) &&
-    isOptTime(c.runawayArmedAt) && (c.recipes === undefined || isRecipes(c.recipes))
+    isOptTime(c.runawayArmedAt) && (c.recipes === undefined || isRecipes(c.recipes)) &&
+    (c.treats === undefined || isCountMap(c.treats))
   );
 }
 
@@ -143,6 +145,8 @@ export function migrate(raw: unknown): SaveFile {
       reports: c.reports ?? [],
       // M5. PetLife.combinedAt stays absent until the pet first combines.
       recipes: c.recipes ?? {},
+      // M6. PetLife.treats stays absent until the pet first eats a treat.
+      treats: c.treats ?? {},
     },
   };
 }

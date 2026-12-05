@@ -84,3 +84,20 @@ describe('parseRoute', () => {
     expect(parseRoute('#/pet/x1/extra')).toEqual({ name: 'home' });
   });
 });
+
+describe('Kitchen routes', () => {
+  it('reads the kitchen, gather game and cook routes', () => {
+    expect(parseRoute('#/kitchen')).toEqual({ name: 'kitchen' });
+    expect(parseRoute('#/kitchen/pond')).toEqual({ name: 'kitchenGame', game: 'pond' });
+    expect(parseRoute('#/kitchen/berry-patch')).toEqual({ name: 'kitchenGame', game: 'berry-patch' });
+    expect(parseRoute('#/kitchen/cook/3')).toEqual({ name: 'cook', dishId: 3 });
+  });
+
+  it('treats anything else under kitchen as home', () => {
+    expect(parseRoute('#/kitchen/stir')).toEqual({ name: 'home' });
+    expect(parseRoute('#/kitchen/cook/x')).toEqual({ name: 'home' });
+    expect(parseRoute('#/kitchen/cook')).toEqual({ name: 'home' });
+    expect(parseRoute('#/kitchen/cook/3/4')).toEqual({ name: 'home' });
+    expect(parseRoute('#/kitchen/')).toEqual({ name: 'home' });
+  });
+});

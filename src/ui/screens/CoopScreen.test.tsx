@@ -28,6 +28,14 @@ afterEach(() => {
 });
 
 describe('CoopScreen', () => {
+  it('has a Kitchen button next to Journal', async () => {
+    await boot(testEnv(T0, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    render(<App />);
+    expect(screen.getByRole('link', { name: 'Kitchen' }).getAttribute('href')).toBe('#/kitchen');
+  });
+
   it('shows a hatching egg, then a toast and the pet, which opens its page', async () => {
     const env = testEnv(T0, 3);
     await boot(env);

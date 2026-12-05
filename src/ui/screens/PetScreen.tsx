@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canCombine, cooldownLeftMs } from '../../core/combine';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
@@ -303,6 +304,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
             {combineWhy}
           </p>
         )}
+        <KitchenLink text={sparWhy ?? questWhy ?? (showCombine ? combineWhy : null)} />
         <PixelButton variant="plain" disabled={(inMeadow && coopFull) || gone} onClick={() => void move()}>
           {inMeadow ? (coopFull ? `Your coop is full (${TUNING.coopSlots}/${TUNING.coopSlots})` : 'To Coop') : 'To Meadow'}
         </PixelButton>

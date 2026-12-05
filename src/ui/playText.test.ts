@@ -9,7 +9,7 @@ const outcome = (o: Partial<PlayOutcome & { score: number }> = {}): PlayOutcome 
 
 describe('playRefusalText', () => {
   it('has a line for every refusal', () => {
-    expect(playRefusalText('Pip', 'tired')).toBe('Pip is too tired to play');
+    expect(playRefusalText('Pip', 'tired')).toBe('Pip is too tired. Cook a treat in the Kitchen?');
     expect(playRefusalText('Pip', 'asleep')).toBe('Pip is asleep');
     expect(playRefusalText('Pip', 'in-meadow')).toBe('Pip is resting in the Meadow');
     expect(playRefusalText('Pip', 'away')).toBe('Pip is away exploring');

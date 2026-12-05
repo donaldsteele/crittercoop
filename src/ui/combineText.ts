@@ -1,5 +1,6 @@
 import type { CombineRefusal, CombineResult } from '../core/combine';
 import { refusalText } from './sparText';
+import { tiredHint } from './kitchenText';
 
 // Copy for combining two adults into an egg.
 
@@ -19,7 +20,7 @@ export function combineRefusalText(name: string, reason: CombineRefusal | string
     case 'cooldown':
       return `${name} needs a rest. ${cooldownText(leftMs)}`;
     case 'tired':
-      return `${name} is too tired to combine`;
+      return tiredHint(name);
     case 'asleep':
     case 'in-meadow':
     case 'away':

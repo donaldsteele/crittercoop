@@ -150,8 +150,9 @@ describe('PlayScreen', () => {
       const life = { ...e.life, needs: { ...e.life.needs, energy: 5 } };
       return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, life } } } };
     });
-    expect(await screen.findByText(`${pet.name} is too tired to play`)).toBeTruthy();
-    expect(screen.getAllByText(`${pet.name} is too tired to play`)).toHaveLength(1);
+    expect(await screen.findByText(`${pet.name} is too tired. Cook a treat in the Kitchen?`)).toBeTruthy();
+    expect(screen.getAllByText(`${pet.name} is too tired. Cook a treat in the Kitchen?`)).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Open the Kitchen' }).getAttribute('href')).toBe('#/kitchen');
     for (const game of GAMES) {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: `Play ${game.name}` }).disabled).toBe(true);
     }

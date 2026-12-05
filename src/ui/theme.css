@@ -670,3 +670,10 @@ a.family-card:active { transform: translateY(2px); }
 .stir-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px; }
 .stir-btn { min-height: 64px; border: 0; padding: 8px; font: inherit; font-size: 28px; cursor: pointer; background: var(--gold); color: var(--plum); touch-action: manipulation; }
 .stir-btn.locked { opacity: 0.5; }
+
+/* Kitchen: the stash row, the gather buttons, the Cookbook and the treats on hand. */
+.kitchen-stash-list { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; }
+.kitchen-gather { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.kitchen-book, .kitchen-treats { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.kitchen-dish { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kitchen-dish > div { flex: 1; }

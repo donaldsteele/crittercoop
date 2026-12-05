@@ -1,8 +1,12 @@
 import { signal } from '@preact/signals';
 import { record, screenName } from '../platform/diagnostics';
+import { KITCHEN_GAMES } from '../data';
+import type { GatherKey } from '../data';
 
 export type JournalTab = 'species' | 'recipes' | 'trinkets' | 'family';
 const JOURNAL_TABS: readonly string[] = ['recipes', 'trinkets', 'family'] satisfies JournalTab[];
+
+const GATHER_KEYS: readonly string[] = KITCHEN_GAMES.filter((g) => g.key !== 'stir').map((g) => g.key);
 
 export type Route =
   | { name: 'home' } | { name: 'pet'; id: string } | { name: 'meadow' } | { name: 'adopt' }
@@ -10,12 +14,14 @@ export type Route =
   | { name: 'spar'; petId: string } | { name: 'sparCode'; code: string } | { name: 'quest'; id: string } | { name: 'note'; id: string }
   | { name: 'play'; id: string } | { name: 'combine'; id: string }
   | { name: 'journal'; tab: JournalTab; focus?: string }
+  | { name: 'kitchen' } | { name: 'kitchenGame'; game: GatherKey } | { name: 'cook'; dishId: number }
   | { name: 'devSprites' };
 
 /**
  * Hash routes: `#/pet/<id>`, `#/meadow`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`,
  * `#/spar/pet/<petId>`, `#/spar/<code>`, `#/quest/<id>`, `#/note/<id>`, `#/play/<id>`, `#/combine/<id>`,
- * `#/journal` (Species), `#/journal/recipes`, `#/journal/trinkets`, `#/journal/family` and `#/journal/family/<shortId>`.
+ * `#/journal` (Species), `#/journal/recipes`, `#/journal/trinkets`, `#/journal/family`, `#/journal/family/<shortId>`,
+ * `#/kitchen`, `#/kitchen/<berry-patch|pond|forage>` and `#/kitchen/cook/<dishId>`.
  * Anything else is home.
  */
 export function parseRoute(hash: string): Route {
@@ -26,6 +32,9 @@ export function parseRoute(hash: string): Route {
   if (parts.length === 3 && parts[0] === 'journal' && parts[1] === 'family' && parts[2] !== '') {
     return { name: 'journal', tab: 'family', focus: parts[2]! };
   }
+  if (parts.length === 3 && parts[0] === 'kitchen' && parts[1] === 'cook') {
+    return /^\d+$/.test(parts[2]!) ? { name: 'cook', dishId: Number(parts[2]) } : { name: 'home' };
+  }
   const [first = '', second, ...rest] = parts;
   if (rest.length > 0 || second === '') return { name: 'home' };
   if (second === undefined) {
@@ -33,6 +42,7 @@ export function parseRoute(hash: string): Route {
     if (first === 'adopt') return { name: 'adopt' };
     if (first === 'settings') return { name: 'settings' };
     if (first === 'journal') return { name: 'journal', tab: 'species' };
+    if (first === 'kitchen') return { name: 'kitchen' };
     return { name: 'home' };
   }
   if (first === 'pet') return { name: 'pet', id: second };
@@ -41,6 +51,7 @@ export function parseRoute(hash: string): Route {
   if (first === 'note') return { name: 'note', id: second };
   if (first === 'play') return { name: 'play', id: second };
   if (first === 'combine') return { name: 'combine', id: second };
+  if (first === 'kitchen') return GATHER_KEYS.includes(second) ? { name: 'kitchenGame', game: second as GatherKey } : { name: 'home' };
   if (first === 'journal') return JOURNAL_TABS.includes(second) ? { name: 'journal', tab: second as JournalTab } : { name: 'home' };
   if (first === 'adopt' || first === 'spar') {
     // A tapped link can pick up the punctuation after it ("…CODE)."), as pasted text can.

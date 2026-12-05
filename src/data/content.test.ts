@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../tests/fixtures/content-ids.v1.json';
-import { CONTENT_TABLES, NAME_SUGGESTIONS, PALETTE, PLACE_TUNING, RECIPES, ROLE_ORDER, SPECIES, TRAITS } from './index';
+import { CONTENT_TABLES, DISHES, KITCHEN_GAMES, NAME_SUGGESTIONS, PALETTE, PLACE_TUNING, RECIPES, ROLE_ORDER, SPECIES, TRAITS } from './index';
 
 describe('content tables', () => {
   it('every shipped id still exists with the same key', () => {
@@ -36,6 +36,11 @@ describe('content tables', () => {
       expect(s.forms.filter((f) => f.rare).length).toBeGreaterThanOrEqual(1);
       expect(s.patterns[0]).toMatchObject({ id: 0, key: 'none' });
     }
+  });
+
+  it('registers the Kitchen tables', () => {
+    expect(CONTENT_TABLES.dishes).toBe(DISHES);
+    expect(CONTENT_TABLES.kitchenGames).toBe(KITCHEN_GAMES);
   });
 
   it('covers recipes and the eight hybrids, each with 3 normal forms, a rare fourth, and 3 patterns', () => {

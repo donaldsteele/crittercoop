@@ -9,12 +9,12 @@ export const KITCHEN_GAMES = [
 export type KitchenGameKey = (typeof KITCHEN_GAMES)[number]['key'];
 export type GatherKey = Exclude<KitchenGameKey, 'stir'>;
 
-/** Round length and the two score thresholds for tier 1 and 2 drops. Provisional until each game's task tunes them (berry-patch, pond and forage are tuned). */
+/** Round length and the two score thresholds for tier 1 and 2 drops. Set from each game's scripted players (all four games are tuned). */
 export const KITCHEN_TUNING: Record<KitchenGameKey, { durationMs: number; tiers: readonly [number, number] }> = {
   'berry-patch': { durationMs: 40_000, tiers: [10, 18] },
   pond: { durationMs: 40_000, tiers: [5, 28] },
   forage: { durationMs: 40_000, tiers: [30, 55] },
-  stir: { durationMs: 20_000, tiers: [10, 20] },
+  stir: { durationMs: 20_000, tiers: [22, 40] },
 };
 
 /** What each gathering game can drop: [food id, weight]. Never the expedition-only foods 5, 6 or 7. */

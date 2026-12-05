@@ -307,3 +307,17 @@ export const FORAGE_RULES = {
   thornShare: 0.2, beetleShare: 0.25,
   mushroomPoints: 1, beetlePoints: 2, thornPenalty: 2, missPenalty: 1, lockMs: 600,
 } as const;
+
+/**
+ * Stir (Kitchen): a seeded sequence of arrows, one at a time, quickening from gapStart to gapEnd (ms between strokes);
+ * the first lands at firstAt and the last lastBeforeEnd before the end, so every round has the same number of strokes.
+ * The right arrow within greatMs of a stroke's time scores greatPoints, within goodMs goodPoints; an earlier press
+ * (up to reachMs ahead) uses the stroke up as a miss. A wrong arrow, or a press with no stroke in reach, locks all four
+ * arrows for strayLockMs (presses while locked are ignored and don't extend it), which is what stops mashing: cycling the
+ * arrows at 3-15 presses a second stays below tier 1 on 30 seeds. ringMs is how long before its time a stroke's ring
+ * starts closing in (view only). The round has 24 strokes, so the best score is 48. Tiers (in KITCHEN_TUNING) are 22 and 40, set from the scripted players in stir.test.ts: a perfect player scores 48, an average one (alternating great and good, one stroke in six missed) 28, and a blind masher at most 16.
+ */
+export const STIR_RULES = {
+  firstAt: 1200, lastBeforeEnd: 1200, gapStart: 900, gapEnd: 600, ringMs: 700,
+  greatMs: 90, goodMs: 180, reachMs: 320, strayLockMs: 450, greatPoints: 2, goodPoints: 1,
+} as const;

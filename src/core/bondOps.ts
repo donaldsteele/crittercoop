@@ -1,9 +1,11 @@
-import { TUNING } from '../data';
-import { addBond } from './bond';
+import { FOODS, TUNING } from '../data';
+import { addBond, bondValue } from './bond';
 import { carable, withEntry } from './coop';
 import { dayIndex } from './day';
 import { noteGoal } from './goals';
 import type { Env } from './env';
+import { hash32, hexToBytes } from './hash';
+import { createRng } from './rng';
 import { advance } from './needs';
 import type { BondStep, CoopState, OpResult, PetEntry, PetId } from './types';
 
@@ -55,4 +57,25 @@ export function meadowVisit(coop: CoopState, petId: PetId, action: VisitAction, 
   const visited = result(coop, { ...bonded, entry: { ...bonded.entry, life } });
   const event = action === 'pat' ? 'pat' : action === 'ball' ? 'ball' : undefined;
   return visited.ok && event ? { ...visited, coop: noteGoal(visited.coop, [event], now) } : visited;
+}
+
+/** A Best pet has a gift to give when none was collected today. A giftDay after today (clock moved back) counts as collected. */
+export function giftReady(entry: PetEntry, now: number): boolean {
+  const g = entry.life.bond?.giftDay;
+  return bondValue(entry) >= 80 && (g === undefined || Math.min(g, dayIndex(now)) < dayIndex(now));
+}
+
+/** Collect the daily gift of a Best pet: 1 special food, the same for a pet and day. Not care, adds no Bond. */
+export function collectGift(coop: CoopState, petId: PetId, env: Env): OpResult<{ foodId: number }> {
+  const found = carable(coop, petId);
+  if (typeof found === 'string') return fail(found);
+  if (bondValue(found) < 80) return fail('not-best');
+  const now = env.now();
+  if (!giftReady(found, now)) return fail('collected');
+  const day = dayIndex(now);
+  const foods = FOODS.filter((f) => !f.basic);
+  const foodId = createRng(hash32('gift', hexToBytes(found.pet.id), day)).pick(foods).id;
+  const bond = { ...found.life.bond!, giftDay: day };
+  const given = withEntry(coop, { ...found, life: { ...found.life, bond } });
+  return { ok: true, coop: { ...given, inventory: { ...given.inventory, [foodId]: (given.inventory[foodId] ?? 0) + 1 } }, foodId };
 }

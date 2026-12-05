@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../data';
-import { todayRecord, trainCharm, trainingLeft, trainStat } from './training';
+import { todayRecord, trainCharm, trainLimit, trainingLeft, trainStat } from './training';
 import type { Genes, Pet, PetEntry, Stats, TrainRecord } from './types';
 
 const DAY = 86_400_000;
@@ -128,5 +128,17 @@ describe('trainingLeft', () => {
     expect(trainingLeft(e, D10)).toBe(2);
     expect(trainingLeft(entry({}, { day: 10, points: 9, charm: 0 }), D10)).toBe(0);
     expect(trainingLeft(e, D10 + DAY)).toBe(6);
+  });
+});
+
+describe("trainLimit with Bond", () => {
+  const bonded = (value: number, wearing?: number): PetEntry => {
+    const e = entry();
+    return { ...e, life: { ...e.life, bond: { value, day: 10, gained: 0 }, ...(wearing !== undefined ? { wearing } : {}) } };
+  };
+  it("is 6 at Bond 49, 8 at 50, 10 with Kite String at 50", () => {
+    expect(trainLimit(bonded(49))).toBe(6);
+    expect(trainLimit(bonded(50))).toBe(8);
+    expect(trainLimit(bonded(50, 12))).toBe(10);
   });
 });

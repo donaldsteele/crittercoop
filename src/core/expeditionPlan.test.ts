@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOND_LINES, ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, TUNING, fillStory } from '../data';
+import { BOND_LINES, ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, TUNING, fillStory, getTrinketPerk } from '../data';
 import { testEnv } from './env';
 import { resolveExpedition, revealedSteps, timeLeft } from './expedition';
 import type { ExpeditionInput } from './expedition';
@@ -489,5 +489,69 @@ describe('settleReturns', () => {
       const total = Object.values(report.loot.foods).reduce((a, b) => a + b, 0);
       expect(Object.values(coop.inventory).reduce((a, b) => a + b, 0)).toBe(total);
     }
+  });
+});
+
+describe('trinket perks on trips', () => {
+  const perk = (id: number) => getTrinketPerk(id)!.effect;
+  const withPerk = (p: Pet, seed: number, id?: number): PlanInput => ({ ...input(p, WOODS, seed), ...(id === undefined ? {} : { perk: perk(id) }) });
+
+  it('no perk, or an empty one, plans the identical trip for 50 seeds', () => {
+    for (const s of seeds(50)) {
+      const plain = planExpedition(input(pet(), WOODS, s));
+      expect(planExpedition({ ...input(pet(), WOODS, s), perk: {} })).toEqual(plain);
+      expect(planExpedition({ ...input(pet(), WOODS, s), perk: undefined })).toEqual(plain);
+    }
+  });
+
+  it('Owl Feather adds 8 to wits encounters only', () => {
+    let wits = 0;
+    for (const s of seeds(30)) {
+      const a = encs(planExpedition(withPerk(pet(), s)));
+      const b = encs(planExpedition(withPerk(pet(), s, 4)));
+      a.forEach((e, i) => {
+        expect(b[i]!.statScore).toBe(e.statScore + (e.stat === 'wits' ? 8 : 0));
+        if (e.stat === 'wits') wits++;
+      });
+    }
+    expect(wits).toBeGreaterThan(0);
+  });
+
+  it('Clover Charm adds 4 to every encounter', () => {
+    for (const s of seeds(20)) {
+      const a = encs(planExpedition(withPerk(pet(), s)));
+      const b = encs(planExpedition(withPerk(pet(), s, 2)));
+      a.forEach((e, i) => expect(b[i]!.statScore).toBe(e.statScore + 4));
+    }
+  });
+
+  it('Spiral Shell sets extraFood', () => {
+    expect(planExpedition(withPerk(pet(), 1)).petAtStart!.extraFood).toBe(false);
+    expect(planExpedition(withPerk(pet(), 1, 14)).petAtStart!.extraFood).toBe(true);
+    expect(planExpedition(withPerk(pet({ traits: [GREEDY, SHY] }), 1)).petAtStart!.extraFood).toBe(true);
+  });
+
+  it('Old Lantern finds more trinkets and Message Bottle more eggs over 2000 seeds', () => {
+    const count = (id: number | undefined, key: 'trinketId' | 'eggSpeciesId'): number =>
+      seeds(2000).filter((s) => planExpedition(withPerk(pet(), s, id)).loot[key] !== undefined).length;
+    expect(count(8, 'trinketId')).toBeGreaterThan(count(undefined, 'trinketId'));
+    expect(count(16, 'eggSpeciesId')).toBeGreaterThan(count(undefined, 'eggSpeciesId'));
+  });
+
+  it('a perk does not shift the other draws: same encounters and steps', () => {
+    for (const s of seeds(20)) {
+      const a = planExpedition(withPerk(pet(), s));
+      const b = planExpedition(withPerk(pet(), s, 8));
+      expect(encs(b).map((e) => [e.encId, e.options, e.roll])).toEqual(encs(a).map((e) => [e.encId, e.options, e.roll]));
+    }
+  });
+
+  it('the trip carries everything: decisions read only the trip, never the perk', () => {
+    const exp = planExpedition(withPerk(pet(), 3, 2));
+    const same = JSON.parse(JSON.stringify(exp)) as Expedition;
+    for (let i = 0; i < encs(exp).length; i++) {
+      expect(decideEncounter(same, i, undefined)).toEqual(decideEncounter(exp, i, undefined));
+    }
+    expect(finishExpedition(decideDue(same, T0 + DAY))).toEqual(finishExpedition(decideDue(exp, T0 + DAY)));
   });
 });

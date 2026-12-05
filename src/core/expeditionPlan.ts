@@ -10,7 +10,7 @@
 // - createRng(hash32('consolation', seed)) for the consolation food at settlement.
 
 import { ASIDES, BOND_LINES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, STAT_KEYS, TUNING, fillStory } from '../data';
-import type { PlaceTuning, StatKey } from '../data';
+import type { PlaceTuning, StatKey, TrinketEffect } from '../data';
 import { bondRollBonus, bondStep } from './bond';
 import {
   fearOf, foodName, mergeEffects, need, placeOrThrow, schedule, speciesName, traitOf, trinketName,
@@ -21,7 +21,7 @@ import { createRng } from './rng';
 import type { Choice, Expedition, ExpeditionStep, PendingEncounter } from './types';
 
 /** `bond` is the pet's Bond value at the start; it is kept on the trip as `bondAtStart`. */
-export interface PlanInput extends ExpeditionInput { bond: number }
+export interface PlanInput extends ExpeditionInput { bond: number; perk?: TrinketEffect }
 
 /** Story text of an encounter step until it is decided. */
 const PENDING_LINE = '{name} stops. Something is up ahead…';
@@ -49,12 +49,13 @@ const scaredEnd = (at: number, dur: number): number => at + Math.round(TUNING.ex
 
 /** Plans a new trip: every encounter, with no truncation at a fear, and `endsAt` at the full length. */
 export function planExpedition(input: PlanInput): Expedition {
-  const { id, placeId, pet, startedAt, seed, canFindEgg, bond } = input;
+  const { id, placeId, pet, startedAt, seed, canFindEgg, bond, perk = {} } = input;
   const place = placeOrThrow(placeId);
   const tuning = PLACE_TUNING[place.key];
   const rng = createRng(seed);
   const fear = fearOf(pet);
   const { effects, bonus } = mergeEffects(pet);
+  const perkStat = (stat: StatKey): number => (perk.tripStat && (perk.tripStat.stat === 'all' || perk.tripStat.stat === stat) ? perk.tripStat.amount : 0);
   const fearImmune = effects.some((e) => e.fearImmune);
   const n = Math.max(1, tuning.encounters + (effects.some((e) => e.extraEncounter) ? 1 : 0) - (effects.some((e) => e.fewerEncounters) ? 1 : 0));
 
@@ -66,7 +67,7 @@ export function planExpedition(input: PlanInput): Expedition {
     const enc = rng.pick(ENCOUNTERS[place.key]);
     const other = rng.pick(STAT_KEYS.filter((k) => k !== enc.stat));
     planned.push({
-      encId: enc.key, stat: enc.stat, statScore: pet.stats[enc.stat] + bonus(enc.stat), roll: encounterDraws(seed, i, tuning).roll, options: [enc.stat, other],
+      encId: enc.key, stat: enc.stat, statScore: pet.stats[enc.stat] + bonus(enc.stat) + perkStat(enc.stat), roll: encounterDraws(seed, i, tuning).roll, options: [enc.stat, other],
       fear: enc.fearKey === fear.key && !fearImmune, step: raw.length,
     });
     raw.push({ kind: 'encounter', text: fillStory(PENDING_LINE, base) });
@@ -78,12 +79,12 @@ export function planExpedition(input: PlanInput): Expedition {
   }
 
   const loot: Expedition['loot'] = { foods: {} };
-  if (canFindEgg && rng.chance(tuning.eggChance)) {
+  if (canFindEgg && rng.chance(tuning.eggChance + (perk.eggChance ?? 0))) {
     const speciesId = rng.weighted(tuning.eggs);
     loot.eggSpeciesId = speciesId;
     raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.egg), { ...base, species: speciesName(speciesId) }) });
   }
-  if (rng.chance(tuning.trinketChance)) {
+  if (rng.chance(tuning.trinketChance + (perk.trinketChance ?? 0))) {
     const trinketId = rng.pick(place.trinkets);
     loot.trinketId = trinketId;
     raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.trinket), { ...base, trinket: trinketName(trinketId) }) });
@@ -110,7 +111,7 @@ export function planExpedition(input: PlanInput): Expedition {
   return {
     id, kind: 'explore', placeId, startedAt, endsAt: startedAt + duration, seed, steps, loot, fearHit: false,
     encounters, bondAtStart: bond, difficultyAtStart: tuning.difficulty,
-    petAtStart: { name: pet.name, fear: fear.key, fearName: fear.name, extraFood: effects.some((e) => e.extraFood) },
+    petAtStart: { name: pet.name, fear: fear.key, fearName: fear.name, extraFood: effects.some((e) => e.extraFood) || perk.extraFood === true },
   };
 }
 

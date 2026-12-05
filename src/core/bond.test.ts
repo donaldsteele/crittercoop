@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PetEntry } from './types';
-import { addBond, bondRollBonus, bondStep, bondValue, runawayGraceMs } from './bond';
+import { addBond, BOND_UNLOCKS, bondRollBonus, bondStep, bondTrainBonus, bondValue, runawayGraceMs, tricksKnown } from './bond';
 import { fillStory, BOND_LINES } from '../data';
 
 const DAY = 86_400_000;
@@ -67,5 +67,28 @@ describe('bond', () => {
   it('BOND_LINES are filled by fillStory', () => {
     expect(BOND_LINES.length).toBeGreaterThanOrEqual(8);
     for (const l of BOND_LINES) expect(fillStory(l.text, { name: 'Pip', place: 'Pond' })).not.toMatch(/\{/);
+  });
+});
+
+describe("bond unlocks", () => {
+  it("tricksKnown by Bond", () => {
+    expect(tricksKnown(0)).toEqual([]);
+    expect(tricksKnown(24)).toEqual([]);
+    expect(tricksKnown(25)).toEqual(["spin"]);
+    expect(tricksKnown(50)).toEqual(["spin", "hop"]);
+    expect(tricksKnown(80)).toEqual(["spin", "hop", "dance"]);
+  });
+  it("bondTrainBonus is 2 from 50", () => {
+    expect([49, 50, 100].map(bondTrainBonus)).toEqual([0, 2, 2]);
+  });
+  it("BOND_UNLOCKS lists the three steps", () => {
+    expect(BOND_UNLOCKS.map((u) => u.step)).toEqual(["close", "trusted", "best"]);
+  });
+  it("addBond keeps giftDay, also across a day change", () => {
+    const e = withBond({ value: 10, day: 5, gained: 3, visits: 1, giftDay: 5 });
+    expect(addBond(e, 2, 5 * DAY).entry.life.bond?.giftDay).toBe(5);
+    const next = addBond(e, 2, 6 * DAY).entry.life.bond;
+    expect(next?.giftDay).toBe(5);
+    expect(next?.visits).toBeUndefined();
   });
 });

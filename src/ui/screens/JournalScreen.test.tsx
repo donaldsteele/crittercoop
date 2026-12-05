@@ -133,6 +133,8 @@ describe('JournalScreen', () => {
     await openJournal('#/journal/trinkets');
     expect(screen.getByText('Trinkets found: 1 of 16')).toBeTruthy();
     expect(screen.getByText('Acorn Cap (3)')).toBeTruthy();
+    expect(screen.getAllByText('Gets hungry slower')).toHaveLength(1);
+    expect(screen.queryByText('Lucky on trips')).toBeNull();
     const places = screen.getAllByRole('heading', { level: 3 });
     expect(places.map((h) => h.textContent)).toEqual(['Mossy Woods', 'Crystal Caves', 'Cloud Peaks', 'Sunken Shore']);
     const unfound = screen.getAllByText('???');

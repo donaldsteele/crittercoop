@@ -79,8 +79,8 @@ a { color: var(--plum); }
   cursor: pointer;
 }
 .pixel-btn.plain { color: var(--plum); background: var(--sand); }
-.pixel-btn:active:not(:disabled) { transform: translateY(2px); }
-.pixel-btn:disabled { background: var(--dusk); opacity: 0.6; cursor: default; }
+.pixel-btn:active:not(:disabled):not(.is-disabled) { transform: translateY(2px); }
+.pixel-btn:disabled, .pixel-btn.is-disabled { background: var(--dusk); opacity: 0.6; cursor: default; }
 /* A link styled as a button: centred text, no underline. */
 a.pixel-btn { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 
@@ -216,7 +216,8 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   text-underline-offset: 4px;
 }
 .rename { display: flex; gap: 8px; flex: 1; }
-.pet-stage { display: block; padding: 0; border: 0; background: none; cursor: pointer; }
+/* The padding is room for the tricks to move in; the margin cancels it so the picture stays where it was. */
+.pet-stage { display: block; padding: 12px; margin: -12px; border: 0; background: none; cursor: pointer; overflow: hidden; overflow: clip; }
 .pet-stage:disabled { cursor: default; }
 
 .speech { padding: 8px 10px; font-size: 16px; color: var(--ink); background: var(--sand); }
@@ -710,3 +711,20 @@ a.family-card:active { transform: translateY(2px); }
 .medal { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; vertical-align: -5px; border: 2px solid var(--ink); border-radius: 50%; box-sizing: border-box; font-size: 11px; font-weight: 700; line-height: 1; color: var(--deep-plum); }
 .medal-silver { background: #c0c8d0; }
 .medal-gold { background: #f2c14e; }
+.wearing-row { display: grid; gap: 6px; }
+.wearing-line { margin: 0; }
+.trinket-picker .pixel-btn { text-align: left; }
+
+/* Bond: unlock list, gift row and the three trick animations (each under 1 s). */
+.bond-unlocks { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
+.bond-unlocks b { text-transform: uppercase; letter-spacing: 1px; }
+.pet-sprite { display: block; transform-origin: 50% 100%; }
+.trick-spin { animation: trick-spin 0.8s steps(8); transform-origin: 50% 50%; }
+.trick-hop { animation: trick-hop 0.6s steps(6); }
+.trick-dance { animation: trick-dance 0.9s steps(6); }
+@keyframes trick-spin { from { transform: scaleX(1); } 50% { transform: scaleX(-1); } to { transform: scaleX(1); } }
+@keyframes trick-hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3%); } }
+@keyframes trick-dance { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-2deg); } 75% { transform: rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .trick-spin, .trick-hop, .trick-dance { animation: none; }
+}

@@ -10,7 +10,7 @@ import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
 import { growsUpInMs } from '../../core/growth';
 import { hash32 } from '../../core/hash';
 import { PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
-import { bondValue } from '../../core/bond';
+import { bondValue, tricksKnown } from '../../core/bond';
 import { advance } from '../../core/needs';
 import { createRng } from '../../core/rng';
 import { canSpar } from '../../core/sparOps';
@@ -20,6 +20,7 @@ import type { CoopState, PetEntry } from '../../core/types';
 import { LEAGUE_TIER_NAMES, TUNING, getSpecies } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawPet, drawsAdultArt, spriteSize } from '../../render/petRenderer';
+import { GiftRow, TrickRow, useTricks } from '../components/BondExtras';
 import { BondHearts } from '../components/BondHearts';
 import { AwayPanel } from '../components/AwayPanel';
 import { FoodPicker } from '../components/FoodPicker';
@@ -31,6 +32,7 @@ import { ReportCard } from '../components/ReportCard';
 import { drawBackdrop } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
+import { WearingRow } from '../components/TrinketPicker';
 import { TraitCard } from '../components/TraitCard';
 import { REACTION_SOUNDS } from '../careSounds';
 import { combineRefusalText } from '../combineText';
@@ -139,6 +141,9 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const gone = status !== 'home';
   const latest = useRef(stored);
   latest.current = stored;
+  const known = tricksKnown(bondValue(entry));
+  const tricks = useTricks(pet.name, known);
+  const atHome = status === 'home' && !inMeadow;
 
   const care = async (action: 'pat' | 'rest' | number | { treat: number }): Promise<void> => {
     const r = await runOp((s, env) =>
@@ -228,7 +233,9 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           disabled={inMeadow || gone}
           onClick={() => void care('pat')}
         >
-          <PixelCanvas width={W} height={H} label={pet.name} class="scene notch" draw={draw} />
+          <span class={tricks.playing ? `pet-sprite trick-${tricks.playing}` : 'pet-sprite'} onAnimationEnd={(e) => e.target === e.currentTarget && tricks.end()}>
+            <PixelCanvas width={W} height={H} label={pet.name} class="scene notch" draw={draw} />
+          </span>
         </button>
         {life.away ? (
           <AwayPanel petId={id} name={pet.name} trip={life.away} />
@@ -236,7 +243,10 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           !ranAway && <SpeechBubble name={pet.name} text={line.text} context={line.context} />
         )}
         <NeedsBars needs={life.needs} />
+        {!ranAway && <WearingRow c={c} entry={entry} away={!!life.away} />}
         <BondHearts value={bondValue(entry)} />
+        <GiftRow entry={entry} show={atHome} />
+        <TrickRow show={atHome && !asleep && known.length > 0} line={tricks.line} presses={tricks.presses} onPlay={tricks.play} />
         {growsIn ? <p class="hint">{growsUpText(growsIn)}</p> : null}
         {inMeadow && (
           <p class="hint" id="spar-why">

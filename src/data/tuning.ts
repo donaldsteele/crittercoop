@@ -61,6 +61,7 @@ export const TUNING = {
   bondCare: 1,
   bondRunawayGraceMaxMs: 172_800_000,
   bondExpBonusMax: 5,
+  bondTrainBonus: 2,
   choiceMatchBonus: 10,
   choiceOtherBonus: 3,
   choiceTreatBonus: 15,

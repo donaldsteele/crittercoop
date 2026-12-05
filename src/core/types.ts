@@ -39,9 +39,11 @@ export interface PetLife {
   /** Treats this pet ate on one UTC day (M6); absent until the first. */
   treats?: { day: number; count: number };
   /** Bond with the keeper (v0.7.0): 0-100, with how much of today's cap (`day`) is used; absent until first gained. */
-  bond?: { value: number; day: number; gained: number; tucked?: boolean; visits?: number };
+  bond?: { value: number; day: number; gained: number; tucked?: boolean; visits?: number; giftDay?: number };
   /** Best score per play game id (v0.8.0); absent until a game is finished with a score above 0. */
   best?: Record<number, number>;
+  /** Trinket id this pet wears (v0.9.0); absent when it wears nothing. */
+  wearing?: number;
 }
 /** Named steps of a Bond value. */
 export type BondStep = 'friendly' | 'close' | 'trusted' | 'best';

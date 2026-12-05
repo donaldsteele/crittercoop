@@ -51,6 +51,8 @@ export type { DriftKind, PlaceTuning, ExpTraitEffect, GameTuning, PlayTraitEffec
 export { PLACES, HIDEOUT_PLACE_IDS, getPlace } from './places';
 export type { PlaceDef, PlaceKey } from './places';
 export { TRINKETS } from './trinkets';
+export { TRINKET_PERKS, getTrinketPerk } from './trinketPerks';
+export type { TrinketEffect, TrinketPerkDef } from './trinketPerks';
 export type { TrinketDef } from './trinkets';
 export { ENCOUNTERS, ASIDES, FEAR_LINES, FIND_LINES, HOME_LINES, SEARCH_LINES, FOUND_LINES, NOTE_LINES, STAT_KEYS, fillStory } from './stories';
 export type { EncounterDef, StatKey } from './stories';

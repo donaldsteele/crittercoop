@@ -3,6 +3,7 @@ import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canCombine, cooldownLeftMs } from '../../core/combine';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
+import { feedTreat } from '../../core/kitchen';
 import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
 import { growsUpInMs } from '../../core/growth';
 import { hash32 } from '../../core/hash';
@@ -120,6 +121,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const [picking, setPicking] = useState(false);
   const inMeadow = life.place === 'meadow';
   const asleep = life.sleeping;
+  const hasTreats = Object.values(c.treats ?? {}).some((n) => n > 0);
   const status = petStatus(stored);
   const ranAway = status === 'ran-away' || status === 'searching';
   /** Away on a trip, or gone: no care, no moving, no spar or quest. */
@@ -127,9 +129,13 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const latest = useRef(stored);
   latest.current = stored;
 
-  const care = async (action: 'pat' | 'rest' | number): Promise<void> => {
+  const care = async (action: 'pat' | 'rest' | number | { treat: number }): Promise<void> => {
     const r = await runOp((s, env) =>
-      typeof action === 'number' ? feedPet(s, id, action, env) : carePet(s, id, action, env),
+      typeof action === 'number'
+        ? feedPet(s, id, action, env)
+        : typeof action === 'object'
+          ? feedTreat(s, id, action.treat, env)
+          : carePet(s, id, action, env),
     );
     if (!r.ok) {
       sfx.play('error');
@@ -221,7 +227,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
         )}
         <div class={ranAway ? 'actions' : 'actions five'}>
           <PixelButton
-            disabled={inMeadow || asleep || gone}
+            disabled={inMeadow || (asleep && !hasTreats) || gone}
             aria-expanded={picking}
             onClick={() => {
               sfx.play('tap');
@@ -254,12 +260,20 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           </PixelButton>
           {!ranAway && <PixelButton onClick={() => navigate(`#/share/${id}`)}>Share</PixelButton>}
         </div>
-        {picking && !asleep && !inMeadow && !gone && (
+        {picking && (!asleep || hasTreats) && !inMeadow && !gone && (
           <FoodPicker
             inventory={c.inventory}
+            treats={c.treats ?? {}}
+            entry={entry}
+            now={now()}
+            asleep={asleep}
             onPick={(foodId) => {
               setPicking(false);
               void care(foodId);
+            }}
+            onTreat={(dishId) => {
+              setPicking(false);
+              void care({ treat: dishId });
             }}
             onClose={() => setPicking(false)}
           />

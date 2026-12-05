@@ -5,11 +5,11 @@ import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
 import type { PetEntry } from '../../core/types';
-import { DRIFT_TRAITS, FOODS, GAMES, TUNING } from '../../data';
+import { DISHES, DRIFT_TRAITS, FOODS, GAMES, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, coop, createCoop, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
+import { boot, coop, createCoop, lastEvents, now, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 const HOUR = 3_600_000;
@@ -46,6 +46,81 @@ async function openPet(hours = 6) {
 const filled = (label: string): number =>
   screen.getByRole('meter', { name: label }).querySelectorAll('.on').length;
 const speech = (): HTMLElement => screen.getByTestId('speech');
+
+/** Give the open pet some treats, an Energy level, and optionally put it to sleep or change what it hates. */
+function setUp(id: string, over: { treats: Record<number, number>; energy?: number; sleeping?: boolean; hated?: number }) {
+  const c = coop.value!;
+  const e = c.pets[id]!;
+  coop.value = {
+    ...c,
+    treats: over.treats,
+    pets: {
+      ...c.pets,
+      [id]: {
+        pet: { ...e.pet, genes: { ...e.pet.genes, hatedFood: over.hated ?? 99 } },
+        life: {
+          ...e.life, updatedAt: now(), sleeping: over.sleeping ?? false, treats: undefined,
+          needs: { ...e.life.needs, energy: over.energy ?? 50 },
+        },
+      },
+    },
+  };
+}
+const energy = (id: string): number => coop.value!.pets[id]!.life.needs.energy;
+
+describe('PetScreen treats', () => {
+  it('lists a treat with its name, count and Energy gain', async () => {
+    const { id } = await openPet();
+    setUp(id, { treats: { 1: 1 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Feed' }));
+    expect(await screen.findByRole('button', { name: 'Berry Tart ×1 · +40 Energy' })).toBeTruthy();
+  });
+
+  it('a hated ingredient disables the treat and says the pet won\'t eat it', async () => {
+    const { id, pet } = await openPet();
+    const dish = DISHES.find((d) => true)!;
+    setUp(id, { treats: { [dish.id]: 1 }, hated: Number(Object.keys(dish.ingredients)[0]) });
+    fireEvent.click(screen.getByRole('button', { name: 'Feed' }));
+    const b = await screen.findByRole<HTMLButtonElement>('button', { name: new RegExp(`${pet.name} won't eat this`) });
+    expect(b.disabled).toBe(true);
+  });
+
+  it('a rested pet is not tired and refuses', async () => {
+    const { id, pet } = await openPet();
+    setUp(id, { treats: { 1: 1 }, energy: 100 });
+    fireEvent.click(screen.getByRole('button', { name: 'Feed' }));
+    const b = await screen.findByRole<HTMLButtonElement>('button', { name: new RegExp(`${pet.name} isn't tired`) });
+    expect(b.disabled).toBe(true);
+  });
+
+  it('picking a treat raises Energy, uses it up and shows the perky line', async () => {
+    const { id } = await openPet();
+    setUp(id, { treats: { 1: 1 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Feed' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Berry Tart ×1 · +40 Energy' }));
+    await waitFor(() => expect(energy(id)).toBe(90));
+    expect(coop.value!.treats![1]).toBe(0);
+    await waitFor(() => expect(speech().dataset.context).toBe('perky'));
+  });
+
+  it('a sleeping pet can still be fed a treat, and wakes', async () => {
+    const { id } = await openPet();
+    setUp(id, { treats: { 1: 1 }, sleeping: true });
+    const feed = screen.getByRole<HTMLButtonElement>('button', { name: 'Feed' });
+    await waitFor(() => expect(feed.disabled).toBe(false));
+    fireEvent.click(feed);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Chow/ }).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Berry Tart ×1 · +40 Energy' }));
+    await waitFor(() => expect(coop.value!.pets[id]!.life.sleeping).toBe(false));
+  });
+
+  it('with no treats the picker points to the Kitchen', async () => {
+    await openPet();
+    coop.value = { ...coop.value!, inventory: {}, treats: {} };
+    fireEvent.click(screen.getByRole('button', { name: 'Feed' }));
+    expect(await screen.findByText('No treats yet. Cook some in the Kitchen.')).toBeTruthy();
+  });
+});
 
 describe('PetScreen', () => {
   it('shows the name, species and size, a greeting and the trait card', async () => {

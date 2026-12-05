@@ -72,6 +72,15 @@ describe('wearTrinket', () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.coop.pets[ID]!.life.wearing).toBe(1);
   });
+  it('succeeds for a pet away on a trip and leaves the trip alone', () => {
+    const env = testEnv(T0, 1);
+    const e = entry();
+    const away = { id: 't', kind: 'trip', placeId: 0, startedAt: T0, endsAt: T0 + 5 * H, seed: 1, steps: [], loot: { foods: {} }, fearHit: false } as never;
+    const r = wearTrinket(coopWith({ 1: 1 }, { ...e, life: { ...e.life, away } }), ID, 1, env);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.coop.pets[ID]!.life.wearing).toBe(1);
+    expect(r.coop.pets[ID]!.life.away).toEqual(away);
+  });
   it('may change trinket while asleep', () => {
     const env = testEnv(T0, 1);
     expect(wearTrinket(coopWith({ 1: 1 }, entry({ sleeping: true })), ID, 1, env).ok).toBe(true);

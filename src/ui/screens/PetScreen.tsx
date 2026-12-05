@@ -246,7 +246,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
         {!ranAway && <WearingRow c={c} entry={entry} away={!!life.away} />}
         <BondHearts value={bondValue(entry)} />
         <GiftRow entry={entry} show={atHome} />
-        <TrickRow show={atHome && !asleep && known.length > 0} line={tricks.line} onPlay={tricks.play} />
+        <TrickRow show={atHome && !asleep && known.length > 0} line={tricks.line} presses={tricks.presses} onPlay={tricks.play} />
         {growsIn ? <p class="hint">{growsUpText(growsIn)}</p> : null}
         {inMeadow && (
           <p class="hint" id="spar-why">

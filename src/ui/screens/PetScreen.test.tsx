@@ -454,7 +454,7 @@ describe('PetScreen tuck in', () => {
     const { id, pet } = await openPet();
     expect(screen.queryByRole('button', { name: 'Tuck in' })).toBeNull();
     setUp(id, { treats: {}, sleeping: true, energy: 10 });
-    const before = document.querySelector('[role="status"][tabindex="-1"]');
+    const before = document.querySelector('[role="status"][tabindex="-1"]:not([data-gift-status])');
     expect(before?.textContent).toBe('');
     fireEvent.click(await screen.findByRole('button', { name: 'Tuck in' }));
     await waitFor(() => expect(coop.value!.pets[id]!.life.bond?.tucked).toBe(true));
@@ -573,8 +573,14 @@ describe('Wearing row', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Choose a trinket' }));
     const b = screen.getByRole<HTMLButtonElement>('button', { name: /Acorn Cap/ });
-    expect(b.disabled).toBe(true);
+    expect(b.disabled).toBe(false);
+    expect(b.getAttribute('aria-disabled')).toBe('true');
     expect(b.textContent).toContain('Worn by Bean');
+    b.focus();
+    expect(document.activeElement).toBe(b);
+    fireEvent.click(b);
+    expect(coop.value!.pets[id]!.life.wearing).toBeUndefined();
+    expect(screen.getByRole('group', { name: 'Choose a trinket' })).toBeTruthy();
   });
 
   it('keeps the picker open and says why when wearing fails', async () => {
@@ -599,6 +605,16 @@ describe('Wearing row', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose a trinket' }));
   });
 
+  it('Escape on the toggle button closes the picker', async () => {
+    await openPet(0);
+    setCoop((c) => ({ ...c, trinkets: { 1: 1 } }));
+    const toggle = await screen.findByRole('button', { name: 'Choose a trinket' });
+    fireEvent.click(toggle);
+    fireEvent.keyDown(toggle, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Choose a trinket' })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose a trinket' }));
+  });
+
   it('keeps a trinket enabled while a copy is free', async () => {
     const { id } = await openPet(0);
     setCoop((c) => {
@@ -606,7 +622,9 @@ describe('Wearing row', () => {
       return { ...c, trinkets: { 1: 2 }, pets: { ...c.pets, other } };
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Choose a trinket' }));
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Acorn Cap/ }).disabled).toBe(false);
+    const b = screen.getByRole<HTMLButtonElement>('button', { name: /Acorn Cap/ });
+    expect(b.disabled).toBe(false);
+    expect(b.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('reads a trinket from a later version as a trinket, and does not crash', async () => {
@@ -623,13 +641,13 @@ describe('Wearing row', () => {
     setCoop((c) => ({ ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, place: 'meadow' } } } }));
     expect(await screen.findByRole('button', { name: 'Choose a trinket' })).toBeTruthy();
     setCoop((c) => ({ ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, place: 'coop' } } } }));
-    expect(screen.queryByText('Changes count from the next trip.')).toBeNull();
+    expect(screen.queryByText('Trip perks count from the next trip.')).toBeNull();
     await act(async () => {
       await runOp((c, e) => startExpedition(c, id, 1, e));
     });
     expect(await screen.findByText(`${pet.name} is exploring Mossy Woods.`)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Choose a trinket' })).toBeTruthy();
-    expect(screen.getByText('Changes count from the next trip.')).toBeTruthy();
+    expect(screen.getByText('Trip perks count from the next trip.')).toBeTruthy();
   });
 
   it('is hidden for a pet that ran away', async () => {
@@ -716,6 +734,7 @@ describe('PetScreen tricks, gift and unlocks', () => {
     await waitFor(() => expect(line.textContent).toMatch(/^\+1 \S/));
     expect(FOODS.some((f) => line.textContent === `+1 ${f.name}`)).toBe(true);
     expect(screen.queryByText(`${pet.name} found you a gift!`)).toBeNull();
+    expect(document.activeElement).toBe(line);
   });
 
   it('shows no gift below Best', async () => {
@@ -731,19 +750,28 @@ describe('PetScreen tricks, gift and unlocks', () => {
     expect(items).toEqual(['Unlocked: Learns a trick', 'Unlocked: Trains 2 more points a day', 'At Best: Brings you a gift each day']);
   });
 
-  it('announces a repeat press with one trick: the line clears when the trick ends', async () => {
+  it('keeps the trick line for 3 seconds, and a repeat press announces again', async () => {
     const { id, pet } = await openPet();
     act(() => setBond(id, 25));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const btn = screen.getByRole('button', { name: 'Trick' });
       const region = (): string => [...document.querySelectorAll('p[role="status"]')].map((p) => p.textContent).join('|');
+      const lineEl = (): Element | undefined => [...document.querySelectorAll('p[role="status"]')].find((p) => p.textContent?.includes('does a'));
       fireEvent.click(btn);
       expect(region()).toContain(`${pet.name} does a spin!`);
-      act(() => void vi.advanceTimersByTime(1200));
+      const first = lineEl();
+      act(() => void vi.advanceTimersByTime(1200)); // the trick ends
+      expect(sprite().className).not.toContain('trick-');
+      expect(region()).toContain(`${pet.name} does a spin!`);
+      act(() => void vi.advanceTimersByTime(1000));
+      fireEvent.click(btn);
+      expect(region()).toContain(`${pet.name} does a spin!`);
+      expect(lineEl()).not.toBe(first); // remounted, so it is announced again
+      act(() => void vi.advanceTimersByTime(2999));
+      expect(region()).toContain('does a spin');
+      act(() => void vi.advanceTimersByTime(1));
       expect(region()).not.toContain('does a spin');
-      fireEvent.click(btn);
-      expect(region()).toContain(`${pet.name} does a spin!`);
     } finally {
       vi.useRealTimers();
     }

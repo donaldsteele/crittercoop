@@ -10,6 +10,7 @@ import { PixelButton } from './PixelButton';
 
 const TRICK_MS = 1200;
 const GIFT_MSG_MS = 5000;
+const TRICK_LINE_MS = 3000;
 
 /** Trick state for the sprite wrapper: the class to put on it, the animationend handler, and the press handler. */
 export function useTricks(name: string, known: TrickKey[]) {
@@ -17,29 +18,33 @@ export function useTricks(name: string, known: TrickKey[]) {
   const [line, setLine] = useState('');
   const busy = useRef(false);
   const next = useRef(0);
+  const [presses, setPresses] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lineTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const end = (): void => {
     clearTimeout(timer.current);
     busy.current = false;
     setPlaying(null);
-    setLine('');
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); clearTimeout(lineTimer.current); }, []);
   const play = (): void => {
     if (busy.current || known.length === 0) return;
     const trick = known[next.current % known.length]!;
     next.current = (next.current + 1) % known.length;
     busy.current = true;
     setPlaying(trick);
+    setPresses((n) => n + 1); // a new key remounts the line, so a repeat of the same words is announced again
     setLine(trickLine(name, trick));
     sfx.play('love');
     timer.current = setTimeout(end, TRICK_MS);
+    clearTimeout(lineTimer.current);
+    lineTimer.current = setTimeout(() => setLine(''), TRICK_LINE_MS);
   };
-  return { playing, line, play, end };
+  return { playing, line, presses, play, end };
 }
 
 /** The Trick button and its live region; the region stays mounted so the line is announced. */
-export function TrickRow({ show, line, onPlay }: { show: boolean; line: string; onPlay: () => void }) {
+export function TrickRow({ show, line, presses = 0, onPlay }: { show: boolean; line: string; presses?: number; onPlay: () => void }) {
   return (
     <>
       {show && (
@@ -47,7 +52,7 @@ export function TrickRow({ show, line, onPlay }: { show: boolean; line: string; 
           Trick
         </PixelButton>
       )}
-      <p class={line ? 'hint' : 'visually-hidden'} role="status" aria-live="polite">
+      <p key={presses} class={line ? 'hint' : 'visually-hidden'} role="status" aria-live="polite">
         {line}
       </p>
     </>
@@ -64,6 +69,7 @@ export function GiftRow({ entry, show }: { entry: PetEntry; show: boolean }) {
     setMsg(text);
     timer.current = setTimeout(() => setMsg(''), GIFT_MSG_MS);
   };
+  const statusRef = useRef<HTMLParagraphElement>(null);
   const ready = show && giftReady(entry, now());
   const open = async (): Promise<void> => {
     const r = await runOp((c, env) => collectGift(c, entry.pet.id, env));
@@ -73,6 +79,7 @@ export function GiftRow({ entry, show }: { entry: PetEntry; show: boolean }) {
       return;
     }
     sfx.play('feed');
+    statusRef.current?.focus();
     say(`+1 ${FOODS.find((f) => f.id === r.foodId)?.name ?? 'food'}`);
   };
   return (
@@ -83,7 +90,7 @@ export function GiftRow({ entry, show }: { entry: PetEntry; show: boolean }) {
           <PixelButton onClick={() => void open()}>Open gift</PixelButton>
         </div>
       )}
-      <p class={msg ? 'hint' : 'visually-hidden'} role="status" aria-live="polite" data-gift-status>
+      <p class={msg ? 'hint' : 'visually-hidden'} role="status" aria-live="polite" data-gift-status tabIndex={-1} ref={statusRef}>
         {msg}
       </p>
     </>

@@ -15,20 +15,20 @@ interface PickerProps {
   message?: string;
 }
 
-/** The trinkets the coop has found, each with its perk; one worn by other pets throughout is disabled and says who has it. */
+/** The trinkets the coop has found, each with its perk; one worn by other pets throughout is marked unavailable and says who has it. */
 export function TrinketPicker({ c, entry, onPick, onClose, message = '' }: PickerProps) {
   const id = entry.pet.id;
   const worn = entry.life.wearing;
   const found = TRINKETS.filter((t) => (c.trinkets?.[t.id] ?? 0) > 0);
   return (
-    <div class="food-picker trinket-picker panel notch" role="group" aria-label="Choose a trinket" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div class="food-picker trinket-picker panel notch" role="group" aria-label="Choose a trinket">
       {found.map((t) => {
         const perk = getTrinketPerk(t.id);
         const mine = worn === t.id;
         const busy = !mine && !canWear(c, id, t.id).ok;
         const holder = busy ? wornBy(c, t.id).find((e) => e.pet.id !== id) : undefined;
         return (
-          <PixelButton key={t.id} disabled={busy} aria-pressed={mine} onClick={() => onPick(t.id)}>
+          <PixelButton key={t.id} class={busy ? 'is-disabled' : undefined} aria-disabled={busy ? 'true' : undefined} aria-pressed={mine} onClick={() => !busy && onPick(t.id)}>
             {t.name}
             {perk && <span class="trinket-perk"> · {perk.text}</span>}
             {holder && <span class="trinket-perk"> · {wornByText(holder.pet.name)}</span>}
@@ -75,7 +75,7 @@ export function WearingRow({ c, entry, away = false }: { c: CoopState; entry: Pe
     setOpen(false);
   };
   return (
-    <div class="wearing-row" ref={row}>
+    <div class="wearing-row" ref={row} onKeyDown={(e) => e.key === 'Escape' && open && (setMessage(''), setOpen(false))}>
       <p class="wearing-line">
         {wearingText(def?.name, worn !== undefined)}
         {perk && <span class="hint"> {perk.text}</span>}

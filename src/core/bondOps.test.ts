@@ -6,6 +6,7 @@ import { testEnv } from './env';
 import { advance } from './needs';
 import { feedTreat } from './kitchen';
 import { collectGift, giftReady, meadowVisit, tuckIn } from './bondOps';
+import { addBond } from './bond';
 import { FOODS } from "../data";
 import type { CoopState, Genes, Needs, Pet, PetEntry } from './types';
 
@@ -196,6 +197,16 @@ describe("collectGift", () => {
     expect(collectGift(r.coop, ID, testEnv(T0 + 1000, 1))).toEqual({ ok: false, error: "collected" });
     const next = collectGift(r.coop, ID, testEnv(T0 + DAY, 1));
     expect(next.ok).toBe(true);
+  });
+  it("a giftDay in the future is treated as today: not ready today, ready tomorrow", () => {
+    const e = best({ bond: { value: 80, day: 1, gained: 0, giftDay: dayIndex(T0) + 5 } });
+    const c = coopWith(e);
+    expect(giftReady(pet(c), T0)).toBe(false);
+    // The next care re-dates it to today, so tomorrow the gift is ready.
+    const cared = addBond(pet(c), 1, T0).entry;
+    expect(cared.life.bond?.giftDay).toBe(dayIndex(T0));
+    expect(giftReady(cared, T0)).toBe(false);
+    expect(giftReady(cared, T0 + DAY)).toBe(true);
   });
   it("a clock moved back counts as collected", () => {
     const r = collectGift(coopWith(best()), ID, testEnv(T0, 1));

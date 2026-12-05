@@ -26,7 +26,10 @@ export function addBond(entry: PetEntry, amount: number, now: number): { entry: 
   // A new day starts a fresh set of visits; tucked carries on, since a pet can sleep through midnight.
   const { visits: _old, ...kept } = prev ?? {};
   const base = prev && prev.day !== day ? kept : prev; // kept still holds giftDay
-  const next = { ...base, value: value + added, day, gained: gained + added };
+  // A giftDay in the future (collected while the clock ran ahead) is re-dated to today, as a training record is.
+  const gd = prev?.giftDay;
+  const redated = gd !== undefined && gd > day ? { giftDay: day } : {};
+  const next = { ...base, ...redated, value: value + added, day, gained: gained + added };
   const out = { entry: { ...entry, life: { ...entry.life, bond: next } }, added };
   const before = bondStep(value);
   const after = bondStep(next.value);

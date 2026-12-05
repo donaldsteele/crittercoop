@@ -62,7 +62,7 @@ export function meadowVisit(coop: CoopState, petId: PetId, action: VisitAction, 
 /** A Best pet has a gift to give when none was collected today. A giftDay after today (clock moved back) counts as collected. */
 export function giftReady(entry: PetEntry, now: number): boolean {
   const g = entry.life.bond?.giftDay;
-  return bondValue(entry) >= 80 && (g === undefined || g < dayIndex(now));
+  return bondValue(entry) >= 80 && (g === undefined || Math.min(g, dayIndex(now)) < dayIndex(now));
 }
 
 /** Collect the daily gift of a Best pet: 1 special food, the same for a pet and day. Not care, adds no Bond. */

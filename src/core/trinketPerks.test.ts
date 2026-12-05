@@ -69,4 +69,17 @@ describe('bond', () => {
     expect(withPearl.added).toBe(TUNING.bondPerDay + 3);
     expect(addBond(entry(), 50, T0).added).toBe(TUNING.bondPerDay);
   });
+  it('13 gained with Pearl, then Pearl off: the next gain is 0, nothing goes negative', () => {
+    const day = dayIndex(T0);
+    const e = entry();
+    const r = addBond({ ...e, life: { ...e.life, bond: { value: 20, day, gained: 13 } } }, 5, T0);
+    expect(r.added).toBe(0);
+    expect(r.entry.life.bond).toMatchObject({ value: 20, gained: 13 });
+  });
+  it('10 gained without Pearl, then Pearl on: 3 more can be gained', () => {
+    const day = dayIndex(T0);
+    const e = entry({ wearing: PEARL });
+    const r = addBond({ ...e, life: { ...e.life, bond: { value: 20, day, gained: 10 } } }, 5, T0);
+    expect(r.added).toBe(3);
+  });
 });

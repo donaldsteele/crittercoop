@@ -189,3 +189,26 @@ describe('kitchenTier', () => {
     expect(kitchenTier('pond', KITCHEN_TUNING.pond.tiers[1])).toBe(2);
   });
 });
+
+describe('kitchen best scores', () => {
+  it('finishGather records the best and reports it', () => {
+    const c = coopWith(entry(), {}, { 1: 1 });
+    const a = ok(finishGather(c, { sessionId: 's', game: 'pond', score: 7.5 }, 1));
+    expect(a.coop.kitchenBest).toEqual({ pond: 7.5 });
+    expect(a.best).toMatchObject({ score: 7.5, isNew: true });
+    const b = ok(finishGather(a.coop, { sessionId: 's', game: 'pond', score: 3 }, 1));
+    expect(b.coop.kitchenBest).toEqual({ pond: 7.5 });
+    expect(b.best).toMatchObject({ score: 7.5, isNew: false });
+  });
+  it('finishCook records the stir best and a medal rise', () => {
+    const c = coopWith(entry(), {}, { 1: 2, 3: 1 });
+    const r = ok(finishCook(c, 1, { sessionId: 's', game: 'stir', score: kitchenTierScore(2) }));
+    expect(r.coop.kitchenBest).toEqual({ stir: kitchenTierScore(2) });
+    expect(r.best).toMatchObject({ isNew: true, medal: 'gold', medalUp: true });
+  });
+  it('a score of 0 leaves kitchenBest absent', () => {
+    const c = coopWith(entry(), {}, { 1: 1 });
+    const r = ok(finishGather(c, { sessionId: 's', game: 'pond', score: 0 }, 1));
+    expect(r.coop.kitchenBest).toBeUndefined();
+  });
+});

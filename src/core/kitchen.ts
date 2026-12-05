@@ -6,6 +6,8 @@ import type { Reaction } from './care';
 import { carable, dayIndex, withEntry } from './coop';
 import type { Env } from './env';
 import type { Tier } from './games/common';
+import { noteBest } from './medals';
+import type { BestReport } from './medals';
 import { hash32 } from './hash';
 import { advance } from './needs';
 import { createRng } from './rng';
@@ -23,6 +25,10 @@ export function kitchenTier(game: KitchenGameKey, score: number): Tier {
   return score >= t2 ? 2 : score >= t1 ? 1 : 0;
 }
 
+/** The `kitchenBest` field to spread into a coop: nothing while the best is still 0. */
+const withKitchenBest = (coop: CoopState, game: KitchenGameKey, best: number): Pick<CoopState, 'kitchenBest'> =>
+  best > 0 ? { kitchenBest: { ...coop.kitchenBest, [game]: best } } : {};
+
 /** What a gathering round brings home: 2 items at tier 0, 3 or 4 at tier 1, 5 at tier 2, each drawn by weight. */
 export function gatherYield(game: GatherKey, tier: Tier, seed: number): Record<number, number> {
   const rng = createRng(hash32('gather', seed));
@@ -37,12 +43,13 @@ export function gatherYield(game: GatherKey, tier: Tier, seed: number): Record<n
 
 export function finishGather(
   coop: CoopState, result: KitchenResult, seed: number,
-): OpResult<{ found: Record<number, number> }> {
+): OpResult<{ found: Record<number, number>; best: BestReport }> {
   if (result.game === 'stir' || !validScore(result.score)) return fail('bad-result');
   const found = gatherYield(result.game, kitchenTier(result.game, result.score), seed);
   const inventory = { ...coop.inventory };
   for (const [id, n] of Object.entries(found)) inventory[Number(id)] = (inventory[Number(id)] ?? 0) + n;
-  return { ok: true, coop: { ...coop, inventory }, found };
+  const noted = noteBest(coop.kitchenBest?.[result.game] ?? 0, result.score, (s) => kitchenTier(result.game as GatherKey, s));
+  return { ok: true, coop: { ...coop, inventory, ...withKitchenBest(coop, result.game, noted.best) }, found, best: noted.report };
 }
 
 /** Food id → how many more of it the dish needs. Empty means it can be cooked. */
@@ -55,7 +62,7 @@ export function missingFor(coop: CoopState, dishId: number): Record<number, numb
   return out;
 }
 
-export function finishCook(coop: CoopState, dishId: number, result: KitchenResult): OpResult<{ made: 1 | 2 }> {
+export function finishCook(coop: CoopState, dishId: number, result: KitchenResult): OpResult<{ made: 1 | 2; best: BestReport }> {
   const dish = getDish(dishId);
   if (!dish) return fail('no-dish');
   if (result.game !== 'stir' || !validScore(result.score)) return fail('bad-result');
@@ -64,7 +71,8 @@ export function finishCook(coop: CoopState, dishId: number, result: KitchenResul
   for (const [id, need] of Object.entries(dish.ingredients)) inventory[Number(id)] = (inventory[Number(id)] ?? 0) - need;
   const made = kitchenTier('stir', result.score) === 2 ? 2 : 1;
   const treats = { ...coop.treats, [dishId]: (coop.treats?.[dishId] ?? 0) + made };
-  return { ok: true, coop: { ...coop, inventory, treats }, made };
+  const noted = noteBest(coop.kitchenBest?.stir ?? 0, result.score, (s) => kitchenTier('stir', s));
+  return { ok: true, coop: { ...coop, inventory, treats, ...withKitchenBest(coop, 'stir', noted.best) }, made, best: noted.report };
 }
 
 /** Treats this pet has eaten today: 0 on a new day. */

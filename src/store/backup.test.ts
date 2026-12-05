@@ -277,3 +277,15 @@ describe('rawBackupText (Download my save)', () => {
     expect(rawBackupText([1, 2])).toBe('[1,2]');
   });
 });
+
+describe('best scores and backup schema', () => {
+  it('a pet best or a kitchenBest makes a backup schema 2', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    const [id, entry] = Object.entries(m4.coop.pets)[0]!;
+    const withBest = (best: Record<number, number>): CoopState => ({ ...m4.coop, pets: { ...m4.coop.pets, [id]: { ...entry, life: { ...entry.life, best } } } });
+    expect(backupSchema(withBest({ 1: 5 }))).toBe(2);
+    expect(backupSchema(withBest({}))).toBe(1);
+    expect(backupSchema({ ...m4.coop, kitchenBest: { pond: 3 } })).toBe(2);
+    expect(backupSchema({ ...m4.coop, kitchenBest: {} })).toBe(1);
+  });
+});

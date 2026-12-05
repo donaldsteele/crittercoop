@@ -4,7 +4,7 @@ import { finishErrorText, outcomeLines, playRefusalText, statName } from './play
 
 const outcome = (o: Partial<PlayOutcome & { score: number }> = {}): PlayOutcome & { score: number } => ({
   score: 64, stat: 'wits', points: 3, gained: 3, limit: 'none', fun: 25, favourite: false, gaveUp: false, repeat: false,
-  trainingLeft: 3, ...o,
+  trainingLeft: 3, best: { score: 64, isNew: false, medal: 'none', medalUp: false }, ...o,
 });
 
 describe('playRefusalText', () => {

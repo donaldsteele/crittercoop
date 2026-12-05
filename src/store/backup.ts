@@ -53,7 +53,10 @@ export function readableByV010(coop: CoopState): boolean {
       Object.values(coop.treats ?? {}).every((n) => !(n > 0)) &&
       Object.values(coop.pets).every(({ life }) => life.treats === undefined) &&
       // v0.1.0 knows no Bond, so a pet with any needs a v0.7.0 reader.
-      Object.values(coop.pets).every(({ life }) => !((life.bond?.value ?? 0) > 0))
+      Object.values(coop.pets).every(({ life }) => !((life.bond?.value ?? 0) > 0)) &&
+      // v0.1.0 knows no best scores or medals, so any on a pet or in the Kitchen need a v0.8.0 reader.
+      Object.values(coop.pets).every(({ life }) => Object.keys(life.best ?? {}).length === 0) &&
+      Object.keys(coop.kitchenBest ?? {}).length === 0
     );
   } catch {
     // Reached only by malformed input (a hand-built coop, or a stored save migrate refused); tests pin true for the

@@ -8,6 +8,7 @@ import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
+import { petMedal } from '../core/medals';
 import { decideEncounter, openEncounter, planExpedition } from '../core/expeditionPlan';
 import { settleReturns } from '../core/expeditionOps';
 import type { CoopState } from '../core/types';
@@ -490,5 +491,39 @@ describe('migrate validates every field', () => {
       s.coop.settings.lastBackupAt = 9;
     });
     expect(migrate(ok)).toEqual({ ...ok, coop: { ...ok.coop, trinkets: {}, reports: [], recipes: {}, treats: {} } });
+  });
+});
+
+describe('best scores validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+  const life = (s: R): R => (Object.values(s.coop.pets as R)[0] as R).life as R;
+
+  it('accepts valid best and kitchenBest, keeping unknown game ids', () => {
+    const s = fresh();
+    life(s).best = { 1: 12, 99: 4 };
+    s.coop.kitchenBest = { pond: 7.5, stir: 30 };
+    const m = migrate(s);
+    expect(Object.values(m.coop.pets)[0]!.life.best).toEqual({ 1: 12, 99: 4 });
+    expect(m.coop.kitchenBest).toEqual({ pond: 7.5, stir: 30 });
+    expect(petMedal(Object.values(m.coop.pets)[0]!.life, 99)).toBe('none');
+  });
+
+  const bad: [string, (s: R) => void][] = [
+    ['non-numeric best value', (s) => { life(s).best = { 1: 'x' }; }],
+    ['fractional best value', (s) => { life(s).best = { 1: 1.5 }; }],
+    ['negative best value', (s) => { life(s).best = { 1: -1 }; }],
+    ['non-numeric best key', (s) => { life(s).best = { abc: 1 }; }],
+    ['leading-zero best key', (s) => { life(s).best = { '01': 1 }; }],
+    ['best is an array', (s) => { life(s).best = [1]; }],
+    ['kitchenBest non-numeric', (s) => { s.coop.kitchenBest = { pond: 'x' }; }],
+    ['kitchenBest negative', (s) => { s.coop.kitchenBest = { pond: -1 }; }],
+    ['kitchenBest infinite', (s) => { s.coop.kitchenBest = { pond: 1e999 }; }],
+    ['kitchenBest array', (s) => { s.coop.kitchenBest = [1]; }],
+  ];
+  it.each(bad)('%s is invalid', (_n, change) => {
+    const s = fresh();
+    change(s);
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 });

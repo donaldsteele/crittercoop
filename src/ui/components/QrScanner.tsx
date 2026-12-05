@@ -1,19 +1,22 @@
 import { useEffect, useRef } from 'preact/hooks';
 
 interface Props {
-  /** Called with the text of the first QR code seen. */
+  /** Called with the text of the first QR code seen (or, with `continuous`, of every code seen). */
   onResult: (text: string) => void;
   /** Called when there is no camera or permission is denied. */
   onUnavailable: () => void;
+  /** Keep scanning after a result, calling onResult for each code; the same text twice in a row is reported once. */
+  continuous?: boolean;
 }
 
 /** Live camera view that scans for a QR code. qr-scanner is loaded only when this mounts. */
-export function QrScanner({ onResult, onUnavailable }: Props) {
+export function QrScanner({ onResult, onUnavailable, continuous = false }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const handlers = useRef({ onResult, onUnavailable });
   handlers.current = { onResult, onUnavailable };
 
   useEffect(() => {
+    let last: string | null = null;
     let stopped = false;
     let destroy: (() => void) | undefined;
     void (async () => {
@@ -27,7 +30,12 @@ export function QrScanner({ onResult, onUnavailable }: Props) {
         const scanner = new Scanner(
           video.current,
           (r) => {
-            scanner.stop();
+            if (continuous) {
+              if (r.data === last) return;
+              last = r.data;
+            } else {
+              scanner.stop();
+            }
             handlers.current.onResult(r.data);
           },
           { returnDetailedScanResult: true, preferredCamera: 'environment', maxScansPerSecond: 10 },

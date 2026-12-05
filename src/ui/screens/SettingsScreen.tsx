@@ -13,6 +13,7 @@ import { NavBar } from '../components/NavBar';
 import { diagnosticsReport, plainCorners, setPlainCorners } from '../../platform/diagnostics';
 import { PixelButton } from '../components/PixelButton';
 import { SoundToggle } from '../components/SoundToggle';
+import { navigate } from '../router';
 import { currentSave, now, replaceCoop, runOp, storage } from '../state';
 
 declare const __APP_VERSION__: string;
@@ -199,6 +200,21 @@ function Restore() {
   );
 }
 
+function MovePhone() {
+  return (
+    <section class="panel notch stack">
+      <h3>Move to a new phone</h3>
+      <p class="hint">Show your coop to the other phone's camera. No internet or file needed. Your pets stay here too.</p>
+      <div class="actions two">
+        <PixelButton onClick={() => navigate('#/move/send')}>Move to a new phone</PixelButton>
+        <PixelButton variant="plain" onClick={() => navigate('#/move/receive')}>
+          Move a coop here
+        </PixelButton>
+      </div>
+    </section>
+  );
+}
+
 /** Turn the pet sitter on, after a confirm; while it is on, the section only says so (the sitter screen has the way back). */
 function GoingAway({ c }: { c: CoopState }) {
   const [asking, setAsking] = useState(false);
@@ -313,6 +329,7 @@ export function SettingsScreen({ c }: { c: CoopState }) {
       <GoingAway c={c} />
       <Backup c={c} />
       <Restore />
+      <MovePhone />
       <InstallCard where="settings" now={now()} />
       <FreezeReport />
       <OfflineStatus />

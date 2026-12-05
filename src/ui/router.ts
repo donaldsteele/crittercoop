@@ -15,6 +15,7 @@ export type Route =
   | { name: 'play'; id: string } | { name: 'combine'; id: string }
   | { name: 'journal'; tab: JournalTab; focus?: string }
   | { name: 'kitchen' } | { name: 'kitchenGame'; game: GatherKey } | { name: 'cook'; dishId: number }
+  | { name: 'moveSend' } | { name: 'moveReceive' }
   | { name: 'devSprites' };
 
 /**
@@ -22,7 +23,7 @@ export type Route =
  * `#/spar/pet/<petId>`, `#/spar/<code>`, `#/quest/<id>`, `#/note/<id>`, `#/play/<id>`, `#/combine/<id>`,
  * `#/journal` (Species), `#/journal/recipes`, `#/journal/trinkets`, `#/journal/family`, `#/journal/family/<shortId>`,
  * `#/kitchen`, `#/kitchen/<berry-patch|pond|forage>` and `#/kitchen/cook/<dishId>`.
- * Anything else is home.
+ * `#/move/send` and `#/move/receive` (moving a coop to a new phone). Anything else is home.
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/');
@@ -34,6 +35,11 @@ export function parseRoute(hash: string): Route {
   }
   if (parts.length === 3 && parts[0] === 'kitchen' && parts[1] === 'cook') {
     return /^\d+$/.test(parts[2]!) ? { name: 'cook', dishId: Number(parts[2]) } : { name: 'home' };
+  }
+  if (parts.length === 2 && parts[0] === 'move') {
+    if (parts[1] === 'send') return { name: 'moveSend' };
+    if (parts[1] === 'receive') return { name: 'moveReceive' };
+    return { name: 'home' };
   }
   const [first = '', second, ...rest] = parts;
   if (rest.length > 0 || second === '') return { name: 'home' };

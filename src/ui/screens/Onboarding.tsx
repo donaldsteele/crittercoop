@@ -141,7 +141,17 @@ export function Onboarding() {
   return (
     <main class="screen">
       <h1 class="title">Critter Coop</h1>
-      {!c ? <NameStep /> : first ? <GreetStep entry={first} /> : egg ? <EggStep egg={egg} /> : null}
+      {!c ? (
+        <>
+          <NameStep />
+          <section class="stack">
+            <h2>Moving from another phone?</h2>
+            <PixelButton variant="plain" onClick={() => navigate('#/move/receive')}>
+              Move a coop here
+            </PixelButton>
+          </section>
+        </>
+      ) : first ? <GreetStep entry={first} /> : egg ? <EggStep egg={egg} /> : null}
     </main>
   );
 }

@@ -33,6 +33,12 @@ let bondToastId = 0;
 /** What the last op that finished a goal paid, shown by GoalToast. */
 export const goalToast = signal<{ text: string; id: number } | null>(null);
 let goalToastId = 0;
+/** The "Welcome back" line after the pet sitter hands the pets back, shown by WelcomeToast on any screen. */
+export const welcomeToast = signal<{ text: string; id: number } | null>(null);
+let welcomeToastId = 0;
+export function showWelcome(text: string): void {
+  welcomeToast.value = { text, id: ++welcomeToastId };
+}
 /** Unseen events kept for the next Coop or pet page; older ones drop off so a long absence is one short toast. */
 const MAX_UNSEEN_EVENTS = 6;
 /** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
@@ -280,6 +286,7 @@ export function resetState(): void {
   lastEvents.value = [];
   bondToast.value = null;
   goalToast.value = null;
+  welcomeToast.value = null;
   onboarding.value = true;
   revision = 0;
   lastSavedAt = -Infinity;

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { sfx } from '../audio/sfx';
+import { sitterOn } from '../core/sitter';
 import type { CoopState } from '../core/types';
 import { Banner } from './components/Banner';
 import { BondToast } from './components/BondToast';
 import { TOAST_STACK_ID } from './components/EventToast';
 import { GoalToast } from './components/GoalToast';
+import { WelcomeToast } from './components/WelcomeToast';
 import { CorruptSaveBanner } from './components/SaveRescue';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useRoute } from './router';
@@ -16,6 +18,8 @@ import { CombineScreen } from './screens/CombineScreen';
 import { CoopScreen } from './screens/CoopScreen';
 import { CookScreen, GatherScreen, KitchenScreen } from './screens/KitchenScreen';
 import { JournalScreen } from './screens/JournalScreen';
+import { MoveReceiveScreen } from './screens/MoveReceiveScreen';
+import { MoveSendScreen } from './screens/MoveSendScreen';
 import { NewerSave } from './screens/NewerSave';
 import { Onboarding } from './screens/Onboarding';
 import { MeadowScreen } from './screens/MeadowScreen';
@@ -25,12 +29,16 @@ import { PlayScreen } from './screens/PlayScreen';
 import { QuestScreen } from './screens/QuestScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ShareScreen } from './screens/ShareScreen';
+import { SitterScreen } from './screens/SitterScreen';
 import { SparLinkScreen } from './screens/SparLinkScreen';
 import { SparScreen } from './screens/SparScreen';
 import { clearPendingAdopt, clearPendingSpar } from './sharing';
 import { coop, onboarding, storage } from './state';
 
 const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
+
+/** Reachable while the pet sitter has the pets. Moving a coop is a Settings job, so its two screens count as Settings. */
+const SITTER_OK: Route['name'][] = ['settings', 'moveSend', 'moveReceive'];
 
 /** Dev-only sprite gallery at #/dev/sprites; the import is dead code (and dropped) in production builds. */
 function DevGallery() {
@@ -41,12 +49,14 @@ function DevGallery() {
   return Gallery ? <Gallery /> : null;
 }
 
-/** Screens for a ready coop. Adopt and spar links are routed in App, since they also work before there is a coop. */
+/** Screens for a ready coop. Adopt and spar links and the receive side of a move are routed in App, since they also work before there is a coop. */
 function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'pet') return <PetScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'meadow') return <MeadowScreen c={c} />;
   if (route.name === 'settings') return <SettingsScreen c={c} />;
   if (route.name === 'share') return <ShareScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'moveSend') return <MoveSendScreen c={c} />;
+  if (route.name === 'moveReceive') return <MoveReceiveScreen />;
   if (route.name === 'adopt') return <AdoptScreen />;
   if (route.name === 'quest') return <QuestScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'play') return <PlayScreen key={route.id} c={c} id={route.id} />;
@@ -78,13 +88,19 @@ export function App() {
       <div class="toast-stack" id={TOAST_STACK_ID}>
         <GoalToast />
         <BondToast />
+        <WelcomeToast />
       </div>
       {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
       {storage.value === 'corrupt' && <CorruptSaveBanner />}
-      {route.name === 'adoptCode' ? (
+      {c && !onboarding.value && sitterOn(c) && !SITTER_OK.includes(route.name) ? (
+        // Every screen but Settings and the move screens (part of Settings) waits behind the sitter; an adopt or spar link stays in the address and opens after "I'm back".
+        <SitterScreen c={c} route={route} />
+      ) : route.name === 'adoptCode' ? (
         <AdoptLinkScreen key={route.code} code={route.code} c={c} />
       ) : route.name === 'sparCode' ? (
         <SparLinkScreen key={route.code} code={route.code} c={c} />
+      ) : route.name === 'moveReceive' ? (
+        <MoveReceiveScreen />
       ) : onboarding.value || !c ? (
         <Onboarding />
       ) : (

@@ -14,6 +14,7 @@ import { SoundToggle } from '../components/SoundToggle';
 import { useEventToast } from '../eventToast';
 import { navigate } from '../router';
 import { GoalsCard } from '../components/GoalsCard';
+import { InstallCard } from '../components/InstallCard';
 import { now, runTick } from '../state';
 import { countdown } from './Onboarding';
 
@@ -78,6 +79,7 @@ export function CoopScreen({ c }: { c: CoopState }) {
           <SoundToggle muted={c.settings.muted} />
         </div>
       </header>
+      <InstallCard where="coop" now={now()} />
       {needsBackup && (
         <Banner>
           Time to back up your coop! <a href="#/settings">Open Settings</a>

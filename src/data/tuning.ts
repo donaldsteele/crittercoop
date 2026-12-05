@@ -349,3 +349,11 @@ export const STIR_RULES = {
   firstAt: 1200, lastBeforeEnd: 1200, gapStart: 1400, gapEnd: 1000, ringMs: 1000,
   greatMs: 150, goodMs: 300, reachMs: 600, strayLockMs: 900, greatPoints: 2, goodPoints: 1,
 } as const;
+
+/**
+ * Live spar tell (League and Sparring partner fights played a round at a time). Before each round you see a tell
+ * of the opponent's move: it shows the real move with probability clamp(base + (myWits - theirWits) * perWit, min, max),
+ * otherwise one of the other two. Sim v1 never reads this table, so retuning it cannot change any fight's outcome.
+ * The read (sharp / fair / shaky) is the same chance shown as a word: sharp from sharpFrom, fair from fairFrom.
+ */
+export const TELL_TUNING = { base: 0.6, perWit: 0.005, min: 0.4, max: 0.85, sharpFrom: 0.7, fairFrom: 0.55 } as const;

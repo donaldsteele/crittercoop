@@ -46,7 +46,7 @@ export type { HabitDef, HabitKey } from './habits';
 export { SPEECH_STYLES } from './speech';
 export type { SpeechKey, SpeechStyleDef } from './speech';
 export { NAME_SUGGESTIONS } from './names';
-export { TUNING, DRIFT_TRAITS, PLACE_TUNING, EXP_TRAIT_EFFECTS, GAME_TUNING, SNACK_RULES, HOP_RULES, MATCH_RULES, DANCE_RULES, VISITORS_RULES, COPY_RULES, BOP_RULES, BERRY_RULES, POND_RULES, FORAGE_RULES, STACK_RULES, PLAY_TRAIT_EFFECTS, STIR_RULES } from './tuning';
+export { TUNING, DRIFT_TRAITS, PLACE_TUNING, EXP_TRAIT_EFFECTS, GAME_TUNING, SNACK_RULES, HOP_RULES, MATCH_RULES, DANCE_RULES, VISITORS_RULES, COPY_RULES, BOP_RULES, BERRY_RULES, POND_RULES, FORAGE_RULES, STACK_RULES, PLAY_TRAIT_EFFECTS, STIR_RULES, TELL_TUNING } from './tuning';
 export type { DriftKind, PlaceTuning, ExpTraitEffect, GameTuning, PlayTraitEffect } from './tuning';
 export { PLACES, HIDEOUT_PLACE_IDS, getPlace } from './places';
 export type { PlaceDef, PlaceKey } from './places';

@@ -4,6 +4,7 @@ import { sfx } from '../audio/sfx';
 import type { CoopState } from '../core/types';
 import { Banner } from './components/Banner';
 import { BondToast } from './components/BondToast';
+import { GoalToast } from './components/GoalToast';
 import { CorruptSaveBanner } from './components/SaveRescue';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useRoute } from './router';
@@ -74,6 +75,7 @@ export function App() {
     <>
       <UpdatePrompt />
       <BondToast />
+      <GoalToast />
       {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
       {storage.value === 'corrupt' && <CorruptSaveBanner />}
       {route.name === 'adoptCode' ? (

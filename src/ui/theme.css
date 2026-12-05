@@ -171,6 +171,13 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 
 /* The Bond toast sits above the event toast, so both can show at once. */
 .toast.bond { bottom: calc(76px + 64px + env(safe-area-inset-bottom)); }
+/* The goal toast sits above the Bond toast, so all three can show at once at 360 px wide. */
+.toast.goal { bottom: calc(76px + 128px + env(safe-area-inset-bottom)); }
+
+.goal-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.goal { display: flex; justify-content: space-between; gap: 12px; font-weight: 700; }
+.goal.done { opacity: 0.75; }
+.goal-state { white-space: nowrap; }
 
 .egg-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-weight: 700; }
 .badge { padding: 4px 10px; font-size: 14px; font-weight: 700; color: var(--cream); background: var(--dusk); }

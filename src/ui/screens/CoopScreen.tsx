@@ -12,6 +12,7 @@ import { Scene } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
 import { useEventToast } from '../eventToast';
 import { navigate } from '../router';
+import { GoalsCard } from '../components/GoalsCard';
 import { now, runTick } from '../state';
 import { countdown } from './Onboarding';
 
@@ -140,6 +141,7 @@ export function CoopScreen({ c }: { c: CoopState }) {
       ) : (
         <p class="hint">No pets in the coop right now. Bring some back from the Meadow.</p>
       )}
+      <GoalsCard c={c} now={t} />
       <NavBar current="home" />
     </main>
   );

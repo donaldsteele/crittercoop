@@ -41,7 +41,7 @@ const SPECIAL = {
   spar: { frames: ['pounce', 'guard', 'trick', 'flinch', 'hit', 'crit', 'ribbon', 'shield'], size: 16 }, // SparIcon order (src/render/sparArt.ts)
   arena: { frames: ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'], size: 32 }, // ArenaProp order
   expedition: { frames: ['mossy-woods', 'crystal-caves', 'cloud-peaks', 'sunken-shore', 'note', 'signpost'], size: 32 }, // ExpeditionIcon order (src/render/expeditionArt.ts)
-  games: { frames: ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole', 'bush', 'berryGreen', 'bobber'], size: 32 }, // GameSprite order (src/render/gameArt.ts)
+  games: { frames: ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole', 'bush', 'berryGreen', 'bobber', 'tuft', 'mushroom', 'thorn'], size: 32 }, // GameSprite order (src/render/gameArt.ts)
   icon: { frames: ['icon'], size: 32 },
 };
 

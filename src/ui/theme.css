@@ -388,7 +388,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 
 /* Games: a card face drawn from games.png. Set --cell to the sprite's index (0 = berry). */
 .game-card-face {
-  --cells: 20;
+  --cells: 23;
   --cell: 0;
   width: 100%;
   aspect-ratio: 1;
@@ -646,3 +646,11 @@ a.family-card:active { transform: translateY(2px); }
 .pond-water.locked .pond-marker { opacity: 0.5; }
 .pond-cast { display: block; width: calc(100% - 16px); min-height: 64px; margin: 8px; border: 0; padding: 12px; font: inherit; font-size: 24px; cursor: pointer; background: var(--gold); color: var(--plum); touch-action: manipulation; }
 .pond-cast.locked { opacity: 0.5; }
+
+.forage-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.forage-tuft { position: relative; aspect-ratio: 1; min-height: 64px; padding: 0; border: 0; cursor: pointer; overflow: hidden; background: var(--cream); touch-action: manipulation; }
+.forage-tuft .game-card-face { position: absolute; inset: 0; }
+.forage-tuft .forage-peek { inset: 6% auto auto 18%; width: 64%; animation: bop-pop 120ms ease-out; }
+.forage-tuft.still .forage-peek { animation: none; }
+.forage-tuft.locked .game-card-face { opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) { .forage-tuft .forage-peek { animation: none; } }

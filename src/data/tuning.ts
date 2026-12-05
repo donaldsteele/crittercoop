@@ -287,3 +287,23 @@ export const POND_RULES = {
   speedStart: 0.9, speedEnd: 1.5, widthStart: 0.24, widthEnd: 0.12,
   catchPoints: 1, missPenalty: 1, lockMs: 1000, reelMs: 600, firstBiteMs: 600,
 } as const;
+
+/**
+ * Forage (Kitchen): a 3×3 grid of grass tufts. Mushrooms, crunch beetles and thorns peek out of tufts on a seeded
+ * schedule, several at a time on different tufts (a tuft rests restMs between peeks, and two in a row never share one).
+ * A new peek starts every gap, which shortens from gapStart to gapEnd (ms, jittered by up to 20%); thornShare of
+ * them are thorns, beetleShare beetles and the rest mushrooms. A mushroom stays out for stay ms, a beetle for the
+ * shorter beetle ms (both shrink linearly from the Start to the End value across the round). Tapping a mushroom scores
+ * mushroomPoints, a beetle beetlePoints; a thorn costs thornPenalty and an empty tuft missPenalty (both floored at 0),
+ * and either locks that tuft for lockMs. A round has about 70 peeks (about 55
+ worth tapping), so mashing the nine tufts in turn finds one now and then but loses a point on most taps: mashing
+ scores 0-2. Tiers (in KITCHEN_TUNING) are 30 and 55, set from the scripted players in forage.test.ts: tapping every
+ mushroom and beetle 200 ms after it peeks out scores 61-80 across 30 seeds (tier 2), a player who catches two in three
+ at 350-650 ms and walks into a thorn one time in four scores 33-49 (tier 1, not 2).
+ */
+export const FORAGE_RULES = {
+  tufts: 9, firstAt: 700, gapStart: 650, gapEnd: 450, restMs: 300,
+  stayStart: 1700, stayEnd: 1100, beetleStart: 1100, beetleEnd: 750,
+  thornShare: 0.2, beetleShare: 0.25,
+  mushroomPoints: 1, beetlePoints: 2, thornPenalty: 2, missPenalty: 1, lockMs: 600,
+} as const;

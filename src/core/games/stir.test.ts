@@ -41,7 +41,11 @@ function spammer(seed: number, arrow: Arrow, perSecond: number): StirState {
   return s;
 }
 /** Great on even strokes, good on odd, one in six missed outright (too late). */
-const average = (i: number): number => (i % 6 === 5 ? 400 : i % 2 ? 140 : 30);
+const average = (i: number): number => (i % 6 === 5 ? 450 : i % 2 ? 250 : 60);
+/** Great on two strokes in three, good on the third (200 ms late). */
+const good = (i: number): number => (i % 3 === 2 ? 200 : 50);
+/** Never misses but is loose: 280 ms early, 100 ms late, 100 ms early, 280 ms late, and round again. */
+const relaxed = (i: number): number => [-280, 100, -100, 280][i % 4]!;
 
 describe('stirStrokes', () => {
   it('are the same for the same seed, differ between seeds, and use arrows 0-3', () => {
@@ -53,6 +57,7 @@ describe('stirStrokes', () => {
     const a = stirStrokes(9);
     expect(a[0]!.at).toBe(R.firstAt);
     expect(a.length).toBe(stirStrokes(10).length);
+    expect(a.length).toBe(19);
     expect(a[a.length - 1]!.at).toBeLessThanOrEqual(DURATION - R.lastBeforeEnd);
     const gaps = a.slice(1).map((n, i) => n.at - a[i]!.at);
     expect(gaps[0]).toBeGreaterThan(gaps[gaps.length - 1]!);
@@ -130,6 +135,12 @@ describe('stepStir', () => {
 describe('tiers', () => {
   it('a perfect player (all great) reaches tier 2 on every seed', () => {
     for (const seed of SEEDS) expect(tierOf(player(seed, () => 0).score)).toBe(2);
+  });
+  it('a good player (great on two strokes in three, good on the rest) reaches tier 2 on every seed', () => {
+    for (const seed of SEEDS) expect(tierOf(player(seed, good).score)).toBe(2);
+  });
+  it('a relaxed player (up to 280 ms off, never missing) reaches tier 1 on every seed', () => {
+    for (const seed of SEEDS) expect(tierOf(player(seed, relaxed).score)).toBe(1);
   });
   it('an average player reaches tier 1 with room to spare, but not tier 2', () => {
     for (const seed of SEEDS) {

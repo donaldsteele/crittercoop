@@ -65,7 +65,7 @@ test('gather, cook and feed a treat to a tired pet offline', async ({ browser })
   await expect(page.getByRole('button', { name: 'Start' })).toBeFocused();
   await page.keyboard.press('Enter');
   await page.clock.runFor(100);
-  await page.clock.runFor('00:25');
+  await page.clock.runFor('00:30'); // the Stir round is 24 s
   await expect(page.getByText(/^Berry Tart ×[12] is ready!$/)).toBeVisible();
   await page.clock.runFor(500);
   await page.getByRole('button', { name: 'Done' }).click();

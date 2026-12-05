@@ -1,17 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { GAMES, GAME_INFO, GAME_TUNING, PLAY_TRAIT_EFFECTS, SNACK_FACES, TRAITS, gameKeyOf } from '.';
+import { EXTRA_GAMES, GAMES, GAME_INFO, PLAY_GAMES, GAME_TUNING, PLAY_TRAIT_EFFECTS, SNACK_FACES, TRAITS, gameKeyOf } from '.';
 import type { GameKey } from '.';
 
 describe('play data', () => {
+  it('PLAY_GAMES is the frozen rows plus the extras, with unique ids and keys', () => {
+    expect(PLAY_GAMES.slice(0, 3)).toEqual(GAMES);
+    expect(PLAY_GAMES).toEqual([...GAMES, ...EXTRA_GAMES]);
+    expect(new Set(PLAY_GAMES.map((g) => g.id)).size).toBe(PLAY_GAMES.length);
+    expect(new Set(PLAY_GAMES.map((g) => g.key)).size).toBe(PLAY_GAMES.length);
+    for (const g of EXTRA_GAMES) expect(g.id).toBeGreaterThanOrEqual(4);
+  });
+
+  it('every PLAY_GAMES key has info and tuning', () => {
+    for (const g of PLAY_GAMES) {
+      const key = g.key as GameKey;
+      expect(GAME_INFO[key]?.id).toBe(g.id);
+      expect(GAME_TUNING[key]).toBeTruthy();
+    }
+  });
+
   it('GAME_INFO matches the frozen GAMES rows', () => {
     for (const key of Object.keys(GAME_INFO) as GameKey[]) {
       const info = GAME_INFO[key];
-      expect(GAMES.find((g) => g.id === info.id)?.key).toBe(key);
+      expect(PLAY_GAMES.find((g) => g.id === info.id)?.key).toBe(key);
       expect(gameKeyOf(info.id)).toBe(key);
     }
     expect(GAME_INFO['snack-catch'].stat).toBe('speed');
     expect(GAME_INFO.hop.stat).toBe('brawn');
     expect(GAME_INFO.match.stat).toBe('wits');
+    expect(GAME_INFO.dance.stat).toBe('charm');
     expect(gameKeyOf(9)).toBeUndefined();
   });
 
@@ -20,6 +37,16 @@ describe('play data', () => {
       { id: 1, key: 'snack-catch', name: 'Snack Catch' },
       { id: 2, key: 'hop', name: 'Hop' },
       { id: 3, key: 'match', name: 'Match' },
+    ]);
+  });
+
+  it('EXTRA_GAMES are exactly the five new games, in order', () => {
+    expect(EXTRA_GAMES).toEqual([
+      { id: 4, key: 'dance', name: 'Dance Off' },
+      { id: 5, key: 'visitors', name: 'Visitors' },
+      { id: 6, key: 'copy', name: 'Copy Me' },
+      { id: 7, key: 'bop', name: 'Burrow Bop' },
+      { id: 8, key: 'stack', name: 'Rock Stack' },
     ]);
   });
 

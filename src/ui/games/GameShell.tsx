@@ -24,6 +24,11 @@ export const CONTROL_HINTS: Record<GameKey, string> = {
   'snack-catch': 'Move with ← → or A D, or drag.',
   hop: 'Hop with Space or ↑, or tap.',
   match: 'Find the pairs. Arrow keys move, Enter turns a card.',
+  dance: 'Hit the lanes with ← ↓ → or A S D, or tap the buttons.',
+  copy: 'Watch the pads, then repeat them with 1 2 3 4 or the arrows, or tap.',
+  visitors: 'Pick the snack each visitor wants with 1 2 3, or tap it.',
+  bop: 'Bop moles with Q W E A S D or 1 to 6, or tap. Leave the bees.',
+  stack: 'Drop the rock with Space, ↓ or Enter, or tap.',
 };
 
 interface Session { sessionId: string; seed: number; giveUp: number | null; reducedMotion: boolean }

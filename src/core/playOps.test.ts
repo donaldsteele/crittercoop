@@ -129,6 +129,13 @@ describe('finishGame', () => {
     expect(r.outcome.favourite).toBe(true);
   });
 
+  it('a hand-made favGame 4 (Dance Off, not one of the frozen GAMES) gets no favourite bonus', () => {
+    const { coop, env, petId } = setup({ favGame: 4 });
+    const r = ok(finishGame(coop, petId, { sessionId: sid(1), gameId: 4, score: 0, gaveUp: false }, env));
+    expect(r.outcome.favourite).toBe(false);
+    expect(r.outcome.fun).toBe(20);
+  });
+
   it('the daily allowance is 6 points, and the allowance resets next day', () => {
     const { coop: c0, env, petId } = setup({ needs: { hunger: 100, fun: 0, energy: 100 } });
     let coop = c0;

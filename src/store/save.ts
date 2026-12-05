@@ -1,6 +1,7 @@
 import { get, update } from 'idb-keyval';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
 import { STAT_KEYS } from '../data';
+import type { StatKey } from '../data';
 import type { CoopState, StepKind } from '../core/types';
 import { saveStore } from './db';
 
@@ -72,13 +73,27 @@ const isCountMap = (v: unknown): boolean => isObject(v) && Object.values(v).ever
 const isLoot = (l: unknown): boolean =>
   isObject(l) && isObject(l.foods) && Object.entries(l.foods).every(([k, n]) => /^\d+$/.test(k) && isCount(n)) &&
   (l.eggSpeciesId === undefined || isId8(l.eggSpeciesId)) && (l.trinketId === undefined || isId8(l.trinketId));
+const isStatKey = (v: unknown): boolean => STAT_KEYS.includes(v as StatKey);
+const isChoice = (c: unknown): boolean =>
+  isObject(c) && ((c.kind === 'stat' && isStatKey(c.stat)) || (c.kind === 'treat' && isCount(c.dishId) && c.dishId >= 1) || c.kind === 'comfort');
+/** One planned encounter of an interactive trip (v0.7.0). `at` and `closesAt` are ms after startedAt, like steps. */
+const isPendingEncounter = (e: unknown): boolean =>
+  isObject(e) && isString(e.encId) && isStatKey(e.stat) && isTime(e.statScore) && isCount(e.roll) &&
+  Array.isArray(e.options) && e.options.length === 2 && e.options.every(isStatKey) && isBool(e.fear) &&
+  isNonNeg(e.at) && isTime(e.closesAt) && e.closesAt >= e.at && (e.chosen === undefined || isChoice(e.chosen)) &&
+  (e.result === undefined || ['win', 'lose', 'comforted', 'scared'].includes(e.result as string));
+/** What an interactive trip snapshots from its pet at the start; required alongside `encounters`. */
+const isPetAtStart = (p: unknown): boolean =>
+  isObject(p) && isPetName(p.name) && isString(p.fear) && isString(p.fearName) && isBool(p.extraFood);
 const isExpedition = (x: unknown): boolean =>
   isObject(x) && isHex12(x.id) && (x.kind === 'explore' || x.kind === 'search') && isId8(x.placeId) &&
   isTime(x.startedAt) && isTime(x.endsAt) && x.endsAt >= x.startedAt && isTime(x.seed) && isBool(x.fearHit) &&
   isArrayOf(x.steps, (st) =>
     isObject(st) && isTime(st.at) && st.at >= 0 && st.at <= (x.endsAt as number) - (x.startedAt as number) &&
     STEP_KINDS.includes(st.kind as StepKind) && isString(st.text)) &&
-  isLoot(x.loot);
+  isLoot(x.loot) && (x.encounters === undefined || (isArrayOf(x.encounters, isPendingEncounter) && isPetAtStart(x.petAtStart))) &&
+  (x.bondAtStart === undefined || (isCount(x.bondAtStart) && x.bondAtStart <= 100)) &&
+  (x.difficultyAtStart === undefined || isCount(x.difficultyAtStart));
 const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Record<string, unknown>).petId) &&
   isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen) &&
   ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));
@@ -88,12 +103,16 @@ const isDrift = (x: unknown): boolean =>
   isObject(x) && isNonNeg(x.windowStart) && isNonNeg(x.neglectMs) && isCount(x.pampers) && isCount(x.neglectDays) &&
   isCount(x.pamperDays) && isOptTime(x.lastPamperAt) && (x.lastDriftAt === undefined || isNonNeg(x.lastDriftAt));
 const isTreatsUse = (x: unknown): boolean => isObject(x) && isCount(x.day) && isCount(x.count);
+const isBond = (x: unknown): boolean =>
+  isObject(x) && isCount(x.value) && x.value <= 100 && isCount(x.day) && isCount(x.gained) &&
+  (x.tucked === undefined || isBool(x.tucked)) && (x.visits === undefined || isCount(x.visits));
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
   isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
   (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt) &&
-  isLeague(l.league) && (l.treats === undefined || isTreatsUse(l.treats));
+  isLeague(l.league) && (l.treats === undefined || isTreatsUse(l.treats)) &&
+  (l.bond === undefined || isBond(l.bond));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&

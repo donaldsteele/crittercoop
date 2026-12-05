@@ -1,4 +1,5 @@
 import { TRAITS, TUNING } from '../data';
+import { wellRested } from './bond';
 import { noteNeglect } from './drift';
 import type { ActivityRefusal, Egg, Needs, Pet, PetEntry } from './types';
 
@@ -71,6 +72,7 @@ function decay(entry: PetEntry, now: number, factor: number, away: boolean): Pet
   let sleeping = away ? false : life.sleeping;
   let awakeHours = hours;
   let zero = 0;
+  let bond = life.bond;
 
   if (sleeping) {
     const toFull = Math.max(0, (100 - needs.energy) / TUNING.sleepEnergyPerHour);
@@ -83,7 +85,12 @@ function decay(entry: PetEntry, now: number, factor: number, away: boolean): Pet
       energy: hours >= toFull ? 100 : needs.energy + TUNING.sleepEnergyPerHour * asleepHours,
     };
     awakeHours = hours - asleepHours;
-    if (hours >= toFull) sleeping = false;
+    if (hours >= toFull) {
+      sleeping = false;
+      const rested = wellRested({ ...life, needs });
+      needs = rested.needs;
+      bond = rested.bond;
+    }
   }
 
   if (awakeHours > 0) {
@@ -96,7 +103,7 @@ function decay(entry: PetEntry, now: number, factor: number, away: boolean): Pet
   // Drift neglect: any need at 0 while awake, only hunger while asleep (the same hours careScore counts).
   return {
     pet: { ...pet, coopAgeMs: pet.coopAgeMs + elapsed, careScore },
-    life: noteNeglect({ ...life, needs, sleeping, updatedAt: now }, zero * H),
+    life: noteNeglect({ ...life, needs, sleeping, updatedAt: now, ...(bond !== life.bond ? { bond } : {}) }, zero * H),
   };
 }
 

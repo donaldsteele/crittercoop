@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { clear } from 'idb-keyval';
 import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
@@ -13,6 +14,15 @@ import { boot, coop, createCoop, lastEvents, now, onboarding, resetState, runOp,
 
 const T0 = Date.UTC(2026, 2, 14);
 const HOUR = 3_600_000;
+
+/** The event toast; other status lines (always mounted, often empty) share its role. */
+const findToast = (): Promise<HTMLElement> =>
+  waitFor(() => {
+    const t = document.querySelector<HTMLElement>('p.toast[role="status"]');
+    if (!t) throw new Error('no toast');
+    return t;
+  });
+const queryToast = (): HTMLElement | null => document.querySelector<HTMLElement>('p.toast[role="status"]');
 
 beforeEach(async () => {
   vi.restoreAllMocks();
@@ -221,6 +231,21 @@ describe('PetScreen', () => {
     expect(screen.getByRole('list', { name: 'The trip so far' }).getAttribute('aria-live')).toBe('polite');
   });
 
+  it('while an encounter is open, the trip panel links to the Quest screen to answer it', async () => {
+    const { env, id, pet } = await openPet(0);
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, id, 1, e));
+    });
+    expect(await screen.findByText(`${pet.name} is exploring Mossy Woods.`)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: `${pet.name} needs you!` })).toBeNull();
+    const away = coop.value!.pets[id]!.life.away!;
+    env.advance(away.startedAt + away.encounters![0]!.at - env.now() + 1000);
+    const link = await screen.findByRole('link', { name: `${pet.name} needs you!` }, { timeout: 3000 });
+    expect(link.getAttribute('href')).toBe(`#/quest/${id}`);
+    // Announced from a region that was already there, not one that mounted with the link in it.
+    expect(link.closest('[role="status"]')?.getAttribute('aria-live')).toBe('polite');
+  });
+
   it('after endsAt the report card shows and Nice! hides it and re-enables Feed', async () => {
     const { env, id, pet } = await openPet(0);
     await act(async () => {
@@ -232,7 +257,9 @@ describe('PetScreen', () => {
       await runTick();
     });
     expect(await screen.findByRole('heading', { name: `${pet.name} is back!` })).toBeTruthy();
-    for (const step of away.steps) expect(screen.getAllByText(step.text).length).toBeGreaterThan(0);
+    // The report holds the trip as settled, with every encounter decided.
+    const report = coop.value!.reports!.find((r) => r.id === away.id)!;
+    for (const step of report.steps) expect(screen.getAllByText(step.text).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Nice!' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: `${pet.name} is back!` })).toBeNull());
     expect(coop.value!.reports!.every((r) => r.seen)).toBe(true);
@@ -305,7 +332,7 @@ describe('PetScreen', () => {
   it('growing up while on the pet page toasts there, once', async () => {
     const { env, id, pet } = await openPet(0);
     // The hatch toast from before the page opened is shown here and cleared.
-    expect((await screen.findByRole('status')).textContent).toBe(`${pet.name} hatched!`);
+    expect((await findToast()).textContent).toBe(`${pet.name} hatched!`);
     expect(lastEvents.value).toEqual([]);
     await edit(id, (e) => ({ ...e, pet: { ...e.pet, coopAgeMs: TUNING.babyToAdultMs - 60_000 } }));
     const play = vi.spyOn(sfx, 'play');
@@ -313,20 +340,20 @@ describe('PetScreen', () => {
     await act(async () => {
       await runTick();
     });
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(`${pet.name} grew up!`));
+    await waitFor(() => expect(queryToast()?.textContent).toBe(`${pet.name} grew up!`));
     expect(play).toHaveBeenCalledWith('grow');
     expect(lastEvents.value).toEqual([]);
     // Shown once: the Coop does not toast it again.
     play.mockClear();
     act(() => navigate('#/'));
     await screen.findByRole('img', { name: /^The coop/ });
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(queryToast()).toBeNull();
     expect(play).not.toHaveBeenCalledWith('grow');
   });
 
   it('events from a tick on another screen wait for the next Coop or pet page', async () => {
     const { env, id, pet } = await openPet(0);
-    await screen.findByRole('status'); // the hatch toast
+    await findToast(); // the hatch toast
     await edit(id, (e) => ({ ...e, pet: { ...e.pet, coopAgeMs: TUNING.babyToAdultMs - 60_000 } }));
     act(() => navigate('#/settings'));
     await screen.findByRole('heading', { name: /settings/i });
@@ -337,7 +364,7 @@ describe('PetScreen', () => {
     });
     expect(lastEvents.value).toEqual([{ type: 'grew', petId: id }]);
     act(() => navigate(`#/pet/${id}`));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(`${pet.name} grew up!`));
+    await waitFor(() => expect(queryToast()?.textContent).toBe(`${pet.name} grew up!`));
     expect(lastEvents.value).toEqual([]);
   });
 
@@ -418,5 +445,87 @@ describe('PetScreen league line', () => {
   it('shows nothing before the pet has played the league', async () => {
     await openPet();
     expect(screen.queryByText(/^League/)).toBeNull();
+  });
+});
+
+describe('PetScreen tuck in', () => {
+  it('Tuck in shows on a sleeping pet, says so, then hides', async () => {
+    const { id, pet } = await openPet();
+    expect(screen.queryByRole('button', { name: 'Tuck in' })).toBeNull();
+    setUp(id, { treats: {}, sleeping: true, energy: 10 });
+    const before = document.querySelector('[role="status"][tabindex="-1"]');
+    expect(before?.textContent).toBe('');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tuck in' }));
+    await waitFor(() => expect(coop.value!.pets[id]!.life.bond?.tucked).toBe(true));
+    const line = await screen.findByText(`${pet.name} snuggles in.`);
+    expect(line.getAttribute('role')).toBe('status');
+    // The same, always-mounted region was filled in, and focus moved to it as Tuck in hid itself.
+    expect(line).toBe(before);
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(screen.queryByRole('button', { name: 'Tuck in' })).toBeNull();
+  });
+});
+
+describe('PetScreen Bond', () => {
+  const setBond = (id: string, value: number): void => {
+    const c = coop.value!;
+    const e = c.pets[id]!;
+    coop.value = { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, bond: { value, day: 0, gained: 0 } } } } };
+  };
+
+  it.each([
+    [0, 1, 'Friendly', 'Bond: Friendly, 0 of 100'],
+    [30, 2, 'Close', 'Bond: Close, 30 of 100'],
+    [60, 3, 'Trusted', 'Bond: Trusted, 60 of 100'],
+    [90, 4, 'Best Friends', 'Bond: Best Friends, 90 of 100'],
+  ])('Bond %i shows %i of 4 hearts and the step name', async (value, on, step, label) => {
+    const { id } = await openPet();
+    act(() => setBond(id, value));
+    const img = await screen.findByRole('img', { name: label });
+    expect(img.querySelectorAll('.on')).toHaveLength(on);
+    expect(img.querySelectorAll('i')).toHaveLength(4);
+    expect(screen.getByText(step, { selector: '.bond-step' })).toBeTruthy();
+  });
+
+  it('toasts when an op returns bondStepUp, naming the pet and the step', async () => {
+    const { id, pet } = await openPet();
+    act(() => setBond(id, 24));
+    await act(async () => {
+      await runOp((c) => {
+        const e = c.pets[id]!;
+        return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, bond: { value: 25, day: 0, gained: 0 } } } } }, bondStepUp: 'close' };
+      });
+    });
+    const msg = await screen.findByText(`${pet.name} and you are now Close!`);
+    expect(msg.closest('[aria-live="polite"]')).toBeTruthy();
+  });
+
+  it('the Bond toast has its own spot above the event toast', async () => {
+    const { id } = await openPet();
+    const css = readFileSync('src/ui/theme.css', 'utf8');
+    expect(css).toMatch(/\.toast\.bond\s*\{[^}]*bottom:\s*calc\(76px \+ [1-9]/);
+    const up = (value: number) => async () => {
+      await runOp((c) => {
+        const e = c.pets[id]!;
+        return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, bond: { value, day: 0, gained: 0 } } } } }, bondStepUp: value >= 50 ? 'trusted' : 'close' };
+      });
+    };
+    act(() => setBond(id, 24));
+    await act(up(25));
+    lastEvents.value = [{ type: 'grew', petId: id }];
+    const bond = await screen.findByText(/you are now Close!/);
+    expect(bond.className).toContain('bond');
+    const event = await screen.findByText(/grew up!/);
+    expect(event.className).not.toContain('bond');
+    expect(event.className).toContain('toast');
+  });
+
+  it('does not toast when an op has no bondStepUp', async () => {
+    await openPet();
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: c }));
+    });
+    expect(screen.queryByText(/you are now/)).toBeNull();
+    expect(document.querySelector('.toast.bond')).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { FOODS, TUNING } from '../data';
+import { wellRested } from './bond';
 import { notePamper } from './drift';
 import { advance } from './needs';
 import type { Needs, PetEntry } from './types';
@@ -96,7 +97,7 @@ export function toggleRest(entry: PetEntry, now: number): CareResult {
   const e = advance(entry, now);
   if (e.life.sleeping) {
     // Waking is not care: no lastCareAt or careScore change.
-    return { entry: { ...e, life: { ...e.life, sleeping: false } }, reaction: 'awake', changed: true };
+    return { entry: { ...e, life: wellRested({ ...e.life, sleeping: false }) }, reaction: 'awake', changed: true };
   }
   return applyCare(e, now, e.life.needs, 'energy', 'sleepy', { sleeping: true });
 }

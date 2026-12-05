@@ -13,6 +13,15 @@ import { boot, coop, createCoop, lastEvents, onboarding, resetState, runOp, runT
 
 const T0 = Date.UTC(2026, 2, 14);
 
+/** The event toast; other status lines (always mounted, often empty) share its role. */
+const findToast = (): Promise<HTMLElement> =>
+  waitFor(() => {
+    const t = document.querySelector<HTMLElement>('p.toast[role="status"]');
+    if (!t) throw new Error('no toast');
+    return t;
+  });
+const queryToast = (): HTMLElement | null => document.querySelector<HTMLElement>('p.toast[role="status"]');
+
 beforeEach(async () => {
   vi.restoreAllMocks();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); // jsdom has no canvas
@@ -165,7 +174,7 @@ describe('CoopScreen', () => {
     await act(async () => {
       await runTick();
     });
-    const toast = await screen.findByRole('status');
+    const toast = await findToast();
     expect(toast.textContent).toContain(`${pet.name} grew up!`);
     expect(toast.textContent).toContain('Bean grew up!');
   });
@@ -219,13 +228,13 @@ describe('CoopScreen', () => {
       return { ok: true, coop: { ...c, eggs: [egg] } };
     });
     render(<App />);
-    await screen.findByRole('status'); // the starter's hatch toast
+    await findToast(); // the starter's hatch toast
     env.advance(2 * 60_000);
     await act(async () => {
       await runTick();
     });
     const hybrid = Object.values(coop.value!.pets).find((e) => e.pet.genes.speciesId === 13)!.pet;
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(`${hybrid.name} hatched! It's a brand-new Emberfox.`));
+    await waitFor(() => expect(queryToast()?.textContent).toContain(`${hybrid.name} hatched! It's a brand-new Emberfox.`));
   });
 
   it('a hybrid hatching into the Meadow keeps the Meadow line', async () => {
@@ -255,5 +264,43 @@ describe('CoopScreen', () => {
     expect(eventText({ type: 'hatched', petId: 'p', place: 'coop' }, { ...c, pets: { p: entry }, registry })).toBe(
       "Blaze hatched! It's an Emberfox!",
     );
+  });
+});
+
+describe('CoopScreen: needs-you banner', () => {
+  async function awayPet() {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    onboarding.value = false;
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    await runOp((c, e) => startExpedition(c, pet.id, 1, e));
+    const away = coop.value!.pets[pet.id]!.life.away!;
+    return { env, pet, away };
+  }
+
+  it('shows only while an encounter is open, and links to the Quest screen', async () => {
+    const { env, pet, away } = await awayPet();
+    render(<App />);
+    expect(screen.queryByText(`${pet.name} needs you!`)).toBeNull();
+    const live = document.querySelector('.visually-hidden[role="status"]')!;
+    expect(live.textContent).toBe('');
+    await act(async () => {
+      env.advance(away.startedAt + away.encounters![0]!.at - env.now() + 1000);
+      await runTick();
+    });
+    await waitFor(() => expect(screen.getByText(`${pet.name} needs you!`)).toBeTruthy());
+    expect(screen.getByRole('link', { name: `${pet.name} needs you!` }).getAttribute('href')).toBe(`#/quest/${pet.id}`);
+    // Announced once, by a region that was already mounted; the banner itself is not a live region.
+    expect(screen.getByRole('link', { name: `${pet.name} needs you!` }).closest('[role="status"]')).toBeNull();
+    expect(screen.getByText(`${pet.name} needs you`).getAttribute('aria-live')).toBe('polite');
+    await act(async () => {
+      env.advance(away.endsAt - env.now());
+      await runTick();
+    });
+    expect(screen.queryByText(`${pet.name} needs you!`)).toBeNull();
+    expect(live.isConnected).toBe(true);
   });
 });

@@ -169,6 +169,9 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   background: var(--butter);
 }
 
+/* The Bond toast sits above the event toast, so both can show at once. */
+.toast.bond { bottom: calc(76px + 64px + env(safe-area-inset-bottom)); }
+
 .egg-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-weight: 700; }
 .badge { padding: 4px 10px; font-size: 14px; font-weight: 700; color: var(--cream); background: var(--dusk); }
 
@@ -217,6 +220,13 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 .segs.teal i.on { background: var(--teal); }
 .segs.lavender i.on { background: var(--lavender); }
 
+.bond-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.bond-row > span:first-child { width: 72px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.hearts { display: flex; gap: 4px; font-size: 18px; line-height: 1; }
+.hearts i { font-style: normal; color: var(--sand); }
+.hearts i.on { color: var(--rose); }
+.bond-step { font-size: 14px; font-weight: 700; }
+
 .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .actions .pixel-btn { padding: 8px 4px; }
 
@@ -250,6 +260,7 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 /* Two 192 px sprites need 2 × (192 + 24) + 10 + 32 = 474 px; narrower, one column keeps babies at their M3 size. */
 @media (max-width: 473px) { .meadow-grid { grid-template-columns: 1fr; } }
 .actions.two { grid-template-columns: 1fr 1fr; }
+.actions.three { grid-template-columns: 1fr; width: 100%; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 textarea.pixel-input { resize: vertical; font-size: 14px; }
 .confirm { padding: 10px; background: var(--butter); color: var(--deep-plum); }
@@ -678,3 +689,8 @@ a.family-card:active { transform: translateY(2px); }
 .kitchen-book, .kitchen-treats { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .kitchen-dish { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .kitchen-dish > div { flex: 1; }
+
+/* Encounter choices on the Quest screen (v0.7.0). */
+.quest-encounter { border-left: 6px solid var(--butter); }
+.quest-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.quest-treats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }

@@ -1,11 +1,13 @@
-import { PLACES, TUNING } from '../data';
+import { PLACES, TUNING, getDish } from '../data';
+import { addBond, bondValue, runawayGraceMs } from './bond';
 import type { CoopEvent } from './coop';
 import { newEggId } from './env';
 import type { Env } from './env';
-import { hideoutOf, resolveExpedition, resolveSearch } from './expedition';
+import { hideoutOf, resolveSearch } from './expedition';
+import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
 import { hash32 } from './hash';
 import { advance, readiness } from './needs';
-import type { ActivityRefusal, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PetEntry, PetId, PetLife } from './types';
+import type { ActivityRefusal, BondStep, Choice, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PendingEncounter, PetEntry, PetId, PetLife } from './types';
 
 /** 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired', shared with the spar check. */
 export type ExploreRefusal = ActivityRefusal;
@@ -46,7 +48,10 @@ function resolved(build: () => Expedition): Expedition | null {
   }
 }
 
-/** Send a pet on a trip. The whole trip, loot included, is fixed now; it is granted by `settleReturns` at endsAt. */
+/**
+ * Send a pet on a trip. The trip is planned now, everything but each encounter's outcome (decided by a choice or when
+ * its window closes); the pet's Bond is snapshotted for those decisions. The loot is granted by `settleReturns`.
+ */
 export function startExpedition(coop: CoopState, petId: PetId, placeId: number, env: Env): OpResult<{ expeditionId: string }> {
   const now = env.now();
   const check = canExplore(coop, petId, now);
@@ -56,7 +61,9 @@ export function startExpedition(coop: CoopState, petId: PetId, placeId: number, 
   const seed = env.randomU32() >>> 0;
   const id = newEggId(env);
   const away = resolved(() =>
-    resolveExpedition({ id, placeId, pet: entry.pet, startedAt: now, seed, canFindEgg: coop.eggs.length < TUNING.expEggCap }),
+    planExpedition({
+      id, placeId, pet: entry.pet, startedAt: now, seed, canFindEgg: coop.eggs.length < TUNING.expEggCap, bond: bondValue(entry),
+    }),
   );
   if (!away) return fail('unknown-content');
   const life: PetLife = { ...entry.life, away, lastCareAt: now, sleeping: false };
@@ -80,10 +87,61 @@ export function startSearch(coop: CoopState, petId: PetId, env: Env): OpResult<{
 }
 
 /**
- * Bring home every pet whose trip ended by `now`, in endsAt order, granting each trip's loot exactly once: the trip
- * is removed as it is granted. Uses only stored data, so it never looks up content and never throws.
+ * Answer the open encounter of a trip. Due encounters are decided first (a lapsed fear may scare and drop this one), then
+ * `index` must be the open encounter. A failed op returns only the error and writes nothing, so those earlier
+ * decisions are not kept: settlement makes the same ones. A treat takes one from `coop.treats`, not the daily treat.
+ * Bond is given for the choice whether or not it works (the daily cap applies).
  */
-export function settleReturns(coop: CoopState, now: number, _env: Env): { coop: CoopState; events: CoopEvent[] } {
+export function chooseEncounter(
+  coop: CoopState, petId: PetId, index: number, choice: Choice, env: Env,
+): OpResult<{ result: PendingEncounter['result']; bondStepUp?: BondStep }> {
+  const entry = coop.pets[petId];
+  if (!entry) return fail('no-pet');
+  const stored = entry.life.away;
+  if (!stored) return fail('not-away');
+  const now = env.now();
+  const away = resolved(() => decideDue(stored, now));
+  if (!away) return fail('unknown-content');
+  if (index !== openEncounter(away, now)) return fail('closed');
+  const enc = away.encounters![index]!;
+  if (choice.kind === 'comfort' ? !enc.fear : enc.fear || (choice.kind === 'stat' && !enc.options.includes(choice.stat))) return fail('bad-choice');
+  let treats = coop.treats;
+  if (choice.kind === 'treat') {
+    const have = getDish(choice.dishId) ? (coop.treats?.[choice.dishId] ?? 0) : 0;
+    if (have < 1) return fail('no-treat');
+    treats = { ...coop.treats, [choice.dishId]: have - 1 };
+  }
+  const decided = resolved(() => decideEncounter(away, index, choice));
+  if (!decided) return fail('unknown-content');
+  const amount = choice.kind === 'treat' ? TUNING.bondTreatChoice : choice.kind === 'comfort' ? TUNING.bondComfort : TUNING.bondChoice;
+  const bonded = addBond({ pet: entry.pet, life: { ...entry.life, away: decided } }, amount, now);
+  const next = withEntry(treats ? { ...coop, treats } : coop, bonded.entry);
+  const result = decided.encounters?.[index]?.result;
+  return { ok: true, coop: next, result, ...(bonded.stepUp ? { bondStepUp: bonded.stepUp } : {}) };
+}
+
+/**
+ * Decide every encounter whose window closed by `now` on interactive trips (v0.7.0), which can bring a trip's end
+ * forward. Content lookups that fail (a hand-edited save) leave that trip as stored rather than throw.
+ */
+function decideAllDue(coop: CoopState, now: number): CoopState {
+  let next = coop;
+  for (const entry of Object.values(coop.pets)) {
+    const away = entry.life.away;
+    if (!away?.encounters) continue;
+    const decided = resolved(() => decideDue(away, now));
+    if (decided && decided !== away) next = withEntry(next, { pet: entry.pet, life: { ...entry.life, away: decided } });
+  }
+  return next;
+}
+
+/**
+ * Bring home every pet whose trip ended by `now`, in endsAt order, granting each trip's loot exactly once: the trip
+ * is removed as it is granted. Interactive trips first have their due encounters decided and, at the end, their
+ * consolation food; a trip without `encounters` (v0.6.0) uses only stored data. Never throws.
+ */
+export function settleReturns(coopIn: CoopState, now: number, _env: Env): { coop: CoopState; events: CoopEvent[] } {
+  const coop = decideAllDue(coopIn, now);
   const due = Object.values(coop.pets)
     .filter((e): e is PetEntry & { life: { away: Expedition } } => e.life.away !== undefined && e.life.away.endsAt <= now)
     .sort((a, b) => a.life.away.endsAt - b.life.away.endsAt || (a.pet.id < b.pet.id ? -1 : 1));
@@ -92,7 +150,8 @@ export function settleReturns(coop: CoopState, now: number, _env: Env): { coop: 
   const events: CoopEvent[] = [];
   let next = coop;
   for (const start of due) {
-    const exp = start.life.away;
+    const stored = start.life.away;
+    const exp = stored.encounters ? (resolved(() => finishExpedition(stored)) ?? stored) : stored;
     const atEnd = advance(start, exp.endsAt);
     let life: PetLife = { ...without(atEnd.life, 'away'), lastCareAt: exp.endsAt };
     let eggSkipped = false;
@@ -144,7 +203,7 @@ export function checkRunaways(coop: CoopState, now: number): { coop: CoopState; 
 
   const due = Object.values(coop.pets)
     .filter((e) => e.life.place === 'coop' && e.life.away === undefined && e.life.ranAwayAt === undefined)
-    .map((e) => ({ e, runAt: Math.max(e.life.lastCareAt, armed) + TUNING.runawayAfterMs }))
+    .map((e) => ({ e, runAt: Math.max(e.life.lastCareAt, armed) + TUNING.runawayAfterMs + runawayGraceMs(bondValue(e)) }))
     .filter((d) => d.runAt <= now)
     .sort((a, b) => a.runAt - b.runAt || (a.e.pet.id < b.e.pet.id ? -1 : 1));
 

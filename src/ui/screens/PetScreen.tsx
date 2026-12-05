@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canCombine, cooldownLeftMs } from '../../core/combine';
+import { tuckIn } from '../../core/bondOps';
 import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
 import { feedTreat } from '../../core/kitchen';
 import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
 import { growsUpInMs } from '../../core/growth';
 import { hash32 } from '../../core/hash';
 import { PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
+import { bondValue } from '../../core/bond';
 import { advance } from '../../core/needs';
 import { createRng } from '../../core/rng';
 import { canSpar } from '../../core/sparOps';
@@ -17,6 +19,7 @@ import type { CoopState, PetEntry } from '../../core/types';
 import { LEAGUE_TIER_NAMES, TUNING, getSpecies } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawPet, drawsAdultArt, spriteSize } from '../../render/petRenderer';
+import { BondHearts } from '../components/BondHearts';
 import { AwayPanel } from '../components/AwayPanel';
 import { FoodPicker } from '../components/FoodPicker';
 import { NavBar } from '../components/NavBar';
@@ -119,6 +122,13 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const id = pet.id;
   const { line, speak } = useSpeech(entry);
   const [picking, setPicking] = useState(false);
+  // `n` counts tucks, so focus moves to the line after each one, even when its text repeats.
+  const [tuckMsg, setTuckMsg] = useState<{ text: string; n: number } | null>(null);
+  const tuckRef = useRef<HTMLParagraphElement>(null);
+  // Tuck in hides itself once used, so focus moves to the line that says it worked.
+  useEffect(() => {
+    if (tuckMsg) tuckRef.current?.focus();
+  }, [tuckMsg?.n]);
   const inMeadow = life.place === 'meadow';
   const asleep = life.sleeping;
   const hasTreats = Object.values(c.treats ?? {}).some((n) => n > 0);
@@ -143,6 +153,16 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     }
     speak(r.reaction);
     sfx.play(action === 'pat' && r.reaction === 'happy' ? 'love' : REACTION_SOUNDS[r.reaction]);
+  };
+
+  const tuck = async (): Promise<void> => {
+    const r = await runOp((s, env) => tuckIn(s, id, env));
+    if (!r.ok) {
+      sfx.play('error');
+      return;
+    }
+    sfx.play('sleep');
+    setTuckMsg((m) => ({ text: `${pet.name} snuggles in.`, n: (m?.n ?? 0) + 1 }));
   };
 
   const move = async (): Promise<void> => {
@@ -189,6 +209,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const combineWhy = combineText && !quiet && combineText !== sparWhy && combineText !== questWhy ? combineText : null;
   const combineDescribedBy = combine.ok ? undefined : combineWhy ? 'combine-why' : combineText === questWhy ? 'quest-why' : 'spar-why';
   const report = unseenReports(c).find((r) => r.petId === id);
+  const tuckLine = asleep && life.bond?.tucked && tuckMsg ? tuckMsg.text : '';
   // Coop time left for a baby at home; 0 means it grows on the next tick, so there is nothing to count down.
   const growsIn = life.place === 'coop' && !ranAway ? growsUpInMs(pet) : null;
   return (
@@ -209,11 +230,12 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           <PixelCanvas width={W} height={H} label={pet.name} class="scene notch" draw={draw} />
         </button>
         {life.away ? (
-          <AwayPanel name={pet.name} trip={life.away} />
+          <AwayPanel petId={id} name={pet.name} trip={life.away} />
         ) : (
           !ranAway && <SpeechBubble name={pet.name} text={line.text} context={line.context} />
         )}
         <NeedsBars needs={life.needs} />
+        <BondHearts value={bondValue(entry)} />
         {growsIn ? <p class="hint">{growsUpText(growsIn)}</p> : null}
         {inMeadow && (
           <p class="hint" id="spar-why">
@@ -260,6 +282,15 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           </PixelButton>
           {!ranAway && <PixelButton onClick={() => navigate(`#/share/${id}`)}>Share</PixelButton>}
         </div>
+        {asleep && !life.bond?.tucked && !inMeadow && !gone && (
+          <PixelButton variant="plain" onClick={() => void tuck()}>
+            Tuck in
+          </PixelButton>
+        )}
+        {/* Always rendered, so the line is announced when it is filled in. */}
+        <p class={tuckLine ? 'hint' : 'visually-hidden'} role="status" aria-live="polite" tabIndex={-1} ref={tuckRef}>
+          {tuckLine}
+        </p>
         {picking && (!asleep || hasTreats) && !inMeadow && !gone && (
           <FoodPicker
             inventory={c.inventory}

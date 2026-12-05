@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import { renameCoop, restoredCoop } from '../../core/coop';
+import { renameCoop } from '../../core/coop';
 import { sitterOn, startSitter } from '../../core/sitter';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { CoopState } from '../../core/types';
+import { RestoreBackup } from '../components/RestoreBackup';
 import { InstallCard } from '../components/InstallCard';
 import { offlineReady } from '../../platform/offline';
-import { backupFileName, exportBackup, parseBackup } from '../../store/backup';
+import { backupFileName, exportBackup } from '../../store/backup';
 import type { SaveFile } from '../../store/save';
 import { downloadFile } from '../download';
 import { NavBar } from '../components/NavBar';
@@ -14,7 +15,7 @@ import { diagnosticsReport, plainCorners, setPlainCorners } from '../../platform
 import { PixelButton } from '../components/PixelButton';
 import { SoundToggle } from '../components/SoundToggle';
 import { navigate } from '../router';
-import { currentSave, now, replaceCoop, runOp, storage } from '../state';
+import { currentSave, now, runOp, storage } from '../state';
 
 declare const __APP_VERSION__: string;
 
@@ -108,93 +109,6 @@ function Backup({ c }: { c: CoopState }) {
           Copy backup text
         </PixelButton>
       </div>
-      {message && <p role="status">{message}</p>}
-    </section>
-  );
-}
-
-function Restore() {
-  const [text, setText] = useState('');
-  const [pending, setPending] = useState<SaveFile | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-
-  const check = (raw: string): void => {
-    setPending(null);
-    const r = parseBackup(raw);
-    if (r.ok) {
-      setMessage(null);
-      setPending(r.save);
-      return;
-    }
-    sfx.play('error');
-    setMessage(r.error === 'newer' ? 'This backup is from a newer Critter Coop' : "That isn't a Critter Coop backup");
-  };
-  const onFile = async (e: Event): Promise<void> => {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    let raw = '';
-    try {
-      raw = await file.text();
-    } catch {
-      /* unreadable: treated as not a backup */
-    }
-    input.value = '';
-    setText(raw);
-    check(raw);
-  };
-  const confirm = async (): Promise<void> => {
-    if (!pending) return;
-    const r = await replaceCoop(restoredCoop(pending.coop));
-    setPending(null);
-    if (r.ok) {
-      sfx.play('tap');
-      setText('');
-      setMessage(r.saved ? 'Backup restored.' : "Restored for now, but this device can't save. Back up again soon.");
-    } else {
-      sfx.play('error');
-      setMessage(
-        r.error === 'outdated'
-          ? 'Updated in another tab. Reload, then restore.'
-          : "Couldn't restore that backup. Your coop is unchanged.",
-      );
-    }
-  };
-  return (
-    <section class="panel notch stack">
-      <h3>Restore</h3>
-      <label class="field">
-        Backup file
-        <span class="pixel-btn notch plain file-btn">Choose backup file</span>
-        <input class="file-input" type="file" accept=".json,application/json" onChange={(e) => void onFile(e)} />
-      </label>
-      <label class="field">
-        Backup text
-        <textarea
-          class="pixel-input notch"
-          rows={3}
-          value={text}
-          onInput={(e) => {
-            setText(e.currentTarget.value);
-            setPending(null);
-            setMessage(null);
-          }}
-        />
-      </label>
-      <PixelButton variant="plain" disabled={text.trim() === ''} onClick={() => check(text)}>
-        Restore from text
-      </PixelButton>
-      {pending && (
-        <div class="confirm stack" role="alertdialog" aria-label="Confirm restore">
-          <p>This replaces your current coop. Continue?</p>
-          <div class="actions two">
-            <PixelButton onClick={() => void confirm()}>Continue</PixelButton>
-            <PixelButton variant="plain" onClick={() => setPending(null)}>
-              Cancel
-            </PixelButton>
-          </div>
-        </div>
-      )}
       {message && <p role="status">{message}</p>}
     </section>
   );
@@ -328,7 +242,7 @@ export function SettingsScreen({ c }: { c: CoopState }) {
       </section>
       <GoingAway c={c} />
       <Backup c={c} />
-      <Restore />
+      <RestoreBackup />
       <MovePhone />
       <InstallCard where="settings" now={now()} />
       <FreezeReport />

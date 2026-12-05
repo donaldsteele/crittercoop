@@ -118,7 +118,7 @@ describe('send screen', () => {
     const n = frames.length;
     expect(screen.getByText(`Code 1 of ${n}`)).toBeTruthy();
     expect(screen.getByText(/On the new phone, open Critter Coop and choose Move a coop here\. Hold the phones close until it says done\./)).toBeTruthy();
-    expect(screen.getByText('Both phones now have this coop. Keep playing on the new one.')).toBeTruthy();
+    expect(screen.getByText('After the move, both phones have this coop. Keep playing on the new one.')).toBeTruthy();
     const seen = new Set<string>();
     for (let i = 0; i < n; i++) {
       seen.add(frame());
@@ -175,9 +175,14 @@ describe('receive screen', () => {
     navigate('#/move/receive');
     render(<App />);
     for (const f of frames) await feed(f);
+    const before = await loadSave();
+    expect(before.status).toBe('ok');
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
     expect(coop.value!.coopName).toBe('New barn');
-    expect(scanner.props).toBeTruthy();
+    expect(location.hash).toBe('#/settings');
+    const after = await loadSave();
+    expect(after).toEqual(before); // nothing was written
+    expect(after.status === 'ok' && after.save.coop.coopName).toBe('New barn');
   });
 
   it('a fresh phone leaves the first screen and shows the moved coop', async () => {
@@ -220,18 +225,21 @@ describe('receive screen', () => {
   });
 
   it('a corrupt set says so and starts over; a restart notice names a different move', async () => {
-    const old = await oldPhone();
+    await oldPhone();
+    // a coop big enough for several codes
+    const m9 = JSON.parse(readFileSync('tests/fixtures/save.m9.json', 'utf8')) as SaveFile;
+    await replaceCoop(restoredCoop(m9.coop));
+    const old = { text: exportBackup(currentSave()!) };
     const frames = await makeFrames(old.text, 'ABCD');
     const other = await makeFrames(old.text + ' ', 'WXYZ');
     await freshApp();
     navigate('#/move/receive');
     render(<App />);
     await feed(frames[0]!);
-    if (frames.length > 1) {
-      await feed(other[1]!);
-      expect(screen.getByText('Started over: those codes were from a different move.')).toBeTruthy();
-      expect(screen.getByText(`Got 1 of ${other.length}`)).toBeTruthy();
-    }
+    expect(frames.length).toBeGreaterThan(1);
+    await feed(other[1]!);
+    expect(screen.getByText('Started over: those codes were from a different move.')).toBeTruthy();
+    expect(screen.getByText(`Got 1 of ${other.length}`)).toBeTruthy();
     // a full set whose data is damaged but still well formed
     const bad = frames.map((f) => f.replace(/:([0-9A-Z $%*+\-./:]+)$/, (m, d: string) => (d.length > 3 ? `:${d.slice(0, -1)}${d.endsWith('0') ? '1' : '0'}` : m)));
     for (const f of bad) await feed(f);
@@ -241,20 +249,77 @@ describe('receive screen', () => {
     expect(coop.value).toBeNull();
   });
 
-  it('no camera points to a backup file', async () => {
+  it('no camera offers a backup restore right there', async () => {
     await setup();
     navigate('#/move/receive');
     render(<App />);
     act(() => scanner.props!.onUnavailable());
     expect(screen.getByText("Can't use the camera here. Use a backup file instead.")).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Restore/ }).getAttribute('href')).toBe('#/settings');
+    expect(screen.getByLabelText('Backup text')).toBeTruthy();
   });
 
-  it('no camera on a fresh phone links to the first screen', async () => {
-    await boot(testEnv(T0, 1));
+  it('a fresh phone with no camera restores from backup text and leaves onboarding', async () => {
+    const old = await oldPhone();
+    await freshApp();
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Move a coop here' }));
+    act(() => scanner.props!.onUnavailable());
+    fireEvent.input(screen.getByLabelText('Backup text'), { target: { value: old.text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore from text' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(coop.value?.coopName).toBe(old.name));
+    await waitFor(() => expect(onboarding.value).toBe(false));
+    expect(location.hash).toBe('#/');
+    expect(await screen.findByRole('heading', { name: old.name })).toBeTruthy();
+    const saved = await loadSave();
+    expect(saved.status === 'ok' && saved.save.coop.coopName).toBe(old.name);
+  });
+
+  it('a newer coop stops the scanner and offers Cancel', async () => {
+    const old = await oldPhone();
+    const newer = old.text.replace(/"schema":\s*\d+/, '"schema":99');
+    expect(newer).not.toBe(old.text);
+    const frames = await makeFrames(newer);
+    await freshApp();
     navigate('#/move/receive');
     render(<App />);
-    act(() => scanner.props!.onUnavailable());
-    expect(screen.getByRole('link', { name: /first screen/ }).getAttribute('href')).toBe('#/');
+    for (const f of frames) await feed(f);
+    expect(await screen.findByText('This coop is from a newer Critter Coop. Update this one first.')).toBeTruthy();
+    expect(screen.queryByTestId('scanner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(location.hash).toBe('#/');
+    expect(coop.value).toBeNull();
+  });
+
+  it('a phone that cannot inflate stops with a backup restore', async () => {
+    const old = await oldPhone();
+    const frames = await makeFrames(old.text);
+    expect(frames[0]).toMatch(/^CCM1:D:/);
+    await freshApp();
+    navigate('#/move/receive');
+    render(<App />);
+    vi.stubGlobal('DecompressionStream', undefined);
+    try {
+      for (const f of frames) await feed(f);
+      expect(await screen.findByText("This phone can't read these codes. Use a backup file instead.")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(screen.queryByTestId('scanner')).toBeNull();
+    expect(screen.getByLabelText('Backup text')).toBeTruthy();
+    expect(coop.value).toBeNull();
+  });
+
+  it('warns about replacing whenever this phone has a coop, even an unhatched one', async () => {
+    const old = await oldPhone();
+    const frames = await makeFrames(old.text);
+    await freshApp();
+    await createCoop('Half barn'); // named, egg not hatched: still onboarding
+    expect(onboarding.value).toBe(true);
+    navigate('#/move/receive');
+    render(<App />);
+    for (const f of frames) await feed(f);
+    expect(await screen.findByText(old.name)).toBeTruthy();
+    expect(screen.getByText('This replaces the coop on this phone.')).toBeTruthy();
   });
 });

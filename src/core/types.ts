@@ -137,7 +137,7 @@ export interface CoopState {
   kitchenBest?: Record<string, number>;
   /** Today's three daily goals (v0.8.0), stored once a goal moves; absent until then. */
   goals?: { day: number; items: { id: number; n: number; done?: true }[] };
-  /** The pet sitter has the pets (v0.10.0): while set, pets that are home are frozen. Removed, never set to undefined. */
+  /** The pet sitter has the pets (v0.11.0): while set, pets that are home are frozen. Removed, never set to undefined. */
   sitter?: { since: number };
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */

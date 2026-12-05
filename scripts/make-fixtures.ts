@@ -1084,3 +1084,25 @@ async function transferM9(): Promise<void> {
   console.log(`wrote ${rel} (${frames.length} frames)`);
 }
 await transferM9();
+
+// transfer-n.m9.txt: the same backup text as raw UTF-8 frames (z = N, CompressionStream stubbed out), at the v0.11.0
+// frame size of 300. Frozen once written.
+async function transferNM9(): Promise<void> {
+  const rel = 'tests/fixtures/transfer-n.m9.txt';
+  if (existsSync(resolve(ROOT, rel))) {
+    console.log(`kept ${rel}`);
+    return;
+  }
+  const save = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/save.m9.json'), 'utf8')) as SaveFile;
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'CompressionStream');
+  Object.defineProperty(globalThis, 'CompressionStream', { value: undefined, configurable: true, writable: true });
+  let frames: string[];
+  try {
+    frames = await makeFrames(exportBackup(save), 'TEST');
+  } finally {
+    if (real) Object.defineProperty(globalThis, 'CompressionStream', real);
+  }
+  writeFileSync(resolve(ROOT, rel), frames.join('\n') + '\n');
+  console.log(`wrote ${rel} (${frames.length} frames)`);
+}
+await transferNM9();

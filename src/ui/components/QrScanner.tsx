@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { moveScanRegion } from './scanRegion';
 
 interface Props {
   /** Called with the text of the first QR code seen (or, with `continuous`, of every code seen). */
@@ -38,7 +39,15 @@ export function QrScanner({ onResult, onUnavailable, continuous = false }: Props
             }
             handlers.current.onResult(r.data);
           },
-          { returnDetailedScanResult: true, preferredCamera: 'environment', maxScansPerSecond: 10 },
+          {
+            returnDetailedScanResult: true,
+            preferredCamera: 'environment',
+            maxScansPerSecond: 10,
+            // Continuous (the move loop) reads the biggest centred square at 800 px; one-shot keeps qr-scanner's default.
+            ...(continuous
+              ? { calculateScanRegion: (v: HTMLVideoElement) => moveScanRegion(v.videoWidth, v.videoHeight) }
+              : {}),
+          },
         );
         destroy = () => scanner.destroy();
         if (stopped) return destroy();

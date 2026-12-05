@@ -65,7 +65,7 @@ export function MoveSendScreen({ c }: { c: CoopState }) {
             )}
           </>
         )}
-        <p class="hint">Both phones now have this coop. Keep playing on the new one.</p>
+        <p class="hint">After the move, both phones have this coop. Keep playing on the new one.</p>
       </section>
       <NavBar current="moveSend" />
     </main>

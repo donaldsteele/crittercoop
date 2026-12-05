@@ -5,6 +5,7 @@ import { parseBackup } from '../../store/backup';
 import type { SaveFile } from '../../store/save';
 import { addFrame, assemble, received } from '../../store/transfer';
 import type { Collect } from '../../store/transfer';
+import { RestoreBackup } from '../components/RestoreBackup';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { QrScanner } from '../components/QrScanner';
@@ -13,6 +14,8 @@ import { coop, onboarding, replaceCoop, showWelcome } from '../state';
 
 const BAD = "That didn't come through right. Try again.";
 const RESTARTED = 'Started over: those codes were from a different move.';
+const NEWER = 'This coop is from a newer Critter Coop. Update this one first.';
+const UNSUPPORTED = "This phone can't read these codes. Use a backup file instead.";
 const NO_CAMERA = "Can't use the camera here. Use a backup file instead.";
 
 /**
@@ -20,12 +23,16 @@ const NO_CAMERA = "Can't use the camera here. Use a backup file instead.";
  * coop with the moved one (the same steps as restoring a backup). Works before a coop exists.
  */
 export function MoveReceiveScreen() {
+  // `had`: a played coop, so the NavBar shows and Cancel goes to Settings. `replaces`: any coop at all (a named, unhatched
+  // one counts) is what this move would replace.
   const had = coop.value !== null && !onboarding.value;
+  const replaces = coop.value !== null;
   const [state, setState] = useState<Collect>(null);
   const [note, setNote] = useState<string | null>(null);
   const [pending, setPending] = useState<SaveFile | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [noCamera, setNoCamera] = useState(false);
+  const [stopped, setStopped] = useState<'newer' | 'unsupported' | null>(null);
   const [busy, setBusy] = useState(false);
   const collect = useRef<Collect>(null);
   const checking = useRef(false);
@@ -61,13 +68,26 @@ export function MoveReceiveScreen() {
       }
       sfx.play('error');
       setNote(null);
-      setProblem(
-        parsed && parsed.error === 'newer' ? 'This coop is from a newer Critter Coop. Update this one first.' : BAD,
-      );
+      if (parsed && !parsed.ok && parsed.error === 'newer') {
+        setStopped('newer'); // the same codes would only say it again: close the scanner
+        reset();
+        return;
+      }
+      if (!whole.ok && whole.error === 'unsupported') {
+        setStopped('unsupported');
+        reset();
+        return;
+      }
+      setProblem(BAD);
       reset();
     })();
   };
   const leave = (): void => navigate(had ? '#/settings' : '#/');
+  const restored = (saved: boolean): void => {
+    onboarding.value = false;
+    if (!saved) showWelcome("Moved for now, but this device can't save. Back up soon.");
+    navigate('#/');
+  };
   const use = async (): Promise<void> => {
     if (!pending || busy) return;
     setBusy(true);
@@ -98,10 +118,24 @@ export function MoveReceiveScreen() {
       <header class="screen-head">
         <h2>Move a coop here</h2>
       </header>
-      {noCamera ? (
+      {noCamera || stopped === 'unsupported' ? (
+        <>
+          <section class="panel notch stack">
+            <p role="alert">{noCamera ? NO_CAMERA : UNSUPPORTED}</p>
+          </section>
+          <RestoreBackup onRestored={restored} />
+          <section class="panel notch stack">
+            <PixelButton variant="plain" onClick={leave}>
+              Cancel
+            </PixelButton>
+          </section>
+        </>
+      ) : stopped === 'newer' ? (
         <section class="panel notch stack">
-          <p role="alert">{NO_CAMERA}</p>
-          {had ? <a href="#/settings">Open Restore in Settings</a> : <a href="#/">Go to the first screen</a>}
+          <p role="alert">{NEWER}</p>
+          <PixelButton variant="plain" onClick={leave}>
+            Cancel
+          </PixelButton>
         </section>
       ) : (
         <section class="panel notch stack">
@@ -109,7 +143,7 @@ export function MoveReceiveScreen() {
             <div class="confirm stack" role="alertdialog" aria-label="Use this coop" ref={dialog}>
               <h3>{pending.coop.coopName}</h3>
               <p>{petCount === 1 ? '1 pet' : `${petCount} pets`}</p>
-              {had && <p>This replaces the coop on this phone.</p>}
+              {replaces && <p>This replaces the coop on this phone.</p>}
               <div class="actions two">
                 <PixelButton disabled={busy} onClick={() => void use()}>
                   Use this coop

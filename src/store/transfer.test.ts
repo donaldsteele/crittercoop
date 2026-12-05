@@ -102,14 +102,47 @@ describe('frames', () => {
     vi.unstubAllGlobals();
     expect(await assemble(feed(frames))).toEqual({ ok: true, text });
   });
-  it('splits at 600 characters', async () => {
+  it('splits at 300 characters', async () => {
     vi.stubGlobal('CompressionStream', undefined);
-    // N: raw bytes; 400 bytes -> exactly 600 chars, 401 -> 602 chars
-    expect(await makeFrames('a'.repeat(400), 'AAAA')).toHaveLength(1);
-    const two = await makeFrames('a'.repeat(401), 'AAAA');
+    // N: raw bytes; 200 bytes -> exactly 300 chars, 201 -> 302 chars
+    expect(await makeFrames('a'.repeat(200), 'AAAA')).toHaveLength(1);
+    const two = await makeFrames('a'.repeat(201), 'AAAA');
     expect(two).toHaveLength(2);
-    expect(two[0]!.split(':').slice(6).join(':')).toHaveLength(600);
-    expect(await makeFrames('a'.repeat(399), 'AAAA')).toHaveLength(1);
+    expect(two[0]!.split(':').slice(6).join(':')).toHaveLength(300);
+    expect(await makeFrames('a'.repeat(199), 'AAAA')).toHaveLength(1);
+  });
+  it('falls back to N when deflate-raw is not supported', async () => {
+    vi.stubGlobal(
+      'CompressionStream',
+      class {
+        constructor(format: string) {
+          if (format === 'deflate-raw') throw new TypeError('unsupported format');
+        }
+      },
+    );
+    const frames = await makeFrames(m9Text, 'NNNN');
+    expect(frames.every((f) => f.startsWith('CCM1:N:'))).toBe(true);
+    vi.unstubAllGlobals();
+    expect(await assemble(feed(frames))).toEqual({ ok: true, text: m9Text });
+  });
+  it('says unsupported when the phone cannot inflate', async () => {
+    const frames = await makeFrames(m9Text, 'ABCD');
+    expect(frames[0]).toMatch(/^CCM1:D:/);
+    for (const stub of [undefined, class { constructor() { throw new TypeError('unsupported format'); } }]) {
+      vi.stubGlobal('DecompressionStream', stub);
+      expect(await assemble(feed(frames))).toEqual({ ok: false, error: 'unsupported' });
+    }
+    vi.unstubAllGlobals();
+  });
+  it('still accepts the 600-character frames of the first release', async () => {
+    const long = base45Encode(enc('y'.repeat(400)));
+    expect(long).toHaveLength(600);
+    const hash = (await makeFrames('y'.repeat(400), 'AAAA'))[0]!.split(':')[5]!;
+    vi.stubGlobal('CompressionStream', undefined);
+    const state = addFrame(null, `CCM1:N:AAAA:1:1:${hash}:${long}`);
+    expect(state.status).toBe('added');
+    vi.unstubAllGlobals();
+    expect(await assemble(state.state)).toEqual({ ok: true, text: 'y'.repeat(400) });
   });
   it('generates a sid when none is given', async () => {
     const [f] = await makeFrames('{}');
@@ -122,7 +155,35 @@ describe('frames', () => {
     if (!r.ok) return;
     const parsed = parseBackup(r.text);
     expect(parsed.ok).toBe(true);
-    if (parsed.ok) expect(parsed.save.coop).toEqual(m9.coop);
-    expect(r.text).toBe(m9Text);
+    if (parsed.ok) expect(parsed.save).toEqual(m9);
+  });
+  it('assembles the frozen N-mode fixture (300-character frames), and a changed character is corrupt', async () => {
+    const frames = readFileSync('tests/fixtures/transfer-n.m9.txt', 'utf8').split('\n').filter(Boolean);
+    expect(frames.length).toBeGreaterThan(1);
+    expect(frames.every((f) => f.startsWith('CCM1:N:TEST:'))).toBe(true);
+    const r = await assemble(feed(frames));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const parsed = parseBackup(r.text);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.save).toEqual(m9);
+    // One data character changed to another valid Base45 one: it still decodes, so only the hash check catches it.
+    // Found by search: the first character swap that still decodes to valid UTF-8, so only the hash can catch it.
+    const f = frames[0]!;
+    const start = f.lastIndexOf(':') + 1;
+    let state: Collect = null;
+    for (let i = start; i < f.length && !state; i++) {
+      const flipped = f.slice(0, i) + (f[i] === 'A' ? 'B' : 'A') + f.slice(i + 1);
+      const tried = feed([flipped, ...frames.slice(1)]);
+      try {
+        const bytes = base45Decode(tried!.parts.join(''));
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        if (text !== m9Text) state = tried;
+      } catch {
+        /* not decodable: try the next character */
+      }
+    }
+    expect(state).not.toBeNull();
+    expect(await assemble(state)).toEqual({ ok: false, error: 'corrupt' });
   });
 });

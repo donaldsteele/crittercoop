@@ -61,7 +61,8 @@ export function readableByV010(coop: CoopState): boolean {
       Object.values(coop.pets).every(({ life }) => life.wearing === undefined) &&
       // v0.1.0 knows no daily goals, so stored goals need a v0.8.0 reader.
       coop.goals === undefined &&
-      // v0.1.0 knows no pet sitter, so a coop with one on needs a v0.10.0 reader.
+      // v0.1.0 would ignore the sitter and let the pets starve, so a backup with the sitter on says schema 2: readers
+      // from v0.2.0 on accept schema 2 (before v0.11.0 they ignore the field).
       coop.sitter === undefined
     );
   } catch {

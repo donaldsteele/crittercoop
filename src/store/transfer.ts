@@ -1,10 +1,10 @@
 // Transfer format v1 (frozen once shipped): the backup text as a loop of QR frames, collected in any order.
 // Frame: CCM1:<z>:<sid>:<i>:<n>:<hash>:<data>. z is D (deflate-raw) or N (raw UTF-8); the data is Base45 text.
-// hash is hash32 of the whole backup text as 8 uppercase hex digits. Data is cut into pieces of at most 600 characters.
+// hash is hash32 of the whole backup text as 8 uppercase hex digits. Senders cut data into pieces of at most 300 characters (v0.11.0; the first release used 600, so receivers accept 1 to 600).
 import { hash32 } from '../core/hash';
 
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
-const FRAME_SIZE = 600;
+const FRAME_SIZE = 300;
 const FRAME_RE = /^CCM1:([DN]):([0-9A-Z]{4}):(\d+):(\d+):([0-9A-F]{8}):([0-9A-Z $%*+\-./:]{1,600})$/;
 
 export function base45Encode(bytes: Uint8Array): string {
@@ -62,8 +62,17 @@ function newSid(): string {
 
 export async function makeFrames(backupText: string, sid: string = newSid()): Promise<string[]> {
   const raw = new TextEncoder().encode(backupText);
-  const z = typeof CompressionStream === 'undefined' ? 'N' : 'D';
-  const bytes = z === 'D' ? await pipe(raw, new CompressionStream('deflate-raw')) : raw;
+  // CompressionStream can exist without 'deflate-raw' (Chrome 80 to 102): any failure sends the text as it is.
+  let z: 'D' | 'N' = 'N';
+  let bytes: Uint8Array = raw;
+  if (typeof CompressionStream !== 'undefined') {
+    try {
+      bytes = await pipe(raw, new CompressionStream('deflate-raw'));
+      z = 'D';
+    } catch {
+      bytes = raw;
+    }
+  }
   const data = base45Encode(bytes);
   const n = Math.max(1, Math.ceil(data.length / FRAME_SIZE));
   const hash = hashOf(backupText);
@@ -105,11 +114,19 @@ export function received(state: Collect): { got: number; of: number } {
   return { got: state.parts.filter((p) => p !== undefined).length, of: state.n };
 }
 
-export async function assemble(state: Collect): Promise<{ ok: true; text: string } | { ok: false; error: 'incomplete' | 'corrupt' }> {
+export async function assemble(state: Collect): Promise<{ ok: true; text: string } | { ok: false; error: 'incomplete' | 'corrupt' | 'unsupported' }> {
   if (!state || state.parts.some((p) => p === undefined)) return { ok: false, error: 'incomplete' };
+  let inflate: DecompressionStream | null = null;
+  if (state.z === 'D') {
+    try {
+      inflate = new DecompressionStream('deflate-raw');
+    } catch {
+      return { ok: false, error: 'unsupported' };
+    }
+  }
   try {
     const bytes = base45Decode(state.parts.join(''));
-    const raw = state.z === 'D' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes;
+    const raw = inflate ? await pipe(bytes, inflate) : bytes;
     const text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
     if (hashOf(text) !== state.hash) return { ok: false, error: 'corrupt' };
     return { ok: true, text };

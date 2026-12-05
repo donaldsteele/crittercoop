@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshPage, onboard } from './helpers';
+import { freshPage, onboard, storedPet } from './helpers';
 
 test('League and Sparring partner fights work offline', async ({ browser }) => {
   const page = await freshPage(browser);
@@ -8,11 +8,16 @@ test('League and Sparring partner fights work offline', async ({ browser }) => {
   await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBeGreaterThan(0);
   await page.context().setOffline(true);
 
+  const TELL = /(crouches low|plants its feet|has a sly look)\.$/;
+  const READ = /^(Sharp|Fair|Shaky) read$/;
   const fight = async (): Promise<void> => {
     await page.getByRole('button', { name: 'Start fight' }).click();
     // Pick three moves round by round, skipping each round's playback.
     for (const [i, move] of ['Pounce', 'Guard', 'Trick'].entries()) {
       await expect(page.getByRole('heading', { name: `Round ${i + 1} of 3` })).toBeVisible();
+      await expect(page.locator('.live-tell')).toHaveText(TELL);
+      await expect(page.locator('.live-tell')).toHaveText(/^(The other )?\S.*\./);
+      await expect(page.locator('.live-read')).toHaveText(READ);
       const button = page.getByRole('button', { name: move, exact: true });
       await expect(button).toBeEnabled();
       await button.click();
@@ -38,7 +43,34 @@ test('League and Sparring partner fights work offline', async ({ browser }) => {
   const opponents = page.locator('ul.opponents button.opponent');
   await expect(opponents).toHaveCount(3);
   await opponents.first().click();
+
+  // Leaving mid-fight costs no Energy and saves nothing.
+  const before = await storedPet(page, id);
+  expect(before.energy).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Start fight' }).click();
+  await expect(page.getByRole('heading', { name: 'Round 1 of 3' })).toBeVisible();
+  await page.getByRole('button', { name: 'Pounce', exact: true }).click();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page.getByRole('heading', { name: 'Round 2 of 3' })).toBeVisible();
+  // Keep fighting resumes the same round.
+  await page.getByRole('button', { name: 'Leave fight' }).click();
+  await expect(page.getByText('Leave the fight? Nothing is saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep fighting' }).click();
+  await expect(page.getByText('Leave the fight? Nothing is saved.')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Round 2 of 3' })).toBeVisible();
+  // Pick round 2, skip it, then leave from round 3.
+  await page.getByRole('button', { name: 'Guard', exact: true }).click();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page.getByRole('heading', { name: 'Round 3 of 3' })).toBeVisible();
+  await page.getByRole('button', { name: 'Leave fight' }).click();
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Start fight' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: / wins!$/ })).toHaveCount(0);
+  expect(await storedPet(page, id)).toEqual(before);
+  await expect(page.locator('ul.opponents button.opponent', { hasText: 'beaten' })).toHaveCount(0);
+
   await fight();
+  await expect(page.getByRole('heading', { name: / wins!$/ })).toBeVisible();
 
   // Both fights are in the pet's saved record.
   const total = await page.evaluate(async (petId) => {

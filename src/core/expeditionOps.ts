@@ -7,6 +7,7 @@ import { hideoutOf, resolveSearch } from './expedition';
 import { noteGoal } from './goals';
 import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
 import { hash32 } from './hash';
+import { perkOf } from './trinketPerks';
 import { advance, readiness } from './needs';
 import type { ActivityRefusal, BondStep, Choice, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PendingEncounter, PetEntry, PetId, PetLife } from './types';
 
@@ -63,7 +64,7 @@ export function startExpedition(coop: CoopState, petId: PetId, placeId: number, 
   const id = newEggId(env);
   const away = resolved(() =>
     planExpedition({
-      id, placeId, pet: entry.pet, startedAt: now, seed, canFindEgg: coop.eggs.length < TUNING.expEggCap, bond: bondValue(entry),
+      id, placeId, pet: entry.pet, startedAt: now, seed, canFindEgg: coop.eggs.length < TUNING.expEggCap, bond: bondValue(entry), perk: perkOf(entry.life),
     }),
   );
   if (!away) return fail('unknown-content');

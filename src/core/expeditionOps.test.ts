@@ -747,3 +747,17 @@ describe('daily goal hooks', () => {
     expect(chooseEncounter(c, petId, 5, choice, env).ok).toBe(false);
   });
 });
+
+describe('startExpedition perks', () => {
+  it('plans with the worn trinket perk', () => {
+    const { coop, env, petId } = setup();
+    env.advance(MIN);
+    const worn = patchLife(patchLife(coop, petId, { sleeping: false }), petId, { wearing: 2 });
+    const r = ok(startExpedition(worn, petId, WOODS, env));
+    const away = lifeOf(r.coop, petId).away!;
+    expect(away).toEqual(planExpedition({
+      id: r.expeditionId, placeId: WOODS, pet: r.coop.pets[petId]!.pet, startedAt: env.now(), seed: away.seed, canFindEgg: true, bond: 0,
+      perk: { tripStat: { stat: 'all', amount: 4 } },
+    }));
+  });
+});

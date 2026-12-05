@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { sfx } from '../../audio/sfx';
+import { MOVES } from '../../core/sharecode';
+import type { Move, SparPayload } from '../../core/sharecode';
+import { sideOf } from '../../core/spar';
+import type { SparBeat, SparResult } from '../../core/spar';
+import { finalMine, liveResult, liveScore, pickMove, readOf, roundBeats, tellFor } from '../../core/sparLive';
+import type { LiveSpar as Live } from '../../core/sparLive';
+import { MOVE_NAMES, readText, tellText } from '../sparText';
+import { PixelButton } from './PixelButton';
+import { SparFight } from './SparFight';
+import { MoveIcon } from './sparParts';
+
+// A League or Sparring partner fight played one round at a time. The opponent's plan is never shown or
+// handed on before its round is picked: until the third pick this reads only tellFor, readOf, roundBeats
+// and liveScore, and the one liveResult call (in `view`) is scrubbed before it reaches SparFight.
+// Stages: pick -> play (that round's beats) -> pick ... -> after round 3, `onComplete(finalMine)` once.
+
+type Round = 1 | 2 | 3;
+type Stage = 'pick' | 'play' | 'done';
+
+/** The fight so far for SparFight: rounds 1..k from roundBeats, pets and arena from the padded sim, the opponent's plan scrubbed. */
+function view(live: Live): { result: SparResult; mySide: 'a' | 'b'; from: number } {
+  const k = live.picks.length as Round;
+  const full = liveResult(live);
+  const mine: SparPayload = { ...live.mine, plan: [live.picks[0] ?? 'guard', live.picks[1] ?? 'guard', live.picks[2] ?? 'guard'] };
+  const mySide = sideOf(full, mine);
+  const theirSide = mySide === 'a' ? 'b' : 'a';
+  const perRound: SparBeat[][] = ([1, 2, 3] as Round[]).slice(0, k).map((r) => roundBeats(live, r));
+  const log = perRound.flat();
+  const from = log.length - perRound[k - 1]!.length;
+  const result: SparResult = {
+    ...full,
+    [theirSide]: { ...full[theirSide], plan: ['guard', 'guard', 'guard'] },
+    rounds: full.rounds.slice(0, k),
+    log,
+    finale: false,
+    winner: mySide,
+  };
+  return { result, mySide, from };
+}
+
+interface Props {
+  live: Live;
+  /** Called once, with all three moves, when round 3 has played. */
+  onComplete: (mine: SparPayload) => void;
+  /** Called when the player confirms leaving. Nothing has been applied. */
+  onLeave: () => void;
+}
+
+export function LiveSpar({ live: start, onComplete, onLeave }: Props) {
+  const [live, setLive] = useState(start);
+  const [stage, setStage] = useState<Stage>('pick');
+  const [confirming, setConfirming] = useState(false);
+  const [note, setNote] = useState('');
+  // Set at once, so a double tap, a double Skip or a re-render cannot pick or finish twice.
+  const stageRef = useRef<Stage>('pick');
+  const confirmingRef = useRef(false);
+  const held = useRef(false); // a round ended while the leave question was open
+  const head = useRef<HTMLHeadingElement>(null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const complete = useRef(onComplete);
+  complete.current = onComplete;
+
+  const names = { mine: start.mine.pet.name, theirs: start.theirs.pet.name };
+  const picking = stage === 'pick';
+  const round = (picking ? live.picks.length + 1 : live.picks.length) as Round;
+  const tell = picking ? tellText(names.theirs, tellFor(live, round)) : '';
+  const read = picking ? readText(readOf(live)) : '';
+
+  const goto = (s: Stage): void => {
+    stageRef.current = s;
+    setStage(s);
+  };
+
+  // Before each pick: announce the score so far (if any), the tell and the read; keep focus on the heading.
+  useEffect(() => {
+    if (picking) head.current?.focus();
+  }, [picking, round]);
+
+  const pick = (move: Move): void => {
+    if (stageRef.current !== 'pick' || confirmingRef.current) return;
+    sfx.play('tap');
+    setNote('');
+    setLive((l) => pickMove(l, move));
+    goto('play');
+  };
+
+  const advance = (): void => {
+    const l = liveRef.current;
+    if (l.picks.length >= 3) {
+      goto('done');
+      complete.current(finalMine(l));
+      return;
+    }
+    const s = liveScore(l);
+    setNote(`Round ${l.picks.length} done. Score ${s.mine} to ${s.theirs}.`);
+    goto('pick');
+  };
+
+  const roundOver = (): void => {
+    if (stageRef.current !== 'play') return;
+    if (confirmingRef.current) {
+      held.current = true;
+      return;
+    }
+    advance();
+  };
+
+  const ask = (open: boolean): void => {
+    confirmingRef.current = open;
+    setConfirming(open);
+    if (!open && held.current) {
+      held.current = false;
+      advance();
+    }
+  };
+
+  const score = liveScore(live);
+  const showing = stage === 'pick' ? null : view(live);
+
+  return (
+    <section class="panel notch stack live-spar" aria-label={`${names.mine} spars ${names.theirs}`}>
+      <p class="visually-hidden" aria-live="polite">
+        {picking ? `${note} Round ${round} of 3. ${tell} ${read}.`.trim() : ''}
+      </p>
+      {showing && <SparFight key={live.picks.length} result={showing.result} mySide={showing.mySide} from={showing.from} announce={false} onDone={roundOver} />}
+      <h3 ref={head} tabIndex={-1}>
+        Round {round} of 3
+      </h3>
+      {picking && (
+        <>
+          <p class="live-score" aria-label={`Score ${score.mine} to ${score.theirs}`}>
+            {names.mine} {score.mine} – {score.theirs} {names.theirs}
+          </p>
+          <p class="live-tell">{tell}</p>
+          <p class="live-read hint">{read}</p>
+        </>
+      )}
+      <div class="plan-slots" role="group" aria-label="Your move">
+        {MOVES.map((m) => (
+          <button key={m} type="button" class="plan-slot notch" disabled={!picking || confirming} onClick={() => pick(m)}>
+            <MoveIcon move={m} label="" />
+            <span class="plan-move">{MOVE_NAMES[m]}</span>
+          </button>
+        ))}
+      </div>
+      {confirming ? (
+        <div class="confirm stack" role="alertdialog" aria-label="Leave the fight">
+          <p>Leave the fight? Nothing is saved.</p>
+          <div class="actions two">
+            <PixelButton onClick={onLeave}>Leave</PixelButton>
+            <PixelButton variant="plain" onClick={() => ask(false)}>
+              Keep fighting
+            </PixelButton>
+          </div>
+        </div>
+      ) : (
+        <PixelButton
+          variant="plain"
+          disabled={stage === 'done'}
+          onClick={() => {
+            sfx.play('tap');
+            ask(true);
+          }}
+        >
+          Leave fight
+        </PixelButton>
+      )}
+    </section>
+  );
+}

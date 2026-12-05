@@ -9,9 +9,21 @@ test('League and Sparring partner fights work offline', async ({ browser }) => {
   await page.context().setOffline(true);
 
   const fight = async (): Promise<void> => {
-    await page.getByRole('button', { name: 'Start spar' }).click();
-    await page.getByRole('button', { name: 'Skip' }).click();
-    await expect(page.getByRole('heading', { name: / wins!$/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Start fight' }).click();
+    // Pick three moves round by round, skipping each round's playback.
+    for (const [i, move] of ['Pounce', 'Guard', 'Trick'].entries()) {
+      await expect(page.getByRole('heading', { name: `Round ${i + 1} of 3` })).toBeVisible();
+      const button = page.getByRole('button', { name: move, exact: true });
+      await expect(button).toBeEnabled();
+      await button.click();
+      await page.getByRole('button', { name: 'Skip' }).click();
+    }
+    // Round 3 applies the fight; skip the finale until the result card shows.
+    await expect(async () => {
+      const skip = page.getByRole('button', { name: 'Skip' });
+      if ((await skip.count()) > 0) await skip.click({ timeout: 500 });
+      await expect(page.getByRole('heading', { name: / wins!$/ })).toBeVisible({ timeout: 500 });
+    }).toPass();
   };
 
   await page.goto(`/#/spar/pet/${id}`);

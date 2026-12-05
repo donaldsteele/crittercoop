@@ -41,6 +41,8 @@ export function KitchenShell(p: {
   view: (v: KitchenViewProps) => JSX.Element;
   onFinish(score: number, seed: number): Promise<string[]>;
   onExit(): void;
+  /** Read fresh on every Ready card: when it returns text, the round can't start and the card shows the text and Back. */
+  blocked?: () => string | null;
 }) {
   const hint = KITCHEN_CONTROL_HINTS[p.game];
   const [phase, setPhase] = useState<Phase>({ name: 'ready' });
@@ -65,6 +67,7 @@ export function KitchenShell(p: {
   );
 
   const start = (): void => {
+    if (latest.current.blocked?.()) return;
     const { sessionId, seed } = newSession(gameEnv());
     const next = { sessionId, seed, reducedMotion: prefersReducedMotion() };
     current.current = next;
@@ -152,6 +155,18 @@ export function KitchenShell(p: {
 
   function body(): JSX.Element {
     if (phase.name === 'ready') {
+      const why = p.blocked?.() ?? null;
+      if (why) {
+        return (
+          <section class="panel notch game-ready" aria-labelledby="game-ready-head">
+            <h2 id="game-ready-head">{p.title}</h2>
+            <p>{why}</p>
+            <PixelButton variant="plain" onClick={p.onExit}>
+              Back
+            </PixelButton>
+          </section>
+        );
+      }
       return (
         <section class="panel notch game-ready" aria-labelledby="game-ready-head">
           <h2 id="game-ready-head">{p.title}</h2>

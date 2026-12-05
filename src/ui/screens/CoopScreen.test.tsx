@@ -182,6 +182,7 @@ describe('CoopScreen', () => {
     expect(eventSound([drifted, { type: 'returned', petId: p, reportId: 'r', kind: 'search' }])).toBe('return');
     expect(eventSound([drifted])).toBe('tap');
     expect(eventSound([{ type: 'treat', foodId: 1 }])).toBe('feed');
+    expect(eventText({ type: 'treat', foodId: 1 }, {} as never)).toBe('A snack arrived: Glowberry!');
   });
 
   it('a drift event shows the aloof line', async () => {

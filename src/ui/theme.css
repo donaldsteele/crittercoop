@@ -642,6 +642,7 @@ a.family-card:active { transform: translateY(2px); }
 .pond-water { position: relative; height: 72px; margin: 16px 8px 8px; background: var(--teal); border: 4px solid var(--plum); }
 .pond-zone { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: var(--cream); border-left: 4px solid var(--plum); border-right: 4px solid var(--plum); box-sizing: border-box; }
 .pond-zone .pond-fish { width: 100%; max-width: 32px; }
+.pond-marker .game-card-face { display: block; }
 .pond-marker { position: absolute; top: 50%; width: 32px; transform: translate(-50%, -50%); pointer-events: none; }
 .pond-water.locked .pond-marker { opacity: 0.5; }
 .pond-cast { display: block; width: calc(100% - 16px); min-height: 64px; margin: 8px; border: 0; padding: 12px; font: inherit; font-size: 24px; cursor: pointer; background: var(--gold); color: var(--plum); touch-action: manipulation; }

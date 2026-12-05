@@ -11,6 +11,7 @@ import { useGameKeys, useGameLoop } from './useGameLoop';
 const DURATION = KITCHEN_TUNING.forage.durationMs;
 const secondsLeft = (s: ForageState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 const cellOf = (name: 'tuft' | 'mushroom' | 'beetle' | 'thorn'): string => String(GAME_SPRITES.indexOf(name));
+const SAY_GAP_MS = 700;
 const WORD: Record<PeekKind, string> = { mushroom: 'mushroom', beetle: 'beetle', thorn: 'thorns' };
 
 interface Look { up: (PeekKind | null)[]; locked: boolean[] }
@@ -20,8 +21,7 @@ const sameLook = (a: Look, b: Look): boolean => a.up.every((f, i) => f === b.up[
 /**
  * Forage: nine grass tufts in a 3×3 grid, each a real button. Mushrooms and beetles peek out for a moment; tap one
  * before it hides to score (a beetle is worth more and hides sooner). Thorns peek out too: tapping them, or an empty
- * tuft, costs points and locks that tuft briefly. Q W E / A S D / Z X C or 1 to 9 tap too. The live region says each
- * peek ("Mushroom, tuft 4").
+ * tuft, costs points and locks that tuft briefly. Q W E / A S D / Z X C or 1 to 9 tap too. The live region says peeks, at most one every 0.7 s ("Mushroom, tuft 4").
  */
 export function ForageGame({ seed, running, reducedMotion, onScore, onEnd }: KitchenViewProps) {
   const state = useRef<ForageState | null>(null);
@@ -31,6 +31,9 @@ export function ForageGame({ seed, running, reducedMotion, onScore, onEnd }: Kit
   /** n changes with every message, so the span is replaced and a repeat is announced again. */
   const [said, setSaid] = useState({ text: '', n: 0 });
   const say = (text: string): void => setSaid((p) => ({ text, n: p.n + 1 }));
+  /** The latest peek not yet announced, and when the last announcement was: at most one every SAY_GAP_MS. */
+  const pending = useRef<{ cell: number; kind: PeekKind } | null>(null);
+  const lastSayAt = useRef(-Infinity);
   const props = useRef({ onScore, onEnd });
   props.current = { onScore, onEnd };
 
@@ -62,8 +65,14 @@ export function ForageGame({ seed, running, reducedMotion, onScore, onEnd }: Kit
     if (prev.done) return;
     const next = stepForage(prev, dt);
     state.current = next;
-    for (const e of next.events) {
-      if (e.type === 'peek' && e.kind) say(`${WORD[e.kind][0]!.toUpperCase()}${WORD[e.kind].slice(1)}, tuft ${e.cell + 1}`);
+    for (const e of next.events) if (e.type === 'peek' && e.kind) pending.current = { cell: e.cell, kind: e.kind }; // the latest wins
+    const p = pending.current;
+    if (p && next.t - lastSayAt.current >= SAY_GAP_MS) {
+      pending.current = null;
+      if (next.up[p.cell] === p.kind) {
+        say(`${WORD[p.kind][0]!.toUpperCase()}${WORD[p.kind].slice(1)}, tuft ${p.cell + 1}`);
+        lastSayAt.current = next.t;
+      }
     }
     show(next); // also catches a peek hiding and a lock running out
     props.current.onScore(next.score, secondsLeft(next));

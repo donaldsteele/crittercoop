@@ -1,4 +1,3 @@
-import { useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { sfx } from '../../audio/sfx';
 import { finishCook, finishGather, missingFor } from '../../core/kitchen';
@@ -127,11 +126,9 @@ export function GatherScreen({ game }: { game: GatherKey }) {
   );
 }
 
-/** `#/kitchen/cook/<dishId>`: Stir to cook a dish. A dish that can't be cooked when the route opens shows why instead. */
+/** `#/kitchen/cook/<dishId>`: Stir to cook a dish. A dish that can't be cooked, when the route opens or before Play again, shows why instead of a round. */
 export function CookScreen({ c, dishId }: { c: CoopState; dishId: number }) {
   const dish = getDish(dishId);
-  // Decided once, when the route opens: cooking uses the ingredients up, and the result card must stay.
-  const [missing] = useState(() => (dish ? missingFor(c, dishId) : {}));
   if (!dish) {
     return (
       <main class="screen">
@@ -142,19 +139,11 @@ export function CookScreen({ c, dishId }: { c: CoopState; dishId: number }) {
       </main>
     );
   }
-  if (Object.keys(missing).length > 0) {
-    return (
-      <main class="screen">
-        <section class="panel notch">
-          <h2>{dish.name}</h2>
-          <p>{missingText(missing)}</p>
-          <PixelButton variant="plain" onClick={leave}>
-            Back
-          </PixelButton>
-        </section>
-      </main>
-    );
-  }
+  /** Checked against the live Coop before every round: cooking uses ingredients up, so Play again may find them gone. */
+  const blocked = (): string | null => {
+    const missing = missingFor(c, dishId);
+    return Object.keys(missing).length > 0 ? missingText(missing) : null;
+  };
   const onFinish = async (score: number): Promise<string[]> => {
     const { sessionId } = newSession(gameEnv());
     const r = await runOp((s) => finishCook(s, dishId, { sessionId, game: 'stir', score }));
@@ -163,7 +152,7 @@ export function CookScreen({ c, dishId }: { c: CoopState; dishId: number }) {
   };
   return (
     <main class="screen">
-      <KitchenShell game="stir" title={`Stir: ${dish.name}`} durationMs={KITCHEN_TUNING.stir.durationMs} view={VIEWS.stir} onFinish={onFinish} onExit={leave} />
+      <KitchenShell game="stir" title={`Stir: ${dish.name}`} durationMs={KITCHEN_TUNING.stir.durationMs} view={VIEWS.stir} onFinish={onFinish} onExit={leave} blocked={blocked} />
     </main>
   );
 }

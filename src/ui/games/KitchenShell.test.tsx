@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 let latest: KitchenViewProps | null = null;
-function setup() {
+function setup(blocked?: () => string | null) {
   const onFinish = vi.fn(async (_score: number, _seed: number) => ['You gathered 2 Glowberry.']);
   const onExit = vi.fn();
   render(
@@ -25,6 +25,7 @@ function setup() {
       }}
       onFinish={onFinish}
       onExit={onExit}
+      blocked={blocked}
     />,
   );
   return { onFinish, onExit };
@@ -60,5 +61,21 @@ describe('KitchenShell', () => {
     expect(screen.getByText('You gathered 2 Glowberry.')).toBeTruthy();
     await act(async () => void vi.advanceTimersByTime(RESULT_GUARD_MS + 10));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  });
+
+  it('Play again re-checks blocked: a round that cooks nothing is not offered', async () => {
+    let why: string | null = null;
+    const { onExit } = setup(() => why);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await act(async () => latest!.onEnd(5));
+    await act(async () => void vi.advanceTimersByTime(RESULT_GUARD_MS + 10));
+    why = 'Need 1 Glowberry';
+    fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
+    expect(screen.getByText('Need 1 Glowberry')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(screen.queryByTestId('view')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onExit).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POND_RULES as R, KITCHEN_TUNING } from '../../data';
@@ -163,5 +164,16 @@ describe('PondGame', () => {
   it('reduced motion adds the still class', () => {
     setup({ reducedMotion: true });
     expect(screen.getByTestId('pond-water').className).toContain('still');
+  });
+
+  it('the bobber is drawn like the other sprites: a block game-card-face with its cell, sized by the marker', () => {
+    setup();
+    const face = screen.getByTestId('pond-marker').querySelector<HTMLElement>('.game-card-face')!;
+    expect(face).toBeTruthy();
+    expect(face.style.getPropertyValue('--cell')).toMatch(/^\d+$/);
+    // jsdom has no layout, so check the rule that gives the face a box: an inline span ignores aspect-ratio and is 0px tall.
+    const css = readFileSync('src/ui/theme.css', 'utf8');
+    expect(css).toMatch(/\.pond-marker \.game-card-face \{[^}]*display: block/);
+    expect(css).toMatch(/\.pond-marker \{[^}]*width: 32px/);
   });
 });

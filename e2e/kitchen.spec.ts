@@ -3,13 +3,15 @@ import { expect, test } from '@playwright/test';
 import { onboard } from './helpers';
 
 const FIXTURE = 'tests/fixtures/save.m5.json';
-const save = JSON.parse(readFileSync(FIXTURE, 'utf8')) as { savedAt: number };
+const save = JSON.parse(readFileSync(FIXTURE, 'utf8')) as { savedAt: number; coop: { pets: Record<string, { pet: { name: string }; life: { needs: { energy: number } } }> } };
+// The fixture is frozen, so tire Hoot in this copy: a treat is only eaten by a pet that is tired.
+for (const e of Object.values(save.coop.pets)) if (e.pet.name === 'Hoot') e.life.needs.energy = 5;
 /** The fixture is a raw save; a backup file carries the app marker too, as Back up writes it. */
 const backup = { name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'crittercoop', ...save })) };
 
 test('gather, cook and feed a treat to a tired pet offline', async ({ browser }) => {
   // 1. A fresh device whose clock reads 30 minutes after the fixture was saved, then the M5 save restored:
-  //    Oak barn, with 2 of every ingredient in the stash and Hoot (adult, Energy about 60) in the Coop.
+  //    Oak barn, with 2 of every ingredient in the stash and Hoot (adult, tired: Energy about 5) in the Coop.
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.clock.install({ time: save.savedAt + 30 * 60_000 });
@@ -69,8 +71,13 @@ test('gather, cook and feed a treat to a tired pet offline', async ({ browser })
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText(/^Berry Tart ×[12]$/)).toBeVisible();
 
-  // 6. Hoot is below full Energy: Feed offers the treat with its Energy, and eating it raises the Energy bar.
+  // 6. Hoot is tired: the pet page says so and links to the Kitchen; Feed offers the treat with its Energy, and eating it raises the Energy bar.
   await page.clock.resume();
+  await page.goto('/#/');
+  await page.locator('.pet-chip', { hasText: 'Hoot' }).click();
+  await expect(page.getByText('Hoot is too tired. Cook a treat in the Kitchen?').first()).toBeVisible();
+  await page.getByRole('link', { name: 'Open the Kitchen' }).click();
+  await expect(page).toHaveURL(/#\/kitchen$/);
   await page.goto('/#/');
   await page.locator('.pet-chip', { hasText: 'Hoot' }).click();
   const energy = page.getByRole('meter', { name: 'Energy' }).locator('.on');

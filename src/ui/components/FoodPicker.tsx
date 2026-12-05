@@ -36,11 +36,9 @@ export function FoodPicker({ inventory, treats, entry, now, asleep = false, onPi
         const label =
           'gain' in r
             ? `${d.name} ×${treats[d.id]} · +${r.gain} Energy`
-            : r.refusal === 'yuck'
-              ? `${name} won't eat this`
-              : `${name} isn't tired`;
+            : `${d.name} ×${treats[d.id]} · ${name} ${r.refusal === 'yuck' ? "won't eat this" : "isn't tired"}`;
         return (
-          <PixelButton key={d.id} disabled={!('gain' in r)} aria-label={'gain' in r ? undefined : `${d.name} ×${treats[d.id]}: ${label}`} onClick={() => onTreat(d.id)}>
+          <PixelButton key={d.id} disabled={!('gain' in r)} onClick={() => onTreat(d.id)}>
             {label}
           </PixelButton>
         );

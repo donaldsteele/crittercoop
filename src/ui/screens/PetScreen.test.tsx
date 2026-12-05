@@ -81,7 +81,7 @@ describe('PetScreen treats', () => {
     const dish = DISHES.find((d) => true)!;
     setUp(id, { treats: { [dish.id]: 1 }, hated: Number(Object.keys(dish.ingredients)[0]) });
     fireEvent.click(screen.getByRole('button', { name: 'Feed' }));
-    const b = await screen.findByRole<HTMLButtonElement>('button', { name: new RegExp(`${pet.name} won't eat this`) });
+    const b = await screen.findByRole<HTMLButtonElement>('button', { name: `${dish.name} ×1 · ${pet.name} won't eat this` });
     expect(b.disabled).toBe(true);
   });
 
@@ -89,7 +89,7 @@ describe('PetScreen treats', () => {
     const { id, pet } = await openPet();
     setUp(id, { treats: { 1: 1 }, energy: 100 });
     fireEvent.click(screen.getByRole('button', { name: 'Feed' }));
-    const b = await screen.findByRole<HTMLButtonElement>('button', { name: new RegExp(`${pet.name} isn't tired`) });
+    const b = await screen.findByRole<HTMLButtonElement>('button', { name: `Berry Tart ×1 · ${pet.name} isn't tired` });
     expect(b.disabled).toBe(true);
   });
 

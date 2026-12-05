@@ -61,6 +61,24 @@ describe('ForageGame', () => {
     expect(label(first.cell)).toBe(`Tuft ${first.cell + 1}, empty`);
   });
 
+  it('announces at most one peek every 700 ms over a whole round', () => {
+    setup();
+    let last: Element | null = null;
+    const times: number[] = [];
+    for (let t = 0; t < DURATION; t += 50) {
+      advance(50);
+      const el = screen.getByTestId('forage-live').firstElementChild;
+      if (el && el !== last && el.textContent) {
+        times.push(t);
+        last = el;
+      }
+    }
+    expect(times.length).toBeGreaterThan(0);
+    expect(times.length).toBeLessThanOrEqual(Math.floor(DURATION / 700) + 1);
+    for (let i = 1; i < times.length; i++) expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(650);
+    expect(forageSchedule(SEED).length).toBeGreaterThan(times.length);
+  });
+
   it('a key taps a mushroom (+1) and a beetle (+2); the tuft is empty after', () => {
     const { onScore } = setup();
     toTime(mushroom.at);

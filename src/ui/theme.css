@@ -169,6 +169,9 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   background: var(--butter);
 }
 
+/* The Bond toast sits above the event toast, so both can show at once. */
+.toast.bond { bottom: calc(76px + 64px + env(safe-area-inset-bottom)); }
+
 .egg-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-weight: 700; }
 .badge { padding: 4px 10px; font-size: 14px; font-weight: 700; color: var(--cream); background: var(--dusk); }
 

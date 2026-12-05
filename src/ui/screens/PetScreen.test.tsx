@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { clear } from 'idb-keyval';
 import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
@@ -465,15 +466,36 @@ describe('PetScreen Bond', () => {
         return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, bond: { value: 25, day: 0, gained: 0 } } } } }, bondStepUp: 'close' };
       });
     });
-    expect((await screen.findByText(`${pet.name} and you are now Close!`)).getAttribute('role')).toBe('status');
+    const msg = await screen.findByText(`${pet.name} and you are now Close!`);
+    expect(msg.closest('[aria-live="polite"]')).toBeTruthy();
+  });
+
+  it('the Bond toast has its own spot above the event toast', async () => {
+    const { id } = await openPet();
+    const css = readFileSync('src/ui/theme.css', 'utf8');
+    expect(css).toMatch(/\.toast\.bond\s*\{[^}]*bottom:\s*calc\(76px \+ [1-9]/);
+    const up = (value: number) => async () => {
+      await runOp((c) => {
+        const e = c.pets[id]!;
+        return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, bond: { value, day: 0, gained: 0 } } } } }, bondStepUp: value >= 50 ? 'trusted' : 'close' };
+      });
+    };
+    act(() => setBond(id, 24));
+    await act(up(25));
+    lastEvents.value = [{ type: 'grew', petId: id }];
+    const bond = await screen.findByText(/you are now Close!/);
+    expect(bond.className).toContain('bond');
+    const event = await screen.findByText(/grew up!/);
+    expect(event.className).not.toContain('bond');
+    expect(event.className).toContain('toast');
   });
 
   it('does not toast when an op has no bondStepUp', async () => {
-    const { id } = await openPet();
+    await openPet();
     await act(async () => {
       await runOp((c) => ({ ok: true, coop: c }));
     });
     expect(screen.queryByText(/you are now/)).toBeNull();
-    expect(id).toBeTruthy();
+    expect(document.querySelector('.toast.bond')).toBeNull();
   });
 });

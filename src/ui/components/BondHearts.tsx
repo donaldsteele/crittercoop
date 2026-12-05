@@ -8,7 +8,7 @@ export function BondHearts({ value }: { value: number }) {
   const name = BOND_STEP_NAMES[step];
   return (
     <div class="bond-row">
-      <span>Bond</span>
+      <span aria-hidden="true">Bond</span>
       <span class="hearts" role="img" aria-label={`Bond: ${name}, ${Math.round(value)} of 100`}>
         {BOND_STEP_ORDER.map((s, i) => (
           <i key={s} aria-hidden="true" class={i < on ? 'on' : undefined}>

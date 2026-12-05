@@ -4,18 +4,27 @@ import { bondToast } from '../state';
 
 const TOAST_MS = 5000;
 
-/** Shows the toast an op left in `bondToast` when a pet reached a new Bond step, on any screen, then clears it. */
+/**
+ * Shows the toast an op left in `bondToast` when a pet reached a new Bond step, on any screen, then clears it. The
+ * status region is always mounted so screen readers announce text added to it; each new step-up has its own id, so
+ * it restarts the timer even when the words are the same.
+ */
 export function BondToast() {
-  const message = bondToast.value;
+  const toast = bondToast.value;
+  const id = toast?.id;
   useEffect(() => {
-    if (!message) return;
+    if (id === undefined) return;
     sfx.play('love');
     const timer = setTimeout(() => (bondToast.value = null), TOAST_MS);
     return () => clearTimeout(timer);
-  }, [message]);
-  return message ? (
-    <p class="toast notch" role="status">
-      {message}
-    </p>
-  ) : null;
+  }, [id]);
+  return (
+    <div aria-live="polite">
+      {toast && (
+        <p key={toast.id} class="toast bond notch">
+          {toast.text}
+        </p>
+      )}
+    </div>
+  );
 }

@@ -25,7 +25,8 @@ export const storage = signal<'ok' | 'unavailable' | 'corrupt' | 'newer' | 'outd
  */
 export const lastEvents = signal<CoopEvent[]>([]);
 /** The toast for a pet that just reached a new Bond step, set by runOp and shown by BondToast. */
-export const bondToast = signal<string | null>(null);
+export const bondToast = signal<{ text: string; id: number } | null>(null);
+let bondToastId = 0;
 /** Unseen events kept for the next Coop or pet page; older ones drop off so a long absence is one short toast. */
 const MAX_UNSEEN_EVENTS = 6;
 /** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
@@ -119,7 +120,7 @@ function announceBond<T>(before: CoopState, result: OpResult<T>): OpResult<T> {
     const was = before.pets[e.pet.id];
     return bondStep(bondValue(e)) === step && (!was || bondStep(bondValue(was)) !== step);
   });
-  if (pet) bondToast.value = bondStepUpText(pet.pet.name, step);
+  if (pet) bondToast.value = { text: bondStepUpText(pet.pet.name, step), id: ++bondToastId };
   return result;
 }
 

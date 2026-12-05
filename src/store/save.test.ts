@@ -7,6 +7,7 @@ import m4Json from '../../tests/fixtures/save.m4.json';
 import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
 import m8Json from '../../tests/fixtures/save.m8.json';
+import m9Json from '../../tests/fixtures/save.m9.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -213,6 +214,22 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: m8 });
     expect(await writeSave(m8.coop, m8.revision, m8.savedAt + 1)).toEqual({ ok: true, revision: m8.revision + 1 });
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m8, revision: m8.revision + 1, savedAt: m8.savedAt + 1 } });
+  });
+
+  it('the M9 save fixture (v0.9.0) loads unchanged and round-trips through storage', async () => {
+    const raw = JSON.parse(JSON.stringify(m9Json)) as SaveFile;
+    const m9 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m9).toEqual(raw);
+    // What the fixture is for: a pet wearing a found trinket, and a Best pet with today's gift collected.
+    const lives = Object.values(m9.coop.pets).map((e) => e.life);
+    const worn = lives.find((l) => l.wearing !== undefined)!;
+    expect(m9.coop.trinkets?.[worn.wearing!]).toBeGreaterThan(0);
+    expect(lives.some((l) => (l.bond?.value ?? 0) >= 80 && l.bond?.giftDay !== undefined)).toBe(true);
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m9 });
+    expect(await writeSave(m9.coop, m9.revision, m9.savedAt + 1)).toEqual({ ok: true, revision: m9.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m9, revision: m9.revision + 1, savedAt: m9.savedAt + 1 } });
   });
 
   it('the M7 trip settled long after it ends gives the same report as settling every window on time', () => {

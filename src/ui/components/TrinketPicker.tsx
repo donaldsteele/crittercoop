@@ -4,7 +4,7 @@ import { canWear, wearTrinket, wornBy } from '../../core/trinketOps';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TRINKETS, getTrinketPerk } from '../../data';
 import { runOp } from '../state';
-import { CHANGE_TRINKET, CHOOSE_TRINKET, NO_TRINKETS_TEXT, TAKE_OFF, TRIP_HINT, wearingText, wornByText } from '../trinketText';
+import { CHANGE_TRINKET, CHOOSE_TRINKET, NO_TRINKETS_TEXT, TAKE_OFF, TRIP_HINT, wearFailText, wearingText, wornByText } from '../trinketText';
 import { PixelButton } from './PixelButton';
 
 interface PickerProps {
@@ -12,15 +12,16 @@ interface PickerProps {
   entry: PetEntry;
   onPick: (trinketId: number | null) => void;
   onClose: () => void;
+  message?: string;
 }
 
 /** The trinkets the coop has found, each with its perk; one worn by other pets throughout is disabled and says who has it. */
-export function TrinketPicker({ c, entry, onPick, onClose }: PickerProps) {
+export function TrinketPicker({ c, entry, onPick, onClose, message = '' }: PickerProps) {
   const id = entry.pet.id;
   const worn = entry.life.wearing;
   const found = TRINKETS.filter((t) => (c.trinkets?.[t.id] ?? 0) > 0);
   return (
-    <div class="food-picker trinket-picker panel notch" role="group" aria-label="Choose a trinket">
+    <div class="food-picker trinket-picker panel notch" role="group" aria-label="Choose a trinket" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       {found.map((t) => {
         const perk = getTrinketPerk(t.id);
         const mine = worn === t.id;
@@ -38,6 +39,9 @@ export function TrinketPicker({ c, entry, onPick, onClose }: PickerProps) {
       <PixelButton variant="plain" onClick={onClose}>
         Close
       </PixelButton>
+      <p class={message ? 'hint' : 'visually-hidden'} role="status" aria-live="polite">
+        {message}
+      </p>
     </div>
   );
 }
@@ -45,6 +49,7 @@ export function TrinketPicker({ c, entry, onPick, onClose }: PickerProps) {
 /** The Wearing row on the Pet screen. `away` adds the hint that changes count from the next trip. */
 export function WearingRow({ c, entry, away = false }: { c: CoopState; entry: PetEntry; away?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState('');
   const row = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
   const id = entry.pet.id;
@@ -59,9 +64,14 @@ export function WearingRow({ c, entry, away = false }: { c: CoopState; entry: Pe
   const def = worn === undefined ? undefined : TRINKETS.find((t) => t.id === worn);
   const perk = worn === undefined ? undefined : getTrinketPerk(worn);
   const pick = async (trinketId: number | null): Promise<void> => {
+    setMessage('');
     const r = await runOp((s, env) => wearTrinket(s, id, trinketId, env));
-    if (!r.ok) sfx.play('error');
-    else sfx.play('tap');
+    if (!r.ok) {
+      sfx.play('error');
+      setMessage(wearFailText(r.error));
+      return;
+    }
+    sfx.play('tap');
     setOpen(false);
   };
   return (
@@ -76,12 +86,13 @@ export function WearingRow({ c, entry, away = false }: { c: CoopState; entry: Pe
         aria-expanded={open}
         onClick={() => {
           sfx.play('tap');
+          setMessage('');
           setOpen(!open);
         }}
       >
         {worn === undefined ? CHOOSE_TRINKET : CHANGE_TRINKET}
       </PixelButton>
-      {open && <TrinketPicker c={c} entry={entry} onPick={(t) => void pick(t)} onClose={() => setOpen(false)} />}
+      {open && <TrinketPicker c={c} entry={entry} onPick={(t) => void pick(t)} message={message} onClose={() => { setMessage(''); setOpen(false); }} />}
       {away && <p class="hint">{TRIP_HINT}</p>}
     </div>
   );

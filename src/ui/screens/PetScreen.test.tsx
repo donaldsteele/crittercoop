@@ -4,6 +4,7 @@ import { clear } from 'idb-keyval';
 import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
+import * as trinketOps from '../../core/trinketOps';
 import type { PetEntry } from '../../core/types';
 import { DISHES, DRIFT_TRAITS, FOODS, GAMES, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
@@ -573,6 +574,38 @@ describe('Wearing row', () => {
     const b = screen.getByRole<HTMLButtonElement>('button', { name: /Acorn Cap/ });
     expect(b.disabled).toBe(true);
     expect(b.textContent).toContain('Worn by Bean');
+  });
+
+  it('keeps the picker open and says why when wearing fails', async () => {
+    const { id } = await openPet(0);
+    setCoop((c) => ({ ...c, trinkets: { 1: 1 } }));
+    vi.spyOn(trinketOps, 'wearTrinket').mockReturnValue({ ok: false, error: 'in-use' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a trinket' }));
+    fireEvent.click(screen.getByRole('button', { name: /Acorn Cap/ }));
+    expect(await screen.findByText('Another pet is wearing that now.')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Choose a trinket' })).toBeTruthy();
+    expect(coop.value!.pets[id]!.life.wearing).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText('Another pet is wearing that now.')).toBeNull();
+  });
+
+  it('Escape closes the picker and returns focus to the toggle', async () => {
+    await openPet(0);
+    setCoop((c) => ({ ...c, trinkets: { 1: 1 } }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a trinket' }));
+    fireEvent.keyDown(screen.getByRole('group', { name: 'Choose a trinket' }), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Choose a trinket' })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose a trinket' }));
+  });
+
+  it('keeps a trinket enabled while a copy is free', async () => {
+    const { id } = await openPet(0);
+    setCoop((c) => {
+      const other = { ...c.pets[id]!, pet: { ...c.pets[id]!.pet, id: 'other', name: 'Bean' }, life: { ...c.pets[id]!.life, wearing: 1 } };
+      return { ...c, trinkets: { 1: 2 }, pets: { ...c.pets, other } };
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a trinket' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Acorn Cap/ }).disabled).toBe(false);
   });
 
   it('reads a trinket from a later version as a trinket, and does not crash', async () => {

@@ -14,3 +14,10 @@ export function wearingText(name: string | null | undefined, wearing: boolean): 
 export function wornByText(petName: string): string {
   return `Worn by ${petName}`;
 }
+
+/** Why a wear attempt failed, in plain words. */
+export function wearFailText(error: string | undefined): string {
+  if (error === 'in-use') return 'Another pet is wearing that now.';
+  if (error === 'no-trinket') return "You don't have that trinket.";
+  return "That didn't work. Try again.";
+}

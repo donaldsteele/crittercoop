@@ -31,8 +31,8 @@ describe('berry patch schedule', () => {
   });
   it.each([1, 2, 3, 77, 4242])('seed %i: one berry at a time, never the same bush twice running, ends in time', (seed) => {
     const sch = berryPatchSchedule(seed);
-    expect(sch.length).toBeGreaterThan(22);
-    expect(sch.length).toBeLessThan(32);
+    expect(sch.length).toBeGreaterThan(11);
+    expect(sch.length).toBeLessThan(17);
     for (const [i, b] of sch.entries()) {
       expect(b.bush).toBeGreaterThanOrEqual(0);
       expect(b.bush).toBeLessThan(R.bushes);
@@ -44,10 +44,11 @@ describe('berry patch schedule', () => {
       }
     }
   });
-  it('shrinks the ripe window from about 1200 to 750', () => {
+  it('shrinks the ripe window from about 2400 to 1600, never below 1.5 s', () => {
     const sch = berryPatchSchedule(SEED);
-    expect(sch[0]!.ripeMs).toBeGreaterThan(1100);
-    expect(sch.at(-1)!.ripeMs).toBeLessThan(850);
+    expect(sch[0]!.ripeMs).toBeGreaterThan(2300);
+    expect(sch.at(-1)!.ripeMs).toBeLessThan(1750);
+    for (const b of sch) expect(b.ripeMs).toBeGreaterThanOrEqual(1500);
   });
 });
 
@@ -134,6 +135,9 @@ describe('berry patch tiers', () => {
     const score = play(seed, 350, (i) => i % 5 !== 1 && i % 5 !== 3, (i) => i % 4 === 0).score;
     expect(score).toBeGreaterThanOrEqual(TIERS[0]);
     expect(score).toBeLessThan(TIERS[1]);
+  });
+  it.each(SEEDS.slice(0, 10))('seed %i: a relaxed player (3 berries in 4, 1.2 s after they ripen, a stray tap on every fourth) reaches tier 1', (seed) => {
+    expect(play(seed, 1200, (i) => i % 4 !== 3, (i) => i % 4 === 0).score).toBeGreaterThanOrEqual(TIERS[0]);
   });
   it('doing nothing scores 0', () => {
     expect(runTo(newBerryPatch(SEED), DURATION).score).toBe(0);

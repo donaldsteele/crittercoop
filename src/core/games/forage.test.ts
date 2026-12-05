@@ -39,6 +39,8 @@ function play(
 const PERFECT = (seed: number): ForageState => play(seed, () => 200, () => true);
 /** Catches about two in three, 350-650 ms after they peek out, and walks into a thorn one time in four. */
 const AVERAGE = (seed: number): ForageState => play(seed, (i) => 350 + (i % 4) * 100, (i) => i % 3 !== 0, (i) => i % 4 === 0);
+/** As AVERAGE, but twice as slow to react: 700-1300 ms after a peek. */
+const RELAXED = (seed: number): ForageState => play(seed, (i) => 700 + (i % 4) * 200, (i) => i % 3 !== 0, (i) => i % 4 === 0);
 
 describe('forage schedule', () => {
   it('is the same for the same seed and differs between seeds', () => {
@@ -165,6 +167,9 @@ describe('forage tiers', () => {
     const score = AVERAGE(seed).score;
     expect(score).toBeGreaterThanOrEqual(TIERS[0] + 2);
     expect(score).toBeLessThan(TIERS[1]);
+  });
+  it.each(SEEDS)('seed %i: a relaxed player (as average, but 700-1300 ms to react) reaches tier 1 with a margin of 2', (seed) => {
+    expect(RELAXED(seed).score).toBeGreaterThanOrEqual(TIERS[0] + 2);
   });
   it('doing nothing scores 0', () => {
     expect(runTo(newForage(SEED), DURATION).score).toBe(0);

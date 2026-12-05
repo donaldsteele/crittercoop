@@ -262,13 +262,16 @@ export const STACK_RULES = {
  * and the gap before the next berry grows from gapStart to gapEnd (ms, each jittered by up to 20%). The next berry is
  * never in the same bush as the last. Tapping a ripe berry scores ripePoints. Tapping an unripe berry or an empty bush
  * costs missPenalty (floored at 0) and locks that bush for lockMs, so a locked bush ignores taps (even if its berry
- * ripens meanwhile). A round has about 24 berries, so a masher cycling the six bushes finds a ripe one now and then but
- * loses a point on most taps: mashing scores 0-1. Tiers (in KITCHEN_TUNING) are 10 and 18, about 42% and 75% of the
- * berries: tapping every berry 250 ms after it ripens reaches tier 2, a player who gets about 60% of them is tier 1
- * (see berryPatch.test.ts).
+ * ripens meanwhile). The Kitchen is the cozy way to earn Energy, so the pace is slow: a berry looks ripe (red) and is
+ * tappable for the whole ripeMs, 2.4 s at the start down to 1.6 s at the end (growMs comes before it, green, as a
+ * heads-up, and never eats into it). A round has 13 berries, so a masher cycling the six bushes finds a ripe one now and
+ * then but loses a point on most taps: mashing scores 0 on 30 seeds. Tiers (in KITCHEN_TUNING) are 4 and 10, about 31% and
+ * 77% of the berries, set from the scripted players in berryPatch.test.ts: tapping every berry 250 ms after it ripens
+ * scores 13 (tier 2), a player who gets about 60% of them with a stray tap on every fourth scores 5, and a relaxed one
+ * who taps 3 berries in 4 a full 1.2 s after they ripen scores 6 (both tier 1).
  */
 export const BERRY_RULES = {
-  bushes: 6, firstAt: 700, growMs: 500, ripeStart: 1200, ripeEnd: 750, gapStart: 250, gapEnd: 100,
+  bushes: 6, firstAt: 700, growMs: 500, ripeStart: 2400, ripeEnd: 1600, gapStart: 500, gapEnd: 250,
   ripePoints: 1, missPenalty: 1, lockMs: 500,
 } as const;
 
@@ -278,13 +281,15 @@ export const BERRY_RULES = {
  * catches the fish and scores catchPoints, and the fish then needs reelMs before the next one bites (casts in that
  * time do nothing). Landing outside the zone is a miss: it costs missPenalty (floored at 0) and locks Cast for lockMs.
  * Across the round the marker speeds up from speedStart to speedEnd (bar lengths a second) and the zone narrows from
- * widthStart to widthEnd. The lockout and the penalty are what stop mashing: a blind masher lands in the zone about
- * one cast in five, and loses a point and a second on the rest, so mashing scores 0-3. Tiers (in KITCHEN_TUNING) are
- * 5 and 28, set from the scripted players in pond.test.ts: casting dead centre every time lands 32-41 fish, a player
- * who misses one cast in eight lands 7-24 across 30 seeds (tier 1, not 2), and a miss costs about three seconds of fishing in all.
+ * widthStart to widthEnd. The pace is cozy: the marker crosses the bar in 1.7 s at the start and 1 s at the end, and the
+ * zone is 30% of the bar at the start and 18% at the end. The lockout and the penalty are what stop mashing: a blind
+ * masher lands in the zone about one cast in four, and loses a point and a second on the rest, so mashing scores 0-3 on
+ * 30 seeds. Tiers (in KITCHEN_TUNING) are 5 and 25, set from the scripted players in pond.test.ts: casting dead centre
+ * every time lands 27-34 fish, a player who misses one cast in eight lands 8-23 across 30 seeds (tier 1, not 2), and a
+ * miss costs about three seconds of fishing in all.
  */
 export const POND_RULES = {
-  speedStart: 0.9, speedEnd: 1.5, widthStart: 0.24, widthEnd: 0.12,
+  speedStart: 0.6, speedEnd: 1.0, widthStart: 0.30, widthEnd: 0.18,
   catchPoints: 1, missPenalty: 1, lockMs: 1000, reelMs: 600, firstBiteMs: 600,
 } as const;
 
@@ -295,15 +300,17 @@ export const POND_RULES = {
  * them are thorns, beetleShare beetles and the rest mushrooms. A mushroom stays out for stay ms, a beetle for the
  * shorter beetle ms (both shrink linearly from the Start to the End value across the round). Tapping a mushroom scores
  * mushroomPoints, a beetle beetlePoints; a thorn costs thornPenalty and an empty tuft missPenalty (both floored at 0),
- * and either locks that tuft for lockMs. A round has about 70 peeks (about 55
- worth tapping), so mashing the nine tufts in turn finds one now and then but loses a point on most taps: mashing
- scores 0-2. Tiers (in KITCHEN_TUNING) are 30 and 55, set from the scripted players in forage.test.ts: tapping every
- mushroom and beetle 200 ms after it peeks out scores 61-80 across 30 seeds (tier 2), a player who catches two in three
- at 350-650 ms and walks into a thorn one time in four scores 33-49 (tier 1, not 2).
+ * and either locks that tuft for lockMs. The pace is cozy: a mushroom stays out 2.8 s at the start and 2 s at the end,
+ * a beetle 1.8 s and 1.3 s, and a new peek comes about every 0.9 s, then 0.7 s. A round has about 47 peeks (about 37
+ * worth tapping), so mashing the nine tufts in turn finds one now and then but loses a point on most taps: mashing
+ * scores 0-1 on 30 seeds. Tiers (in KITCHEN_TUNING) are 16 and 39, set from the scripted players in forage.test.ts:
+ * tapping every mushroom and beetle 200 ms after it peeks out scores 40-55 across 30 seeds (tier 2), and a player who
+ * catches two in three and walks into a thorn one time in four scores 19-38 (tier 1, not 2) whether they react in
+ * 350-650 ms or a relaxed 700-1300 ms.
  */
 export const FORAGE_RULES = {
-  tufts: 9, firstAt: 700, gapStart: 650, gapEnd: 450, restMs: 300,
-  stayStart: 1700, stayEnd: 1100, beetleStart: 1100, beetleEnd: 750,
+  tufts: 9, firstAt: 700, gapStart: 900, gapEnd: 700, restMs: 300,
+  stayStart: 2800, stayEnd: 2000, beetleStart: 1800, beetleEnd: 1300,
   thornShare: 0.2, beetleShare: 0.25,
   mushroomPoints: 1, beetlePoints: 2, thornPenalty: 2, missPenalty: 1, lockMs: 600,
 } as const;
@@ -315,9 +322,14 @@ export const FORAGE_RULES = {
  * (up to reachMs ahead) uses the stroke up as a miss. A wrong arrow, or a press with no stroke in reach, locks all four
  * arrows for strayLockMs (presses while locked are ignored and don't extend it), which is what stops mashing: cycling the
  * arrows at 3-15 presses a second stays below tier 1 on 30 seeds. ringMs is how long before its time a stroke's ring
- * starts closing in (view only). The round has 24 strokes, so the best score is 48. Tiers (in KITCHEN_TUNING) are 22 and 40, set from the scripted players in stir.test.ts: a perfect player scores 48, an average one (alternating great and good, one stroke in six missed) 28, and a blind masher at most 16.
+ * starts closing in (view only). The pace is cozy: a stroke every 1.4 s at the start and every 1 s at the end, good
+ * within 300 ms either side and great within 150 ms, with the ring closing over a full second. The round (24 s in
+ * KITCHEN_TUNING) has 19 strokes, so the best score is 38. Tiers (in KITCHEN_TUNING) are 17 and 30, set from the scripted
+ * players in stir.test.ts: a perfect player scores 38, a good one (great on two strokes in three, good on the rest) 32,
+ * a relaxed one (up to 280 ms off but never missing) 29, an average one (alternating great and good, one stroke in six
+ * missed) 20, and a blind masher or single-arrow spammer at most 14.
  */
 export const STIR_RULES = {
-  firstAt: 1200, lastBeforeEnd: 1200, gapStart: 900, gapEnd: 600, ringMs: 700,
-  greatMs: 90, goodMs: 180, reachMs: 320, strayLockMs: 450, greatPoints: 2, goodPoints: 1,
+  firstAt: 1200, lastBeforeEnd: 1200, gapStart: 1400, gapEnd: 1000, ringMs: 1000,
+  greatMs: 150, goodMs: 300, reachMs: 600, strayLockMs: 900, greatPoints: 2, goodPoints: 1,
 } as const;

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { freshPage, onboard, petHeader } from './helpers';
 
-test('the Coop shows three daily goals, and a finished game leaves a Best on its card', async ({ browser }) => {
+test('the Coop shows three daily goals, and a finished Match leaves a Best on its card', async ({ browser }) => {
   const page = await freshPage(browser);
   await onboard(page, 'Goal barn');
   const { name } = await petHeader(page);
@@ -13,33 +13,52 @@ test('the Coop shows three daily goals, and a finished game leaves a Best on its
   await expect(goals.getByRole('heading', { name: "Today's goals" })).toBeVisible();
   await expect(goals.getByRole('listitem')).toHaveCount(3);
 
-  // 2. Hop played to the end with the keyboard (a few hours on, so there is Energy to spare).
+  // 2. Match played to the end with the keyboard (a few hours on, so there is Energy to spare). Match is fully
+  // determined by the cards, so the score is always above 0; Hop's depends on a random course and when the pet gives up.
   await page.clock.fastForward('03:00:00');
   await page.locator('.pet-chip', { hasText: name }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.getByRole('button', { name: 'Play Hop' }).click();
+  await page.getByRole('button', { name: 'Play Match' }).click();
   await expect(page.getByRole('button', { name: 'Start' })).toBeFocused();
-  const t = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(t + 1000);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('img', { name: 'Hop, score 0' })).toBeVisible();
-  await page.clock.runFor(100);
-  const over = page.getByRole('heading', { name: 'Hop over!' });
-  const view = page.locator('.game-view');
-  for (let i = 0; i < 5; i++) {
-    await expect(view.or(over)).toBeVisible();
-    if (await over.isVisible()) break;
-    await expect(view).toBeFocused();
-    await view.press('Space');
-    await page.clock.runFor(1500);
+  const cards = page.getByRole('button', { name: /^Card \d+, / });
+  await expect(cards).toHaveCount(12);
+  const label = async (i: number): Promise<string> => (await cards.nth(i).getAttribute('aria-label'))!;
+  const turn = async (i: number): Promise<string> => {
+    await cards.nth(i).focus();
+    await page.keyboard.press('Enter');
+    await expect(cards.nth(i)).not.toHaveAttribute('aria-label', /face down$/);
+    return (await label(i)).split(', ')[1]!;
+  };
+  // Pass one learns every face; pass two turns each face's two unmatched cards.
+  const faces: string[] = [];
+  for (let i = 0; i < 12; i += 2) {
+    let missed = true;
+    for (const k of [i, i + 1]) {
+      if ((await label(k)).endsWith(', matched')) {
+        faces[k] = (await label(k)).split(', ')[1]!;
+        missed = false;
+        continue;
+      }
+      faces[k] = await turn(k);
+    }
+    if ((await label(i)).endsWith(', matched')) missed = false;
+    if (missed) await page.clock.runFor(900);
   }
-  await page.clock.runFor('00:45');
-  await expect(over).toBeVisible();
+  const todo: number[] = [];
+  for (let k = 0; k < 12; k++) if (!(await label(k)).endsWith(', matched')) todo.push(k);
+  for (const face of new Set(todo.map((k) => faces[k]))) {
+    for (const k of todo.filter((j) => faces[j] === face)) {
+      await cards.nth(k).focus();
+      await page.keyboard.press('Enter');
+    }
+  }
+  await expect(page.getByRole('heading', { name: 'Match over!' })).toBeVisible();
 
   // 3. Done (ignored for its first 400 ms), back to the list: Hop's card shows the best score.
   await page.clock.runFor(500);
   await page.getByRole('button', { name: 'Done' }).click();
-  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Hop', exact: true }) });
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Match', exact: true }) });
   await expect(card.getByText(/^Best/)).toBeVisible();
 });
 

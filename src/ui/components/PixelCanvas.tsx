@@ -1,8 +1,15 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { recordCanvas } from '../../platform/diagnostics';
+import { ART_SCALE } from '../../render/sprites';
+
+/**
+ * Backing pixels per canvas pixel. Callers draw in canvas pixels (width × height) as before; the backing store is
+ * ART_SCALE times larger, so the 2× sprite art keeps its detail at any draw scale, even 1.
+ */
+export const CANVAS_DENSITY = ART_SCALE;
 
 interface Props {
-  /** Size in canvas pixels; CSS scales it up with crisp pixels. */
+  /** Size in canvas pixels (the backing store is CANVAS_DENSITY times larger); CSS scales it up with crisp pixels. */
   width: number;
   height: number;
   /** The canvas's accessible name. An empty label makes it decorative: hidden from assistive tech, with no role. */
@@ -38,6 +45,8 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
     canvas.addEventListener('contextrestored', restored);
     let frame = 0;
     const loop = (): void => {
+      ctx.setTransform(CANVAS_DENSITY, 0, 0, CANVAS_DENSITY, 0, 0);
+      ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, width, height);
       drawRef.current(ctx);
       frame = requestAnimationFrame(loop);
@@ -88,8 +97,8 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
   return (
     <canvas
       ref={ref}
-      width={width}
-      height={height}
+      width={width * CANVAS_DENSITY}
+      height={height * CANVAS_DENSITY}
       role={label ? 'img' : undefined}
       aria-label={label || undefined}
       aria-hidden={label ? undefined : 'true'}

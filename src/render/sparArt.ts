@@ -1,15 +1,17 @@
 import { PALETTE } from '../data';
+import { ART_SCALE } from './sprites';
+import { drawClouds, drawGround, drawHills, drawSky } from './scenery';
 
-// Spar art: move icons and bursts (spar.png, 8×8 cells), event props (arena.png, 16×16
+// Spar art: move icons and bursts (spar.png, 16×16 cells), event props (arena.png, 32×32
 // cells) and the arena backdrop, which is drawn in code from palette colours. Both
 // sheets are fixed-colour, like overlays.png, and are drawn without recolouring.
 
 export type SparIcon = 'pounce' | 'guard' | 'trick' | 'flinch' | 'hit' | 'crit' | 'ribbon' | 'shield';
 export type ArenaProp = 'thunder' | 'the-dark' | 'water' | 'loud-noises' | 'bugs' | 'ghosts';
 
-/** Cell order of spar.png (64×8). */
+/** Cell order of spar.png (128×16, each cell drawn 8 layout px square). */
 export const SPAR_ICONS: readonly SparIcon[] = ['pounce', 'guard', 'trick', 'flinch', 'hit', 'crit', 'ribbon', 'shield'];
-/** Cell order of arena.png (96×16). */
+/** Cell order of arena.png (192×32, each cell drawn 16 layout px square). */
 export const ARENA_PROPS: readonly ArenaProp[] = ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'];
 
 let icons: HTMLImageElement | null = null;
@@ -31,14 +33,13 @@ export async function preloadSparArt(): Promise<void> {
 /** Draws an icon with its top-left at (x, y), `scale` canvas pixels per art pixel. */
 export function drawSparIcon(ctx: CanvasRenderingContext2D, icon: SparIcon, x: number, y: number, scale: number): void {
   if (!icons) return;
-  ctx.drawImage(icons, SPAR_ICONS.indexOf(icon) * 8, 0, 8, 8, x, y, 8 * scale, 8 * scale);
+  const c = 8 * ART_SCALE;
+  ctx.drawImage(icons, SPAR_ICONS.indexOf(icon) * c, 0, c, c, x, y, 8 * scale, 8 * scale);
 }
 
-const SKY = PALETTE[10]!; // mint, as in the Coop scene
-const CLOUD = PALETTE[2]!;
-const GROUND = PALETTE[11]!;
-const GRASS = PALETTE[12]!;
 const MAT = PALETTE[3]!; // sand
+const MAT_EDGE = PALETTE[8]!; // butter: the mat's stitched border
+const ROPE_LIGHT = PALETTE[6]!; // pink: the rope's twist
 const POST = PALETTE[3]!;
 const OUTLINE = PALETTE[0]!;
 const ROPE = PALETTE[5]!; // rose
@@ -79,26 +80,11 @@ export function drawArena(
   const t = reducedMotion ? 0 : tMs;
   const block = (x: number, y: number, bw: number, bh: number): void => ctx.fillRect(x * p, y * p, bw * p, bh * p);
 
-  ctx.fillStyle = SKY;
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = CLOUD;
-  const drift = Math.floor(t / 1500);
-  for (const [cx, cy] of CLOUDS) {
-    const x = ((cx + drift) % (cols + 12)) - 10;
-    block(x, cy, 9, 2);
-    block(x + 2, cy - 1, 5, 1);
-  }
-
-  ctx.fillStyle = GROUND;
-  ctx.fillRect(0, gy * p, w, h - gy * p);
-  ctx.fillStyle = GRASS;
-  block(0, gy, cols + 1, 1);
-  for (const [fx, dy] of TUFTS) {
-    const x = Math.round(fx * (cols - 3));
-    block(x, gy + dy, 1, 1);
-    block(x + 2, gy + dy, 1, 1);
-    block(x + 1, gy + dy + 1, 1, 1);
-  }
+  drawSky(ctx, w, h, gy * p, p);
+  drawClouds(ctx, w, p, CLOUDS, t, reducedMotion);
+  drawHills(ctx, w, gy * p, p);
+  drawGround(ctx, w, h, gy * p, p, TUFTS);
+  const fine = (fx: number, fy: number, fw: number, fh: number): void => ctx.fillRect((fx * p) / 2, (fy * p) / 2, (fw * p) / 2, (fh * p) / 2);
 
   // The ring: two posts with a sand mat between them and two sagging ropes.
   const postW = 3;
@@ -108,13 +94,22 @@ export function drawArena(
   const top = gy + 2 - postH;
   ctx.fillStyle = MAT;
   block(left + 1, gy + 1, right - left + 1, rows - gy - 3);
-  ctx.fillStyle = ROPE;
+  // A stitched border half a block inside the mat's edge.
+  ctx.fillStyle = MAT_EDGE;
+  const mx = 2 * (left + 1), my = 2 * (gy + 1), mw = 2 * (right - left + 1), mh = 2 * (rows - gy - 3);
+  for (let x = mx + 1; x < mx + mw - 1; x += 2) { fine(x, my + 1, 1, 1); fine(x, my + mh - 2, 1, 1); }
+  for (let y = my + 3; y < my + mh - 2; y += 2) { fine(mx + 1, y, 1, 1); fine(mx + mw - 2, y, 1, 1); }
+  // Two sagging ropes, each a rose line with a pink twist every block.
   for (const ry of [top + 3, top + 8]) {
     const span = right - (left + postW);
     const third = Math.floor(span / 3);
-    block(left + postW, ry, third, 1);
-    block(left + postW + third, ry + 1, span - 2 * third, 1);
-    block(right - third, ry, third, 1);
+    const segs: [number, number, number][] = [[left + postW, ry, third], [left + postW + third, ry + 1, span - 2 * third], [right - third, ry, third]];
+    for (const [x, y, n] of segs) {
+      ctx.fillStyle = ROPE;
+      block(x, y, n, 1);
+      ctx.fillStyle = ROPE_LIGHT;
+      for (let i = 0; i < n; i++) fine(2 * (x + i), 2 * y, 1, 1);
+    }
   }
   for (const x of [left, right]) {
     ctx.fillStyle = OUTLINE;
@@ -122,6 +117,9 @@ export function drawArena(
     block(x - 1, top - 1, postW + 2, 3);
     ctx.fillStyle = POST;
     block(x + 1, top + 2, 1, postH - 3);
+    fine(2 * x + 1, 2 * (top + 2), 1, 2 * (postH - 3)); // a lit left edge
+    ctx.fillStyle = MAT_EDGE;
+    fine(2 * (x + 1), 2 * (top + 2), 1, 2 * (postH - 3)); // and a highlight down the post
     ctx.fillStyle = CAP;
     block(x, top, postW, 1);
   }
@@ -144,5 +142,6 @@ export function drawArena(
   if (place.move === 'shake') x += beat % 2;
   if (place.move === 'drift') y += [0, 1, 1, 0][Math.floor(t / 600) % 4]!;
   if (place.move === 'scuttle') x += [0, 1, 2, 3, 3, 2, 1, 0][Math.floor(t / 250) % 8]! - 1;
-  ctx.drawImage(props, ARENA_PROPS.indexOf(prop) * 16, 0, 16, 16, x * p, y * p, 16 * p, 16 * p);
+  const c = 16 * ART_SCALE;
+  ctx.drawImage(props, ARENA_PROPS.indexOf(prop) * c, 0, c, c, x * p, y * p, 16 * p, 16 * p);
 }

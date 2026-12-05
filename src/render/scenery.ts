@@ -1,0 +1,150 @@
+import { PALETTE } from '../data';
+
+// Outdoor scenery shared by the Coop backdrop and the spar arena: sky with a horizon haze, sun, drifting clouds, far
+// hills, and the meadow ground with grass, tufts and flowers. Shapes are laid out in `p`-pixel blocks (the size of a
+// sprite pixel at scale p, as before v0.5.0); detail is drawn in half blocks, matching the 2× sprite art (ART_SCALE).
+
+const SKY = PALETTE[10]!; // mint
+const HAZE = PALETTE[15]!; // frost
+const CLOUD = PALETTE[2]!; // cream
+const CLOUD_SHADE = PALETTE[15]!; // frost
+const SUN = PALETTE[7]!; // gold
+const SUN_LIGHT = PALETTE[8]!; // butter
+const HILLS = PALETTE[12]!; // sprout
+const GROUND = PALETTE[11]!; // leaf
+const GRASS = PALETTE[12]!; // sprout
+const PETAL = PALETTE[6]!; // pink
+const PETAL_ALT = PALETTE[2]!; // cream
+const HEART = PALETTE[8]!; // butter
+
+/** A painter in half-block units: fills `fw`×`fh` half blocks at half block (fx, fy). */
+type Fine = (fx: number, fy: number, fw: number, fh: number) => void;
+
+function finePainter(ctx: CanvasRenderingContext2D, p: number): Fine {
+  const f = p / 2;
+  return (fx, fy, fw, fh) => ctx.fillRect(fx * f, fy * f, fw * f, fh * f);
+}
+
+/** Fills every half-block cell of a w×h half-block box at (fx, fy) for which `inside(cx, cy)` holds (cell centres). */
+function fillShape(fine: Fine, fx: number, fy: number, w: number, h: number, inside: (cx: number, cy: number) => boolean): void {
+  for (let y = 0; y < h; y++) {
+    let run = -1;
+    for (let x = 0; x <= w; x++) {
+      const on = x < w && inside(x + 0.5, y + 0.5);
+      if (on && run < 0) run = x;
+      if (!on && run >= 0) { fine(fx + run, fy + y, x - run, 1); run = -1; }
+    }
+  }
+}
+
+/** Sky with a frost haze low over the hills, fading out upwards in a dither over three half-block rows. */
+export function drawSky(ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number): void {
+  const fine = finePainter(ctx, p);
+  const cols = Math.ceil((2 * w) / p);
+  ctx.fillStyle = SKY;
+  ctx.fillRect(0, 0, w, h);
+  const hazeTop = Math.round((2 * groundY) / p) - 8; // four blocks of haze, mostly behind the hills
+  ctx.fillStyle = HAZE;
+  fine(0, hazeTop, cols, 8);
+  for (let x = 0; x < cols; x++) {
+    if (x % 2 === (Math.floor(x / 2) % 2)) fine(x, hazeTop - 1, 1, 1);
+    if (x % 3 === 0) fine(x, hazeTop - 2, 1, 1);
+    if (x % 6 === 2) fine(x, hazeTop - 3, 1, 1);
+  }
+}
+
+/** A round sun, about six blocks across, with a butter glint at its upper left. Its box's top-left is block (bx, by). */
+export function drawSun(ctx: CanvasRenderingContext2D, bx: number, by: number, p: number): void {
+  const fine = finePainter(ctx, p);
+  const r = 6; // half blocks
+  ctx.fillStyle = SUN;
+  fillShape(fine, 2 * bx, 2 * by, 2 * r, 2 * r, (x, y) => (x - r) ** 2 + (y - r) ** 2 <= r * r);
+  ctx.fillStyle = SUN_LIGHT;
+  fillShape(fine, 2 * bx, 2 * by, 2 * r, 2 * r, (x, y) => (x - r + 2.5) ** 2 + (y - r + 2.5) ** 2 <= 2.1);
+}
+
+/** Cloud bumps as [centre x, centre y, radius] in half blocks, inside an 18×6 half-block box. */
+const BUMPS: readonly (readonly [number, number, number])[] = [[4, 4, 2.6], [8.5, 3, 3.2], [13, 3.8, 2.4]];
+
+/** One puffy cloud, about nine blocks wide and three tall, with a shaded underside. Its box's top-left is block (bx, by). */
+function drawCloud(fine: Fine, ctx: CanvasRenderingContext2D, bx: number, by: number): void {
+  const inside = (x: number, y: number): boolean => (y >= 3.5 && y <= 6 && x >= 2 && x <= 16) || BUMPS.some(([cx, cy, r]) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r);
+  ctx.fillStyle = CLOUD;
+  fillShape(fine, 2 * bx, 2 * by, 18, 6, inside);
+  ctx.fillStyle = CLOUD_SHADE;
+  fillShape(fine, 2 * bx, 2 * by, 18, 6, (x, y) => y > 5 && inside(x, y));
+}
+
+/**
+ * Clouds at `clouds` ([x, y] blocks, the old block cloud's top-left, so placements carry over), drifting right one
+ * block every 1.5 s and wrapping. With reducedMotion they stay put.
+ */
+export function drawClouds(ctx: CanvasRenderingContext2D, w: number, p: number, clouds: readonly (readonly [number, number])[], tMs: number, reducedMotion: boolean): void {
+  const fine = finePainter(ctx, p);
+  const cols = Math.ceil(w / p);
+  const drift = reducedMotion ? 0 : Math.floor(tMs / 1500);
+  for (const [cx, cy] of clouds) drawCloud(fine, ctx, ((cx + drift) % (cols + 12)) - 10, cy - 1);
+}
+
+/** Far hills: a rolling ridge of sprout behind the ground line, up to about five blocks tall. */
+export function drawHills(ctx: CanvasRenderingContext2D, w: number, groundY: number, p: number): void {
+  const fine = finePainter(ctx, p);
+  const cols = Math.ceil((2 * w) / p);
+  const gy = Math.round((2 * groundY) / p);
+  ctx.fillStyle = HILLS;
+  for (let x = 0; x < cols; x++) {
+    const t = x / cols;
+    const hgt = Math.round(5.5 + 3 * Math.sin(t * Math.PI * 2.2 + 0.6) + 1.4 * Math.sin(t * Math.PI * 5.3 + 1.7));
+    fine(x, gy - hgt, 1, hgt);
+  }
+}
+
+/** Grass tufts as [x fraction of the width, rows below the ground line] (the old tuft spots). */
+export type Tufts = readonly (readonly [number, number])[];
+
+/**
+ * The meadow: leaf ground whose grass blades poke up into the hills in half blocks, sprout tufts of five blades at
+ * `tufts`, and a few small flowers. Everything below `groundY` is ground.
+ */
+export function drawGround(ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, tufts: Tufts): void {
+  const fine = finePainter(ctx, p);
+  const cols = Math.ceil(w / p);
+  const fcols = 2 * cols;
+  const gy = Math.round(groundY / p);
+  ctx.fillStyle = GROUND;
+  ctx.fillRect(0, groundY, w, h - groundY);
+  // Blades along the edge, in the ground's colour against the hills: one half block up at irregular spacing, a
+  // taller one now and then.
+  for (let x = 0; x < fcols; x++) {
+    const k = (x * 7 + 3) % 11;
+    if (k < 4) fine(x, 2 * gy - 1, 1, 1);
+    if (k === 0) fine(x, 2 * gy - 2, 1, 1);
+  }
+  // Tufts: five blades rising to the middle, in half blocks; sprout on the ground, leaf where they stand on the
+  // horizon against the hills.
+  for (const [fx, dy] of tufts) {
+    ctx.fillStyle = dy < 0 ? GROUND : GRASS;
+    const x = 2 * Math.round(fx * (cols - 3));
+    const y = 2 * (gy + dy);
+    fine(x, y, 1, 2);
+    fine(x + 1, y - 1, 1, 3);
+    fine(x + 2, y - 2, 1, 4);
+    fine(x + 3, y, 1, 2);
+    fine(x + 4, y - 1, 1, 3);
+  }
+  // Flowers: a plus of four petals round a butter heart, between the tufts.
+  const rows = Math.max(1, Math.floor((h - groundY) / p) - 2);
+  for (let i = 0; i < tufts.length - 1; i++) {
+    const [a, da] = tufts[i]!;
+    const [b] = tufts[i + 1]!;
+    const x = 2 * Math.round(((a + b) / 2) * (cols - 3)) + 1;
+    const y = 2 * (gy + 1 + ((Math.abs(da) + i * 2) % rows));
+    ctx.fillStyle = i % 2 === 0 ? PETAL : PETAL_ALT;
+    fine(x, y - 1, 1, 1);
+    fine(x - 1, y, 1, 1);
+    fine(x + 1, y, 1, 1);
+    fine(x, y + 1, 1, 1);
+    ctx.fillStyle = HEART;
+    fine(x, y, 1, 1);
+  }
+}

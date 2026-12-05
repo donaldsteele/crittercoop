@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { HABITS, SPECIES } from '../../data';
 import type { SpeciesDef } from '../../data';
 import type { Egg, PetEntry, Size, Stage } from '../../core/types';
-import { ADULT_FRAME_ORDER, ADULT_SIZE, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
+import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, ADULT_SIZE, BABY_ART_SIZE, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
 import type { IndexedSprite } from '../../render/sprites';
 import { paintFrame } from '../../render/recolor';
 import { ADULT_ART, ART_PENDING, drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
@@ -141,7 +141,8 @@ function AdultPair({ species, form, baby, adult }: { species: SpeciesDef; form: 
       const frame = n > 0 ? 0 : row;
       const adultPattern = n > 0 ? { ...pattern, pixels: maskPixels(adult, ADULT_FRAME_ORDER.indexOf(key)) } : none;
       const y = row * ADULT_CELL + 2;
-      ctx.drawImage(paintFrame(baby, frame, form, pattern), 0, y + ADULT_W - 16 * SCALE, 16 * SCALE, 16 * SCALE);
+      const babyPattern = n > 0 ? { ...pattern, pixels: maskPixels(baby, ADULT_FRAME_ORDER.indexOf(key)) } : none;
+      ctx.drawImage(paintFrame(baby, frame, form, babyPattern), 0, y + ADULT_W - 16 * SCALE, 16 * SCALE, 16 * SCALE);
       ctx.drawImage(paintFrame(adult, frame, form, adultPattern), BABY_CELL, y, ADULT_W, ADULT_W);
     });
   }, [species, form, baby, adult]);
@@ -316,12 +317,12 @@ export function SpriteGallery() {
       preloadSparArt(),
       preloadExpeditionArt(),
       preloadGameArt(),
-      Promise.allSettled(SPECIES.filter((s) => !ART_PENDING.has(s.key)).map(async (s) => [s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, 16, 16)] as const)),
+      Promise.allSettled(SPECIES.filter((s) => !ART_PENDING.has(s.key)).map(async (s) => [s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, BABY_ART_SIZE, BABY_ART_SIZE)] as const)),
     ])
       .then(([, , , , loaded]) => setSheets(new Map(loaded.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])))))
       .catch((e: unknown) => setError(String(e)));
     // Only species with adult art have a sheet to fetch; the rest are left out of the Adults section.
-    Promise.all(ADULT_ART.map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_SIZE, ADULT_SIZE)
+    Promise.all(ADULT_ART.map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_ART_SIZE, ADULT_ART_SIZE)
       .then((a) => [key, a] as const, () => null)))
       .then((loaded) => setAdults(new Map(loaded.filter((l) => l !== null))));
   }, []);

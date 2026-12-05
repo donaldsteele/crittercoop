@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { PALETTE, SNACK_FACES, SPECIES } from '../data';
-import { ADULT_FRAME_ORDER, ADULT_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, indexFromRgba } from './sprites';
+import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, BABY_ART_SIZE, EGG_ART_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, SHEET_FRAME_ORDER, indexFromRgba } from './sprites';
 import { GAME_SPRITES, faceSprite } from './gameArt';
 import { ADULT_ART, ART_PENDING, EGG_ART } from './petRenderer';
 
@@ -16,8 +16,8 @@ function readPng(path: string): PNG {
   return PNG.sync.read(readFileSync(new URL(path, root)));
 }
 
-/** Role indices of frame `f` (size × size, 16 by default) cut out of a horizontal sheet. */
-function frameIndices(png: PNG, f: number, size = 16): Uint8Array {
+/** Role indices of frame `f` (size × size, a baby frame by default) cut out of a horizontal sheet. */
+function frameIndices(png: PNG, f: number, size = BABY_ART_SIZE): Uint8Array {
   const rgba = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y++) {
     const start = (y * png.width + f * size) * 4;
@@ -27,16 +27,22 @@ function frameIndices(png: PNG, f: number, size = 16): Uint8Array {
 }
 
 describe('pet sprite sheets', () => {
-  it('every species has a 96×16 sheet', () => {
+  it('every species has a 288×32 sheet: six 32×32 pet frames, then three pattern masks', () => {
     for (const s of WITH_ART) {
       const png = readPng(`sprites/${s.key}.png`);
-      expect([s.key, png.width, png.height]).toEqual([s.key, 16 * FRAME_ORDER.length, 16]);
+      expect([s.key, png.width, png.height]).toEqual([s.key, BABY_ART_SIZE * SHEET_FRAME_ORDER.length, BABY_ART_SIZE]);
     }
   });
 
-  it('the egg sheet is 48×16', () => {
+  it('the pipeline writes the baby frames in SHEET_FRAME_ORDER', async () => {
+    const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
+    const { BABY_FRAMES } = (await import(/* @vite-ignore */ script)) as { BABY_FRAMES: string[] };
+    expect(BABY_FRAMES).toEqual([...SHEET_FRAME_ORDER]);
+  });
+
+  it('the egg sheet is 96×32', () => {
     const png = readPng('sprites/egg.png');
-    expect([png.width, png.height]).toEqual([48, 16]);
+    expect([png.width, png.height]).toEqual([EGG_ART_SIZE * EGG_FRAME_ORDER.length, EGG_ART_SIZE]);
   });
 
   // Spec 5.9 (PF13): every hybrid has its own egg, drawn by hand in role key colours like the shared egg.
@@ -54,15 +60,15 @@ describe('pet sprite sheets', () => {
     expect(EGG_ART).toEqual(SPECIES.filter((s) => s.kind === 'hybrid').map((s) => s.key));
   });
 
-  it.each(EGG_ART)('each hybrid egg sheet is 48×16, outlined in every frame, and not the shared egg: %s', (key) => {
+  it.each(EGG_ART)('each hybrid egg sheet is 96×32, outlined in every frame, and not the shared egg: %s', (key) => {
     const png = readPng(`sprites/${key}-egg.png`);
-    expect([png.width, png.height]).toEqual([16 * EGG_FRAME_ORDER.length, 16]);
+    expect([png.width, png.height]).toEqual([EGG_ART_SIZE * EGG_FRAME_ORDER.length, EGG_ART_SIZE]);
     expect(() => indexFromRgba(new Uint8ClampedArray(png.data), png.width, png.height)).not.toThrow();
     const shared = readPng('sprites/egg.png');
     EGG_FRAME_ORDER.forEach((f, i) => {
-      const px = frameIndices(png, i);
+      const px = frameIndices(png, i, EGG_ART_SIZE);
       expect(px.includes(1), `${key} ${f} has an outline`).toBe(true);
-      expect(Array.from(px), `${key} ${f}`).not.toEqual(Array.from(frameIndices(shared, i)));
+      expect(Array.from(px), `${key} ${f}`).not.toEqual(Array.from(frameIndices(shared, i, EGG_ART_SIZE)));
     });
   });
 
@@ -73,16 +79,37 @@ describe('pet sprite sheets', () => {
     }
   });
 
-  it('pattern pixels land on non-transparent idle0 pixels', () => {
-    for (const s of WITH_ART) {
-      const idle0 = frameIndices(readPng(`sprites/${s.key}.png`), FRAME_ORDER.indexOf('idle0'));
-      for (const p of s.patterns) {
-        if (p.key !== 'none') expect(p.pixels.length, `${s.key}/${p.key}`).toBeGreaterThan(0);
-        for (const [x, y] of p.pixels) {
-          expect(idle0[y * 16 + x], `${s.key}/${p.key} at (${x}, ${y})`).not.toBe(0);
-        }
-      }
+  // Since v0.5.0 a baby's pattern is drawn from its sheet's mask frame, as an adult's is (the species' own
+  // pattern pixels are on the retired 16×16 art).
+  it.each(WITH_ART.map((s) => s.key))('each baby mask is non-empty, holds only the pattern role, and sits on idle0 off the outline: %s', (key) => {
+    const species = SPECIES.find((s) => s.key === key)!;
+    const png = readPng(`sprites/${key}.png`);
+    const idle0 = frameIndices(png, 0);
+    for (const n of [1, 2, 3]) {
+      expect(species.patterns.some((p) => p.id === n), `${key} has pattern ${n}`).toBe(true);
+      const mask = frameIndices(png, SHEET_FRAME_ORDER.indexOf(`pattern${n}` as never));
+      expect(mask.some((v) => v !== 0), `${key} pattern${n} is empty`).toBe(true);
+      mask.forEach((v, i) => {
+        if (v === 0) return;
+        const at = `${key} pattern${n} at (${i % BABY_ART_SIZE}, ${Math.floor(i / BABY_ART_SIZE)})`;
+        expect(v, at).toBe(7);
+        expect(idle0[i], at).not.toBe(0);
+        expect(idle0[i], at).not.toBe(1);
+      });
     }
+  });
+
+  it.each(WITH_ART.map((s) => s.key).filter((key) => SPECIES.find((s) => s.key === key)!.patterns.some((p) => p.key === 'socks')))('a baby socks mask covers no outline pixel in any frame: %s', (key) => {
+    const species = SPECIES.find((s) => s.key === key)!;
+    const png = readPng(`sprites/${key}.png`);
+    const socks = species.patterns.find((p) => p.key === 'socks')!;
+    const mask = frameIndices(png, SHEET_FRAME_ORDER.indexOf(`pattern${socks.id}` as never));
+    FRAME_ORDER.forEach((f, fi) => {
+      const pixels = frameIndices(png, fi);
+      mask.forEach((v, i) => {
+        if (v !== 0) expect(pixels[i], `${key} socks on ${f} at (${i % BABY_ART_SIZE}, ${Math.floor(i / BABY_ART_SIZE)})`).not.toBe(1);
+      });
+    });
   });
 });
 
@@ -109,17 +136,17 @@ function opaqueInCell(png: PNG, c: number, size: number): number {
 }
 
 describe('overlays and icons', () => {
-  it('the overlay sheet is 32×8 and drawn in palette colours', () => {
+  it('the overlay sheet is 64×16 and drawn in palette colours', () => {
     const png = readPng('sprites/overlays.png');
-    expect([png.width, png.height]).toEqual([32, 8]);
+    expect([png.width, png.height]).toEqual([64, 16]);
     expectPaletteOnly(png, 'overlays');
   });
 
   it.each([
-    ['sprites/spar.png', 8, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
-    ['sprites/arena.png', 16, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
-    ['sprites/expedition.png', 16, 6], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost
-    ['sprites/games.png', 16, GAME_SPRITES.length], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor, mole, bee, hole
+    ['sprites/spar.png', 16, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
+    ['sprites/arena.png', 32, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
+    ['sprites/expedition.png', 32, 6], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost
+    ['sprites/games.png', 32, GAME_SPRITES.length], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor, mole, bee, hole
   ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
     const png = readPng(path);
     expect([png.width, png.height]).toEqual([size * cells, size]);
@@ -142,7 +169,7 @@ describe('overlays and icons', () => {
 describe('game sprites', () => {
   const cellPixels = (png: PNG, c: number): string => {
     const rows: string[] = [];
-    for (let y = 0; y < 16; y++) rows.push(png.data.subarray((y * png.width + c * 16) * 4, (y * png.width + c * 16 + 16) * 4).join(','));
+    for (let y = 0; y < 32; y++) rows.push(png.data.subarray((y * png.width + c * 32) * 4, (y * png.width + c * 32 + 32) * 4).join(','));
     return rows.join(';');
   };
 
@@ -170,7 +197,7 @@ const OUTLINE = 1, EYE = 5, SHINE = 6, PATTERN = 7;
 
 describe('adult sprite sheets', () => {
   const adult = (key: string) => readPng(`sprites/${key}-adult.png`);
-  const frame = (key: string, f: string) => frameIndices(adult(key), ADULT_FRAME_ORDER.indexOf(f as never), ADULT_SIZE);
+  const frame = (key: string, f: string) => frameIndices(adult(key), ADULT_FRAME_ORDER.indexOf(f as never), ADULT_ART_SIZE);
 
   it('the pipeline writes the frames in ADULT_FRAME_ORDER', async () => {
     const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
@@ -182,18 +209,18 @@ describe('adult sprite sheets', () => {
     expect([...ADULT_ART].sort()).toEqual([...ADULT_DONE].sort());
   });
 
-  it.each(ADULT_DONE)('each finished adult sheet is 216×24 and uses only role key colours: %s', (key) => {
+  it.each(ADULT_DONE)('each finished adult sheet is 432×48 and uses only role key colours: %s', (key) => {
     const png = adult(key);
-    expect([png.width, png.height]).toEqual([ADULT_SIZE * ADULT_FRAME_ORDER.length, ADULT_SIZE]);
+    expect([png.width, png.height]).toEqual([ADULT_ART_SIZE * ADULT_FRAME_ORDER.length, ADULT_ART_SIZE]);
     expect(() => indexFromRgba(new Uint8ClampedArray(png.data), png.width, png.height)).not.toThrow();
   });
 
   it.each(ADULT_DONE)("adult frames are non-empty and idle0 differs from the baby's idle0 scaled: %s", (key) => {
     for (const f of FRAME_ORDER) expect(frame(key, f).some((v) => v !== 0), `${key} ${f}`).toBe(true);
     const baby = frameIndices(readPng(`sprites/${key}.png`), 0);
-    const scaled = new Uint8Array(ADULT_SIZE * ADULT_SIZE);
-    for (let y = 0; y < ADULT_SIZE; y++) {
-      for (let x = 0; x < ADULT_SIZE; x++) scaled[y * ADULT_SIZE + x] = baby[Math.floor(y / 1.5) * 16 + Math.floor(x / 1.5)]!;
+    const scaled = new Uint8Array(ADULT_ART_SIZE * ADULT_ART_SIZE);
+    for (let y = 0; y < ADULT_ART_SIZE; y++) {
+      for (let x = 0; x < ADULT_ART_SIZE; x++) scaled[y * ADULT_ART_SIZE + x] = baby[Math.floor(y / 1.5) * BABY_ART_SIZE + Math.floor(x / 1.5)]!;
     }
     expect(Array.from(frame(key, 'idle0'))).not.toEqual(Array.from(scaled));
   });
@@ -206,7 +233,7 @@ describe('adult sprite sheets', () => {
       const mask = frame(key, `pattern${n}`);
       expect(mask.some((v) => v !== 0), `${key} pattern${n} is empty`).toBe(true);
       mask.forEach((v, i) => {
-        if (v !== 0) expect(idle0[i], `${key} pattern${n} at (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).not.toBe(0);
+        if (v !== 0) expect(idle0[i], `${key} pattern${n} at (${i % ADULT_ART_SIZE}, ${Math.floor(i / ADULT_ART_SIZE)})`).not.toBe(0);
       });
     }
   });
@@ -215,7 +242,7 @@ describe('adult sprite sheets', () => {
     const idle0 = frame(key, 'idle0');
     for (const n of [1, 2, 3]) {
       frame(key, `pattern${n}`).forEach((v, i) => {
-        if (v !== 0) expect(idle0[i], `${key} pattern${n} at (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).not.toBe(OUTLINE);
+        if (v !== 0) expect(idle0[i], `${key} pattern${n} at (${i % ADULT_ART_SIZE}, ${Math.floor(i / ADULT_ART_SIZE)})`).not.toBe(OUTLINE);
       });
     }
   });
@@ -227,7 +254,7 @@ describe('adult sprite sheets', () => {
     for (const f of FRAME_ORDER) {
       const pixels = frame(key, f);
       mask.forEach((v, i) => {
-        if (v !== 0) expect(pixels[i], `${key} socks on ${f} at (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).not.toBe(OUTLINE);
+        if (v !== 0) expect(pixels[i], `${key} socks on ${f} at (${i % ADULT_ART_SIZE}, ${Math.floor(i / ADULT_ART_SIZE)})`).not.toBe(OUTLINE);
       });
     }
   });
@@ -246,7 +273,7 @@ describe('adult sprite sheets', () => {
       if (v === shut[i]) return;
       changed++;
       const eyes = [EYE, SHINE];
-      expect(eyes.includes(v) || eyes.includes(shut[i]!), `${key} (${i % ADULT_SIZE}, ${Math.floor(i / ADULT_SIZE)})`).toBe(true);
+      expect(eyes.includes(v) || eyes.includes(shut[i]!), `${key} (${i % ADULT_ART_SIZE}, ${Math.floor(i / ADULT_ART_SIZE)})`).toBe(true);
     });
     expect(changed, key).toBeGreaterThan(0);
   });

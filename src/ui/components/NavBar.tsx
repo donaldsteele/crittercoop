@@ -1,7 +1,7 @@
 import { showTab, type Route } from '../router';
 
 const LINKS: { label: string; hash: string; route: Route['name'][] }[] = [
-  { label: 'Coop', hash: '#/', route: ['home', 'pet', 'share', 'spar', 'sparCode', 'quest', 'note', 'play', 'combine', 'journal'] },
+  { label: 'Coop', hash: '#/', route: ['home', 'pet', 'share', 'spar', 'sparCode', 'quest', 'note', 'play', 'combine', 'journal', 'kitchen', 'kitchenGame', 'cook'] },
   { label: 'Meadow', hash: '#/meadow', route: ['meadow'] },
   { label: 'Adopt', hash: '#/adopt', route: ['adopt', 'adoptCode'] },
   { label: 'Settings', hash: '#/settings', route: ['settings'] },

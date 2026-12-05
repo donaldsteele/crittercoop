@@ -48,7 +48,10 @@ export function readableByV010(coop: CoopState): boolean {
         e.parents.every((p) => genesOk(p.genes) && knownSpecies(p.ref.speciesId))) &&
       Object.values(coop.registry).every((r) => knownSpecies(r.speciesId)) &&
       (coop.rivals ?? []).every((r) => knownSpecies(r.speciesId) && rivalCodeOk(r.code)) &&
-      Object.keys(coop.inventory).every((k) => inList(V010.foods, Number(k)))
+      Object.keys(coop.inventory).every((k) => inList(V010.foods, Number(k))) &&
+      // v0.1.0 knows no treats, so a coop holding one or a pet that has eaten one needs a v0.6.0 reader.
+      Object.values(coop.treats ?? {}).every((n) => !(n > 0)) &&
+      Object.values(coop.pets).every(({ life }) => life.treats === undefined)
     );
   } catch {
     // Reached only by malformed input (a hand-built coop, or a stored save migrate refused); tests pin true for the

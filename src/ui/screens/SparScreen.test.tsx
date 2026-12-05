@@ -142,7 +142,7 @@ describe('Spar button on the pet screen', () => {
     const { id, pet } = await bootWithCoop(30);
     navigate(`#/pet/${id}`);
     render(<App />);
-    expect(screen.getByText(`${pet.name} is too tired to spar`)).toBeTruthy();
+    expect(screen.getByText(`${pet.name} is too tired. Cook a treat in the Kitchen?`)).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Spar' }).disabled).toBe(true);
   });
 
@@ -693,7 +693,7 @@ describe('League and Sparring partner', () => {
     render(<App />);
     for (const name of [/^League/, /^Sparring partner/]) {
       fireEvent.click(screen.getByRole('button', { name }));
-      expect(screen.getByText(`${pet.name} is too tired to spar`)).toBeTruthy();
+      expect(screen.getByText(`${pet.name} is too tired. Cook a treat in the Kitchen?`)).toBeTruthy();
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start spar' }).disabled).toBe(true);
     }
   });

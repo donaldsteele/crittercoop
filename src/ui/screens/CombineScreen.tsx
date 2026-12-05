@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canCombine, combinePets, cooldownLeftMs, foundRecipeIds } from '../../core/combine';
 import type { CombineResult } from '../../core/combine';
@@ -186,6 +187,7 @@ function Blocked({ reason, id, name, focus }: { reason: string; id: PetId; name:
       <p class="hint combine-blocked" ref={why} tabIndex={-1}>
         {reason}
       </p>
+      <KitchenLink text={reason} />
       <a class="pixel-btn notch plain" href={`#/pet/${id}`}>
         Back to {name}
       </a>

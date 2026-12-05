@@ -2,6 +2,7 @@ import type { Move } from '../core/sharecode';
 import type { EffMove, SparBeat } from '../core/spar';
 import type { FriendCodeError, SparRefusal } from '../core/sparOps';
 import { SPAR_EVENTS } from '../data';
+import { tiredHint } from './kitchenText';
 
 // Copy for spar playback. The sim logs stable keys (src/core/spar.ts); this maps them to words.
 
@@ -109,7 +110,7 @@ export function bubbleLines(beat: SparBeat): { side: 'a' | 'b'; line: string }[]
 /** Why a pet can't spar right now. */
 export function refusalText(name: string, reason: SparRefusal | string): string {
   if (reason === 'asleep') return `${name} is asleep`;
-  if (reason === 'tired') return `${name} is too tired to spar`;
+  if (reason === 'tired') return tiredHint(name);
   if (reason === 'in-meadow') return `${name} is resting in the Meadow`;
   if (reason === 'away') return `${name} is away exploring`;
   if (reason === 'ran-away') return `${name} ran away`;

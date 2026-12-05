@@ -48,6 +48,7 @@ export default defineConfig({
         test: {
           name: 'dom',
           environment: 'jsdom',
+          setupFiles: ['fake-indexeddb/auto', 'src/test/drainEffects.ts'],
           include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
           exclude: ['src/core/**', 'src/data/**'],
         },

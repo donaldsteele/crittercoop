@@ -146,7 +146,7 @@ describe('overlays and icons', () => {
     ['sprites/spar.png', 16, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
     ['sprites/arena.png', 32, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
     ['sprites/expedition.png', 32, 6], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost
-    ['sprites/games.png', 32, GAME_SPRITES.length], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor, mole, bee, hole
+    ['sprites/games.png', 32, GAME_SPRITES.length], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor, mole, bee, hole, bush, berryGreen, bobber, tuft, mushroom, thorn, stirPot, stirArrow
   ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
     const png = readPng(path);
     expect([png.width, png.height]).toEqual([size * cells, size]);

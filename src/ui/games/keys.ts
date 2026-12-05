@@ -64,3 +64,18 @@ const HOLE_KEYS: Readonly<Record<string, number>> = {
 
 /** Burrow Bop's hole (0..5) for Q W E (top row), A S D (bottom row) or 1 to 6, else null. */
 export const holeOfKey = (key: string): number | null => HOLE_KEYS[key] ?? null;
+
+const TUFT_KEYS: Readonly<Record<string, number>> = {
+  q: 0, Q: 0, w: 1, W: 1, e: 2, E: 2, a: 3, A: 3, s: 4, S: 4, d: 5, D: 5, z: 6, Z: 6, x: 7, X: 7, c: 8, C: 8,
+  '1': 0, '2': 1, '3': 2, '4': 3, '5': 4, '6': 5, '7': 6, '8': 7, '9': 8,
+};
+
+/** Forage's tuft (0..8) for Q W E / A S D / Z X C (the grid's three rows) or 1 to 9, else null. */
+export const tuftOfKey = (key: string): number | null => TUFT_KEYS[key] ?? null;
+
+const ARROW_KEYS: Readonly<Record<string, 0 | 1 | 2 | 3>> = {
+  ArrowLeft: 0, a: 0, A: 0, ArrowUp: 1, w: 1, W: 1, ArrowRight: 2, d: 2, D: 2, ArrowDown: 3, s: 3, S: 3,
+};
+
+/** Stir's arrow (0 left, 1 up, 2 right, 3 down) for ← ↑ → ↓ or W A S D, else null. */
+export const arrowOfKey = (key: string): 0 | 1 | 2 | 3 | null => ARROW_KEYS[key] ?? null;

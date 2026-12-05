@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { KitchenLink } from '../components/KitchenLink';
 import type { JSX } from 'preact';
 import { sfx } from '../../audio/sfx';
 import { carePet } from '../../core/coop';
@@ -110,6 +111,7 @@ function Picker({ c, entry, played, onPick }: { c: CoopState; entry: PetEntry; p
           {refusal}
         </p>
       )}
+      <KitchenLink text={refusal} />
       <p class="training-left">Training left today: {trainingLeft(entry, t)}</p>
       <PixelButton variant="plain" disabled={!ballOk} onClick={() => void toss()}>
         Toss the ball

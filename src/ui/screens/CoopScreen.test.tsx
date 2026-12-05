@@ -28,6 +28,14 @@ afterEach(() => {
 });
 
 describe('CoopScreen', () => {
+  it('has a Kitchen button next to Journal', async () => {
+    await boot(testEnv(T0, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    render(<App />);
+    expect(screen.getByRole('link', { name: 'Kitchen' }).getAttribute('href')).toBe('#/kitchen');
+  });
+
   it('shows a hatching egg, then a toast and the pet, which opens its page', async () => {
     const env = testEnv(T0, 3);
     await boot(env);
@@ -174,6 +182,7 @@ describe('CoopScreen', () => {
     expect(eventSound([drifted, { type: 'returned', petId: p, reportId: 'r', kind: 'search' }])).toBe('return');
     expect(eventSound([drifted])).toBe('tap');
     expect(eventSound([{ type: 'treat', foodId: 1 }])).toBe('feed');
+    expect(eventText({ type: 'treat', foodId: 1 }, {} as never)).toBe('A snack arrived: Glowberry!');
   });
 
   it('a drift event shows the aloof line', async () => {

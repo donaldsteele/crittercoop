@@ -6,6 +6,7 @@ import { canPlay, finishGame } from '../../core/playOps';
 import type { CoopState, PetEntry } from '../../core/types';
 import { GAME_INFO, GAME_TUNING } from '../../data';
 import type { GameKey } from '../../data';
+import { KitchenLink } from '../components/KitchenLink';
 import { PixelButton } from '../components/PixelButton';
 import { prefersReducedMotion } from '../components/PixelCanvas';
 import { finishErrorText, gameName, gaveUpText, outcomeLines, playRefusalText } from '../playText';
@@ -175,6 +176,7 @@ export function GameShell(p: { c: CoopState; entry: PetEntry; game: GameKey; vie
           <p>{GAME_INFO[game].blurb}</p>
           <p class="hint">{CONTROL_HINTS[game]}</p>
           {phase.refusal && <p role="alert">{phase.refusal}</p>}
+          <KitchenLink text={phase.refusal} />
           <div class="actions two">
             <PixelButton variant="plain" onClick={p.onExit}>
               Back

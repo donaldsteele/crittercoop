@@ -1,13 +1,14 @@
 import type { ExploreRefusal } from '../core/expeditionOps';
 import type { Loot } from '../core/types';
 import { FOODS, TRINKETS, getPlace } from '../data';
+import { tiredHint } from './kitchenText';
 
 // Copy for expeditions: refusals, trip lengths and loot.
 
 /** Why a pet can't set off on a trip. Op errors outside ExploreRefusal (such as 'unknown-content') get a gentle line. */
 export function exploreRefusalText(name: string, reason: ExploreRefusal | string): string {
   if (reason === 'asleep') return `${name} is asleep`;
-  if (reason === 'tired') return `${name} is too tired for a trip`;
+  if (reason === 'tired') return tiredHint(name);
   if (reason === 'in-meadow') return `${name} is resting in the Meadow`;
   if (reason === 'away') return `${name} is away exploring`;
   if (reason === 'ran-away') return `${name} ran away`;

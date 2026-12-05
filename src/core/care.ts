@@ -3,7 +3,8 @@ import { notePamper } from './drift';
 import { advance } from './needs';
 import type { Needs, PetEntry } from './types';
 
-export type Reaction = 'yum' | 'love' | 'yuck' | 'full' | 'happy' | 'sleepy' | 'awake' | 'too-tired';
+export type Reaction =
+  | 'yum' | 'love' | 'yuck' | 'full' | 'happy' | 'sleepy' | 'awake' | 'too-tired' | 'perky' | 'not-tired';
 export interface CareResult { entry: PetEntry; reaction: Reaction; changed: boolean }
 
 const clamp = (n: number): number => Math.min(100, Math.max(0, n));
@@ -15,7 +16,7 @@ const unchanged = (entry: PetEntry, reaction: Reaction): CareResult => ({ entry,
  * Apply new needs as care for `served`. Stamps lastCareAt and scores care if that need was below 50. Feeding or
  * playing with an adult whose need was already high counts as a pamper for trait drift.
  */
-function applyCare(
+export function applyCare(
   entry: PetEntry, now: number, needs: Needs, served: keyof Needs, reaction: Reaction,
   life: Partial<PetEntry['life']> = {},
 ): CareResult {

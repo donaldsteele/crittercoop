@@ -19,7 +19,7 @@ function firstOfSpecies(c: CoopState, pet: Pet): boolean {
 }
 
 export function eventText(e: CoopEvent, c: CoopState): string {
-  if (e.type === 'treat') return `A treat arrived: ${FOODS.find((f) => f.id === e.foodId)?.name ?? 'a snack'}!`;
+  if (e.type === 'treat') return `A snack arrived: ${FOODS.find((f) => f.id === e.foodId)?.name ?? 'a snack'}!`;
   const pet = c.pets[e.petId]?.pet;
   const name = pet?.name ?? 'A pet';
   if (e.type === 'returned') {

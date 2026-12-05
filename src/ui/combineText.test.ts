@@ -8,7 +8,7 @@ describe('combineRefusalText', () => {
   it('says why a pet cannot combine', () => {
     expect(combineRefusalText('Pip', 'baby')).toBe('Pip is still a Baby');
     expect(combineRefusalText('Pip', 'cooldown', 5 * HOUR)).toBe('Pip needs a rest. Ready again in about 5 hours.');
-    expect(combineRefusalText('Pip', 'tired')).toBe('Pip is too tired to combine');
+    expect(combineRefusalText('Pip', 'tired')).toBe('Pip is too tired. Cook a treat in the Kitchen?');
     expect(combineRefusalText('Pip', 'asleep')).toBe('Pip is asleep');
     expect(combineRefusalText('Pip', 'in-meadow')).toBe('Pip is resting in the Meadow');
     expect(combineRefusalText('Pip', 'away')).toBe('Pip is away exploring');

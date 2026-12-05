@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { KitchenLink } from './KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { createRng } from '../../core/rng';
 import { MOVES } from '../../core/sharecode';
@@ -48,6 +49,7 @@ export function MessageLine({ message }: { message: Message | null }) {
   return (
     <div class="stack">
       <p role="alert">{message.text}</p>
+      <KitchenLink text={message.text} />
       {message.newer && <UpdateButton />}
     </div>
   );

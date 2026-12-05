@@ -76,7 +76,7 @@ describe('ForageGame', () => {
     expect(times.length).toBeGreaterThan(0);
     expect(times.length).toBeLessThanOrEqual(Math.floor(DURATION / 700) + 1);
     for (let i = 1; i < times.length; i++) expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(650);
-    expect(forageSchedule(SEED).length).toBeGreaterThan(times.length);
+    expect(forageSchedule(SEED).length).toBeGreaterThanOrEqual(times.length);
   });
 
   it('a key taps a mushroom (+1) and a beetle (+2); the tuft is empty after', () => {

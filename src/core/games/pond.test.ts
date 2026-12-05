@@ -151,7 +151,7 @@ describe('pond tiers', () => {
   it.each(SEEDS.slice(0, 10))('seed %i: casting dead centre every time reaches tier 2', (seed) => {
     expect(play(seed, DEAD_CENTRE).score).toBeGreaterThanOrEqual(TIERS[1]);
   });
-  it.each(SEEDS.slice(0, 10))('seed %i: an average player (one cast in eight misses) reaches tier 1 but not 2', (seed) => {
+  it.each(SEEDS)('seed %i: an average player (one cast in eight misses) reaches tier 1 but not 2', (seed) => {
     const score = play(seed, AVERAGE).score;
     expect(score).toBeGreaterThanOrEqual(TIERS[0]);
     expect(score).toBeLessThan(TIERS[1]);

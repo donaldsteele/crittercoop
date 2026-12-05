@@ -269,7 +269,7 @@ export const STACK_RULES = {
  */
 export const BERRY_RULES = {
   bushes: 6, firstAt: 700, growMs: 500, ripeStart: 1200, ripeEnd: 750, gapStart: 250, gapEnd: 100,
-  ripePoints: 1, missPenalty: 1, lockMs: 1000,
+  ripePoints: 1, missPenalty: 1, lockMs: 500,
 } as const;
 
 /**
@@ -280,8 +280,8 @@ export const BERRY_RULES = {
  * Across the round the marker speeds up from speedStart to speedEnd (bar lengths a second) and the zone narrows from
  * widthStart to widthEnd. The lockout and the penalty are what stop mashing: a blind masher lands in the zone about
  * one cast in five, and loses a point and a second on the rest, so mashing scores 0-3. Tiers (in KITCHEN_TUNING) are
- * 8 and 28, set from the scripted players in pond.test.ts: casting dead centre every time lands 32-41 fish, a player
- * who misses one cast in eight lands 14-24 (tier 1, not 2), and a miss costs about three seconds of fishing in all.
+ * 5 and 28, set from the scripted players in pond.test.ts: casting dead centre every time lands 32-41 fish, a player
+ * who misses one cast in eight lands 7-24 across 30 seeds (tier 1, not 2), and a miss costs about three seconds of fishing in all.
  */
 export const POND_RULES = {
   speedStart: 0.9, speedEnd: 1.5, widthStart: 0.24, widthEnd: 0.12,

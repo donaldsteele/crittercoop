@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayOutcome } from '../core/playOps';
-import { finishErrorText, outcomeLines, playRefusalText, statName } from './playText';
+import { bestLines, bestText, finishErrorText, medalCountText, medalName, medalWonText, newBestText, outcomeLines, playRefusalText, statName } from './playText';
 
 const outcome = (o: Partial<PlayOutcome & { score: number }> = {}): PlayOutcome & { score: number } => ({
   score: 64, stat: 'wits', points: 3, gained: 3, limit: 'none', fun: 25, favourite: false, gaveUp: false, repeat: false,
@@ -87,5 +87,28 @@ describe('outcomeLines', () => {
     expect(outcomeLines('Pip', 'match', o)).toEqual([
       'Pip got bored and flopped down.', 'Score: 64', 'Wits +3', 'Fun +25', 'Pip loves Match!',
     ]);
+  });
+});
+
+describe('best and medal text', () => {
+  it('words bests and medals', () => {
+    expect(bestText(23)).toBe('Best 23');
+    expect(bestText(23.9)).toBe('Best 23');
+    expect(medalName('silver')).toBe('Silver medal');
+    expect(medalName('gold')).toBe('Gold medal');
+    expect(medalCountText(5, 8)).toBe('Medals 5 of 8');
+    expect(newBestText).toBe('New best!');
+    expect(medalWonText('gold')).toBe('Gold medal!');
+  });
+
+  it('bestLines names a new best and a medal won, and is empty otherwise', () => {
+    expect(bestLines({ score: 9, isNew: false, medal: 'gold', medalUp: false })).toEqual([]);
+    expect(bestLines({ score: 9, isNew: true, medal: 'none', medalUp: false })).toEqual(['New best!']);
+    expect(bestLines({ score: 9, isNew: true, medal: 'silver', medalUp: true })).toEqual(['New best!', 'Silver medal!']);
+  });
+
+  it('outcomeLines puts the best lines after the score', () => {
+    const lines = outcomeLines('Pip', 'match', outcome({ best: { score: 64, isNew: true, medal: 'gold', medalUp: true } }));
+    expect(lines.slice(0, 3)).toEqual(['Score: 64', 'New best!', 'Gold medal!']);
   });
 });

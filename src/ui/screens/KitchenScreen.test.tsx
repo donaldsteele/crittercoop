@@ -79,4 +79,18 @@ describe('KitchenScreen', () => {
     expect(screen.getByRole('heading', { name: 'Pond' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
   });
+
+  it('shows Kitchen bests rounded down with their medals, and none where there is no best', async () => {
+    await openKitchen({});
+    expect(screen.queryByText(/Best \d/)).toBeNull();
+    expect(screen.queryByRole('img', { name: /medal$/ })).toBeNull();
+    expect(screen.getByText('Medals 0 of 4')).toBeTruthy();
+    cleanup();
+    await runOp((c) => ({ ok: true, coop: { ...c, kitchenBest: { pond: 999.7 } } }));
+    render(<App />);
+    const list = within(screen.getByRole('list', { name: 'Best scores' }));
+    expect(list.getByText(/Best 999$/)).toBeTruthy();
+    expect(list.getByRole('img', { name: 'Gold medal' })).toBeTruthy();
+    expect(screen.getByText('Medals 1 of 4')).toBeTruthy();
+  });
 });

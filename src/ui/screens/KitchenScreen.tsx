@@ -1,10 +1,12 @@
 import type { JSX } from 'preact';
 import { sfx } from '../../audio/sfx';
 import { finishCook, finishGather, missingFor } from '../../core/kitchen';
+import { kitchenBestOf, kitchenMedal } from '../../core/medals';
 import { newSession } from '../../core/games/common';
 import type { CoopState } from '../../core/types';
 import { DISHES, FOODS, KITCHEN_GAMES, KITCHEN_TUNING, getDish } from '../../data';
 import type { GatherKey } from '../../data';
+import { MedalBadge } from '../components/MedalBadge';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { BerryPatchGame } from '../games/BerryPatchGame';
@@ -14,6 +16,7 @@ import type { KitchenViewProps } from '../games/KitchenShell';
 import { PondGame } from '../games/PondGame';
 import { StirGame } from '../games/StirGame';
 import { cookedText, foundText, kitchenErrorText, missingText } from '../kitchenText';
+import { bestLines, bestText, medalCountText } from '../playText';
 import { navigate } from '../router';
 import { gameEnv, runOp } from '../state';
 
@@ -25,6 +28,7 @@ const VIEWS: Record<GatherKey | 'stir', (v: KitchenViewProps) => JSX.Element> = 
 };
 const gameName = (key: string): string => KITCHEN_GAMES.find((g) => g.key === key)?.name ?? 'Kitchen';
 const GATHER = KITCHEN_GAMES.filter((g) => g.key !== 'stir');
+const KITCHEN_KEYS = KITCHEN_GAMES.map((g) => g.key);
 const INGREDIENT_FOODS = FOODS.filter((f) => !f.basic);
 
 const leave = (): void => navigate('#/kitchen');
@@ -54,6 +58,25 @@ export function KitchenScreen({ c }: { c: CoopState }) {
           </a>
         ))}
       </div>
+      <section class="panel notch" aria-labelledby="kitchen-bests-head">
+        <h3 id="kitchen-bests-head">Best scores</h3>
+        <p class="hint medal-count">
+          {medalCountText(KITCHEN_KEYS.filter((k) => kitchenMedal(c, k) !== 'none').length, KITCHEN_KEYS.length)}
+        </p>
+        <ul class="kitchen-bests" aria-label="Best scores">
+          {KITCHEN_GAMES.map((g) => (
+            <li key={g.key}>
+              {g.name}
+              {kitchenBestOf(c, g.key) > 0 && (
+                <>
+                  {' '}
+                  {bestText(kitchenBestOf(c, g.key))} <MedalBadge medal={kitchenMedal(c, g.key)} />
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
       <section class="panel notch" aria-labelledby="kitchen-book-head">
         <h3 id="kitchen-book-head">Cookbook</h3>
         <ul class="kitchen-book">
@@ -117,7 +140,7 @@ export function GatherScreen({ game }: { game: GatherKey }) {
     const { sessionId } = newSession(gameEnv());
     const r = await runOp((c) => finishGather(c, { sessionId, game, score }, seed, gameEnv().now()));
     sfx.play(r.ok ? 'win' : 'error');
-    return [r.ok ? foundText(r.found) : kitchenErrorText(r.error)];
+    return r.ok ? [foundText(r.found), ...bestLines(r.best)] : [kitchenErrorText(r.error)];
   };
   return (
     <main class="screen">
@@ -148,7 +171,7 @@ export function CookScreen({ c, dishId }: { c: CoopState; dishId: number }) {
     const { sessionId } = newSession(gameEnv());
     const r = await runOp((s) => finishCook(s, dishId, { sessionId, game: 'stir', score }, gameEnv().now()));
     sfx.play(r.ok ? 'win' : 'error');
-    return [r.ok ? cookedText(dish.name, r.made) : kitchenErrorText(r.error)];
+    return r.ok ? [cookedText(dish.name, r.made), ...bestLines(r.best)] : [kitchenErrorText(r.error)];
   };
   return (
     <main class="screen">

@@ -349,3 +349,25 @@ describe('daily goal hooks', () => {
     expect(finishGame(goalsAt(coop, now, [1]), petId, match(-1, 4), env).ok).toBe(false);
   });
 });
+
+describe('finishGame with a worn trinket', () => {
+  const ECHO_STONE = 7;
+  const CLOUD_WISP = 9;
+  const KITE_STRING = 12;
+
+  it('Echo Stone adds 5 Fun to a finished game', () => {
+    const { coop, env, petId } = setup();
+    const r = ok(finishGame(patchLife(coop, petId, { wearing: ECHO_STONE }), petId, match(TIER2), env));
+    expect(r.coop.pets[petId]!.life.needs.fun).toBe(75);
+  });
+  it('Cloud Wisp costs round(12 x 0.75) Energy', () => {
+    const { coop, env, petId } = setup();
+    const r = ok(finishGame(patchLife(coop, petId, { wearing: CLOUD_WISP }), petId, match(TIER2), env));
+    expect(r.coop.pets[petId]!.life.needs.energy).toBe(80 - Math.round(12 * 0.75));
+  });
+  it('Kite String raises the day limit shown in the outcome to 8', () => {
+    const { coop, env, petId } = setup();
+    const r = ok(finishGame(patchLife(coop, petId, { wearing: KITE_STRING }), petId, match(TIER2), env));
+    expect(r.outcome.trainingLeft).toBe(5);
+  });
+});

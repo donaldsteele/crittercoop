@@ -1,6 +1,7 @@
 import { TRAITS, TUNING } from '../data';
 import { wellRested } from './bond';
 import { noteNeglect } from './drift';
+import { perkOf } from './trinketPerks';
 import type { ActivityRefusal, Egg, Needs, Pet, PetEntry } from './types';
 
 export type Mood = 'happy' | 'ok' | 'sad' | 'miserable';
@@ -66,7 +67,14 @@ function decay(entry: PetEntry, now: number, factor: number, away: boolean): Pet
   const { pet, life } = entry;
   const elapsed = now - life.updatedAt;
   const base = needRates(pet);
-  const rates: Needs = { hunger: base.hunger * factor, fun: base.fun * factor, energy: base.energy * factor };
+  const perk = perkOf(life);
+  const mul = perk.needsMul ?? {};
+  const rates: Needs = {
+    hunger: base.hunger * factor * (mul.hunger ?? 1),
+    fun: base.fun * factor * (mul.fun ?? 1),
+    energy: base.energy * factor * (mul.energy ?? 1),
+  };
+  const sleepRate = TUNING.sleepEnergyPerHour * (perk.sleepMul ?? 1);
   const hours = elapsed / H;
   let needs = life.needs;
   let sleeping = away ? false : life.sleeping;
@@ -75,14 +83,14 @@ function decay(entry: PetEntry, now: number, factor: number, away: boolean): Pet
   let bond = life.bond;
 
   if (sleeping) {
-    const toFull = Math.max(0, (100 - needs.energy) / TUNING.sleepEnergyPerHour);
+    const toFull = Math.max(0, (100 - needs.energy) / sleepRate);
     const asleepHours = Math.min(hours, toFull);
     const hungerRate = rates.hunger * TUNING.sleepHungerFactor;
     zero += hoursAtZero(needs.hunger, hungerRate, asleepHours);
     needs = {
       hunger: Math.max(0, needs.hunger - hungerRate * asleepHours),
       fun: needs.fun,
-      energy: hours >= toFull ? 100 : needs.energy + TUNING.sleepEnergyPerHour * asleepHours,
+      energy: hours >= toFull ? 100 : needs.energy + sleepRate * asleepHours,
     };
     awakeHours = hours - asleepHours;
     if (hours >= toFull) {

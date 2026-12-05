@@ -42,6 +42,8 @@ export interface PetLife {
   bond?: { value: number; day: number; gained: number; tucked?: boolean; visits?: number };
   /** Best score per play game id (v0.8.0); absent until a game is finished with a score above 0. */
   best?: Record<number, number>;
+  /** Trinket id this pet wears (v0.9.0); absent when it wears nothing. */
+  wearing?: number;
 }
 /** Named steps of a Bond value. */
 export type BondStep = 'friendly' | 'close' | 'trusted' | 'best';

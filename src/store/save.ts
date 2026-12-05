@@ -120,7 +120,7 @@ const isLife = (l: unknown): boolean =>
   isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
   (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt) &&
   isLeague(l.league) && (l.treats === undefined || isTreatsUse(l.treats)) &&
-  (l.bond === undefined || isBond(l.bond)) && (l.best === undefined || isBest(l.best));
+  (l.bond === undefined || isBond(l.bond)) && (l.best === undefined || isBest(l.best)) && (l.wearing === undefined || isId8(l.wearing));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&

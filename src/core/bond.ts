@@ -1,5 +1,6 @@
 import { TUNING } from '../data';
 import { dayIndex } from './day';
+import { perkOf } from './trinketPerks';
 import type { BondStep, PetEntry, PetLife } from './types';
 
 /** A pet's Bond with its keeper, 0 to 100; 0 when it has none yet. */
@@ -21,7 +22,7 @@ export function addBond(entry: PetEntry, amount: number, now: number): { entry: 
   const prev = entry.life.bond;
   const value = prev?.value ?? 0;
   const gained = prev && prev.day === day ? prev.gained : 0;
-  const added = Math.max(0, Math.min(amount, TUNING.bondPerDay - gained, 100 - value));
+  const added = Math.max(0, Math.min(amount, TUNING.bondPerDay + (perkOf(entry.life).bondPerDay ?? 0) - gained, 100 - value));
   // A new day starts a fresh set of visits; tucked carries on, since a pet can sleep through midnight.
   const { visits: _old, ...kept } = prev ?? {};
   const base = prev && prev.day !== day ? kept : prev;

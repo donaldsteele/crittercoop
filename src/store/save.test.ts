@@ -579,3 +579,23 @@ describe('daily goals validation', () => {
     expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 });
+
+describe('worn trinket validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+  const life = (s: R): R => (Object.values(s.coop.pets as R)[0] as R).life as R;
+
+  it('accepts no wearing, and an id from 0 to 255', () => {
+    expect(Object.values(migrate(fresh()).coop.pets)[0]!.life.wearing).toBeUndefined();
+    for (const id of [0, 3, 255]) {
+      const s = fresh();
+      life(s).wearing = id;
+      expect(Object.values(migrate(s).coop.pets)[0]!.life.wearing).toBe(id);
+    }
+  });
+  it.each([['negative', -1], ['too big', 256], ['fractional', 1.5], ['a string', 'x'], ['null', null]])('%s is invalid', (_n, v) => {
+    const s = fresh();
+    life(s).wearing = v;
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+});

@@ -121,6 +121,13 @@ describe('backup schema 2', () => {
     expect(readableByV010(load(m5Json).coop)).toBe(false);
   });
 
+  it('a pet wearing a trinket makes the coop unreadable by v0.1.0', () => {
+    const c = m4Coop();
+    expect(readableByV010(c)).toBe(true);
+    firstEntry(c).life.wearing = 1;
+    expect(readableByV010(c)).toBe(false);
+  });
+
   it('a malformed coop counts as unreadable instead of throwing', () => {
     expect(readableByV010({ ...m4Coop(), eggs: [null as unknown as Egg] })).toBe(false);
   });

@@ -678,3 +678,8 @@ a.family-card:active { transform: translateY(2px); }
 .kitchen-book, .kitchen-treats { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .kitchen-dish { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .kitchen-dish > div { flex: 1; }
+
+/* Encounter choices on the Quest screen (v0.7.0). */
+.quest-encounter { border-left: 6px solid var(--butter); }
+.quest-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.quest-treats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }

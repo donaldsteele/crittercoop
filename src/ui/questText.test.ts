@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { durationText, exploreRefusalText, lootText, placeName } from './questText';
+import { CHOICE_LABELS, chosenText, choiceOrder, comfortLabel, decidesInText, durationText, exploreRefusalText, lootText, placeName } from './questText';
 
 describe('questText', () => {
   it('words trip lengths', () => {
@@ -31,5 +31,32 @@ describe('questText', () => {
   it('names places, and an unknown one is somewhere', () => {
     expect(placeName(1)).toBe('Mossy Woods');
     expect(placeName(99)).toBe('somewhere');
+  });
+
+  it('labels the choices', () => {
+    expect(CHOICE_LABELS).toEqual({ speed: 'Dash for it', brawn: 'Put your back into it', wits: 'Think it through', charm: 'Cheer them on' });
+    expect(comfortLabel('Pip')).toBe('Comfort Pip');
+  });
+
+  it('counts down to the decision', () => {
+    expect(decidesInText('Pip', 4 * 60_000)).toBe('Pip decides in 4 min…');
+    expect(decidesInText('Pip', 3 * 60_000 + 1)).toBe('Pip decides in 4 min…');
+    expect(decidesInText('Pip', 59_000)).toBe('Pip decides in less than a minute…');
+    expect(decidesInText('Pip', 0)).toBe('Pip decides in less than a minute…');
+  });
+
+  it('orders the three choices the same way for the same seed and differently across seeds', () => {
+    const a = choiceOrder(7, 0);
+    expect([...a].sort()).toEqual(['stat0', 'stat1', 'treat']);
+    expect(choiceOrder(7, 0)).toEqual(a);
+    const seen = new Set(Array.from({ length: 30 }, (_, i) => choiceOrder(i, 0).join()));
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  it('says what the player chose, if anything', () => {
+    expect(chosenText({ kind: 'stat', stat: 'speed' }, 'Pip')).toBe('You chose: Dash for it');
+    expect(chosenText({ kind: 'treat', dishId: 1 }, 'Pip')).toBe('You chose: Toss Berry Tart');
+    expect(chosenText({ kind: 'comfort' }, 'Pip')).toBe('You chose: Comfort Pip');
+    expect(chosenText(undefined, 'Pip')).toBeUndefined();
   });
 });

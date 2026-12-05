@@ -3,7 +3,7 @@ import { markReportSeen } from '../../core/expeditionOps';
 import type { ExpeditionReport } from '../../core/types';
 import { getPlace } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
-import { lootText, placeName } from '../questText';
+import { chosenText, lootText, placeName } from '../questText';
 import { runOp } from '../state';
 import { PixelButton } from './PixelButton';
 import { PixelCanvas } from './PixelCanvas';
@@ -39,6 +39,10 @@ export function ReportCard({ report }: { report: ExpeditionReport }) {
           <li key={i}>{s.text}</li>
         ))}
       </ul>
+      {(report.encounters ?? []).map((e, i) => {
+        const text = chosenText(e.chosen, report.petName);
+        return text ? <p key={i} class="sub">{text}</p> : null;
+      })}
       {!search && (earlyHome ? <p class="reward notch">Came home early.</p> : <p class="reward notch">Found: {lootText(report.loot)}</p>)}
       {!search && report.eggSkipped && <p class="reward notch">No room for the egg.</p>}
       <PixelButton onClick={() => void seen()}>Nice!</PixelButton>

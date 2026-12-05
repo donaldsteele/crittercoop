@@ -257,3 +257,35 @@ describe('CoopScreen', () => {
     );
   });
 });
+
+describe('CoopScreen: needs-you banner', () => {
+  async function awayPet() {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    onboarding.value = false;
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    await runOp((c, e) => startExpedition(c, pet.id, 1, e));
+    const away = coop.value!.pets[pet.id]!.life.away!;
+    return { env, pet, away };
+  }
+
+  it('shows only while an encounter is open, and links to the Quest screen', async () => {
+    const { env, pet, away } = await awayPet();
+    render(<App />);
+    expect(screen.queryByText(`${pet.name} needs you!`)).toBeNull();
+    await act(async () => {
+      env.advance(away.startedAt + away.encounters![0]!.at - env.now() + 1000);
+      await runTick();
+    });
+    await waitFor(() => expect(screen.getByText(`${pet.name} needs you!`)).toBeTruthy());
+    expect(screen.getByRole('link', { name: `${pet.name} needs you!` }).getAttribute('href')).toBe(`#/quest/${pet.id}`);
+    await act(async () => {
+      env.advance(away.endsAt - env.now());
+      await runTick();
+    });
+    expect(screen.queryByText(`${pet.name} needs you!`)).toBeNull();
+  });
+});

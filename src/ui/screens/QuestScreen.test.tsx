@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { carePet } from '../../core/coop';
 import { testEnv } from '../../core/env';
-import { FEARS, PLACES, TUNING } from '../../data';
+import { FEARS, getEncounterPrompt, PLACES, TUNING } from '../../data';
+import { startExpedition } from '../../core/expeditionOps';
+import { CHOICE_LABELS } from '../questText';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { App } from '../App';
@@ -90,3 +92,68 @@ describe('QuestScreen', () => {
 function literal(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+describe('QuestScreen: encounter choices', () => {
+  /** Send the starter pet to Mossy Woods and advance to the first encounter's window. */
+  async function openEncounter(opts: { fear?: boolean; treats?: Record<number, number> } = {}) {
+    const ctx = await openQuest();
+    await runOp((c, e) => startExpedition(c, ctx.id, 1, e));
+    await runOp((c) => {
+      const entry = c.pets[ctx.id]!;
+      const away = entry.life.away!;
+      const encounters = away.encounters!.map((e, i) => (i === 0 && opts.fear ? { ...e, fear: true } : e));
+      const next = { ...c, ...(opts.treats ? { treats: opts.treats } : {}), pets: { ...c.pets, [ctx.id]: { ...entry, life: { ...entry.life, away: { ...away, encounters } } } } };
+      return { ok: true as const, coop: next };
+    });
+    const away = coop.value!.pets[ctx.id]!.life.away!;
+    ctx.env.advance(away.startedAt + away.encounters![0]!.at - ctx.env.now() + 1000);
+    cleanup();
+    render(<App />);
+    return { ...ctx, away };
+  }
+
+  it('shows the situation, the two stat buttons and the countdown, and announces once', async () => {
+    const { pet, away } = await openEncounter({ treats: { 1: 2 } });
+    const enc = away.encounters![0]!;
+    expect(await screen.findByText(getEncounterPrompt(enc.encId)!.replace('{name}', pet.name))).toBeTruthy();
+    for (const stat of enc.options) expect(screen.getByRole('button', { name: CHOICE_LABELS[stat] })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Toss a treat' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: `Comfort ${pet.name}` })).toBeNull();
+    expect(screen.getByText(/decides in/)).toBeTruthy();
+    expect(screen.getAllByText(`${pet.name} needs you`)).toHaveLength(1);
+  });
+
+  it('clicking a stat button runs the op and shows the result text', async () => {
+    const { pet, away, id } = await openEncounter();
+    const stat = away.encounters![0]!.options[0];
+    fireEvent.click(await screen.findByRole('button', { name: CHOICE_LABELS[stat] }));
+    await waitFor(() => expect(coop.value!.pets[id]!.life.away!.encounters![0]!.chosen).toEqual({ kind: 'stat', stat }));
+    const step = coop.value!.pets[id]!.life.away!.steps.find((s) => s.at === away.encounters![0]!.at)!;
+    expect(await screen.findByText(step.text)).toBeTruthy();
+    expect(step.text).toContain(pet.name);
+    expect(screen.queryByRole('button', { name: CHOICE_LABELS[stat] })).toBeNull();
+  });
+
+  it('hides Toss a treat when no treats are in stock', async () => {
+    await openEncounter({ treats: {} });
+    await screen.findByText(/decides in/);
+    expect(screen.queryByRole('button', { name: 'Toss a treat' })).toBeNull();
+  });
+
+  it('Toss a treat lists the treats in stock and choosing one spends it', async () => {
+    const { id } = await openEncounter({ treats: { 1: 2, 2: 0 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Toss a treat' }));
+    expect(screen.queryByRole('button', { name: /Fish Crisp/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Berry Tart ×2' }));
+    await waitFor(() => expect(coop.value!.treats).toEqual({ 1: 1, 2: 0 }));
+    expect(coop.value!.pets[id]!.life.away!.encounters![0]!.chosen).toEqual({ kind: 'treat', dishId: 1 });
+  });
+
+  it('a fear encounter offers only Comfort', async () => {
+    const { pet } = await openEncounter({ fear: true, treats: { 1: 1 } });
+    expect(await screen.findByRole('button', { name: `Comfort ${pet.name}` })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Toss a treat' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dash for it' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Think it through' })).toBeNull();
+  });
+});

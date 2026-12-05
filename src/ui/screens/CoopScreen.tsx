@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
 import { timeLeft } from '../../core/expedition';
+import { openEncounter } from '../../core/expeditionPlan';
 import type { CoopState } from '../../core/types';
 import { TUNING } from '../../data';
 import { Banner } from '../components/Banner';
@@ -43,6 +44,8 @@ export function CoopScreen({ c }: { c: CoopState }) {
   const nextHatch = Math.min(...incubating.map((e) => e.hatchAt ?? Infinity));
   const nextReturn = Math.min(...inCoop.map((e) => e.life.away?.endsAt ?? Infinity));
   const t = useClock(Math.min(nextHatch, nextReturn));
+  // Pets with a choice waiting, in coop order.
+  const needy = inCoop.filter((e) => e.life.away && openEncounter(e.life.away, t) !== undefined);
   const waiting = c.eggs.length - incubating.length;
   const report = unseenReports(c)[0];
   const needsBackup = Object.keys(c.pets).length > 0 && now() - (c.settings.lastBackupAt ?? c.createdAt) > TUNING.backupNudgeMs;
@@ -76,6 +79,12 @@ export function CoopScreen({ c }: { c: CoopState }) {
       {needsBackup && (
         <Banner>
           Time to back up your coop! <a href="#/settings">Open Settings</a>
+        </Banner>
+      )}
+      {needy[0] && (
+        <Banner>
+          <a href={`#/quest/${needy[0].pet.id}`}>{needy[0].pet.name} needs you!</a>
+          {needy.length > 1 && ` +${needy.length - 1} more`}
         </Banner>
       )}
       {toast && (

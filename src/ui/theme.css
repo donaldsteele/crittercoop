@@ -330,6 +330,10 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 .plan-round { font-size: 12px; font-weight: 700; letter-spacing: 1px; opacity: 0.7; }
 .plan-move { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 .live-spar h3:focus { outline: none; }
+.live-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px 8px; }
+.live-pet { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.pixel-canvas.live-sprite { width: 72px; height: 72px; max-width: 100%; }
+.live-score { font-size: 24px; font-weight: 700; margin: 0; }
 .live-tell { font-weight: 700; }
 .live-spar .plan-slot:disabled { opacity: 0.55; cursor: default; }
 .live-spar .plan-slot { min-height: 96px; }

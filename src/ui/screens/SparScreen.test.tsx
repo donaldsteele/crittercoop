@@ -755,23 +755,22 @@ describe('League and Sparring partner', () => {
     expect(coop.value!.pets[id]!.life.spar!.w + coop.value!.pets[id]!.life.spar!.l).toBe(1);
   });
 
-  it('disables the move buttons while a round plays', async () => {
+  it('removes the move buttons while a round plays, so they cannot be pressed', async () => {
     const { id } = await bootWithCoop();
     await startLeague(id);
     fireEvent.click(await screen.findByRole('button', { name: 'Pounce' }));
     await screen.findByRole('button', { name: 'Skip' });
-    for (const m of MOVE_ORDER) expect(moveButton(m).disabled).toBe(true);
+    for (const m of MOVE_ORDER) expect(screen.queryByRole('button', { name: m })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Leave fight' })).toBeTruthy();
   });
 
   it('does not reveal an unpicked round: the opponent plan stays out of the DOM until round 3 is picked', async () => {
     const { id } = await bootWithCoop();
     await startLeague(id);
     await screen.findByRole('heading', { name: 'Round 1 of 3' });
-    const theirs = LEAGUE[0]!.pet.name;
     expect(document.body.innerHTML).not.toMatch(/data-(plan|move|their)/i);
     expect(screen.queryByTestId('narration')).toBeNull();
-    expect(screen.queryByText(new RegExp(`${theirs} picks`))).toBeNull();
-    expect(theirs).toBeTruthy();
+    expect(screen.queryByText(/ picks /)).toBeNull();
   });
 
   it('applies once even when the third move is tapped twice', async () => {
@@ -781,8 +780,9 @@ describe('League and Sparring partner', () => {
     await playRound('Pounce');
     await playRound('Guard');
     await waitFor(() => expect(moveButton('Trick').disabled).toBe(false));
-    fireEvent.click(moveButton('Trick'));
-    fireEvent.click(moveButton('Trick'));
+    const trick = moveButton('Trick');
+    fireEvent.click(trick);
+    fireEvent.click(trick);
     const skip = await screen.findByRole('button', { name: 'Skip' });
     fireEvent.click(skip);
     fireEvent.click(skip);
@@ -814,20 +814,24 @@ describe('League and Sparring partner', () => {
     expect(coop.value!.pets[id]!.life.spar).toBeUndefined();
   });
 
-  it('gives a fresh fight fresh nonces after leaving', async () => {
+  it('gives a fresh fight fresh nonces after leaving and after a rematch', async () => {
     const { id } = await bootWithCoop();
     await setLeague(id);
     await startLeague(id);
     await screen.findByRole('heading', { name: 'Round 1 of 3' });
-    const tell1 = document.body.textContent;
     fireEvent.click(screen.getByRole('button', { name: 'Leave fight' }));
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Start fight' }));
     await screen.findByRole('heading', { name: 'Round 1 of 3' });
     await playFight();
-    await playFight; // the fight completes with its own nonce
-    expect(coop.value!.sparSeen).toHaveLength(1);
-    expect(tell1).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+    await screen.findByRole('heading', { name: 'Round 1 of 3' });
+    await playFight();
+    // The same picks against the same opponent make two fights only if the nonces differ (the key hashes them).
+    const seen = coop.value!.sparSeen!;
+    expect(seen).toHaveLength(2);
+    expect(new Set(seen).size).toBe(2);
   });
 
   it('shows the refusal and returns to the picker when the pet can no longer spar mid-fight', async () => {

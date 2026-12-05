@@ -6,8 +6,10 @@ import m3Json from '../../tests/fixtures/save.m3.json';
 import m4Json from '../../tests/fixtures/save.m4.json';
 import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
+import m8Json from '../../tests/fixtures/save.m8.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
+import { petMedal } from '../core/medals';
 import { decideEncounter, openEncounter, planExpedition } from '../core/expeditionPlan';
 import { settleReturns } from '../core/expeditionOps';
 import type { CoopState } from '../core/types';
@@ -192,6 +194,25 @@ describe('save', () => {
     expect(loaded).toEqual({ status: 'ok', save: m7 });
     expect(await writeSave(m7.coop, m7.revision, m7.savedAt + 1)).toEqual({ ok: true, revision: m7.revision + 1 });
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m7, revision: m7.revision + 1, savedAt: m7.savedAt + 1 } });
+  });
+
+  it('the M8 save fixture (v0.8.0) loads unchanged and round-trips through storage', async () => {
+    const raw = JSON.parse(JSON.stringify(m8Json)) as SaveFile;
+    const m8 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m8).toEqual(raw);
+    // What the fixture is for: a pet best with a medal, Kitchen bests, and goals with one done and one open.
+    const lives = Object.values(m8.coop.pets).map((e) => e.life);
+    expect(lives.some((l) => (l.best?.[1] ?? 0) > 0 && petMedal(l, 1) === 'gold')).toBe(true);
+    expect(m8.coop.kitchenBest).toEqual({ 'berry-patch': 12, stir: 31 });
+    const items = m8.coop.goals!.items;
+    expect(items).toHaveLength(3);
+    expect(items.some((i) => i.done)).toBe(true);
+    expect(items.some((i) => !i.done)).toBe(true);
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m8 });
+    expect(await writeSave(m8.coop, m8.revision, m8.savedAt + 1)).toEqual({ ok: true, revision: m8.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m8, revision: m8.revision + 1, savedAt: m8.savedAt + 1 } });
   });
 
   it('the M7 trip settled long after it ends gives the same report as settling every window on time', () => {
@@ -490,5 +511,71 @@ describe('migrate validates every field', () => {
       s.coop.settings.lastBackupAt = 9;
     });
     expect(migrate(ok)).toEqual({ ...ok, coop: { ...ok.coop, trinkets: {}, reports: [], recipes: {}, treats: {} } });
+  });
+});
+
+describe('best scores validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+  const life = (s: R): R => (Object.values(s.coop.pets as R)[0] as R).life as R;
+
+  it('accepts valid best and kitchenBest, keeping unknown game ids', () => {
+    const s = fresh();
+    life(s).best = { 1: 12, 99: 4 };
+    s.coop.kitchenBest = { pond: 7.5, stir: 30 };
+    const m = migrate(s);
+    expect(Object.values(m.coop.pets)[0]!.life.best).toEqual({ 1: 12, 99: 4 });
+    expect(m.coop.kitchenBest).toEqual({ pond: 7.5, stir: 30 });
+    expect(petMedal(Object.values(m.coop.pets)[0]!.life, 99)).toBe('none');
+  });
+
+  const bad: [string, (s: R) => void][] = [
+    ['non-numeric best value', (s) => { life(s).best = { 1: 'x' }; }],
+    ['fractional best value', (s) => { life(s).best = { 1: 1.5 }; }],
+    ['negative best value', (s) => { life(s).best = { 1: -1 }; }],
+    ['non-numeric best key', (s) => { life(s).best = { abc: 1 }; }],
+    ['leading-zero best key', (s) => { life(s).best = { '01': 1 }; }],
+    ['best is an array', (s) => { life(s).best = [1]; }],
+    ['kitchenBest non-numeric', (s) => { s.coop.kitchenBest = { pond: 'x' }; }],
+    ['kitchenBest negative', (s) => { s.coop.kitchenBest = { pond: -1 }; }],
+    ['kitchenBest infinite', (s) => { s.coop.kitchenBest = { pond: 1e999 }; }],
+    ['kitchenBest array', (s) => { s.coop.kitchenBest = [1]; }],
+  ];
+  it.each(bad)('%s is invalid', (_n, change) => {
+    const s = fresh();
+    change(s);
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+});
+
+describe('daily goals validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+
+  it('accepts no goals, and goals with unknown ids kept as they are', () => {
+    expect(migrate(fresh()).coop.goals).toBeUndefined();
+    const s = fresh();
+    s.coop.goals = { day: 20000, items: [{ id: 1, n: 1 }, { id: 99, n: 0 }, { id: 3, n: 3, done: true }] };
+    expect(migrate(s).coop.goals).toEqual(s.coop.goals);
+  });
+
+  const items = (n: number): R[] => Array.from({ length: n }, (_, i) => ({ id: i + 1, n: 0 }));
+  const bad: [string, unknown][] = [
+    ['goals not an object', 5],
+    ['no day', { items: [] }],
+    ['fractional day', { day: 1.5, items: [] }],
+    ['negative day', { day: -1, items: [] }],
+    ['items not an array', { day: 1, items: {} }],
+    ['too many items', { day: 1, items: items(9) }],
+    ['item id fractional', { day: 1, items: [{ id: 1.5, n: 0 }] }],
+    ['item n negative', { day: 1, items: [{ id: 1, n: -1 }] }],
+    ['item n missing', { day: 1, items: [{ id: 1 }] }],
+    ['done false', { day: 1, items: [{ id: 1, n: 0, done: false }] }],
+    ['item not an object', { day: 1, items: [3] }],
+  ];
+  it.each(bad)('%s is invalid', (_n, goals) => {
+    const s = fresh();
+    s.coop.goals = goals;
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 });

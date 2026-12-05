@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../tests/fixtures/content-ids.v1.json';
-import { BOND_LINES, CONTENT_TABLES, DISHES, ENCOUNTERS, ENCOUNTER_PROMPTS, KITCHEN_GAMES, NAME_SUGGESTIONS, PALETTE, PLACE_TUNING, RECIPES, ROLE_ORDER, SPECIES, TRAITS } from './index';
+import { BOND_LINES, GOALS, CONTENT_TABLES, DISHES, ENCOUNTERS, ENCOUNTER_PROMPTS, KITCHEN_GAMES, NAME_SUGGESTIONS, PALETTE, PLACE_TUNING, RECIPES, ROLE_ORDER, SPECIES, TRAITS } from './index';
 
 describe('content tables', () => {
   it('every shipped id still exists with the same key', () => {
@@ -49,6 +49,12 @@ describe('content tables', () => {
     expect(keys).toHaveLength(24);
     expect(ENCOUNTER_PROMPTS.map((r) => r.key).sort()).toEqual([...keys].sort());
     for (const r of ENCOUNTER_PROMPTS) expect(r.text.length).toBeGreaterThan(0);
+  });
+
+  it('registers the 13 daily goals', () => {
+    expect(CONTENT_TABLES.goals).toBe(GOALS);
+    expect(GOALS.map((g) => g.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    for (const g of GOALS) expect(g.need).toBeGreaterThan(0);
   });
 
   it('registers the Bond lines', () => {

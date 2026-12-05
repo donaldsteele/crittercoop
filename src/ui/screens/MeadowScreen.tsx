@@ -6,6 +6,7 @@ import { coopCount, movePet } from '../../core/coop';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING, getSpecies } from '../../data';
 import { drawPetStill, spriteSize } from '../../render/petRenderer';
+import { EventToast } from '../components/EventToast';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas } from '../components/PixelCanvas';
@@ -113,9 +114,7 @@ export function MeadowScreen({ c }: { c: CoopState }) {
       </header>
       {full && resting.length > 0 && <p class="hint">Your coop is full ({TUNING.coopSlots}/{TUNING.coopSlots})</p>}
       {error && !full && (
-        <p class="toast notch" role="alert">
-          {error}
-        </p>
+        <EventToast role="alert">{error}</EventToast>
       )}
       {resting.length > 0 ? (
         <ul class="meadow-grid">

@@ -3,6 +3,7 @@ import { KitchenLink } from '../components/KitchenLink';
 import type { JSX } from 'preact';
 import { sfx } from '../../audio/sfx';
 import { carePet } from '../../core/coop';
+import { petBest, petMedal, petMedalCount } from '../../core/medals';
 import { canPlay } from '../../core/playOps';
 import { trainingLeft } from '../../core/training';
 import type { CoopState, PetEntry } from '../../core/types';
@@ -11,6 +12,7 @@ import type { GameKey } from '../../data';
 import { GAME_SPRITES } from '../../render/gameArt';
 import type { GameSprite } from '../../render/gameArt';
 import { REACTION_SOUNDS } from '../careSounds';
+import { MedalBadge } from '../components/MedalBadge';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { GameShell } from '../games/GameShell';
@@ -23,7 +25,7 @@ import { VisitorsGame } from '../games/VisitorsGame';
 import { HopGame } from '../games/HopGame';
 import { MatchGame } from '../games/MatchGame';
 import { SnackCatchGame } from '../games/SnackCatchGame';
-import { gameName, playRefusalText, statName } from '../playText';
+import { bestText, gameName, medalCountText, playRefusalText, statName } from '../playText';
 import { navigate } from '../router';
 import { now, runOp } from '../state';
 
@@ -49,6 +51,7 @@ function GameCard(
     if (focusOnMount) playBtn.current?.focus();
   }, []);
   const name = gameName(game);
+  const best = petBest(entry.life, info.id);
   const favourite = GAMES.some((g) => g.id === info.id) && entry.pet.genes.favGame === info.id;
   return (
     <section class="panel notch game-pick" aria-labelledby={`game-${info.id}`}>
@@ -61,6 +64,11 @@ function GameCard(
         {favourite && <span class="rare fave">Favourite</span>}
       </div>
       <p>{info.blurb}</p>
+      {best > 0 && (
+        <p class="game-best">
+          {bestText(best)} <MedalBadge medal={petMedal(entry.life, info.id)} />
+        </p>
+      )}
       <PixelButton ref={playBtn} disabled={blocked} aria-describedby={blocked ? 'play-why' : undefined} onClick={onPlay}>
         Play {name}
       </PixelButton>
@@ -90,6 +98,7 @@ function Picker({ c, entry, played, onPick }: { c: CoopState; entry: PetEntry; p
       <header class="screen-head">
         <h2>What should {pet.name} play?</h2>
       </header>
+      <p class="hint medal-count">{medalCountText(petMedalCount(entry.life), PLAY_GAMES.length)}</p>
       {PLAY_GAMES.map((g) => {
         const key = gameKeyOf(g.id)!;
         return (

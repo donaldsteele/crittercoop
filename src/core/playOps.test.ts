@@ -99,7 +99,7 @@ describe('finishGame', () => {
     expect(e.life.train).toEqual({ day: dayIndex(now), points: 3, charm: 0, last: sid(1) });
     expect(r.outcome).toEqual({
       stat: 'wits', points: 3, gained: 3, limit: 'none', fun: 30, favourite: false, gaveUp: false, repeat: false,
-      trainingLeft: 3,
+      trainingLeft: 3, best: { score: TIER2, isNew: true, medal: 'gold', medalUp: true },
     });
   });
 
@@ -276,5 +276,76 @@ describe('finishGame', () => {
     expect(d.payload.pet.stats).toEqual(pet.stats);
     expect(decodeShareCode(encodeShareCode(d.payload))).toEqual(d);
     expect(() => makeSparPayload(c, petId, ['pounce', 'guard', 'trick'], env)).not.toThrow();
+  });
+});
+
+describe('finishGame best scores', () => {
+  it('stores the first score as best and reports it new', () => {
+    const { coop, env, petId } = setup();
+    const r = ok(finishGame(coop, petId, match(12), env));
+    expect(r.coop.pets[petId]!.life.best).toEqual({ [MATCH]: 12 });
+    expect(r.outcome.best).toMatchObject({ score: 12, isNew: true });
+  });
+
+  it('a lower score later keeps the best and is not new', () => {
+    const { coop, env, petId } = setup();
+    const a = ok(finishGame(coop, petId, match(12, 1), env));
+    const b = ok(finishGame(a.coop, petId, match(5, 2), env));
+    expect(b.coop.pets[petId]!.life.best).toEqual({ [MATCH]: 12 });
+    expect(b.outcome.best).toMatchObject({ score: 12, isNew: false, medalUp: false });
+  });
+
+  it('a medal rise is reported', () => {
+    const { coop, env, petId } = setup();
+    const r = ok(finishGame(coop, petId, match(TIER2), env));
+    expect(r.outcome.best).toMatchObject({ isNew: true, medal: 'gold', medalUp: true });
+  });
+
+  it('a repeat finish reports the stored best, not new', () => {
+    const { coop, env, petId } = setup();
+    const a = ok(finishGame(coop, petId, match(12, 1), env));
+    const again = ok(finishGame(a.coop, petId, match(30, 1), env));
+    expect(again.outcome.repeat).toBe(true);
+    expect(again.outcome.best).toEqual({ score: 12, isNew: false, medal: 'none', medalUp: false });
+    expect(again.coop.pets[petId]!.life.best).toEqual({ [MATCH]: 12 });
+  });
+
+  it('a score of 0 leaves best absent', () => {
+    const { coop, env, petId } = setup();
+    const r = ok(finishGame(coop, petId, match(0), env));
+    expect(r.coop.pets[petId]!.life.best).toBeUndefined();
+    expect(r.outcome.best).toEqual({ score: 0, isNew: false, medal: 'none', medalUp: false });
+  });
+
+  it('a gave-up run counts', () => {
+    const { coop, env, petId } = setup();
+    const r = ok(finishGame(coop, petId, match(8, 1, true), env));
+    expect(r.coop.pets[petId]!.life.best).toEqual({ [MATCH]: 8 });
+  });
+});
+
+/** `coop` with today's goals set by hand, and the progress of one goal. */
+const goalsAt = (coop: CoopState, now: number, ids: number[]): CoopState => ({ ...coop, goals: { day: Math.floor(now / 86_400_000), items: ids.map((id) => ({ id, n: 0 })) } });
+const goalN = (coop: CoopState, id: number): number | undefined => coop.goals?.items.find((i) => i.id === id)?.n;
+
+describe('daily goal hooks', () => {
+  it('a finished game counts as a game, and a medal score also as a medal run', () => {
+    const { coop, env, petId, now } = setup();
+    const c = goalsAt(coop, now, [1, 2, 6]);
+    const none = ok(finishGame(c, petId, match(0, 1), env)).coop;
+    expect(goalN(none, 1)).toBe(1);
+    expect(goalN(none, 2)).toBe(0);
+    const medal = ok(finishGame(c, petId, match(TIER2, 2), env)).coop;
+    expect(goalN(medal, 1)).toBe(1);
+    expect(goalN(medal, 2)).toBe(1);
+  });
+  it('a repeat finish does not count again, and an error leaves goals alone', () => {
+    const { coop, env, petId, now } = setup();
+    const first = ok(finishGame(goalsAt(coop, now, [1, 2, 6]), petId, match(TIER2, 3), env)).coop;
+    const again = ok(finishGame(first, petId, match(TIER2, 3), env));
+    expect(again.outcome.repeat).toBe(true);
+    expect(again.coop).toBe(first);
+    expect(goalN(first, 1)).toBe(1);
+    expect(finishGame(goalsAt(coop, now, [1]), petId, match(-1, 4), env).ok).toBe(false);
   });
 });

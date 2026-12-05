@@ -106,13 +106,21 @@ const isTreatsUse = (x: unknown): boolean => isObject(x) && isCount(x.day) && is
 const isBond = (x: unknown): boolean =>
   isObject(x) && isCount(x.value) && x.value <= 100 && isCount(x.day) && isCount(x.gained) &&
   (x.tucked === undefined || isBool(x.tucked)) && (x.visits === undefined || isCount(x.visits));
+const isBest = (x: unknown): boolean =>
+  isObject(x) && Object.entries(x).every(([k, n]) => /^(0|[1-9]\d*)$/.test(k) && isCount(n));
+const isKitchenBest = (x: unknown): boolean =>
+  isObject(x) && Object.values(x).every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0);
+const isGoals = (x: unknown): boolean =>
+  isObject(x) && isCount(x.day) &&
+  isArrayOf(x.items, (i) => isObject(i) && isCount(i.id) && isCount(i.n) && (i.done === undefined || i.done === true)) &&
+  (x.items as unknown[]).length <= 8;
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
   isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
   (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt) &&
   isLeague(l.league) && (l.treats === undefined || isTreatsUse(l.treats)) &&
-  (l.bond === undefined || isBond(l.bond));
+  (l.bond === undefined || isBond(l.bond)) && (l.best === undefined || isBest(l.best));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&
@@ -136,7 +144,8 @@ function isValidCoop(c: Record<string, unknown>): boolean {
     isObject(settings) && isBool(settings.muted) && isOptTime(settings.lastBackupAt) &&
     (c.trinkets === undefined || isCountMap(c.trinkets)) && (c.reports === undefined || isArrayOf(c.reports, isReport)) &&
     isOptTime(c.runawayArmedAt) && (c.recipes === undefined || isRecipes(c.recipes)) &&
-    (c.treats === undefined || isCountMap(c.treats))
+    (c.treats === undefined || isCountMap(c.treats)) && (c.kitchenBest === undefined || isKitchenBest(c.kitchenBest)) &&
+    (c.goals === undefined || isGoals(c.goals))
   );
 }
 

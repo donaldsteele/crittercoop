@@ -1,11 +1,14 @@
 import { signal } from '@preact/signals';
 import { bondStep, bondValue } from '../core/bond';
 import { newCoop, tick } from '../core/coop';
+import { goalsDoneSince } from '../core/goals';
 import type { CoopEvent } from '../core/coop';
 import { browserEnv } from '../core/env';
 import type { Env } from '../core/env';
 import type { BondStep, CoopState, OpResult } from '../core/types';
+import { FOODS, getDish } from '../data';
 import { bondStepUpText } from './bondText';
+import { goalToastText } from './goalText';
 import { preloadSprites } from '../render/petRenderer';
 import { preloadSparArt } from '../render/sparArt';
 import type { SaveFile } from '../store/save';
@@ -27,6 +30,9 @@ export const lastEvents = signal<CoopEvent[]>([]);
 /** The toast for a pet that just reached a new Bond step, set by runOp and shown by BondToast. */
 export const bondToast = signal<{ text: string; id: number } | null>(null);
 let bondToastId = 0;
+/** What the last op that finished a goal paid, shown by GoalToast. */
+export const goalToast = signal<{ text: string; id: number } | null>(null);
+let goalToastId = 0;
 /** Unseen events kept for the next Coop or pet page; older ones drop off so a long absence is one short toast. */
 const MAX_UNSEEN_EVENTS = 6;
 /** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
@@ -124,6 +130,24 @@ function announceBond<T>(before: CoopState, result: OpResult<T>): OpResult<T> {
   return result;
 }
 
+/** When an op finishes goals, toast them (one message for the batch) with what they paid. */
+function announceGoals<T>(before: CoopState, result: OpResult<T>): OpResult<T> {
+  if (!result.ok) return result;
+  const done = goalsDoneSince(before, result.coop);
+  if (done.length === 0) return result;
+  const text = done
+    .map((d) => {
+      const food = FOODS.find((f) => f.id === d.reward.foodId)?.name ?? 'a snack';
+      const dish = d.bonusDishId === undefined ? undefined : (getDish(d.bonusDishId)?.name ?? 'a treat');
+      return goalToastText(d.goal.text, food, d.reward.count, dish);
+    })
+    .join(' ');
+  goalToast.value = { text, id: ++goalToastId };
+  return result;
+}
+
+const announce = <T>(before: CoopState, result: OpResult<T>): OpResult<T> => announceGoals(before, announceBond(before, result));
+
 export function runOp<T>(op: (c: CoopState, env: Env) => OpResult<T>): Promise<OpResult<T>> {
   return applyOp(op, () => true);
 }
@@ -136,8 +160,8 @@ function applyOp<T>(op: (c: CoopState, env: Env) => OpResult<T>, shouldSave: () 
     const result = op(current, env);
     if (!result.ok) return result;
     coop.value = result.coop;
-    if (!shouldSave()) return announceBond(current, result);
-    return announceBond(current, await persist(result.coop, result, (c) => op(c, env)));
+    if (!shouldSave()) return announce(current, result);
+    return announce(current, await persist(result.coop, result, (c) => op(c, env)));
   });
 }
 
@@ -255,6 +279,7 @@ export function resetState(): void {
   storage.value = 'ok';
   lastEvents.value = [];
   bondToast.value = null;
+  goalToast.value = null;
   onboarding.value = true;
   revision = 0;
   lastSavedAt = -Infinity;

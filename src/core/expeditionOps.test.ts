@@ -724,3 +724,26 @@ describe('chooseEncounter', () => {
     expect(chooseEncounter(coop, petId, 1, { kind: 'stat', stat: b!.options[0] }, env)).toEqual({ ok: false, error: 'closed' });
   });
 });
+
+/** `coop` with today's goals set by hand, and the progress of one goal. */
+const goalsAt = (coop: CoopState, now: number, ids: number[]): CoopState => ({ ...coop, goals: { day: Math.floor(now / 86_400_000), items: ids.map((id) => ({ id, n: 0 })) } });
+const goalN = (coop: CoopState, id: number): number | undefined => coop.goals?.items.find((i) => i.id === id)?.n;
+
+describe('daily goal hooks', () => {
+  it('startExpedition counts a trip, a refused start does not', () => {
+    const { coop, env, petId } = setup();
+    const c = goalsAt(coop, env.now(), [6, 7, 1]);
+    const r = ok(startExpedition(c, petId, WOODS, env));
+    expect(goalN(r.coop, 6)).toBe(1);
+    expect(startExpedition(c, petId, 99, env).ok).toBe(false);
+  });
+  it('chooseEncounter counts a help on success only', () => {
+    const { coop: c0, env, petId } = setup();
+    const trip = go(c0, env, petId, WOODS);
+    to(env, trip.exp.startedAt + trip.exp.encounters![0]!.at);
+    const c = goalsAt(trip.coop, env.now(), [6, 7, 1]);
+    const choice: Choice = { kind: 'stat', stat: trip.exp.encounters![0]!.options[0] };
+    expect(goalN(ok(chooseEncounter(c, petId, 0, choice, env)).coop, 7)).toBe(1);
+    expect(chooseEncounter(c, petId, 5, choice, env).ok).toBe(false);
+  });
+});

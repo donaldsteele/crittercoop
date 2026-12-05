@@ -9,7 +9,10 @@ import { DRIFT_TRAITS, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { eventSound, eventText } from '../eventToast';
-import { boot, coop, createCoop, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
+import { dayIndex } from '../../core/day';
+import { rollGoals } from '../../core/goals';
+import { getGoal } from '../../data';
+import { bondToast, boot, coop, createCoop, goalToast, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -62,6 +65,50 @@ describe('CoopScreen', () => {
     expect(screen.queryByText(/Egg hatches/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: pet.name }));
     await waitFor(() => expect(location.hash).toBe(`#/pet/${pet.id}`));
+  });
+
+  it('keeps the event, Bond and goal toasts in the one toast stack', async () => {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    render(<App />);
+    env.advance(TUNING.hatchMs);
+    await act(async () => {
+      await runTick();
+      bondToast.value = { text: 'Bond up', id: 1 };
+      goalToast.value = { text: 'Goal done: x. +2 Honey', id: 1 };
+    });
+    const event = await findToast();
+    const stack = document.querySelector('.toast-stack')!;
+    expect(stack).toBeTruthy();
+    for (const el of [event, document.querySelector('.toast.bond')!, document.querySelector('.toast.goal')!]) {
+      expect(el.closest('.toast-stack')).toBe(stack);
+    }
+    // Goal on top, then Bond, then the event toast at the bottom.
+    const order = [...stack.querySelectorAll('.toast')].map((e) => e.className.split(' ')[1]);
+    expect(order).toEqual(['goal', 'bond', 'notch']);
+  });
+
+  it('rolls fresh goals when the day turns over on an open screen', async () => {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    render(<App />);
+    const id = coop.value!.coopId;
+    const day = dayIndex(T0);
+    const texts = (d: number) => rollGoals(id, d).map((g) => getGoal(g)!.text);
+    expect(texts(day)).not.toEqual(texts(day + 1));
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, goals: undefined } }));
+    });
+    for (const t of texts(day)) expect(screen.getByText(t)).toBeTruthy();
+    env.advance(86_400_000);
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c } }));
+    });
+    for (const t of texts(day + 1)) expect(screen.getByText(t)).toBeTruthy();
   });
 
   it('waiting eggs show in the basket badge', async () => {

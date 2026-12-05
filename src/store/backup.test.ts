@@ -14,6 +14,7 @@ import m3Json from '../../tests/fixtures/save.m3.json';
 import m4Json from '../../tests/fixtures/save.m4.json';
 import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
+import m8Json from '../../tests/fixtures/save.m8.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -181,6 +182,13 @@ describe('backup schema 2', () => {
     expect(parseBackup(exportBackup(m7))).toEqual({ ok: true, save: { ...m7, coop: { ...m7.coop, recipes: {} } } });
   });
 
+  it('the M8 save (v0.8.0) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
+    const m8 = load(m8Json);
+    expect(readableByV010(m8.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m8)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m8))).toEqual({ ok: true, save: m8 });
+  });
+
   it('parseBackup reads schema 2 as schema 1', () => {
     const m5 = load(m5Json);
     const r = parseBackup(exportBackup(m5));
@@ -275,5 +283,25 @@ describe('rawBackupText (Download my save)', () => {
   it('a stored value that is not an object downloads as it is', () => {
     expect(rawBackupText('not an object')).toBe('"not an object"');
     expect(rawBackupText([1, 2])).toBe('[1,2]');
+  });
+});
+
+describe('best scores and backup schema', () => {
+  it('a pet best or a kitchenBest makes a backup schema 2', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    const [id, entry] = Object.entries(m4.coop.pets)[0]!;
+    const withBest = (best: Record<number, number>): CoopState => ({ ...m4.coop, pets: { ...m4.coop.pets, [id]: { ...entry, life: { ...entry.life, best } } } });
+    expect(backupSchema(withBest({ 1: 5 }))).toBe(2);
+    expect(backupSchema(withBest({}))).toBe(1);
+    expect(backupSchema({ ...m4.coop, kitchenBest: { pond: 3 } })).toBe(2);
+    expect(backupSchema({ ...m4.coop, kitchenBest: {} })).toBe(1);
+  });
+});
+
+describe('daily goals and backup schema', () => {
+  it('stored goals make a backup schema 2', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    expect(backupSchema({ ...m4.coop, goals: { day: 20000, items: [{ id: 1, n: 0 }] } })).toBe(2);
+    expect(backupSchema(m4.coop)).toBe(1);
   });
 });

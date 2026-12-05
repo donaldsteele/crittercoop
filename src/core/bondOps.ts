@@ -2,6 +2,7 @@ import { TUNING } from '../data';
 import { addBond } from './bond';
 import { carable, withEntry } from './coop';
 import { dayIndex } from './day';
+import { noteGoal } from './goals';
 import type { Env } from './env';
 import { advance } from './needs';
 import type { BondStep, CoopState, OpResult, PetEntry, PetId } from './types';
@@ -33,7 +34,8 @@ export function tuckIn(coop: CoopState, petId: PetId, env: Env): OpResult<{ bond
   if (e.life.bond?.tucked) return fail('already-tucked');
   const bonded = addBond(e, TUNING.bondTuck, now);
   const life = { ...bonded.entry.life, bond: { ...bonded.entry.life.bond!, tucked: true } };
-  return result(coop, { ...bonded, entry: { ...bonded.entry, life } });
+  const tucked = result(coop, { ...bonded, entry: { ...bonded.entry, life } });
+  return tucked.ok ? { ...tucked, coop: noteGoal(tucked.coop, ['tuck'], now) } : tucked;
 }
 
 /**
@@ -50,5 +52,7 @@ export function meadowVisit(coop: CoopState, petId: PetId, action: VisitAction, 
   if (seen & bit) return fail('visited');
   const bonded = addBond(entry, TUNING.bondVisit, now);
   const life = { ...bonded.entry.life, bond: { ...bonded.entry.life.bond!, visits: seen | bit } };
-  return result(coop, { ...bonded, entry: { ...bonded.entry, life } });
+  const visited = result(coop, { ...bonded, entry: { ...bonded.entry, life } });
+  const event = action === 'pat' ? 'pat' : action === 'ball' ? 'ball' : undefined;
+  return visited.ok && event ? { ...visited, coop: noteGoal(visited.coop, [event], now) } : visited;
 }

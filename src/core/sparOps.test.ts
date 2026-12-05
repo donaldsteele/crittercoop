@@ -587,3 +587,26 @@ describe('league and partner fights', () => {
     expect(go(patch(coop, MINE, { needs: { hunger: 100, fun: 50, energy: 0 } }))).toEqual({ ok: false, error: 'tired' });
   });
 });
+
+/** `coop` with today's goals set by hand, and the progress of one goal. */
+const goalsAt = (coop: CoopState, now: number, ids: number[]): CoopState => ({ ...coop, goals: { day: Math.floor(now / 86_400_000), items: ids.map((id) => ({ id, n: 0 })) } });
+const goalN = (coop: CoopState, id: number): number | undefined => coop.goals?.items.find((i) => i.id === id)?.n;
+
+describe('daily goal hooks', () => {
+  it('a spar counts, a win also counts as a win, a loss does not, a repeat does not', () => {
+    const { coop, env, fr } = setup();
+    const c = goalsAt(coop, T0, [11, 12, 1]);
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const theirs = friendFight(mine, true, fr);
+    const win = apply(c, env, { mode: 'friend', mine, theirs });
+    expect(goalN(win.coop, 11)).toBe(1);
+    expect(goalN(win.coop, 12)).toBe(1);
+    const mine2 = makeSparPayload(coop, MINE, PLAN, env);
+    const loss = apply(c, env, { mode: 'friend', mine: mine2, theirs: friendFight(mine2, false, fr) });
+    expect(goalN(loss.coop, 11)).toBe(1);
+    expect(goalN(loss.coop, 12)).toBe(0);
+    const again = apply(win.coop, env, { mode: 'friend', mine, theirs });
+    expect(again.repeat).toBe(true);
+    expect(goalN(again.coop, 11)).toBe(1);
+  });
+});

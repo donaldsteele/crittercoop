@@ -4,6 +4,8 @@ import { sfx } from '../audio/sfx';
 import type { CoopState } from '../core/types';
 import { Banner } from './components/Banner';
 import { BondToast } from './components/BondToast';
+import { TOAST_STACK_ID } from './components/EventToast';
+import { GoalToast } from './components/GoalToast';
 import { CorruptSaveBanner } from './components/SaveRescue';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useRoute } from './router';
@@ -73,7 +75,10 @@ export function App() {
   return (
     <>
       <UpdatePrompt />
-      <BondToast />
+      <div class="toast-stack" id={TOAST_STACK_ID}>
+        <GoalToast />
+        <BondToast />
+      </div>
       {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
       {storage.value === 'corrupt' && <CorruptSaveBanner />}
       {route.name === 'adoptCode' ? (

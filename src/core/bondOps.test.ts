@@ -5,7 +5,8 @@ import { dayIndex } from './day';
 import { testEnv } from './env';
 import { advance } from './needs';
 import { feedTreat } from './kitchen';
-import { meadowVisit, tuckIn } from './bondOps';
+import { collectGift, giftReady, meadowVisit, tuckIn } from './bondOps';
+import { FOODS } from "../data";
 import type { CoopState, Genes, Needs, Pet, PetEntry } from './types';
 
 const T0 = Date.UTC(2026, 11, 5, 10, 0, 0);
@@ -174,5 +175,48 @@ describe('daily goal hooks', () => {
     expect(goalN(r.coop, 13)).toBe(1);
     const awake = goalsAt(coopWith(entry()), T0, [13, 1, 6]);
     expect(tuckIn(awake, ID, testEnv(T0, 1)).ok).toBe(false);
+  });
+});
+
+describe("collectGift", () => {
+  const best = (over: Parameters<typeof entry>[0] = {}) => entry({ bond: { value: 80, day: 1, gained: 0 }, ...over });
+  const total = (c: CoopState) => Object.values(c.inventory).reduce((a, b) => a + b, 0);
+  it("gives one special food once a day, then again the next day", () => {
+    const c0 = coopWith(best());
+    const before = total(c0);
+    expect(giftReady(pet(c0), T0)).toBe(true);
+    const r = collectGift(c0, ID, testEnv(T0, 1));
+    if (!r.ok) throw new Error(r.error);
+    expect(FOODS.find((f) => f.id === r.foodId)!.basic).toBe(false);
+    expect(total(r.coop)).toBe(before + 1);
+    expect(r.coop.inventory[r.foodId]).toBe((c0.inventory[r.foodId] ?? 0) + 1);
+    expect(pet(r.coop).life.bond?.giftDay).toBe(dayIndex(T0));
+    expect(pet(r.coop).life.lastCareAt).toBe(pet(c0).life.lastCareAt);
+    expect(giftReady(pet(r.coop), T0)).toBe(false);
+    expect(collectGift(r.coop, ID, testEnv(T0 + 1000, 1))).toEqual({ ok: false, error: "collected" });
+    const next = collectGift(r.coop, ID, testEnv(T0 + DAY, 1));
+    expect(next.ok).toBe(true);
+  });
+  it("a clock moved back counts as collected", () => {
+    const r = collectGift(coopWith(best()), ID, testEnv(T0, 1));
+    if (!r.ok) throw new Error(r.error);
+    expect(collectGift(r.coop, ID, testEnv(T0 - 3 * DAY, 1))).toEqual({ ok: false, error: "collected" });
+  });
+  it("refuses below Bond 80", () => {
+    const e = entry({ bond: { value: 79, day: 1, gained: 0 } });
+    expect(collectGift(coopWith(e), ID, testEnv(T0, 1))).toEqual({ ok: false, error: "not-best" });
+  });
+  it("refuses a pet in the Meadow, away, or unknown", () => {
+    expect(collectGift(coopWith(best({ place: "meadow" })), ID, testEnv(T0, 1))).toEqual({ ok: false, error: "in-meadow" });
+    const away = best();
+    const c = coopWith({ ...away, life: { ...away.life, away: { placeId: 0, startedAt: T0, endsAt: T0 + 1000 } as never } });
+    const r = collectGift(c, ID, testEnv(T0, 1));
+    expect(r.ok).toBe(false);
+    expect(collectGift(coopWith(best()), "nope", testEnv(T0, 1))).toEqual({ ok: false, error: "no-pet" });
+  });
+  it("a sleeping pet can give its gift and stays asleep", () => {
+    const r = collectGift(coopWith(best({ sleeping: true })), ID, testEnv(T0, 1));
+    if (!r.ok) throw new Error(r.error);
+    expect(pet(r.coop).life.sleeping).toBe(true);
   });
 });

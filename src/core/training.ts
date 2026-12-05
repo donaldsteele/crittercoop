@@ -1,5 +1,6 @@
 import { TUNING } from '../data';
 import type { StatKey } from '../data/stories';
+import { bondTrainBonus, bondValue } from './bond';
 import { dayIndex } from './day';
 import { perkOf } from './trinketPerks';
 import type { Pet, PetEntry, PetLife, TrainRecord } from './types';
@@ -43,7 +44,7 @@ export function trainCharm(entry: PetEntry, now: number): { entry: PetEntry; gai
 
 /** Training points a pet can gain in a day: the base, plus what its trinket adds. */
 export function trainLimit(entry: PetEntry): number {
-  return TUNING.trainPointsPerDay + (perkOf(entry.life).trainPerDay ?? 0);
+  return TUNING.trainPointsPerDay + (perkOf(entry.life).trainPerDay ?? 0) + bondTrainBonus(bondValue(entry));
 }
 
 /** Training points the pet can still gain today. */

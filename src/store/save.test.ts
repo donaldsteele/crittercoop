@@ -397,6 +397,7 @@ describe('migrate validates every field', () => {
     ['value 1.5', { value: 1.5, day: 1, gained: 0 }], ['no day', { value: 1, gained: 0 }],
     ['gained -1', { value: 1, day: 1, gained: -1 }], ['tucked 1', { value: 1, day: 1, gained: 0, tucked: 1 }],
     ['visits -1', { value: 1, day: 1, gained: 0, visits: -1 }],
+    ['giftDay string', { value: 1, day: 1, gained: 0, giftDay: '3' }],
   ];
   it.each(bondCases)('Bond: life bond with %s is invalid', (_n, bond) => {
     const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
@@ -407,7 +408,7 @@ describe('migrate validates every field', () => {
   it('Bond: an absent bond and a full one are valid', () => {
     const s = JSON.parse(JSON.stringify(m5Json)) as Raw;
     expect(Object.values(migrate(JSON.parse(JSON.stringify(s))).coop.pets)[0]!.life.bond).toBeUndefined();
-    const bond = { value: 100, day: 3, gained: 4, tucked: true, visits: 2 };
+    const bond = { value: 100, day: 3, gained: 4, tucked: true, visits: 2, giftDay: 3 };
     Object.values(s.coop.pets as Record<string, Raw>)[0]!.life.bond = bond;
     expect(Object.values(migrate(s).coop.pets)[0]!.life.bond).toEqual(bond);
   });

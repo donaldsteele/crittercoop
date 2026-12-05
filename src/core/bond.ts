@@ -25,7 +25,7 @@ export function addBond(entry: PetEntry, amount: number, now: number): { entry: 
   const added = Math.max(0, Math.min(amount, TUNING.bondPerDay + (perkOf(entry.life).bondPerDay ?? 0) - gained, 100 - value));
   // A new day starts a fresh set of visits; tucked carries on, since a pet can sleep through midnight.
   const { visits: _old, ...kept } = prev ?? {};
-  const base = prev && prev.day !== day ? kept : prev;
+  const base = prev && prev.day !== day ? kept : prev; // kept still holds giftDay
   const next = { ...base, value: value + added, day, gained: gained + added };
   const out = { entry: { ...entry, life: { ...entry.life, bond: next } }, added };
   const before = bondStep(value);
@@ -49,3 +49,22 @@ export function wellRested(life: PetLife): PetLife {
   const { tucked: _t, ...bond } = life.bond;
   return { ...life, bond, needs: { ...life.needs, fun: Math.min(100, life.needs.fun + TUNING.wellRestedFun) } };
 }
+
+export type TrickKey = 'spin' | 'hop' | 'dance';
+
+/** The tricks a pet knows at a Bond value: spin from Close, hop from Trusted, dance from Best. */
+export function tricksKnown(value: number): TrickKey[] {
+  return value >= 80 ? ['spin', 'hop', 'dance'] : value >= 50 ? ['spin', 'hop'] : value >= 25 ? ['spin'] : [];
+}
+
+/** Extra training points a day for a Bond value: bondTrainBonus from Trusted. */
+export function bondTrainBonus(value: number): number {
+  return value >= 50 ? TUNING.bondTrainBonus : 0;
+}
+
+/** What each named step unlocks, for the UI. */
+export const BOND_UNLOCKS: readonly { step: BondStep; text: string }[] = [
+  { step: 'close', text: 'Learns a trick' },
+  { step: 'trusted', text: 'Trains 2 more points a day' },
+  { step: 'best', text: 'Brings you a gift each day' },
+];

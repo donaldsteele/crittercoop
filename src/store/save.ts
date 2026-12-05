@@ -105,7 +105,8 @@ const isDrift = (x: unknown): boolean =>
 const isTreatsUse = (x: unknown): boolean => isObject(x) && isCount(x.day) && isCount(x.count);
 const isBond = (x: unknown): boolean =>
   isObject(x) && isCount(x.value) && x.value <= 100 && isCount(x.day) && isCount(x.gained) &&
-  (x.tucked === undefined || isBool(x.tucked)) && (x.visits === undefined || isCount(x.visits));
+  (x.tucked === undefined || isBool(x.tucked)) && (x.visits === undefined || isCount(x.visits)) &&
+  (x.giftDay === undefined || isCount(x.giftDay));
 const isBest = (x: unknown): boolean =>
   isObject(x) && Object.entries(x).every(([k, n]) => /^(0|[1-9]\d*)$/.test(k) && isCount(n));
 const isKitchenBest = (x: unknown): boolean =>

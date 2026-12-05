@@ -14,6 +14,7 @@ import m3Json from '../../tests/fixtures/save.m3.json';
 import m4Json from '../../tests/fixtures/save.m4.json';
 import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
+import m8Json from '../../tests/fixtures/save.m8.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -179,6 +180,13 @@ describe('backup schema 2', () => {
     expect(readableByV010(m7.coop)).toBe(false);
     expect(JSON.parse(exportBackup(m7)).schema).toBe(2);
     expect(parseBackup(exportBackup(m7))).toEqual({ ok: true, save: { ...m7, coop: { ...m7.coop, recipes: {} } } });
+  });
+
+  it('the M8 save (v0.8.0) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
+    const m8 = load(m8Json);
+    expect(readableByV010(m8.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m8)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m8))).toEqual({ ok: true, save: m8 });
   });
 
   it('parseBackup reads schema 2 as schema 1', () => {

@@ -6,6 +6,7 @@ import m3Json from '../../tests/fixtures/save.m3.json';
 import m4Json from '../../tests/fixtures/save.m4.json';
 import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
+import m8Json from '../../tests/fixtures/save.m8.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -193,6 +194,25 @@ describe('save', () => {
     expect(loaded).toEqual({ status: 'ok', save: m7 });
     expect(await writeSave(m7.coop, m7.revision, m7.savedAt + 1)).toEqual({ ok: true, revision: m7.revision + 1 });
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m7, revision: m7.revision + 1, savedAt: m7.savedAt + 1 } });
+  });
+
+  it('the M8 save fixture (v0.8.0) loads unchanged and round-trips through storage', async () => {
+    const raw = JSON.parse(JSON.stringify(m8Json)) as SaveFile;
+    const m8 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m8).toEqual(raw);
+    // What the fixture is for: a pet best with a medal, Kitchen bests, and goals with one done and one open.
+    const lives = Object.values(m8.coop.pets).map((e) => e.life);
+    expect(lives.some((l) => (l.best?.[1] ?? 0) > 0 && petMedal(l, 1) === 'gold')).toBe(true);
+    expect(m8.coop.kitchenBest).toEqual({ 'berry-patch': 12, stir: 31 });
+    const items = m8.coop.goals!.items;
+    expect(items).toHaveLength(3);
+    expect(items.some((i) => i.done)).toBe(true);
+    expect(items.some((i) => !i.done)).toBe(true);
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m8 });
+    expect(await writeSave(m8.coop, m8.revision, m8.savedAt + 1)).toEqual({ ok: true, revision: m8.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m8, revision: m8.revision + 1, savedAt: m8.savedAt + 1 } });
   });
 
   it('the M7 trip settled long after it ends gives the same report as settling every window on time', () => {

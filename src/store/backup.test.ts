@@ -16,6 +16,7 @@ import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
 import m8Json from '../../tests/fixtures/save.m8.json';
 import m9Json from '../../tests/fixtures/save.m9.json';
+import m11Json from '../../tests/fixtures/save.m11.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -204,6 +205,14 @@ describe('backup schema 2', () => {
     expect(Object.values(m9.coop.pets).some((e) => e.life.bond?.giftDay !== undefined)).toBe(true);
     expect(JSON.parse(exportBackup(m9)).schema).toBe(2);
     expect(parseBackup(exportBackup(m9))).toEqual({ ok: true, save: m9 });
+  });
+
+  it('the M11 save (v0.11.0, pet sitter on) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
+    const m11 = load(m11Json);
+    expect(m11.coop.sitter).toBeDefined();
+    expect(readableByV010(m11.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m11)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m11))).toEqual({ ok: true, save: m11 });
   });
 
   it('parseBackup reads schema 2 as schema 1', () => {

@@ -1,7 +1,7 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
-// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0. writeFrozen only ever creates a file; it never rewrites one, and it
+// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0. writeFrozen only ever creates a file; it never rewrites one, and it
 // logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { DRIFT_TRAITS, FEARS, GAME_TUNING, TRAITS, TUNING, getSpecies } from '..
 import { rollPet } from '../src/core/generate';
 import { adopt, carePet, feedPet, movePet, newCoop, refOf, tick, withEntry } from '../src/core/coop';
 import { collectGift, meadowVisit, tuckIn } from '../src/core/bondOps';
+import { startSitter } from '../src/core/sitter';
 import { wearTrinket } from '../src/core/trinketOps';
 import { finishCook, finishGather, missingFor } from '../src/core/kitchen';
 import { openEncounter } from '../src/core/expeditionPlan';
@@ -1035,6 +1036,18 @@ function saveM9(): SaveFile {
   return { schema: 1, revision: 70, savedAt: env.now(), coop };
 }
 
+const M11_DAY = M9_DAY + HOUR_MS;
+
+/** save.m9.json with the pet sitter on: the real startSitter at a fixed clock. */
+function saveM11(): SaveFile {
+  const m9 = migrate(JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/save.m9.json'), 'utf8')));
+  const env = testEnv(M11_DAY, 11001);
+  const r = startSitter(m9.coop, env);
+  if (!r.ok) throw new Error(`M11 save fixture: starting the sitter: ${r.error}`);
+  if (r.coop.sitter?.since !== M11_DAY) throw new Error('M11 save fixture: the sitter did not start at the fixed clock');
+  return { schema: 1, revision: 71, savedAt: env.now(), coop: r.coop };
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 // Every file is frozen: it is only ever created, never rewritten.
@@ -1056,6 +1069,7 @@ writeFrozen('tests/fixtures/backups-more.m6.json', backupsMoreM6());
 writeFrozen('tests/fixtures/save.m7.json', saveM7());
 writeFrozen('tests/fixtures/save.m8.json', saveM8());
 writeFrozen('tests/fixtures/save.m9.json', saveM9());
+writeFrozen('tests/fixtures/save.m11.json', saveM11());
 
 // transfer.m9.txt: the QR frames of save.m9.json's backup text, one per line (sid TEST). Frozen once written.
 async function transferM9(): Promise<void> {

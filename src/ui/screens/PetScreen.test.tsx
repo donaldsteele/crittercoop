@@ -527,4 +527,82 @@ describe('PetScreen Bond', () => {
     expect(screen.queryByText(/you are now/)).toBeNull();
     expect(document.querySelector('.toast.bond')).toBeNull();
   });
+
+});
+
+describe('Wearing row', () => {
+  const setCoop = (f: (c: NonNullable<typeof coop.value>) => NonNullable<typeof coop.value>) => {
+    coop.value = f(coop.value!);
+  };
+  const wear = (id: string, wearing: number | undefined) =>
+    setCoop((c) => ({ ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, wearing } } } }));
+
+  it('says no trinkets yet when none are found', async () => {
+    await openPet(0);
+    expect(screen.getByText('No trinkets yet. Pets find them on trips.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Choose a trinket' })).toBeNull();
+  });
+
+  it('picks, shows the perk, changes and takes off, with focus back on the button', async () => {
+    const { id } = await openPet(0);
+    setCoop((c) => ({ ...c, trinkets: { 1: 1, 2: 1 } }));
+    expect(await screen.findByText('Wearing: nothing')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a trinket' }));
+    expect(screen.getAllByRole('button').filter((b) => /Cap|Charm/.test(b.textContent ?? ''))).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Take it off' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Acorn Cap/ }));
+    await waitFor(() => expect(coop.value!.pets[id]!.life.wearing).toBe(1));
+    expect(await screen.findByText('Wearing: Acorn Cap')).toBeTruthy();
+    expect(screen.getByText('Gets hungry slower')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Choose a trinket' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(screen.getByRole('button', { name: /Acorn Cap/ }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Take it off' }));
+    await waitFor(() => expect(coop.value!.pets[id]!.life.wearing).toBeUndefined());
+    expect(await screen.findByText('Wearing: nothing')).toBeTruthy();
+  });
+
+  it('disables a trinket worn by others and names the wearer', async () => {
+    const { id } = await openPet(0);
+    setCoop((c) => {
+      const other = { ...c.pets[id]!, pet: { ...c.pets[id]!.pet, id: 'other', name: 'Bean' }, life: { ...c.pets[id]!.life, wearing: 1 } };
+      return { ...c, trinkets: { 1: 1 }, pets: { ...c.pets, other } };
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a trinket' }));
+    const b = screen.getByRole<HTMLButtonElement>('button', { name: /Acorn Cap/ });
+    expect(b.disabled).toBe(true);
+    expect(b.textContent).toContain('Worn by Bean');
+  });
+
+  it('reads a trinket from a later version as a trinket, and does not crash', async () => {
+    const { id } = await openPet(0);
+    setCoop((c) => ({ ...c, trinkets: { 1: 1 } }));
+    wear(id, 999);
+    expect(await screen.findByText('Wearing: a trinket')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change' })).toBeTruthy();
+  });
+
+  it('shows for a sleeping pet and a Meadow pet, and the trip hint while away', async () => {
+    const { id, pet } = await openPet(0);
+    setCoop((c) => ({ ...c, trinkets: { 1: 1 } }));
+    setCoop((c) => ({ ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, place: 'meadow' } } } }));
+    expect(await screen.findByRole('button', { name: 'Choose a trinket' })).toBeTruthy();
+    setCoop((c) => ({ ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, place: 'coop' } } } }));
+    expect(screen.queryByText('Changes count from the next trip.')).toBeNull();
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, id, 1, e));
+    });
+    expect(await screen.findByText(`${pet.name} is exploring Mossy Woods.`)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choose a trinket' })).toBeTruthy();
+    expect(screen.getByText('Changes count from the next trip.')).toBeTruthy();
+  });
+
+  it('is hidden for a pet that ran away', async () => {
+    const { id } = await openPet(0);
+    setCoop((c) => ({ ...c, trinkets: { 1: 1 } }));
+    setCoop((c) => ({ ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, ranAwayAt: now() } } } }));
+    await waitFor(() => expect(screen.queryByText(/^Wearing:/)).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Choose a trinket' })).toBeNull();
+  });
 });

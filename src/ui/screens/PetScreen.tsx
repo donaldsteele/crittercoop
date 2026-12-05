@@ -31,6 +31,7 @@ import { ReportCard } from '../components/ReportCard';
 import { drawBackdrop } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
+import { WearingRow } from '../components/TrinketPicker';
 import { TraitCard } from '../components/TraitCard';
 import { REACTION_SOUNDS } from '../careSounds';
 import { combineRefusalText } from '../combineText';
@@ -236,6 +237,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           !ranAway && <SpeechBubble name={pet.name} text={line.text} context={line.context} />
         )}
         <NeedsBars needs={life.needs} />
+        {!ranAway && <WearingRow c={c} entry={entry} away={!!life.away} />}
         <BondHearts value={bondValue(entry)} />
         {growsIn ? <p class="hint">{growsUpText(growsIn)}</p> : null}
         {inMeadow && (

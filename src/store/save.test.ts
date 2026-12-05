@@ -617,3 +617,25 @@ describe('worn trinket validation', () => {
     expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 });
+
+describe('pet sitter validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+
+  it('round-trips a sitter and accepts none', () => {
+    expect(migrate(fresh()).coop.sitter).toBeUndefined();
+    const s = fresh();
+    s.coop.sitter = { since: 1_700_000_000_000 };
+    expect(migrate(s).coop.sitter).toEqual({ since: 1_700_000_000_000 });
+  });
+
+  const bad: [string, unknown][] = [
+    ['not an object', 5], ['null', null], ['an array', [1]], ['no since', {}], ['string since', { since: 'x' }],
+    ['negative since', { since: -1 }], ['fractional since', { since: 1.5 }], ['infinite since', { since: 1e999 }],
+  ];
+  it.each(bad)('a sitter that is %s is invalid', (_n, sitter) => {
+    const s = fresh();
+    s.coop.sitter = sitter;
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+});

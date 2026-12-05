@@ -322,3 +322,11 @@ describe('daily goals and backup schema', () => {
     expect(backupSchema(m4.coop)).toBe(1);
   });
 });
+
+describe('pet sitter and backup schema', () => {
+  it('a sitter makes a backup schema 2', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    expect(backupSchema({ ...m4.coop, sitter: { since: 1_700_000_000_000 } })).toBe(2);
+    expect(backupSchema(m4.coop)).toBe(1);
+  });
+});

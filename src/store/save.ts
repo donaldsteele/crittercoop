@@ -146,7 +146,7 @@ function isValidCoop(c: Record<string, unknown>): boolean {
     (c.trinkets === undefined || isCountMap(c.trinkets)) && (c.reports === undefined || isArrayOf(c.reports, isReport)) &&
     isOptTime(c.runawayArmedAt) && (c.recipes === undefined || isRecipes(c.recipes)) &&
     (c.treats === undefined || isCountMap(c.treats)) && (c.kitchenBest === undefined || isKitchenBest(c.kitchenBest)) &&
-    (c.goals === undefined || isGoals(c.goals))
+    (c.goals === undefined || isGoals(c.goals)) && (c.sitter === undefined || (isObject(c.sitter) && isCount(c.sitter.since)))
   );
 }
 

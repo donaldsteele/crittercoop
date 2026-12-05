@@ -13,6 +13,7 @@ import { checkRunaways, settleReturns } from './expeditionOps';
 import { settleDrift } from './drift';
 import { growUp } from './growth';
 import { advance, isEggReady } from './needs';
+import { sitterOn } from './sitter';
 import { encodeShareCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
 import { trainCharm } from './training';
@@ -100,7 +101,12 @@ export function tick(coop: CoopState, env: Env): { coop: CoopState; events: Coop
   const runaways = checkRunaways(settled.coop, now);
   const events: CoopEvent[] = [...settled.events, ...runaways.events];
   const pets: Record<PetId, PetEntry> = {};
-  for (const [id, entry] of Object.entries(runaways.coop.pets)) pets[id] = advance(entry, now);
+  const frozen = sitterOn(runaways.coop);
+  for (const [id, entry] of Object.entries(runaways.coop.pets)) {
+    // The pet sitter freezes every pet that is home, like the Meadow: only the clock moves. Trips keep their timeline.
+    pets[id] = frozen && !entry.life.away && now > entry.life.updatedAt
+      ? { pet: entry.pet, life: { ...entry.life, updatedAt: now } } : advance(entry, now);
+  }
   for (const id of Object.keys(pets).sort()) {
     const grown = growUp(pets[id]!);
     if (!grown.grew) continue;

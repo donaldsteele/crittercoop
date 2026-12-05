@@ -7,6 +7,7 @@ import { hideoutOf, resolveSearch } from './expedition';
 import { noteGoal } from './goals';
 import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
 import { hash32 } from './hash';
+import { sitterOn } from './sitter';
 import { perkOf } from './trinketPerks';
 import { advance, readiness } from './needs';
 import type { ActivityRefusal, BondStep, Choice, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PendingEncounter, PetEntry, PetId, PetLife } from './types';
@@ -201,7 +202,7 @@ export function settleReturns(coopIn: CoopState, now: number, _env: Env): { coop
 export function checkRunaways(coop: CoopState, now: number): { coop: CoopState; events: CoopEvent[] } {
   const armed = coop.runawayArmedAt ?? now;
   let next: CoopState = coop.runawayArmedAt === undefined ? { ...coop, runawayArmedAt: armed } : coop;
-  if (!TUNING.runawayEnabled) return { coop: next, events: [] };
+  if (!TUNING.runawayEnabled || sitterOn(coop)) return { coop: next, events: [] };
 
   const due = Object.values(coop.pets)
     .filter((e) => e.life.place === 'coop' && e.life.away === undefined && e.life.ranAwayAt === undefined)

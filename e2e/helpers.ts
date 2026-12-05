@@ -39,3 +39,37 @@ export async function petHeader(page: Page): Promise<{ name: string; species: st
   const sub = (await page.locator('.pet-card .sub').textContent())!;
   return { name, species: sub.split('·')[0]!.trim() };
 }
+
+export interface StoredPet {
+  energy: number | undefined;
+  spar: unknown;
+}
+
+/** The pet's Energy and spar record (wins, losses, ribbons, league progress) as last written to the stored save. */
+export async function storedPet(page: Page, petId: string): Promise<StoredPet> {
+  return page.evaluate(async (id) => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const q = indexedDB.open('crittercoop');
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+    const save = await new Promise<unknown>((res, rej) => {
+      const q = db.transaction('save').objectStore('save').get('save');
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+    type E = { life?: { spar?: unknown; needs?: { energy?: number } } };
+    const find = (o: unknown): E | undefined => {
+      if (!o || typeof o !== 'object') return undefined;
+      const pets = (o as { pets?: Record<string, E> }).pets;
+      if (pets?.[id]) return pets[id];
+      for (const v of Object.values(o)) {
+        const r = find(v);
+        if (r) return r;
+      }
+      return undefined;
+    };
+    const e = find(save);
+    return { energy: e?.life?.needs?.energy, spar: e?.life?.spar ?? null };
+  }, petId);
+}

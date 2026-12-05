@@ -571,6 +571,26 @@ async function setLeague(id: string, league?: { tier: number; beaten: number[] }
   if (!r.ok) throw new Error('setLeague failed');
 }
 
+const MOVE_ORDER = ['Pounce', 'Guard', 'Trick'] as const;
+const moveButton = (name: string): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name });
+
+/** Pick one move, skip that round's playback and wait for the next pick (or the finale). */
+async function playRound(name: string): Promise<void> {
+  await waitFor(() => expect(moveButton(name).disabled).toBe(false));
+  fireEvent.click(moveButton(name));
+  fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+}
+
+/** Play all three rounds round by round, skip the finale, and land on the result card. */
+async function playFight(moves: readonly (typeof MOVE_ORDER)[number][] = ['Pounce', 'Guard', 'Trick']): Promise<void> {
+  for (const m of moves) await playRound(m);
+  await waitFor(() => {
+    const skip = screen.queryByRole('button', { name: 'Skip' });
+    if (skip) fireEvent.click(skip);
+    expect(screen.queryByRole('heading', { name: / wins!$/ })).toBeTruthy();
+  });
+}
+
 describe('League and Sparring partner', () => {
   it('offers League and Sparring partner next to the other opponents', async () => {
     const { id } = await bootWithCoop();
@@ -603,8 +623,8 @@ describe('League and Sparring partner', () => {
     fireEvent.click(screen.getByRole('button', { name: /^League/ }));
     const o = LEAGUE[0]!;
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${o.pet.name}`) }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+    await playFight();
     expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
     expect(screen.getByText(`First win against ${o.pet.name}: +1 ribbon`)).toBeTruthy();
     expect(coop.value!.pets[id]!.life.league!.beaten).toEqual([0]);
@@ -617,8 +637,8 @@ describe('League and Sparring partner', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /^League/ }));
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${LEAGUE[2]!.pet.name}`) }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+    await playFight();
     expect(await screen.findByText('Tier 2 Pebble unlocked!')).toBeTruthy();
   });
 
@@ -628,15 +648,15 @@ describe('League and Sparring partner', () => {
     navigate(`#/spar/pet/${id}`);
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /^Sparring partner/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+    await playFight();
     expect(await screen.findByRole('heading', { name: / wins!$/ })).toBeTruthy();
     expect(screen.queryByText(/ribbon/)).toBeNull();
     const rounds = screen.getByTestId('spar-rounds');
     const names = [...rounds.querySelectorAll('[data-name]')].map((n) => (n as HTMLElement).dataset.name);
     fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+    await playFight();
     await screen.findByRole('heading', { name: / wins!$/ });
     const again = [...screen.getByTestId('spar-rounds').querySelectorAll('[data-name]')].map((n) => (n as HTMLElement).dataset.name);
     expect(new Set(again)).toEqual(new Set(names));
@@ -647,8 +667,8 @@ describe('League and Sparring partner', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /^League/ }));
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${LEAGUE[index]!.pet.name}`) }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start spar' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+    await playFight();
     await screen.findByRole('heading', { name: / wins!$/ });
   }
 
@@ -689,6 +709,173 @@ describe('League and Sparring partner', () => {
     for (const o of LEAGUE.filter((x) => x.tier === 2)) expect(screen.getByRole('button', { name: new RegExp(`^${o.pet.name}`) })).toBeTruthy();
   });
 
+  async function startLeague(id: string, index = 0): Promise<void> {
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^League/ }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${LEAGUE[index]!.pet.name}`) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+  }
+
+  it('shows no up-front plan picker for League or Sparring partner, and starts live', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id);
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^League/ }));
+    expect(screen.queryByRole('button', { name: 'Round 1: Pounce' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Sparring partner/ }));
+    expect(screen.queryByRole('button', { name: 'Round 1: Pounce' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+    expect(await screen.findByRole('heading', { name: 'Round 1 of 3' })).toBeTruthy();
+    expect(coop.value!.sparSeen ?? []).toEqual([]);
+  });
+
+  it('shows the tell and read, plays one round at a time and applies once after round 3', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id);
+    await startLeague(id);
+    expect(await screen.findByRole('heading', { name: 'Round 1 of 3' })).toBeTruthy();
+    expect(screen.getByText(/(crouches low|plants its feet|has a sly look)\.$/)).toBeTruthy();
+    expect(screen.getByText(/^(Sharp|Fair|Shaky) read$/)).toBeTruthy();
+    for (const m of MOVE_ORDER) expect(moveButton(m).disabled).toBe(false);
+    await playRound('Pounce');
+    expect(await screen.findByRole('heading', { name: 'Round 2 of 3' })).toBeTruthy();
+    expect(coop.value!.sparSeen ?? []).toEqual([]);
+    await playRound('Guard');
+    expect(await screen.findByRole('heading', { name: 'Round 3 of 3' })).toBeTruthy();
+    await playRound('Trick');
+    await waitFor(() => expect(coop.value!.sparSeen).toHaveLength(1));
+    await waitFor(() => {
+      const skip = screen.queryByRole('button', { name: 'Skip' });
+      if (skip) fireEvent.click(skip);
+      expect(screen.queryByRole('heading', { name: / wins!$/ })).toBeTruthy();
+    });
+    expect(coop.value!.sparSeen).toHaveLength(1);
+    expect(coop.value!.pets[id]!.life.spar!.w + coop.value!.pets[id]!.life.spar!.l).toBe(1);
+  });
+
+  it('removes the move buttons while a round plays, so they cannot be pressed', async () => {
+    const { id } = await bootWithCoop();
+    await startLeague(id);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pounce' }));
+    await screen.findByRole('button', { name: 'Skip' });
+    for (const m of MOVE_ORDER) expect(screen.queryByRole('button', { name: m })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Leave fight' })).toBeTruthy();
+  });
+
+  it('does not reveal an unpicked round: the opponent plan stays out of the DOM until round 3 is picked', async () => {
+    const { id } = await bootWithCoop();
+    await startLeague(id);
+    await screen.findByRole('heading', { name: 'Round 1 of 3' });
+    expect(document.body.innerHTML).not.toMatch(/data-(plan|move|their)/i);
+    expect(screen.queryByTestId('narration')).toBeNull();
+    expect(screen.queryByText(/ picks /)).toBeNull();
+  });
+
+  it('applies once even when the third move is tapped twice', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id);
+    await startLeague(id);
+    await playRound('Pounce');
+    await playRound('Guard');
+    await waitFor(() => expect(moveButton('Trick').disabled).toBe(false));
+    const trick = moveButton('Trick');
+    fireEvent.click(trick);
+    fireEvent.click(trick);
+    const skip = await screen.findByRole('button', { name: 'Skip' });
+    fireEvent.click(skip);
+    fireEvent.click(skip);
+    await waitFor(() => expect(coop.value!.sparSeen).toHaveLength(1));
+    await waitFor(() => {
+      const s2 = screen.queryByRole('button', { name: 'Skip' });
+      if (s2) fireEvent.click(s2);
+      expect(screen.queryByRole('heading', { name: / wins!$/ })).toBeTruthy();
+    });
+    expect(coop.value!.sparSeen).toHaveLength(1);
+    expect(coop.value!.pets[id]!.life.spar!.w + coop.value!.pets[id]!.life.spar!.l).toBe(1);
+  });
+
+  it('asks before leaving; cancelling resumes and leaving applies nothing', async () => {
+    const { id } = await bootWithCoop();
+    await startLeague(id);
+    await screen.findByRole('heading', { name: 'Round 1 of 3' });
+    await playRound('Pounce');
+    await screen.findByRole('heading', { name: 'Round 2 of 3' });
+    fireEvent.click(screen.getByRole('button', { name: 'Leave fight' }));
+    expect(screen.getByText('Leave the fight? Nothing is saved.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep fighting' }));
+    expect(screen.queryByText('Leave the fight? Nothing is saved.')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Round 2 of 3' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave fight' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(await screen.findByRole('button', { name: 'Start fight' })).toBeTruthy();
+    expect(coop.value!.sparSeen ?? []).toEqual([]);
+    expect(coop.value!.pets[id]!.life.spar).toBeUndefined();
+  });
+
+  it('gives a fresh fight fresh nonces after leaving and after a rematch', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id);
+    await startLeague(id);
+    await screen.findByRole('heading', { name: 'Round 1 of 3' });
+    fireEvent.click(screen.getByRole('button', { name: 'Leave fight' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start fight' }));
+    await screen.findByRole('heading', { name: 'Round 1 of 3' });
+    await playFight();
+    fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+    await screen.findByRole('heading', { name: 'Round 1 of 3' });
+    await playFight();
+    // The same picks against the same opponent make two fights only if the nonces differ (the key hashes them).
+    const seen = coop.value!.sparSeen!;
+    expect(seen).toHaveLength(2);
+    expect(new Set(seen).size).toBe(2);
+  });
+
+  it('shows the refusal and returns to the picker when the pet can no longer spar mid-fight', async () => {
+    const { id, pet } = await bootWithCoop();
+    await startLeague(id);
+    await screen.findByRole('heading', { name: 'Round 1 of 3' });
+    await runOp((s) => {
+      const e = s.pets[id]!;
+      return { ok: true, coop: { ...s, pets: { ...s.pets, [id]: { ...e, life: { ...e.life, place: 'meadow' } } } } };
+    });
+    await playRound('Pounce');
+    await playRound('Guard');
+    await playRound('Trick');
+    expect((await screen.findByRole('alert')).textContent).toBe(`${pet.name} is resting in the Meadow`);
+    expect(screen.getByRole('button', { name: 'Start fight' })).toBeTruthy();
+    expect(coop.value!.sparSeen ?? []).toEqual([]);
+  });
+
+  it('keeps the same Sparring partner on a rematch', async () => {
+    const { id } = await bootWithCoop();
+    await setLeague(id);
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^Sparring partner/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fight' }));
+    await screen.findByRole('heading', { name: 'Round 1 of 3' });
+    await playFight();
+    fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
+    expect(screen.getByText('Same Sparring partner as last time. No ribbons.')).toBeTruthy();
+  });
+
+  it('keeps one polite live region for the tell and the score', async () => {
+    const { id } = await bootWithCoop();
+    await startLeague(id);
+    await screen.findByRole('heading', { name: 'Round 1 of 3' });
+    const screenLive = (): NodeListOf<Element> => document.querySelector('main')!.querySelectorAll('[aria-live="polite"]');
+    const live = screenLive();
+    expect(live).toHaveLength(1);
+    expect(live[0]!.textContent).toMatch(/read/);
+    await playRound('Pounce');
+    await screen.findByRole('heading', { name: 'Round 2 of 3' });
+    expect(screenLive()[0]!.textContent).toMatch(/Round 1.*\d+ to \d+/);
+  });
+
   it('refuses a tired pet in both modes', async () => {
     const { id, pet } = await bootWithCoop(30);
     navigate(`#/spar/pet/${id}`);
@@ -696,7 +883,7 @@ describe('League and Sparring partner', () => {
     for (const name of [/^League/, /^Sparring partner/]) {
       fireEvent.click(screen.getByRole('button', { name }));
       expect(screen.getByText(`${pet.name} is too tired. Cook a treat in the Kitchen?`)).toBeTruthy();
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start spar' }).disabled).toBe(true);
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start fight' }).disabled).toBe(true);
     }
   });
 });

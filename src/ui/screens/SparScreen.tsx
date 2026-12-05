@@ -5,6 +5,8 @@ import { advance } from '../../core/needs';
 import { decodeAnyCode, encodeSparCode, extractLink } from '../../core/sharecode';
 import type { Plan, SparPayload } from '../../core/sharecode';
 import { LEAGUE_COOP_ID, LEAGUE_TIERS, leaguePayload, opponentsOfTier, partnerPayload, progressOf } from '../../core/league';
+import { startLive } from '../../core/sparLive';
+import type { LiveSpar as Live } from '../../core/sparLive';
 import { applySpar, canSpar, checkFriendCode, makeSparPayload, opponentPayload } from '../../core/sparOps';
 import type { SparMode } from '../../core/sparOps';
 import type { CoopState, Pet, PetId } from '../../core/types';
@@ -12,6 +14,7 @@ import { LEAGUE, LEAGUE_TIER_NAMES, getSpecies } from '../../data';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { QrScanner } from '../components/QrScanner';
+import { LiveSpar } from '../components/LiveSpar';
 import { SparFight } from '../components/SparFight';
 import { TraitCard } from '../components/TraitCard';
 import { SparResultCard } from '../components/SparResultCard';
@@ -99,8 +102,11 @@ type Pick =
 type Phase =
   | { step: 'plan' }
   | { step: 'locked'; mine: SparPayload; code: string }
-  /** `shown`: after a friend fight, your locked code and the friend's coop name, in case they have not scanned it. */
-  | { step: 'fight' | 'result'; fight: Fight; shown?: { code: string; friend: string } };
+  /** A League or Sparring partner fight played round by round; `leagueIndex` is the chosen League opponent (null for a partner). */
+  | { step: 'live'; live: Live; mode: 'league' | 'partner'; leagueIndex: number | null }
+  /** `shown`: after a friend fight, your locked code and the friend's coop name, in case they have not scanned it.
+   *  `from`: the beat to start at (a live fight has already played its three rounds). */
+  | { step: 'fight' | 'result'; fight: Fight; shown?: { code: string; friend: string }; from?: number };
 
 const MODES: { mode: SparMode; title: string; blurb: string }[] = [
   { mode: 'friend', title: 'Friend nearby', blurb: 'Swap codes' },
@@ -237,6 +243,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
   const [partner, setPartner] = useState<Pet | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
+  const applying = useRef(false); // true from round 3 until applySpar returns: a second finish never starts
 
   if (!stored) {
     return (
@@ -290,22 +297,12 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
   const fightSolo = async (): Promise<void> => {
     if (busy || pick.mode === 'friend') return;
     const id = pick.mode === 'practice' || pick.mode === 'rival' ? pick.id : null;
-    const leagueIndex = pick.mode === 'league' ? pick.index : null;
-    if (pick.mode === 'partner' ? false : pick.mode === 'league' ? leagueIndex === null : !id) return;
+    if (pick.mode === 'league' || pick.mode === 'partner' || !id) return;
     const mode = pick.mode;
-    const keep = partner;
-    let pet0: Pet | null = null;
     setBusy(true);
     const r = await runSpar((s, env) => {
       try {
         const mine = makeSparPayload(s, petId, plan, env);
-        if (mode === 'league') return applySpar(s, { mode, mine, theirs: leaguePayload(leagueIndex!, env), leagueIndex: leagueIndex! }, env);
-        if (mode === 'partner') {
-          const theirs = keep ? opponentPayload({ pet: keep, senderCoopId: LEAGUE_COOP_ID, senderCoopName: 'Sparring partner' }, env) : partnerPayload(mine.pet, env);
-          pet0 = theirs.pet;
-          return applySpar(s, { mode, mine, theirs }, env);
-        }
-        if (!id) return { ok: false, error: 'bad-opponent' };
         if (mode === 'practice') {
           const other = s.pets[id];
           if (!other) return { ok: false, error: 'no-pet' };
@@ -324,16 +321,67 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
     setBusy(false);
     if (!r.ok) {
       // A refusal names whichever of your pets can't spar: this one first, then the practice partner.
-      const who = mode === 'practice' && canSpar(c, petId, now()).ok ? c.pets[id ?? '']?.pet.name ?? pet.name : pet.name;
+      const who = mode === 'practice' && canSpar(c, petId, now()).ok ? c.pets[id]?.pet.name ?? pet.name : pet.name;
       return fail(sparErrorText(who, r.error));
     }
     setMessage(null);
-    if (mode === 'partner' && pet0) setPartner(pet0);
+    setPhase({ step: 'fight', fight: r.fight });
+  };
+
+  /** League and Sparring partner: nothing is applied until all three moves are picked. */
+  const startLiveFight = (): void => {
+    if (busy || pick.mode === 'friend' || pick.mode === 'practice' || pick.mode === 'rival') return;
+    const leagueIndex = pick.mode === 'league' ? pick.index : null;
+    if (pick.mode === 'league' && leagueIndex === null) return;
+    const check = canSpar(c, petId, now());
+    if (!check.ok) return fail({ text: refusalText(pet.name, check.reason) });
+    try {
+      const env = gameEnv();
+      const mine = makeSparPayload(c, petId, plan, env);
+      const theirs =
+        pick.mode === 'league'
+          ? leaguePayload(leagueIndex!, env)
+          : partner
+            ? opponentPayload({ pet: partner, senderCoopId: LEAGUE_COOP_ID, senderCoopName: 'Sparring partner' }, env)
+            : partnerPayload(mine.pet, env);
+      sfx.play('tap');
+      setMessage(null);
+      setPhase({ step: 'live', live: startLive(mine, theirs), mode: pick.mode, leagueIndex });
+    } catch {
+      fail({ text: CANT_SPAR });
+    }
+  };
+
+  /** Round 3 has played: apply the fight once, then play out its finale and show the result. */
+  const finishLive = async (p: Extract<Phase, { step: 'live' }>, mine: SparPayload): Promise<void> => {
+    if (applying.current) return;
+    applying.current = true;
+    setBusy(true);
+    const { mode, leagueIndex } = p;
+    const theirs = p.live.theirs;
+    const r = await runSpar((s, env) => {
+      try {
+        return mode === 'league' ? applySpar(s, { mode, mine, theirs, leagueIndex: leagueIndex! }, env) : applySpar(s, { mode, mine, theirs }, env);
+      } catch {
+        return { ok: false, error: 'cannot-spar' };
+      }
+    });
+    applying.current = false;
+    setBusy(false);
+    if (!r.ok) {
+      fail(sparErrorText(pet.name, r.error));
+      setPhase({ step: 'plan' });
+      return;
+    }
+    setMessage(null);
+    if (mode === 'partner') setPartner(theirs.pet);
     // A tier-up or crown changes the ladder: show the pet's own tier again after the fight.
     if (r.fight.outcome.league?.tierUp != null || r.fight.outcome.league?.champion) setPick({ mode: 'league', tier: null, index: null });
     const lg = r.fight.outcome.league;
     const against = leagueIndex === null ? undefined : LEAGUE[leagueIndex]?.pet.name;
-    setPhase({ step: 'fight', fight: lg && against ? { ...r.fight, outcome: { ...r.fight.outcome, league: { ...lg, against } } } : r.fight });
+    const fight = lg && against ? { ...r.fight, outcome: { ...r.fight.outcome, league: { ...lg, against } } } : r.fight;
+    // The three rounds were played live; the finale and the winner are what is left to see.
+    setPhase({ step: 'fight', fight, from: Math.max(0, fight.result.log.findIndex((b) => b.round === 0)) });
   };
 
   const rematch = (): void => {
@@ -347,7 +395,9 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
 
   let body;
   if (phase.step === 'fight') {
-    body = <SparFight result={phase.fight.result} mySide={phase.fight.mySide} onDone={() => setPhase({ ...phase, step: 'result' })} />;
+    body = <SparFight result={phase.fight.result} mySide={phase.fight.mySide} from={phase.from} onDone={() => setPhase({ ...phase, step: 'result' })} />;
+  } else if (phase.step === 'live') {
+    body = <LiveSpar key={phase.live.mine.nonce} live={phase.live} onComplete={(mine) => void finishLive(phase, mine)} onLeave={() => { sfx.play('tap'); setPhase({ step: 'plan' }); }} />;
   } else if (phase.step === 'result') {
     body = (
       <SparResultCard {...phase.fight} onRematch={rematch} onDone={done}>
@@ -382,7 +432,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
   } else {
     body = (
       <>
-        <PlanPicker pet={pet} plan={plan} onChange={setPlan} />
+        {pick.mode !== 'league' && pick.mode !== 'partner' && <PlanPicker pet={pet} plan={plan} onChange={setPlan} />}
         <section class="panel notch stack" aria-label="Opponent">
           <h3>Opponent</h3>
           <div class="spar-modes">
@@ -413,8 +463,8 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
               Lock plan
             </PixelButton>
           ) : (
-            <PixelButton disabled={!ready.ok || busy || (pick.mode === 'league' ? !leagueChoiceShown(pick, progressOf(stored.life).tier) : pick.mode !== 'partner' && !pick.id)} onClick={() => void fightSolo()}>
-              Start spar
+            <PixelButton disabled={!ready.ok || busy || (pick.mode === 'league' ? !leagueChoiceShown(pick, progressOf(stored.life).tier) : pick.mode !== 'partner' && !pick.id)} onClick={() => (pick.mode === 'league' || pick.mode === 'partner' ? startLiveFight() : void fightSolo())}>
+              {pick.mode === 'league' || pick.mode === 'partner' ? 'Start fight' : 'Start spar'}
             </PixelButton>
           )}
         </section>
@@ -432,7 +482,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
         </div>
       </header>
       {body}
-      {phase.step !== 'fight' && (
+      {phase.step !== 'fight' && phase.step !== 'live' && (
         <a href={`#/pet/${petId}`}>Back to {pet.name}</a>
       )}
       <NavBar current="spar" />

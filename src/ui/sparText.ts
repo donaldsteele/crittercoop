@@ -132,3 +132,15 @@ export function friendCodeText(error: FriendCodeError): { text: string; newer: b
   if (error === 'wrong-reply') return { text: WRONG_REPLY, newer: false };
   return { text: 'Update Critter Coop to spar with this pet', newer: true };
 }
+
+/** What my pet notices before a round: the opponent's likely move (which may be wrong; see `readText`). */
+export function tellText(name: string, move: Move): string {
+  if (move === 'pounce') return `${name} crouches low.`;
+  if (move === 'guard') return `${name} plants its feet.`;
+  return `${name} has a sly look.`;
+}
+
+/** How far to trust the tell. */
+export function readText(read: 'sharp' | 'fair' | 'shaky'): string {
+  return read === 'sharp' ? 'Sharp read' : read === 'fair' ? 'Fair read' : 'Shaky read';
+}

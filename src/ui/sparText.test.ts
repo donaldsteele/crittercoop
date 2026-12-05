@@ -3,7 +3,7 @@ import { MOVES } from '../core/sharecode';
 import type { SparBeat } from '../core/spar';
 import { SPAR_EVENTS, SPAR_TRAIT_EFFECTS } from '../data';
 import golden from '../../tests/fixtures/spar.v1.json';
-import { beatText, refusalText } from './sparText';
+import { beatText, readText, refusalText, tellText } from './sparText';
 
 const NAMES = { a: 'Pip', b: 'Mochi' };
 
@@ -52,5 +52,16 @@ describe('sparText', () => {
     expect(refusalText('Pip', 'in-meadow')).toBe('Pip is resting in the Meadow');
     expect(refusalText('Pip', 'away')).toBe('Pip is away exploring');
     expect(refusalText('Pip', 'ran-away')).toBe('Pip ran away');
+  });
+});
+
+describe('tellText and readText', () => {
+  it('words each tell and read exactly', () => {
+    expect(tellText('Pip', 'pounce')).toBe('Pip crouches low.');
+    expect(tellText('Pip', 'guard')).toBe('Pip plants its feet.');
+    expect(tellText('Pip', 'trick')).toBe('Pip has a sly look.');
+    expect(readText('sharp')).toBe('Sharp read');
+    expect(readText('fair')).toBe('Fair read');
+    expect(readText('shaky')).toBe('Shaky read');
   });
 });

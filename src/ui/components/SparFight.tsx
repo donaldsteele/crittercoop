@@ -99,17 +99,21 @@ interface Props {
   mySide: Side;
   /** Called when the fight has played out, or on Skip. */
   onDone: () => void;
+  /** Start at this beat of the log (a live fight plays one round at a time). */
+  from?: number;
+  /** False when another live region on the page speaks for the fight. Default true. */
+  announce?: boolean;
 }
 
 /** The fight, played back beat by beat: your pet on the left, the opponent on the right facing it. */
-export function SparFight({ result, mySide, onDone }: Props) {
+export function SparFight({ result, mySide, onDone, from = 0, announce = true }: Props) {
   const theirSide: Side = mySide === 'a' ? 'b' : 'a';
   const names = { a: result.a.pet.name, b: result.b.pet.name };
   const entries = useMemo(() => ({ a: displayEntry(result.a.pet), b: displayEntry(result.b.pet) }), [result]);
   const plan = useMemo(() => frames(result), [result]);
   const durations = useMemo(() => beatDurations(result.log), [result]);
   const rng = useMemo(() => createRng(hash32('spar-voice', result.key)), [result]);
-  const [i, setI] = useState(0);
+  const [i, setI] = useState(from);
   const [bubbles, setBubbles] = useState<Partial<Record<Side, string>>>({});
   const beatStart = useRef(performance.now());
   const done = useRef(onDone);
@@ -215,7 +219,7 @@ export function SparFight({ result, mySide, onDone }: Props) {
         {bubble(mySide)}
         {bubble(theirSide)}
       </div>
-      <p class="narration notch" data-testid="narration" aria-live="polite">
+      <p class="narration notch" data-testid="narration" aria-live={announce ? 'polite' : undefined}>
         {beatText(beat, names)}
       </p>
       <PixelButton variant="plain" onClick={() => done.current()}>

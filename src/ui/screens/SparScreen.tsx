@@ -102,10 +102,10 @@ type Pick =
 type Phase =
   | { step: 'plan' }
   | { step: 'locked'; mine: SparPayload; code: string }
-  /** `shown`: after a friend fight, your locked code and the friend's coop name, in case they have not scanned it. */
-  /** A League or Sparring partner fight played round by round; `keep` is the partner to remember once it is applied. */
+  /** A League or Sparring partner fight played round by round; `leagueIndex` is the chosen League opponent (null for a partner). */
   | { step: 'live'; live: Live; mode: 'league' | 'partner'; leagueIndex: number | null }
-  /** `from`: the beat to start at (a live fight has already played its three rounds). */
+  /** `shown`: after a friend fight, your locked code and the friend's coop name, in case they have not scanned it.
+   *  `from`: the beat to start at (a live fight has already played its three rounds). */
   | { step: 'fight' | 'result'; fight: Fight; shown?: { code: string; friend: string }; from?: number };
 
 const MODES: { mode: SparMode; title: string; blurb: string }[] = [

@@ -130,7 +130,13 @@ export function LiveSpar({ live: start, onComplete, onLeave }: Props) {
       return;
     }
     const s = liveScore(l);
-    setNote(`Round ${l.picks.length} done. Score ${s.mine} to ${s.theirs}.`);
+    // Round k is picked, so its reveal is safe to say.
+    const r = l.picks.length as Round;
+    const reveal = roundBeats(l, r).find((b) => b.kind === 'reveal');
+    const side = sideOf(liveResult(l), { ...l.mine, plan: [l.picks[0] ?? 'guard', l.picks[1] ?? 'guard', l.picks[2] ?? 'guard'] });
+    const theirMove = reveal?.moves?.[side === 'a' ? 1 : 0] as Move | undefined;
+    const played = theirMove ? ` ${theirsCap} played ${MOVE_NAMES[theirMove]}.` : '';
+    setNote(`Round ${r} done.${played} Score ${s.mine} to ${s.theirs}.`);
     goto('pick');
   };
 
@@ -152,13 +158,20 @@ export function LiveSpar({ live: start, onComplete, onLeave }: Props) {
     }
   };
 
+  // Said after mount, so a screen reader announces it (text present at mount is not spoken).
+  const message = picking ? `${note} Round ${round} of 3. ${tell} ${read}.`.trim() : '';
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    setSaid(message);
+  }, [message]);
+
   const score = liveScore(live);
   const showing = useMemo(() => (picking ? null : view(live)), [picking, live.picks.length]);
 
   return (
     <section ref={root} class="panel notch stack live-spar" aria-label={`${names.mine} spars ${names.theirs}`}>
       <p class="visually-hidden" aria-live="polite">
-        {picking ? `${note} Round ${round} of 3. ${tell} ${read}.`.trim() : ''}
+        {said}
       </p>
       {showing && <SparFight key={live.picks.length} result={showing.result} mySide={showing.mySide} from={showing.from} announce={false} onDone={roundOver} />}
       {picking && (
@@ -205,7 +218,7 @@ export function LiveSpar({ live: start, onComplete, onLeave }: Props) {
         <PixelButton
           variant="plain"
           data-leave
-          disabled={stage === 'done'}
+          disabled={stage === 'done' || live.picks.length === 3}
           onClick={() => {
             sfx.play('tap');
             ask(true);

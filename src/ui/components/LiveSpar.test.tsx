@@ -118,4 +118,47 @@ describe('LiveSpar', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     }
   });
+
+  it('disables Leave fight once the third move is picked, through round 3 playback', async () => {
+    const { mine, theirs } = await payloads();
+    render(<LiveSpar live={startLive(mine, theirs)} onComplete={() => {}} onLeave={() => {}} />);
+    for (const name of ['Pounce', 'Guard']) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Leave fight' }).disabled).toBe(false);
+      fireEvent.click(moveBtn(name));
+      fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+      await screen.findByRole('heading', { name: /Round \d of 3/ });
+    }
+    fireEvent.click(moveBtn('Trick'));
+    await screen.findByRole('button', { name: 'Skip' });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Leave fight' }).disabled).toBe(true);
+  });
+
+  it('says the opponent\'s move for a picked round in the one live region, after mount', async () => {
+    const { mine, theirs } = await payloads();
+    const live = startLive(mine, theirs);
+    render(<LiveSpar live={live} onComplete={() => {}} onLeave={() => {}} />);
+    const region = (): string => document.querySelector('[aria-live="polite"]')!.textContent ?? '';
+    expect(document.querySelectorAll('[aria-live]').length).toBe(1);
+    await waitFor(() => expect(region()).toMatch(/Round 1 of 3\./));
+    const name = theirs.pet.name;
+    const label = { pounce: 'Pounce', guard: 'Guard', trick: 'Trick' } as const;
+    for (const r of ROUNDS.slice(0, 2)) {
+      const real = theirs.plan[r - 1]!;
+      const other = MOVES.find((m) => m !== real)!;
+      if (r === 1) expect(region()).not.toContain('played');
+      fireEvent.click(moveBtn(label[other]));
+      fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+      await waitFor(() => expect(region()).toMatch(new RegExp(`^Round ${r} done\\. ${name} played ${label[real]}\\. Score \\d to \\d\\.`)));
+      await screen.findByRole('heading', { name: `Round ${r + 1} of 3` });
+    }
+  });
+
+  it('uses "the other <name>" in the spoken round result for a twin', async () => {
+    const { mine, theirs } = await payloads();
+    const twin = { ...theirs, pet: { ...theirs.pet, name: mine.pet.name } };
+    render(<LiveSpar live={startLive(mine, twin)} onComplete={() => {}} onLeave={() => {}} />);
+    fireEvent.click(moveBtn('Pounce'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(document.querySelector('[aria-live="polite"]')!.textContent).toMatch(new RegExp(`^Round 1 done\\. The other ${mine.pet.name} played `)));
+  });
 });

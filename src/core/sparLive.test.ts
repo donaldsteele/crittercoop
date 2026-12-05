@@ -80,16 +80,26 @@ describe('tell', () => {
     expect(readOf(base(40, 100))).toBe('shaky');
   });
 
-  it('is stable and a false tell is never the real move', () => {
+  it('is stable; a false tell is one of the other two moves and ignores my picks', () => {
     const live = base(50, 50);
     for (const r of [1, 2, 3] as const) expect(tellFor(live, r)).toBe(tellFor(live, r));
+    let falseTells = 0;
     for (let n = 0; n < 500; n++) {
       const l = base(50, 50, n, n + 9999);
+      const other = { ...l, mine: { ...l.mine, plan: ['trick', 'pounce', 'guard'] as typeof l.mine.plan }, picks: ['trick', 'trick', 'trick'] as typeof l.picks };
       for (const r of [1, 2, 3] as const) {
         const t = tellFor(l, r);
+        const real = l.theirs.plan[r - 1]!;
         expect(MOVES).toContain(t);
+        if (t !== real) {
+          falseTells++;
+          expect(MOVES.filter((m) => m !== real)).toContain(t);
+        }
+        expect(tellFor(other, r)).toBe(t);
+        expect(tellFor({ ...l, picks: [...MOVES].slice(0, r - 1) }, r)).toBe(t);
       }
     }
+    expect(falseTells).toBeGreaterThan(100);
   });
 
   const rate = (myW: number, theirW: number): number => {

@@ -8,6 +8,7 @@ import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
 import m8Json from '../../tests/fixtures/save.m8.json';
 import m9Json from '../../tests/fixtures/save.m9.json';
+import m11Json from '../../tests/fixtures/save.m11.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -230,6 +231,18 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: m9 });
     expect(await writeSave(m9.coop, m9.revision, m9.savedAt + 1)).toEqual({ ok: true, revision: m9.revision + 1 });
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m9, revision: m9.revision + 1, savedAt: m9.savedAt + 1 } });
+  });
+
+  it('the M11 save fixture (v0.11.0) loads unchanged, holds the sitter and round-trips through storage', async () => {
+    const raw = JSON.parse(JSON.stringify(m11Json)) as SaveFile;
+    const m11 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m11).toEqual(raw);
+    expect(m11.coop.sitter).toEqual({ since: m11.savedAt });
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m11 });
+    expect(await writeSave(m11.coop, m11.revision, m11.savedAt + 1)).toEqual({ ok: true, revision: m11.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m11, revision: m11.revision + 1, savedAt: m11.savedAt + 1 } });
   });
 
   it('the M7 trip settled long after it ends gives the same report as settling every window on time', () => {
@@ -614,6 +627,28 @@ describe('worn trinket validation', () => {
   it.each([['negative', -1], ['too big', 256], ['fractional', 1.5], ['a string', 'x'], ['null', null]])('%s is invalid', (_n, v) => {
     const s = fresh();
     life(s).wearing = v;
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+});
+
+describe('pet sitter validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+
+  it('round-trips a sitter and accepts none', () => {
+    expect(migrate(fresh()).coop.sitter).toBeUndefined();
+    const s = fresh();
+    s.coop.sitter = { since: 1_700_000_000_000 };
+    expect(migrate(s).coop.sitter).toEqual({ since: 1_700_000_000_000 });
+  });
+
+  const bad: [string, unknown][] = [
+    ['not an object', 5], ['null', null], ['an array', [1]], ['no since', {}], ['string since', { since: 'x' }],
+    ['negative since', { since: -1 }], ['fractional since', { since: 1.5 }], ['infinite since', { since: 1e999 }],
+  ];
+  it.each(bad)('a sitter that is %s is invalid', (_n, sitter) => {
+    const s = fresh();
+    s.coop.sitter = sitter;
     expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 });

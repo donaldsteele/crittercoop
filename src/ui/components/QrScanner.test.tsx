@@ -53,6 +53,17 @@ describe('QrScanner', () => {
     await waitFor(() => expect(scanner.destroy).toHaveBeenCalledTimes(1));
   });
 
+  it('continuous: keeps scanning and reports each distinct code once in a row', async () => {
+    fake.start = () => Promise.resolve();
+    const onResult = vi.fn();
+    render(<QrScanner continuous onResult={onResult} onUnavailable={vi.fn()} />);
+    await waitFor(() => expect(fake.instances[0]?.start).toHaveBeenCalled());
+    const scanner = fake.instances[0]!;
+    for (const data of ['A', 'A', 'A', 'B', 'A']) scanner.onDecode({ data });
+    expect(onResult.mock.calls.map((c) => c[0])).toEqual(['A', 'B', 'A']);
+    expect(scanner.stop).not.toHaveBeenCalled();
+  });
+
   it('reports a missing camera without creating a scanner', async () => {
     fake.hasCamera = false;
     const onUnavailable = vi.fn();

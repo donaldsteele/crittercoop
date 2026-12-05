@@ -16,6 +16,7 @@ import m5Json from '../../tests/fixtures/save.m5.json';
 import m7Json from '../../tests/fixtures/save.m7.json';
 import m8Json from '../../tests/fixtures/save.m8.json';
 import m9Json from '../../tests/fixtures/save.m9.json';
+import m11Json from '../../tests/fixtures/save.m11.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -206,6 +207,14 @@ describe('backup schema 2', () => {
     expect(parseBackup(exportBackup(m9))).toEqual({ ok: true, save: m9 });
   });
 
+  it('the M11 save (v0.11.0, pet sitter on) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
+    const m11 = load(m11Json);
+    expect(m11.coop.sitter).toBeDefined();
+    expect(readableByV010(m11.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m11)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m11))).toEqual({ ok: true, save: m11 });
+  });
+
   it('parseBackup reads schema 2 as schema 1', () => {
     const m5 = load(m5Json);
     const r = parseBackup(exportBackup(m5));
@@ -319,6 +328,14 @@ describe('daily goals and backup schema', () => {
   it('stored goals make a backup schema 2', () => {
     const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
     expect(backupSchema({ ...m4.coop, goals: { day: 20000, items: [{ id: 1, n: 0 }] } })).toBe(2);
+    expect(backupSchema(m4.coop)).toBe(1);
+  });
+});
+
+describe('pet sitter and backup schema', () => {
+  it('a sitter makes a backup schema 2', () => {
+    const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
+    expect(backupSchema({ ...m4.coop, sitter: { since: 1_700_000_000_000 } })).toBe(2);
     expect(backupSchema(m4.coop)).toBe(1);
   });
 });

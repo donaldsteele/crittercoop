@@ -434,3 +434,46 @@ describe('PetScreen tuck in', () => {
     expect(screen.queryByRole('button', { name: 'Tuck in' })).toBeNull();
   });
 });
+
+describe('PetScreen Bond', () => {
+  const setBond = (id: string, value: number): void => {
+    const c = coop.value!;
+    const e = c.pets[id]!;
+    coop.value = { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, bond: { value, day: 0, gained: 0 } } } } };
+  };
+
+  it.each([
+    [0, 1, 'Friendly', 'Bond: Friendly, 0 of 100'],
+    [30, 2, 'Close', 'Bond: Close, 30 of 100'],
+    [60, 3, 'Trusted', 'Bond: Trusted, 60 of 100'],
+    [90, 4, 'Best Friends', 'Bond: Best Friends, 90 of 100'],
+  ])('Bond %i shows %i of 4 hearts and the step name', async (value, on, step, label) => {
+    const { id } = await openPet();
+    act(() => setBond(id, value));
+    const img = await screen.findByRole('img', { name: label });
+    expect(img.querySelectorAll('.on')).toHaveLength(on);
+    expect(img.querySelectorAll('i')).toHaveLength(4);
+    expect(screen.getByText(step, { selector: '.bond-step' })).toBeTruthy();
+  });
+
+  it('toasts when an op returns bondStepUp, naming the pet and the step', async () => {
+    const { id, pet } = await openPet();
+    act(() => setBond(id, 24));
+    await act(async () => {
+      await runOp((c) => {
+        const e = c.pets[id]!;
+        return { ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, bond: { value: 25, day: 0, gained: 0 } } } } }, bondStepUp: 'close' };
+      });
+    });
+    expect((await screen.findByText(`${pet.name} and you are now Close!`)).getAttribute('role')).toBe('status');
+  });
+
+  it('does not toast when an op has no bondStepUp', async () => {
+    const { id } = await openPet();
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: c }));
+    });
+    expect(screen.queryByText(/you are now/)).toBeNull();
+    expect(id).toBeTruthy();
+  });
+});

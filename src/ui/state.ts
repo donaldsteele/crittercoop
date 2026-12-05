@@ -1,9 +1,11 @@
 import { signal } from '@preact/signals';
+import { bondStep, bondValue } from '../core/bond';
 import { newCoop, tick } from '../core/coop';
 import type { CoopEvent } from '../core/coop';
 import { browserEnv } from '../core/env';
 import type { Env } from '../core/env';
-import type { CoopState, OpResult } from '../core/types';
+import type { BondStep, CoopState, OpResult } from '../core/types';
+import { bondStepUpText } from './bondText';
 import { preloadSprites } from '../render/petRenderer';
 import { preloadSparArt } from '../render/sparArt';
 import type { SaveFile } from '../store/save';
@@ -22,6 +24,8 @@ export const storage = signal<'ok' | 'unavailable' | 'corrupt' | 'newer' | 'outd
  * events; the Coop and pet pages toast them and clear the list, so an event is shown once, wherever the player is.
  */
 export const lastEvents = signal<CoopEvent[]>([]);
+/** The toast for a pet that just reached a new Bond step, set by runOp and shown by BondToast. */
+export const bondToast = signal<string | null>(null);
 /** Unseen events kept for the next Coop or pet page; older ones drop off so a long absence is one short toast. */
 const MAX_UNSEEN_EVENTS = 6;
 /** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
@@ -107,6 +111,18 @@ function saved(rev: number): void {
   announceSaved(rev);
 }
 
+/** When an op reports a Bond step-up, toast the pet that crossed it (the one whose step rose). */
+function announceBond<T>(before: CoopState, result: OpResult<T>): OpResult<T> {
+  const step = result.ok ? (result as { bondStepUp?: BondStep }).bondStepUp : undefined;
+  if (!result.ok || !step) return result;
+  const pet = Object.values(result.coop.pets).find((e) => {
+    const was = before.pets[e.pet.id];
+    return bondStep(bondValue(e)) === step && (!was || bondStep(bondValue(was)) !== step);
+  });
+  if (pet) bondToast.value = bondStepUpText(pet.pet.name, step);
+  return result;
+}
+
 export function runOp<T>(op: (c: CoopState, env: Env) => OpResult<T>): Promise<OpResult<T>> {
   return applyOp(op, () => true);
 }
@@ -119,8 +135,8 @@ function applyOp<T>(op: (c: CoopState, env: Env) => OpResult<T>, shouldSave: () 
     const result = op(current, env);
     if (!result.ok) return result;
     coop.value = result.coop;
-    if (!shouldSave()) return result;
-    return persist(result.coop, result, (c) => op(c, env));
+    if (!shouldSave()) return announceBond(current, result);
+    return announceBond(current, await persist(result.coop, result, (c) => op(c, env)));
   });
 }
 
@@ -237,6 +253,7 @@ export function resetState(): void {
   coop.value = null;
   storage.value = 'ok';
   lastEvents.value = [];
+  bondToast.value = null;
   onboarding.value = true;
   revision = 0;
   lastSavedAt = -Infinity;

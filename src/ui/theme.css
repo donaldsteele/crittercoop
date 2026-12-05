@@ -217,6 +217,13 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 .segs.teal i.on { background: var(--teal); }
 .segs.lavender i.on { background: var(--lavender); }
 
+.bond-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.bond-row > span:first-child { width: 72px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.hearts { display: flex; gap: 4px; font-size: 18px; line-height: 1; }
+.hearts i { font-style: normal; color: var(--sand); }
+.hearts i.on { color: var(--rose); }
+.bond-step { font-size: 14px; font-weight: 700; }
+
 .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .actions .pixel-btn { padding: 8px 4px; }
 

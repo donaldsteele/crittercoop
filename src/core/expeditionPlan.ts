@@ -6,11 +6,12 @@
 // - the plan stream, createRng(seed): encounter picks, other stats, asides, finds and the home line, at planning;
 // - one stream per encounter, createRng(hash32('enc', seed, i)), always drawn in the same order: the roll (stored at
 //   planning), the comfort draw, the win food and the early home line;
+// - createRng(hash32('bondline', seed)): from Close up, one Bond aside and where it goes, so no other draw changes;
 // - createRng(hash32('consolation', seed)) for the consolation food at settlement.
 
-import { ASIDES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, STAT_KEYS, TUNING, fillStory } from '../data';
+import { ASIDES, BOND_LINES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, STAT_KEYS, TUNING, fillStory } from '../data';
 import type { PlaceTuning } from '../data';
-import { bondRollBonus } from './bond';
+import { bondRollBonus, bondStep } from './bond';
 import {
   fearOf, foodName, mergeEffects, need, placeOrThrow, schedule, speciesName, traitOf, trinketName,
 } from './expedition';
@@ -83,6 +84,16 @@ export function planExpedition(input: PlanInput): Expedition {
     const trinketId = rng.pick(place.trinkets);
     loot.trinketId = trinketId;
     raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.trinket), { ...base, trinket: trinketName(trinketId) }) });
+  }
+
+  if (bondStep(bond) !== 'friendly') {
+    const b = createRng(hash32('bondline', seed));
+    const line = b.pick(BOND_LINES);
+    // Before scheduling, so steps stay evenly spread; at most just before the home step, never after it.
+    const at = b.int(raw.length + 1);
+    const text = fillStory(line.text, base);
+    for (const e of planned) if (e.step >= at) e.step++;
+    raw.splice(at, 0, { kind: 'aside', text });
   }
 
   const duration = Math.round(tuning.durationMs / 1000) * 1000;

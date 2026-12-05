@@ -9,6 +9,7 @@ import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
 import { growsUpInMs } from '../../core/growth';
 import { hash32 } from '../../core/hash';
 import { PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
+import { bondValue } from '../../core/bond';
 import { advance } from '../../core/needs';
 import { createRng } from '../../core/rng';
 import { canSpar } from '../../core/sparOps';
@@ -18,6 +19,7 @@ import type { CoopState, PetEntry } from '../../core/types';
 import { LEAGUE_TIER_NAMES, TUNING, getSpecies } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawPet, drawsAdultArt, spriteSize } from '../../render/petRenderer';
+import { BondHearts } from '../components/BondHearts';
 import { AwayPanel } from '../components/AwayPanel';
 import { FoodPicker } from '../components/FoodPicker';
 import { NavBar } from '../components/NavBar';
@@ -226,6 +228,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           !ranAway && <SpeechBubble name={pet.name} text={line.text} context={line.context} />
         )}
         <NeedsBars needs={life.needs} />
+        <BondHearts value={bondValue(entry)} />
         {growsIn ? <p class="hint">{growsUpText(growsIn)}</p> : null}
         {inMeadow && (
           <p class="hint" id="spar-why">

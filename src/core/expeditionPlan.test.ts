@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, TUNING, fillStory } from '../data';
+import { BOND_LINES, ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, TUNING, fillStory } from '../data';
 import { testEnv } from './env';
 import { resolveExpedition, revealedSteps, timeLeft } from './expedition';
 import type { ExpeditionInput } from './expedition';
@@ -131,6 +131,40 @@ describe('planExpedition', () => {
 
   it('snapshots the Bond value at the start', () => {
     expect(planExpedition(input(pet(), WOODS, 1, 60)).bondAtStart).toBe(60);
+  });
+});
+
+describe('Bond story line', () => {
+  const lines = (e: Expedition): string[] => e.steps.filter((st) => st.kind === 'aside').map((st) => st.text);
+  const bondTexts = BOND_LINES.map((l) => fillStory(l.text, { name: 'Pip', place: 'Mossy Woods' }));
+  const isBond = (t: string): boolean => bondTexts.includes(t);
+
+  it('a Bond-60 pet has exactly one Bond line, a Bond-0 pet none', () => {
+    for (const s of seeds(100)) {
+      expect(lines(planExpedition(input(pet(), WOODS, s, 60))).filter(isBond)).toHaveLength(1);
+      expect(lines(planExpedition(input(pet(), WOODS, s, 0))).filter(isBond)).toHaveLength(0);
+    }
+  });
+
+  it('starts at Close (25) and never lands after the home step', () => {
+    for (const s of seeds(100)) {
+      expect(lines(planExpedition(input(pet(), WOODS, s, 24))).filter(isBond)).toHaveLength(0);
+      const e = planExpedition(input(pet(), WOODS, s, 25));
+      expect(lines(e).filter(isBond)).toHaveLength(1);
+      expect(e.steps.at(-1)!.kind).toBe('home');
+      expect(e.steps.map((st) => st.at)).toEqual([...e.steps.map((st) => st.at)].sort((a, b) => a - b));
+    }
+  });
+
+  it('leaves the encounters and finds as they are for a pet with no Bond', () => {
+    for (const s of seeds(50)) {
+      const a = planExpedition(input(pet(), WOODS, s, 0));
+      const b = planExpedition(input(pet(), WOODS, s, 60));
+      expect(encs(b).map((x) => [x.encId, x.roll, x.options])).toEqual(encs(a).map((x) => [x.encId, x.roll, x.options]));
+      expect(b.loot).toEqual(a.loot);
+      expect(b.steps.filter((st) => !isBond(st.text) && st.kind !== 'encounter').map((st) => st.text))
+        .toEqual(a.steps.filter((st) => st.kind !== 'encounter').map((st) => st.text));
+    }
   });
 });
 

@@ -33,7 +33,7 @@ Agreed with the owner on 2026-12-05. There are 15 features, released in 8 weekly
    3. Watch the Deploy run.
    4. Grep the live bundle on crittercoop.com for the version.
    5. Run `gh release create vX.Y.Z --target main`.
-6. **Marketing.** Once the release is live, make the week's launch kit in `marketing/vX.Y.Z/`: a wide and a square card drawn with the game's own art, plus `announcement.md` with posts and alt text. Follow the steps in `marketing/README.md`. Commit it, and send the cards and text to the owner.
+6. **Marketing.** Once the release is live, make the week's launch kit in `marketing/vX.Y.Z/`: a wide and a square card drawn with the game's own art, plus `announcement.md` with posts and alt text. Follow the steps in `marketing/README.md`. Commit only the card images (the rest of `marketing/` stays local by `.gitignore`), and send the cards and text to the owner.
 
 ## Rules that never change
 

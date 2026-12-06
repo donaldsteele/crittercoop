@@ -68,7 +68,7 @@ Military family groups are mostly on Facebook. A "Critter Coop" Page posting int
 
 ## 7. Where the passwords go (Claude never sees them)
 
-On this computer, create the file `~/.config/crittercoop-social/credentials.json` with this content, putting in your own values:
+On this computer, create the file `~/.config/critter-coop/credentials.json` with this content, putting in your own values:
 
 ```json
 {
@@ -80,7 +80,7 @@ On this computer, create the file `~/.config/crittercoop-social/credentials.json
 Then make it readable only by you:
 
 ```
-chmod 600 ~/.config/crittercoop-social/credentials.json
+chmod 600 ~/.config/critter-coop/credentials.json
 ```
 
 The posting tool refuses to start if anyone else can read the file.

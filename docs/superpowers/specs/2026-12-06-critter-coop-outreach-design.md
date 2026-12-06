@@ -89,7 +89,7 @@ Files go in `marketing/accounts/`:
 This is a local MCP server in TypeScript (Node), registered in Claude Code. It lives in the repo but is not part of the app build or the app's `tsconfig`.
 
 **Credentials:**
-- Read from a file outside the repo, `~/.config/crittercoop-social/credentials.json`, with permissions set to 600 (owner-only).
+- Read from a file outside the repo, `~/.config/critter-coop/credentials.json`, with permissions set to 600 (owner-only).
 - The file holds the Bluesky handle and app password, and the Mastodon server URL and access token.
 - `.gitignore` also covers any `credentials*.json` file inside `tools/`.
 

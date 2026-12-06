@@ -1,7 +1,7 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
-// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0. writeFrozen only ever creates a file; it never rewrites one, and it
+// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0. writeFrozen only ever creates a file; it never rewrites one, and it
 // logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -27,8 +27,10 @@ import { migrate } from '../src/store/save';
 import type { SaveFile } from '../src/store/save';
 import { exportBackup, parseBackup, rawBackupText } from '../src/store/backup';
 import { makeFrames } from '../src/store/transfer';
-import { decodeAnyCode, decodeShareCode, encodeShareCode, encodeSparCode } from '../src/core/sharecode';
-import type { Plan, SharePayload, SparPayload } from '../src/core/sharecode';
+import {
+  decodeAnyCode, decodeGameNightCode, decodeShareCode, encodeEntryCode, encodeShareCode, encodeSparCode, encodeTrophyCode,
+} from '../src/core/sharecode';
+import type { EntryPayload, Plan, SharePayload, SparPayload, TrophyPayload } from '../src/core/sharecode';
 import { simulateSpar } from '../src/core/spar';
 import type { SparResult } from '../src/core/spar';
 import type { CoopState, Egg, Expedition, OpResult, Origin, Pet, Rival } from '../src/core/types';
@@ -1048,6 +1050,34 @@ function saveM11(): SaveFile {
   return { schema: 1, revision: 71, savedAt: env.now(), coop: r.coop };
 }
 
+// ---- M12 (v0.12.0 Game night): entry and trophy codes -----------------------------------------
+
+type GameNightFixture = { kind: 'entry'; code: string; payload: EntryPayload } | { kind: 'trophy'; code: string; payload: TrophyPayload };
+
+/** One entry code (kind 3) and one trophy code (kind 4) for a 3-pet night. Payloads are the decoded form. */
+function shareCodesM12(): GameNightFixture[] {
+  const home = hatchedIn('9a3e1c07', 'Lantern barn');
+  const pet: Pet = {
+    ...rollPet({ id: '7c1e9a3e1c07', speciesId: 2, seed: 1212, now: FIXED_NOW - 30 * HOUR_MS, origin: home, name: 'Mochi' }),
+    coopAgeMs: 30 * HOUR_MS, careScore: 18,
+  };
+  const entry = decodeGameNightCode(encodeEntryCode({ pet, senderCoopId: '9a3e1c07', senderCoopName: 'Lantern barn', nonce: 0x5eed1212 }));
+  if (!entry.ok || entry.kind !== 'entry') throw new Error('M12 fixture: the entry code does not decode');
+  const trophy = decodeGameNightCode(encodeTrophyCode({
+    nightId: 0x12c0ffee, at: FIXED_NOW, size: 3, championName: 'Mochi', championCoopName: 'Lantern barn',
+    results: [
+      { coopId: 'c0ffee01', petId: 'a1b2c3d4e5f6', place: 2 },
+      { coopId: '9a3e1c07', petId: '7c1e9a3e1c07', place: 1 },
+      { coopId: 'bcec6243', petId: '3979c53d77a3', place: 3 },
+    ],
+  }));
+  if (!trophy.ok || trophy.kind !== 'trophy') throw new Error('M12 fixture: the trophy code does not decode');
+  return [
+    { kind: 'entry', code: encodeEntryCode(entry.payload), payload: entry.payload },
+    { kind: 'trophy', code: encodeTrophyCode(trophy.payload), payload: trophy.payload },
+  ];
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 // Every file is frozen: it is only ever created, never rewritten.
@@ -1070,6 +1100,7 @@ writeFrozen('tests/fixtures/save.m7.json', saveM7());
 writeFrozen('tests/fixtures/save.m8.json', saveM8());
 writeFrozen('tests/fixtures/save.m9.json', saveM9());
 writeFrozen('tests/fixtures/save.m11.json', saveM11());
+writeFrozen('tests/fixtures/sharecodes.m12.json', shareCodesM12());
 
 // transfer.m9.txt: the QR frames of save.m9.json's backup text, one per line (sid TEST). Frozen once written.
 async function transferM9(): Promise<void> {

@@ -215,9 +215,10 @@ describe('share code v1', () => {
     expect(decodeShareCode(patched(copy, 0, 0))).toEqual({ ok: false, error: 'corrupt' });
   });
 
-  it('kind 2 (spar) and unknown kind 3 are newer-version for decodeShareCode', () => {
+  it('kind 2 (spar) and unknown kind 5 are newer-version for decodeShareCode; kind 3 (entry) is game-night', () => {
     expect(decodeShareCode(patched(copy, 1, 2))).toEqual({ ok: false, error: 'newer-version' });
-    expect(decodeShareCode(patched(copy, 1, 3))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeShareCode(patched(copy, 1, 3))).toEqual({ ok: false, error: 'game-night' });
+    expect(decodeShareCode(patched(copy, 1, 5))).toEqual({ ok: false, error: 'newer-version' });
     expect(decodeShareCode(patched(copy, 1, 255))).toEqual({ ok: false, error: 'newer-version' });
   });
 
@@ -415,9 +416,10 @@ describe('spar codes (kind 2)', () => {
     expect(decodeAnyCode(patchedSpar(spar, FLAGS_AT, 0x01))).toEqual({ ok: false, error: 'corrupt' });
   });
 
-  it('an unknown kind index 3 is newer-version from decodeAnyCode', () => {
-    expect(decodeAnyCode(patched(copy, KIND_AT, 3))).toEqual({ ok: false, error: 'newer-version' });
-    expect(decodeAnyCode(patchedSpar(spar, KIND_AT, 3))).toEqual({ ok: false, error: 'newer-version' });
+  it('an unknown kind index 5 is newer-version from decodeAnyCode; kind 3 (entry) is game-night', () => {
+    expect(decodeAnyCode(patched(copy, KIND_AT, 5))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeAnyCode(patchedSpar(spar, KIND_AT, 5))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeAnyCode(patchedSpar(spar, KIND_AT, 3))).toEqual({ ok: false, error: 'game-night' });
   });
 
   it('decodeShareCode gives newer-version for a spar code, so adopt never sees spar', () => {

@@ -27,7 +27,8 @@ export function AdoptScreen() {
       return true;
     }
     sfx.play('tap');
-    navigate(`#/adopt/${link.code}`);
+    // A trophy link opens the trophy; a join link stays on adopt, which says it's a Game night code.
+    navigate(link.route === 'trophy' ? `#/trophy/${link.code}` : `#/adopt/${link.code}`);
     return true;
   };
   const scanned = (raw: string): void => {

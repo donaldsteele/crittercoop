@@ -7,6 +7,7 @@
 # exactly (lineage included), spars to the same result and restores from an M5 save (combinedAt, recipes). A ready
 # hybrid egg makes v0.1.0's tick throw (a pinned known limit: time stops there until the update). M6: a backup of a
 # coop v0.1.0 can't read says schema 2, which v0.1.0 refuses as newer; one it can read restores.
+# M12: Game night entry (kind 3) and trophy (kind 4) codes come back as 'newer-version'.
 # An old tab left open across an update keeps every newer field when it ticks and saves.
 # Runs every tests/compat/*.compat.ts.
 # Needs the v0.1.0 tag (CI checks out with fetch-depth: 0).
@@ -23,6 +24,7 @@ cp "$root"/tests/fixtures/sharecodes.m2.json "$root"/tests/fixtures/spar.m2.json
   "$root"/tests/fixtures/sharecodes.m4.json "$root"/tests/fixtures/spar.m4.json "$root"/tests/fixtures/save.m4.json \
   "$root"/tests/fixtures/sharecodes.m5.json "$root"/tests/fixtures/spar.m5.json "$root"/tests/fixtures/save.m5.json \
   "$root"/tests/fixtures/backups.m6.json "$root"/tests/fixtures/backups-more.m6.json "$root"/src/store/v010-content.json \
+  "$root"/tests/fixtures/sharecodes.m12.json \
   "$tmp/tests/fixtures/"
 # The compat files live in tests/compat/ (typechecked there); here each becomes src/compat-<name>.test.ts, so
 # its relative imports are rewritten to match. v010-content.json is copied into tests/fixtures/ (v0.1.0 has no such

@@ -1,0 +1,77 @@
+[
+  {
+    "kind": "entry",
+    "code": "AQN8Hpo-HAeaPhwHAAICAAEAAAS8DBEKCQMBBAQEFiUhGwASAAGRhQAABwgFMochiAwtqe16uf5tqude7RISAADQpw",
+    "payload": {
+      "pet": {
+        "id": "7c1e9a3e1c07",
+        "name": "Mochi",
+        "seed": 1212,
+        "genes": {
+          "speciesId": 2,
+          "formId": 2,
+          "patternId": 0,
+          "size": "normal",
+          "traits": [
+            12,
+            17
+          ],
+          "favFood": 10,
+          "hatedFood": 9,
+          "favGame": 3,
+          "fear": 1,
+          "habit": 4,
+          "speech": 4,
+          "quirk": 4
+        },
+        "stats": {
+          "brawn": 22,
+          "speed": 37,
+          "wits": 33,
+          "charm": 27
+        },
+        "stage": "baby",
+        "bornAt": 1773392940000,
+        "coopAgeMs": 108000000,
+        "careScore": 18,
+        "origin": {
+          "coopId": "9a3e1c07",
+          "coopName": "Lantern barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "9a3e1c07",
+      "senderCoopName": "Lantern barn",
+      "nonce": 1592594962
+    }
+  },
+  {
+    "kind": "trophy",
+    "code": "AQQSwP_uAAGYjQMFMochiAwtqe16uf5tquehssPU5fbA_-4BAnwemj4cB5o-HAcBOXnFPXejvOxiQwMAAHaq",
+    "payload": {
+      "nightId": 314638318,
+      "at": 1773500940000,
+      "size": 3,
+      "championName": "Mochi",
+      "championCoopName": "Lantern barn",
+      "results": [
+        {
+          "coopId": "c0ffee01",
+          "petId": "a1b2c3d4e5f6",
+          "place": 2
+        },
+        {
+          "coopId": "9a3e1c07",
+          "petId": "7c1e9a3e1c07",
+          "place": 1
+        },
+        {
+          "coopId": "bcec6243",
+          "petId": "3979c53d77a3",
+          "place": 3
+        }
+      ]
+    }
+  }
+]

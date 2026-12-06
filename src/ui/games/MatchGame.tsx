@@ -11,7 +11,7 @@ import { useGameKeys, useGameLoop } from './useGameLoop';
 const COLS = MATCH_RULES.cols;
 const ROWS = MATCH_RULES.rows;
 const DURATION = GAME_TUNING.match.durationMs;
-const BACK_CELL = GAME_SPRITES.indexOf('card');
+export const BACK_CELL = GAME_SPRITES.indexOf('card');
 
 const turnedBack = (up: readonly number[]): string => `Cards ${up[0]! + 1} and ${up[1]! + 1} turned back`;
 const secondsLeft = (s: MatchState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));

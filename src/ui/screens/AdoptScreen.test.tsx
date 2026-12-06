@@ -57,6 +57,20 @@ describe('AdoptScreen', () => {
     expect(location.hash).toBe(`#/adopt/${CODE}`);
   });
 
+  it('goes to the trophy route for a pasted trophy link', () => {
+    render(<AdoptScreen />);
+    fireEvent.input(screen.getByLabelText('Paste link'), { target: { value: `https://crittercoop.com/#/trophy/${CODE}` } });
+    fireEvent.click(screen.getByRole('button', { name: 'Adopt from link' }));
+    expect(location.hash).toBe(`#/trophy/${CODE}`);
+  });
+
+  it('keeps a pasted join link on adopt, where the Game night notice shows', () => {
+    render(<AdoptScreen />);
+    fireEvent.input(screen.getByLabelText('Paste link'), { target: { value: `https://crittercoop.com/#/join/${CODE}` } });
+    fireEvent.click(screen.getByRole('button', { name: 'Adopt from link' }));
+    expect(location.hash).toBe(`#/adopt/${CODE}`);
+  });
+
   it("says so when the pasted text isn't a link", () => {
     render(<AdoptScreen />);
     fireEvent.input(screen.getByLabelText('Paste link'), { target: { value: 'hello' } });

@@ -41,6 +41,7 @@ import { growsUpText, stageName } from '../growthText';
 import { PET_CANVASES, canvasBounds, feetY, petBase } from '../layout';
 import { exploreRefusalText } from '../questText';
 import { navigate } from '../router';
+import { gameNightPetLine } from '../gameNightText';
 import { refusalText } from '../sparText';
 import { now, runOp } from '../state';
 
@@ -369,6 +370,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
       {life.league && (
         <p class="hint">{life.league.champion ? 'League Champion' : `League: Tier ${life.league.tier} ${LEAGUE_TIER_NAMES[life.league.tier - 1] ?? ''}`}</p>
       )}
+      {life.gameNight && <p class="hint">{gameNightPetLine(life.gameNight)}</p>}
     </>
   );
 }

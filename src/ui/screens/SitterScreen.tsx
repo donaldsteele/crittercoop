@@ -15,7 +15,7 @@ export const awayText = (days: number): string => (days <= 0 ? 'today' : days ==
 const noop = (): void => {};
 
 /**
- * Shown in place of every screen except Settings while the pet sitter has the pets. An adopt or spar link in the
+ * Shown in place of every screen except Settings while the pet sitter has the pets. An adopt, spar or trophy link in the
  * address waits behind it: "I'm back" leaves the route alone for those, and opens the Coop for any other.
  */
 export function SitterScreen({ c, route }: { c: CoopState; route: Route }) {
@@ -31,7 +31,7 @@ export function SitterScreen({ c, route }: { c: CoopState; route: Route }) {
     }
     sfx.play('tap');
     showWelcome(`Welcome back! Your pets were looked after ${awayText(r.days)}.`);
-    if (route.name !== 'adoptCode' && route.name !== 'sparCode') navigate('#/');
+    if (route.name !== 'adoptCode' && route.name !== 'sparCode' && route.name !== 'trophyCode') navigate('#/');
   };
   return (
     <main class="screen">

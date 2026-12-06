@@ -811,3 +811,23 @@ describe('PetScreen tricks, gift and unlocks', () => {
     expect(sprite().classList.contains('trick-spin')).toBe(true);
   });
 });
+
+describe('PetScreen Game night line', () => {
+  const setGameNight = (id: string, gameNight: PetEntry['life']['gameNight']) =>
+    act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, pets: { ...c.pets, [id]: { ...c.pets[id]!, life: { ...c.pets[id]!.life, gameNight } } } } }));
+    });
+
+  it('is hidden for a pet that has never played', async () => {
+    await openPet();
+    expect(screen.queryByText(/Game night/)).toBeNull();
+  });
+
+  it('counts trophies, or nights played and the best placing', async () => {
+    const { id } = await openPet();
+    await setGameNight(id, { played: 3, trophies: 0, best: 3, nights: [1, 2, 3] });
+    expect(screen.getByText('Played Game night ×3 · best: semi-final')).toBeTruthy();
+    await setGameNight(id, { played: 4, trophies: 2, best: 1, nights: [1, 2, 3, 4] });
+    expect(screen.getByText('Game night champion ×2')).toBeTruthy();
+  });
+});

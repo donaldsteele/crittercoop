@@ -3,7 +3,7 @@ import { MOVES } from '../core/sharecode';
 import type { SparBeat } from '../core/spar';
 import { SPAR_EVENTS, SPAR_TRAIT_EFFECTS } from '../data';
 import golden from '../../tests/fixtures/spar.v1.json';
-import { beatText, readText, refusalText, tellText } from './sparText';
+import { beatText, friendCodeText, readText, refusalText, tellText } from './sparText';
 
 const NAMES = { a: 'Pip', b: 'Mochi' };
 
@@ -63,5 +63,11 @@ describe('tellText and readText', () => {
     expect(readText('sharp')).toBe('Sharp read');
     expect(readText('fair')).toBe('Fair read');
     expect(readText('shaky')).toBe('Shaky read');
+  });
+});
+
+describe('friendCodeText', () => {
+  it('sends a Game night code to Game night, without the Update button', () => {
+    expect(friendCodeText('game-night')).toEqual({ text: "That's a Game night code. Open Game night to use it.", newer: false });
   });
 });

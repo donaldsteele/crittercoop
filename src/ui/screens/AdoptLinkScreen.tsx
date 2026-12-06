@@ -14,6 +14,7 @@ import { PixelButton } from '../components/PixelButton';
 import { navigate } from '../router';
 import { adoptLink, stashPendingAdopt } from '../sharing';
 import { onboarding, runOp } from '../state';
+import { GAME_NIGHT_CODE } from '../sparText';
 import { Onboarding } from './Onboarding';
 
 const BROKEN = 'This code looks broken. Ask your friend to send it again.';
@@ -94,6 +95,8 @@ export function AdoptLinkScreen({ code, c }: { code: string; c: CoopState | null
       {!decoded.ok ? (
         decoded.error === 'corrupt' ? (
           <p role="alert">{BROKEN}</p>
+        ) : decoded.error === 'game-night' ? (
+          <p role="alert">{GAME_NIGHT_CODE}</p>
         ) : (
           <div class="stack">
             <p role="alert">{NEWER}</p>

@@ -16,6 +16,35 @@ const cap = (kind: BopKind): string => (kind === 'mole' ? 'Mole' : 'Bee');
 const SAY_GAP_MS = 700;
 
 /**
+ * One Burrow Bop hole: a real button with the hole art and, when up, the mole or bee. A touch or click bops on contact
+ * (pointerdown); a keyboard or assistive-tech activation has no pointer, so its click (detail 0) bops instead. Each
+ * hole handles its own pointerdown, so two fingers on two holes both count. Shared by the one- and two-player games.
+ */
+export function BopHole({ hole, kind, still, onBop, onKeyDown }: {
+  hole: number; kind: BopKind | null; still: boolean; onBop(hole: number): void; onKeyDown?(e: KeyboardEvent): void;
+}) {
+  return (
+    <button
+      type="button"
+      class={`bop-hole notch${still ? ' still' : ''}`}
+      aria-label={`Hole ${hole + 1}, ${kind ?? 'empty'}`}
+      onPointerDown={(e) => {
+        if (e.button === 0) onBop(hole);
+      }}
+      onClick={(e) => {
+        if (e.detail === 0) onBop(hole);
+      }}
+      // A tap shouldn't leave the hole focused, or the keys (left to a focused control) would go dead.
+      onMouseDown={(e) => e.preventDefault()}
+      onKeyDown={onKeyDown}
+    >
+      <span class="game-card-face" aria-hidden="true" style={{ '--cell': cellOf('hole') }} />
+      {kind && <span key={`${kind}${hole}`} class="game-card-face bop-critter" aria-hidden="true" style={{ '--cell': cellOf(kind) }} />}
+    </button>
+  );
+}
+
+/**
  * Burrow Bop: six holes in a 2×3 grid, each a real button. Moles and bees pop up and go down again. Bop a mole to
  * score; a bee costs points; an empty bop costs a point and locks that hole briefly. Q W E (top row), A S D (bottom row) or 1 to 6 bop too. The live region briefly says a
  * new pop-up ("Mole 2", "Bee 5"), at most once per 700 ms: the latest pop-up waiting is said when the window opens,
@@ -81,36 +110,22 @@ export function BopGame({ seed, giveUp, running, reducedMotion, onScore, onEnd }
         <span key={said.n}>{said.text}</span>
       </p>
       <div class="bop-grid" role="group" aria-label="Holes">
-        {Array.from({ length: R.holes }, (_, h) => {
-          const kind = up[h] ?? null;
-          return (
-            <button
-              key={h}
-              type="button"
-              class={`bop-hole notch${reducedMotion ? ' still' : ''}`}
-              aria-label={`Hole ${h + 1}, ${kind ?? 'empty'}`}
-              // A touch or click bops on contact; a keyboard or assistive-tech activation has no pointer, so detail is 0.
-              onPointerDown={(e) => {
-                if (e.button === 0) bop(h);
-              }}
-              onClick={(e) => {
-                if (e.detail === 0) bop(h);
-              }}
-              // A tap shouldn't leave the hole focused, or the keys (left to a focused control) would go dead.
-              onMouseDown={(e) => e.preventDefault()}
-              // The hole keys still work when a hole has focus from Tab.
-              onKeyDown={(e) => {
-                const k = holeOfKey(e.key);
-                if (k === null) return;
-                e.preventDefault();
-                if (!e.repeat) bop(k);
-              }}
-            >
-              <span class="game-card-face" aria-hidden="true" style={{ '--cell': cellOf('hole') }} />
-              {kind && <span key={`${kind}${h}`} class="game-card-face bop-critter" aria-hidden="true" style={{ '--cell': cellOf(kind) }} />}
-            </button>
-          );
-        })}
+        {Array.from({ length: R.holes }, (_, h) => (
+          <BopHole
+            key={h}
+            hole={h}
+            kind={up[h] ?? null}
+            still={reducedMotion}
+            onBop={bop}
+            // The hole keys still work when a hole has focus from Tab.
+            onKeyDown={(e) => {
+              const k = holeOfKey(e.key);
+              if (k === null) return;
+              e.preventDefault();
+              if (!e.repeat) bop(k);
+            }}
+          />
+        ))}
       </div>
     </>
   );

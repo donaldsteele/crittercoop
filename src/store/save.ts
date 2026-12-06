@@ -1,4 +1,5 @@
 import { get, update } from 'idb-keyval';
+import { GAME_NIGHTS_KEPT } from '../core/gameNightOps';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
 import { STAT_KEYS } from '../data';
 import type { StatKey } from '../data';
@@ -115,13 +116,19 @@ const isGoals = (x: unknown): boolean =>
   isObject(x) && isCount(x.day) &&
   isArrayOf(x.items, (i) => isObject(i) && isCount(i.id) && isCount(i.n) && (i.done === undefined || i.done === true)) &&
   (x.items as unknown[]).length <= 8;
+/** A pet keeps its newest GAME_NIGHTS_KEPT night ids; a night id is a u32. */
+const isGameNight = (x: unknown): boolean =>
+  isObject(x) && isCount(x.played) && isCount(x.trophies) && Number.isInteger(x.best) && (x.best as number) >= 1 &&
+  (x.best as number) <= 4 && isArrayOf(x.nights, (n) => isCount(n) && n <= 0xffffffff) &&
+  (x.nights as unknown[]).length <= GAME_NIGHTS_KEPT;
 const isLife = (l: unknown): boolean =>
   isObject(l) && isObject(l.needs) && ['hunger', 'fun', 'energy'].every((k) => isTime((l.needs as Record<string, unknown>)[k])) &&
   (l.place === 'coop' || l.place === 'meadow') && isTime(l.updatedAt) && isTime(l.lastCareAt) && isBool(l.sleeping) &&
   isOptTime(l.lastPatAt) && isOptTime(l.ranAwayAt) && isSparRecord(l.spar) && (l.away === undefined || isExpedition(l.away)) &&
   (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt) &&
   isLeague(l.league) && (l.treats === undefined || isTreatsUse(l.treats)) &&
-  (l.bond === undefined || isBond(l.bond)) && (l.best === undefined || isBest(l.best)) && (l.wearing === undefined || isId8(l.wearing));
+  (l.bond === undefined || isBond(l.bond)) && (l.best === undefined || isBest(l.best)) && (l.wearing === undefined || isId8(l.wearing)) &&
+  (l.gameNight === undefined || isGameNight(l.gameNight));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
   isOptTime(e.hatchAt) && isTime(e.arrivedAt) && (e.foundIn === undefined || isId8(e.foundIn)) &&

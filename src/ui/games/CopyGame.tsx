@@ -13,7 +13,7 @@ const DURATION = GAME_TUNING.copy.durationMs;
 const W = 120;
 const H = 56;
 const PET_BASE = 0;
-const PAD_COLOURS = ['#8fbf6a', '#9a8ae0', '#f7c84a', '#e46a8c'] as const;
+export const PAD_COLOURS = ['#8fbf6a', '#9a8ae0', '#f7c84a', '#e46a8c'] as const;
 
 const secondsLeft = (s: CopyState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 

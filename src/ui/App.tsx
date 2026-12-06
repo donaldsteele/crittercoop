@@ -17,6 +17,10 @@ import { AdoptScreen } from './screens/AdoptScreen';
 import { CombineScreen } from './screens/CombineScreen';
 import { CoopScreen } from './screens/CoopScreen';
 import { CookScreen, GatherScreen, KitchenScreen } from './screens/KitchenScreen';
+import { DuoGameScreen } from './screens/DuoGameScreen';
+import { GameNightScreen } from './screens/GameNightScreen';
+import { HostGameNightScreen } from './screens/HostGameNightScreen';
+import { JoinGameNightScreen, JoinLinkScreen } from './screens/JoinGameNightScreen';
 import { JournalScreen } from './screens/JournalScreen';
 import { MoveReceiveScreen } from './screens/MoveReceiveScreen';
 import { MoveSendScreen } from './screens/MoveSendScreen';
@@ -32,6 +36,7 @@ import { ShareScreen } from './screens/ShareScreen';
 import { SitterScreen } from './screens/SitterScreen';
 import { SparLinkScreen } from './screens/SparLinkScreen';
 import { SparScreen } from './screens/SparScreen';
+import { TrophyLinkScreen, TrophyScreen } from './screens/TrophyScreen';
 import { clearPendingAdopt, clearPendingSpar } from './sharing';
 import { coop, onboarding, storage } from './state';
 
@@ -67,6 +72,13 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'kitchenGame') return <GatherScreen key={route.game} game={route.game} />;
   if (route.name === 'cook') return <CookScreen key={route.dishId} c={c} dishId={route.dishId} />;
   if (route.name === 'spar') return <SparScreen key={route.petId} c={c} petId={route.petId} />;
+  if (route.name === 'gameNight') return <GameNightScreen />;
+  if (route.name === 'duoGame') return <DuoGameScreen key={route.game} c={c} game={route.game} />;
+  if (route.name === 'gameNightJoin') return <JoinGameNightScreen c={c} />;
+  if (route.name === 'gameNightHost') return <HostGameNightScreen c={c} />;
+  if (route.name === 'gameNightTrophy') return <TrophyScreen />;
+  if (route.name === 'trophyCode') return <TrophyLinkScreen key={route.code} code={route.code} />;
+  if (route.name === 'joinCode') return <JoinLinkScreen />;
   return <CoopScreen c={c} />;
 }
 

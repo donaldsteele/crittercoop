@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { adopt, makeShare, movePet, newCoop, tick } from '../../core/coop';
 import { testEnv } from '../../core/env';
-import { decodeAnyCode, encodeSparCode, extractLink } from '../../core/sharecode';
+import { decodeAnyCode, encodeEntryCode, encodeSparCode, extractLink } from '../../core/sharecode';
 import { makeSparPayload } from '../../core/sparOps';
 import { simulateSpar } from '../../core/spar';
 import type { CoopState } from '../../core/types';
@@ -234,6 +234,19 @@ describe('SparScreen', () => {
     await lockFriendPlan();
     pasteLink(`http://localhost/#/adopt/${code}`);
     expect(await screen.findByText("That's a pet code. Open it from Adopt.")).toBeTruthy();
+  });
+
+  it('refuses a Game night entry code pasted into Spar', async () => {
+    const { id } = await bootWithCoop();
+    const { coop: c } = friendCoop();
+    const pet = Object.values(c.pets)[0]!.pet;
+    const code = encodeEntryCode({ pet, senderCoopId: c.coopId, senderCoopName: c.coopName, nonce: 9 });
+    navigate(`#/spar/pet/${id}`);
+    render(<App />);
+    await lockFriendPlan();
+    pasteLink(`http://localhost/#/join/${code}`);
+    expect(await screen.findByText("That's a Game night code. Open Game night to use it.")).toBeTruthy();
+    expect(coop.value!.sparSeen).toEqual([]);
   });
 
   it("fights a friend's scanned code and saves them as a rival", async () => {

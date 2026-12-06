@@ -101,3 +101,26 @@ describe('Kitchen routes', () => {
     expect(parseRoute('#/kitchen/')).toEqual({ name: 'home' });
   });
 });
+
+describe('Game night routes', () => {
+  it('reads the Game night routes', () => {
+    expect(parseRoute('#/gamenight')).toEqual({ name: 'gameNight' });
+    expect(parseRoute('#/gamenight/join')).toEqual({ name: 'gameNightJoin' });
+    expect(parseRoute('#/gamenight/host')).toEqual({ name: 'gameNightHost' });
+    expect(parseRoute('#/gamenight/trophy')).toEqual({ name: 'gameNightTrophy' });
+    expect(parseRoute('#/gamenight/play/match')).toEqual({ name: 'duoGame', game: 'match' });
+    expect(parseRoute('#/gamenight/play/copy')).toEqual({ name: 'duoGame', game: 'copy' });
+    expect(parseRoute('#/gamenight/play/bop')).toEqual({ name: 'duoGame', game: 'bop' });
+    expect(parseRoute('#/gamenight/play/hop')).toEqual({ name: 'home' });
+    expect(parseRoute('#/gamenight/play')).toEqual({ name: 'home' });
+    expect(parseRoute('#/gamenight/other')).toEqual({ name: 'home' });
+    expect(parseRoute('#/gamenight/')).toEqual({ name: 'home' });
+  });
+
+  it('reads the join and trophy links', () => {
+    expect(parseRoute('#/join/CODE_x-1')).toEqual({ name: 'joinCode', code: 'CODE_x-1' });
+    expect(parseRoute('#/trophy/CODE_x-1).')).toEqual({ name: 'trophyCode', code: 'CODE_x-1' });
+    expect(parseRoute('#/join/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/trophy/!')).toEqual({ name: 'home' });
+  });
+});

@@ -117,7 +117,7 @@ describe('Pet sitter screen', () => {
     await waitFor(() => expect(screen.getByText(text)).toBeTruthy());
   });
 
-  it.each(['#/adopt/ABCDEF', '#/spar/ABCDEF'])('makes %s wait and opens it after I\'m back', async (hash) => {
+  it.each(['#/adopt/ABCDEF', '#/spar/ABCDEF', '#/trophy/ABCDEF'])('makes %s wait and opens it after I\'m back', async (hash) => {
     await setup();
     await runOp(startSitter);
     navigate(hash);
@@ -127,6 +127,7 @@ describe('Pet sitter screen', () => {
       fireEvent.click(screen.getByRole('button', { name: "I'm back" }));
     });
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Pet sitter' })).toBeNull());
+    await screen.findByText(/^Welcome back!/); // "I'm back" has finished, and chosen whether to go home
     expect(location.hash).toBe(hash);
     expect(screen.queryByRole('heading', { name: 'Moon barn' })).toBeNull();
   });

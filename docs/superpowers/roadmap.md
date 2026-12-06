@@ -4,8 +4,8 @@ Agreed with the owner on 2026-12-05. There are 15 features, released in 8 weekly
 
 | Week | Version | Theme | Features | Status |
 |---|---|---|---|---|
-| 1 | v0.11.0 | Go anywhere | #5 Pet sitter mode: pets don't change while you're away. #6 Move a coop to a new phone offline, by a loop of QR codes. | Built and reviewed. PR #38 opened 2026-12-05. |
-| 2 | v0.12.0 | Game night | #1 Pass-and-play tournament: up to 8 pet codes, live spars on one phone. #4 Same-phone two-player mini-games. | Next |
+| 1 | v0.11.0 | Go anywhere | #5 Pet sitter mode: pets don't change while you're away. #6 Move a coop to a new phone offline, by a loop of QR codes. | Live 2026-12-05. Launch kit in `marketing/v0.11.0/`. |
+| 2 | v0.12.0 | Game night | #1 Pass-and-play tournament: up to 8 pet codes, live spars on one phone. #4 Same-phone two-player mini-games. | Built, awaiting release |
 | 3 | v0.13.0 | Your pet's story | #14 Postcards (save a picture of your pet). #13 Pet diary. #9 Family tree. | |
 | 4 | v0.14.0 | Friends, further | #2 One-time gift codes (food, dish, trinket). #3 Team trips with a friend's pet. | |
 | 5 | v0.15.0 | Dress up | #10 Hats and accessories. #8 Achievements wall (titles). | |
@@ -33,6 +33,7 @@ Agreed with the owner on 2026-12-05. There are 15 features, released in 8 weekly
    3. Watch the Deploy run.
    4. Grep the live bundle on crittercoop.com for the version.
    5. Run `gh release create vX.Y.Z --target main`.
+6. **Marketing.** Once the release is live, make the week's launch kit in `marketing/vX.Y.Z/`: a wide and a square card drawn with the game's own art, plus `announcement.md` with posts and alt text. Follow the steps in `marketing/README.md`. Commit only the card images (the rest of `marketing/` stays local by `.gitignore`), and send the cards and text to the owner.
 
 ## Rules that never change
 

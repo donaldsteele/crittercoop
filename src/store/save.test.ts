@@ -9,6 +9,7 @@ import m7Json from '../../tests/fixtures/save.m7.json';
 import m8Json from '../../tests/fixtures/save.m8.json';
 import m9Json from '../../tests/fixtures/save.m9.json';
 import m11Json from '../../tests/fixtures/save.m11.json';
+import m12Json from '../../tests/fixtures/save.m12.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -243,6 +244,20 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: m11 });
     expect(await writeSave(m11.coop, m11.revision, m11.savedAt + 1)).toEqual({ ok: true, revision: m11.revision + 1 });
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m11, revision: m11.revision + 1, savedAt: m11.savedAt + 1 } });
+  });
+
+  it('save.m12.json loads, and gameNight survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m12Json)) as SaveFile;
+    const m12 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m12).toEqual(raw);
+    // What the fixture is for: the M11 save with one pet holding a Game night record.
+    const records = Object.values(m12.coop.pets).map((e) => e.life.gameNight).filter((g) => g !== undefined);
+    expect(records).toEqual([{ played: 3, trophies: 1, best: 1, nights: [2864434397, 17, 3735928559] }]);
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m12 });
+    expect(await writeSave(m12.coop, m12.revision, m12.savedAt + 1)).toEqual({ ok: true, revision: m12.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m12, revision: m12.revision + 1, savedAt: m12.savedAt + 1 } });
   });
 
   it('the M7 trip settled long after it ends gives the same report as settling every window on time', () => {
@@ -628,6 +643,44 @@ describe('worn trinket validation', () => {
     const s = fresh();
     life(s).wearing = v;
     expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+});
+
+describe('Game night record validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+  const life = (s: R): R => (Object.values(s.coop.pets as R)[0] as R).life as R;
+  const ok = { played: 2, trophies: 1, best: 1, nights: [0, 4294967295] };
+
+  it('accepts no gameNight, and well-formed records', () => {
+    expect(Object.values(migrate(fresh()).coop.pets)[0]!.life.gameNight).toBeUndefined();
+    const full = { played: 60, trophies: 0, best: 4, nights: Array.from({ length: 50 }, (_, i) => i) };
+    for (const gn of [ok, full, { played: 0, trophies: 0, best: 3, nights: [] }]) {
+      const s = fresh();
+      life(s).gameNight = gn;
+      expect(Object.values(migrate(s).coop.pets)[0]!.life.gameNight).toEqual(gn);
+    }
+  });
+  it('a bad gameNight (best 7, nights not numbers) fails validation', () => {
+    const bad: [string, unknown][] = [
+      ['best 7', { ...ok, best: 7 }],
+      ['best 0', { ...ok, best: 0 }],
+      ['best fractional', { ...ok, best: 1.5 }],
+      ['nights not numbers', { ...ok, nights: ['a', 'b'] }],
+      ['nights not an array', { ...ok, nights: 3 }],
+      ['a night above u32', { ...ok, nights: [4294967296] }],
+      ['a negative night', { ...ok, nights: [-1] }],
+      ['more than 50 nights', { ...ok, nights: Array.from({ length: 51 }, (_, i) => i) }],
+      ['played negative', { ...ok, played: -1 }],
+      ['trophies missing', { played: 2, best: 1, nights: [] }],
+      ['not an object', 5],
+      ['null', null],
+    ];
+    for (const [name, gn] of bad) {
+      const s = fresh();
+      life(s).gameNight = gn;
+      expect(() => migrate(s), name).toThrowError(expect.objectContaining({ code: 'invalid' }));
+    }
   });
 });
 

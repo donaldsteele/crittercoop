@@ -44,7 +44,14 @@ export interface PetLife {
   best?: Record<number, number>;
   /** Trinket id this pet wears (v0.9.0); absent when it wears nothing. */
   wearing?: number;
+  /** Game night record (v0.12.0); absent until the first night is recorded. */
+  gameNight?: GameNightRecord;
 }
+/**
+ * What a pet keeps from Game nights: nights recorded, championships won, the best placing (1 champion to 4
+ * quarter-final), and the newest 50 night ids (newest last) so a trophy code is recorded once per pet.
+ */
+export interface GameNightRecord { played: number; trophies: number; best: number; nights: number[] }
 /** Named steps of a Bond value. */
 export type BondStep = 'friendly' | 'close' | 'trusted' | 'best';
 /** Care history for trait drift (M4). Present only for Adults. Coop-time fields are pet.coopAgeMs values. */

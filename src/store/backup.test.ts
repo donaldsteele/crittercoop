@@ -17,6 +17,7 @@ import m7Json from '../../tests/fixtures/save.m7.json';
 import m8Json from '../../tests/fixtures/save.m8.json';
 import m9Json from '../../tests/fixtures/save.m9.json';
 import m11Json from '../../tests/fixtures/save.m11.json';
+import m12Json from '../../tests/fixtures/save.m12.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -130,6 +131,13 @@ describe('backup schema 2', () => {
     expect(readableByV010(c)).toBe(false);
   });
 
+  it('a pet with a Game night record makes the coop unreadable by v0.1.0', () => {
+    const c = m4Coop();
+    expect(readableByV010(c)).toBe(true);
+    firstEntry(c).life.gameNight = { played: 1, trophies: 0, best: 2, nights: [7] };
+    expect(readableByV010(c)).toBe(false);
+  });
+
   it('a malformed coop counts as unreadable instead of throwing', () => {
     expect(readableByV010({ ...m4Coop(), eggs: [null as unknown as Egg] })).toBe(false);
   });
@@ -213,6 +221,14 @@ describe('backup schema 2', () => {
     expect(readableByV010(m11.coop)).toBe(false);
     expect(JSON.parse(exportBackup(m11)).schema).toBe(2);
     expect(parseBackup(exportBackup(m11))).toEqual({ ok: true, save: m11 });
+  });
+
+  it('the M12 save (v0.12.0, a Game night record) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
+    const m12 = load(m12Json);
+    expect(Object.values(m12.coop.pets).some((e) => e.life.gameNight !== undefined)).toBe(true);
+    expect(readableByV010(m12.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m12)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m12))).toEqual({ ok: true, save: m12 });
   });
 
   it('parseBackup reads schema 2 as schema 1', () => {

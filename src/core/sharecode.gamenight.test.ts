@@ -138,6 +138,25 @@ describe('trophy codes (kind 4)', () => {
     expect(decodeGameNightCode(twoChampions)).toEqual({ ok: false, error: 'corrupt' });
   });
 
+  it('the same pet twice is refused when encoding and corrupt when reading', () => {
+    const dup = results8.map((r, i) => (i === 7 ? { ...r, coopId: results8[6]!.coopId, petId: results8[6]!.petId } : r));
+    expect(() => encodeTrophyCode({ ...trophy8, results: dup })).toThrow('twice');
+    const upper = results8.map((r, i) => (i === 7 ? { ...r, coopId: results8[6]!.coopId.toUpperCase(), petId: results8[6]!.petId } : r));
+    expect(() => encodeTrophyCode({ ...trophy8, results: upper })).toThrow('twice');
+    // Same pet id in another coop, or another pet in the same coop, is fine.
+    const samePetOtherCoop = results8.map((r, i) => (i === 7 ? { ...r, petId: results8[6]!.petId } : r));
+    expect(decodeGameNightCode(encodeTrophyCode({ ...trophy8, results: samePetOtherCoop })).ok).toBe(true);
+    const otherPetSameCoop = results8.map((r, i) => (i === 7 ? { ...r, coopId: results8[6]!.coopId } : r));
+    expect(decodeGameNightCode(encodeTrophyCode({ ...trophy8, results: otherPetSameCoop })).ok).toBe(true);
+    // A hand-made code whose last result copies the seventh's pet id and coop id (place left as is).
+    const dupCode = resign(trophyCode, (b) => {
+      const last = b.length - 4 - 11;
+      b.set(b.subarray(last - 11, last - 1), last);
+      return b;
+    });
+    expect(decodeGameNightCode(dupCode)).toEqual({ ok: false, error: 'corrupt' });
+  });
+
   it('refuses bad sizes, places, names and timestamps when encoding', () => {
     expect(() => encodeTrophyCode({ ...trophy8, size: 7 })).toThrow(); // size must match results
     expect(() => encodeTrophyCode({ ...trophy8, size: 1, results: [results8[0]!] })).toThrow();
@@ -254,6 +273,8 @@ describe('fixtures', () => {
     for (const list of [sharecodesM2, sharecodesM4, sharecodesM5]) {
       for (const f of list as unknown as { code: string; payload: SharePayload }[]) {
         expect(decodeShareCode(f.code), f.code).toEqual({ ok: true, payload: f.payload });
+        expect(decodeAnyCode(f.code), f.code).toEqual({ ok: true, kind: f.payload.kind, payload: f.payload });
+        expect(decodeGameNightCode(f.code), f.code).toEqual({ ok: false, error: 'not-game-night' });
       }
     }
     for (const list of [sparV1, sparM2, sparM4, sparM5]) {

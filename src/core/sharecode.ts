@@ -181,6 +181,10 @@ export function encodeSparBytes(p: SparPayload): Uint8Array {
   return finishCode(w);
 }
 
+/** The same pet (same coop id and pet id) listed twice. Ids are compared lower-cased, as the code stores bytes. */
+const hasDuplicateEntrant = (results: TrophyPayload['results']): boolean =>
+  new Set(results.map((r) => `${r.coopId.toLowerCase()}:${r.petId.toLowerCase()}`)).size !== results.length;
+
 const isU32 = (n: number): boolean => Number.isInteger(n) && n >= 0 && n <= U32_MAX;
 
 export function encodeEntryCode(p: EntryPayload): string {
@@ -199,6 +203,7 @@ export function encodeTrophyCode(p: TrophyPayload): string {
   if (p.results.length !== p.size) throw new Error('a trophy has exactly `size` results');
   if (p.results.some((r) => !Number.isInteger(r.place) || r.place < 1 || r.place > 4)) throw new Error('place must be 1..4');
   if (p.results.filter((r) => r.place === 1).length !== 1) throw new Error('a trophy has exactly one champion');
+  if (hasDuplicateEntrant(p.results)) throw new Error('a pet appears twice in a trophy');
   const w = new ByteWriter();
   w.u8(VERSION);
   w.u8(TROPHY_KIND);
@@ -250,7 +255,7 @@ function readTrophy(r: ByteReader): TrophyPayload {
     if (place < 1 || place > 4) throw new Corrupt();
     results.push({ coopId, petId, place: place as Placing });
   }
-  if (results.filter((x) => x.place === 1).length !== 1) throw new Corrupt();
+  if (results.filter((x) => x.place === 1).length !== 1 || hasDuplicateEntrant(results)) throw new Corrupt();
   readEnd(r);
   return { nightId, at, size, championName, championCoopName, results };
 }

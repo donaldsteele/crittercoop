@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "social": {
+      "command": "node",
+      "args": ["tools/social-mcp/src/server.ts"]
+    }
+  }
+}

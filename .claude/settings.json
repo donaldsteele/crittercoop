@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "ask": [
+      "mcp__social__publish_post",
+      "mcp__social__delete_post"
+    ]
+  }
+}

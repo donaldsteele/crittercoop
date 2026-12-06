@@ -7,7 +7,7 @@ import { LEAGUE_COOP_ID, afterWin, canChallenge, progressOf } from './league';
 import { advance, readiness } from './needs';
 import { createRng } from './rng';
 import { SPAR_SIM_VERSION, decodeAnyCode, encodeSparCode } from './sharecode';
-import type { Plan, SparPayload } from './sharecode';
+import type { DecodeError, Plan, SparPayload } from './sharecode';
 import { pickPlan, sideOf, simulateSpar } from './spar';
 import type { SparResult } from './spar';
 import { trainCharm } from './training';
@@ -16,7 +16,7 @@ import type { ActivityRefusal, CoopId, CoopState, OpResult, Pet, PetEntry, PetId
 export type SparMode = 'friend' | 'practice' | 'rival' | 'league' | 'partner';
 /** 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired', shared with the expedition check. */
 export type SparRefusal = ActivityRefusal;
-export type FriendCodeError = 'corrupt' | 'newer-version' | 'unknown-content' | 'not-spar' | 'own-code' | 'wrong-reply';
+export type FriendCodeError = DecodeError | 'not-spar' | 'own-code' | 'wrong-reply';
 
 const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
 const clamp = (n: number): number => Math.min(100, Math.max(0, n));

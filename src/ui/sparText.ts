@@ -124,11 +124,15 @@ export const WRONG_REPLY = 'This code answers a different plan. Swap new codes t
 /** If the friend may not have your locked code yet: shown under the result of a friend fight. */
 export const lockedCodeHint = (friend: string): string => `If ${friend} hasn't scanned yours yet, show them this.`;
 
+/** An entry or trophy code opened from Adopt or Spar. */
+export const GAME_NIGHT_CODE = "That's a Game night code. Open Game night to use it.";
+
 /** What went wrong with a friend's code. `newer` means show the Update button too. */
 export function friendCodeText(error: FriendCodeError): { text: string; newer: boolean } {
   if (error === 'own-code') return { text: "That's your own spar code.", newer: false };
   if (error === 'not-spar') return { text: "That's a pet code. Open it from Adopt.", newer: false };
   if (error === 'corrupt') return { text: 'This code looks broken.', newer: false };
+  if (error === 'game-night') return { text: GAME_NIGHT_CODE, newer: false };
   if (error === 'wrong-reply') return { text: WRONG_REPLY, newer: false };
   return { text: 'Update Critter Coop to spar with this pet', newer: true };
 }

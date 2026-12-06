@@ -18,6 +18,8 @@ One folder per launch. Each one holds:
 | `beta/` | Open beta |
 | `v0.11.0/` | Go anywhere: pet sitter and moving to a new phone |
 
+`accounts/` holds the account kit: sign-up checklist, bios, the itch.io page, the claims list, and profile art and screenshots. See `accounts/README.md`.
+
 `shared.ts` holds the shared helpers for card size, display-only pets, canvas setup and the ready signal. `tsc` type-checks this folder, so a renderer change that breaks a card fails the build gate.
 
 ## Each week, after the release is live

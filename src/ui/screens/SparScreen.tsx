@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { CodeInput } from '../components/CodeInput';
 import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { advance } from '../../core/needs';
@@ -13,7 +14,6 @@ import type { CoopState, Pet, PetId } from '../../core/types';
 import { LEAGUE, LEAGUE_TIER_NAMES, getSpecies } from '../../data';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
-import { QrScanner } from '../components/QrScanner';
 import { LiveSpar } from '../components/LiveSpar';
 import { SparFight } from '../components/SparFight';
 import { TraitCard } from '../components/TraitCard';
@@ -25,73 +25,7 @@ import { clearLockedSpar, loadLockedSpar, saveLockedSpar } from '../sharing';
 import { friendCodeText, lockedCodeHint, refusalText } from '../sparText';
 import { gameEnv, now } from '../state';
 
-const NO_CAMERA = 'Camera not available. Paste the link instead.';
 const NOT_A_LINK = "That doesn't look like a Critter Coop link.";
-
-/** Scan friend (in-app camera) or Paste link; hands the scanned or pasted text on. */
-function FriendCodeInput({ onCode }: { onCode: (text: string) => void }) {
-  const [scanning, setScanning] = useState(false);
-  const [text, setText] = useState('');
-  const [note, setNote] = useState<string | null>(null);
-  const pasteRef = useRef<HTMLTextAreaElement>(null);
-  return (
-    <>
-      <section class="panel notch stack">
-        {scanning ? (
-          <>
-            <QrScanner
-              onResult={(raw) => {
-                setScanning(false);
-                onCode(raw);
-              }}
-              onUnavailable={() => {
-                setScanning(false);
-                setNote(NO_CAMERA);
-                pasteRef.current?.focus();
-              }}
-            />
-            <PixelButton variant="plain" onClick={() => setScanning(false)}>
-              Stop
-            </PixelButton>
-          </>
-        ) : (
-          <PixelButton
-            onClick={() => {
-              setNote(null);
-              setScanning(true);
-            }}
-          >
-            Scan friend
-          </PixelButton>
-        )}
-        {note && <p role="status">{note}</p>}
-      </section>
-      <form
-        class="panel notch stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onCode(text);
-        }}
-      >
-        <label class="field" for="spar-paste">
-          Paste link
-        </label>
-        <textarea
-          id="spar-paste"
-          ref={pasteRef}
-          class="pixel-input notch"
-          rows={3}
-          value={text}
-          autocomplete="off"
-          onInput={(e) => setText(e.currentTarget.value)}
-        />
-        <PixelButton type="submit" disabled={text.trim() === ''}>
-          Spar from link
-        </PixelButton>
-      </form>
-    </>
-  );
-}
 
 type Pick =
   | { mode: 'friend' }
@@ -415,7 +349,7 @@ export function SparScreen({ c, petId }: { c: CoopState; petId: PetId }) {
         <SparCodePanel code={phase.code}>
           <p>Show this to your friend, then scan theirs.</p>
         </SparCodePanel>
-        <FriendCodeInput onCode={(raw) => void fightFriend(raw, phase.mine, phase.code)} />
+        <CodeInput onCode={(raw) => void fightFriend(raw, phase.mine, phase.code)} />
         <MessageLine message={message} />
         <PixelButton
           variant="plain"

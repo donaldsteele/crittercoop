@@ -8,6 +8,10 @@ const JOURNAL_TABS: readonly string[] = ['recipes', 'trinkets', 'family'] satisf
 
 const GATHER_KEYS: readonly string[] = KITCHEN_GAMES.filter((g) => g.key !== 'stir').map((g) => g.key);
 
+export type DuoGameKey = 'match' | 'copy' | 'bop';
+const DUO_GAMES: readonly string[] = ['match', 'copy', 'bop'] satisfies DuoGameKey[];
+const GAME_NIGHT_SCREENS = { join: 'gameNightJoin', host: 'gameNightHost', trophy: 'gameNightTrophy' } as const;
+
 export type Route =
   | { name: 'home' } | { name: 'pet'; id: string } | { name: 'meadow' } | { name: 'adopt' }
   | { name: 'adoptCode'; code: string } | { name: 'share'; id: string } | { name: 'settings' }
@@ -16,6 +20,8 @@ export type Route =
   | { name: 'journal'; tab: JournalTab; focus?: string }
   | { name: 'kitchen' } | { name: 'kitchenGame'; game: GatherKey } | { name: 'cook'; dishId: number }
   | { name: 'moveSend' } | { name: 'moveReceive' }
+  | { name: 'gameNight' } | { name: 'gameNightJoin' } | { name: 'gameNightHost' } | { name: 'gameNightTrophy' }
+  | { name: 'joinCode'; code: string } | { name: 'trophyCode'; code: string } | { name: 'duoGame'; game: DuoGameKey }
   | { name: 'devSprites' };
 
 /**
@@ -23,7 +29,9 @@ export type Route =
  * `#/spar/pet/<petId>`, `#/spar/<code>`, `#/quest/<id>`, `#/note/<id>`, `#/play/<id>`, `#/combine/<id>`,
  * `#/journal` (Species), `#/journal/recipes`, `#/journal/trinkets`, `#/journal/family`, `#/journal/family/<shortId>`,
  * `#/kitchen`, `#/kitchen/<berry-patch|pond|forage>` and `#/kitchen/cook/<dishId>`.
- * `#/move/send` and `#/move/receive` (moving a coop to a new phone). Anything else is home.
+ * `#/move/send` and `#/move/receive` (moving a coop to a new phone).
+ * Game night: `#/gamenight`, `#/gamenight/<join|host|trophy>`, `#/gamenight/play/<match|copy|bop>`, `#/join/<code>` and
+ * `#/trophy/<code>`. Anything else is home.
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/');
@@ -35,6 +43,13 @@ export function parseRoute(hash: string): Route {
   }
   if (parts.length === 3 && parts[0] === 'kitchen' && parts[1] === 'cook') {
     return /^\d+$/.test(parts[2]!) ? { name: 'cook', dishId: Number(parts[2]) } : { name: 'home' };
+  }
+  if (parts.length === 3 && parts[0] === 'gamenight' && parts[1] === 'play') {
+    return DUO_GAMES.includes(parts[2]!) ? { name: 'duoGame', game: parts[2] as DuoGameKey } : { name: 'home' };
+  }
+  if (parts.length === 2 && parts[0] === 'gamenight') {
+    const key = parts[1]!;
+    return Object.hasOwn(GAME_NIGHT_SCREENS, key) ? { name: GAME_NIGHT_SCREENS[key as keyof typeof GAME_NIGHT_SCREENS] } : { name: 'home' };
   }
   if (parts.length === 2 && parts[0] === 'move') {
     if (parts[1] === 'send') return { name: 'moveSend' };
@@ -49,6 +64,7 @@ export function parseRoute(hash: string): Route {
     if (first === 'settings') return { name: 'settings' };
     if (first === 'journal') return { name: 'journal', tab: 'species' };
     if (first === 'kitchen') return { name: 'kitchen' };
+    if (first === 'gamenight') return { name: 'gameNight' };
     return { name: 'home' };
   }
   if (first === 'pet') return { name: 'pet', id: second };
@@ -59,10 +75,12 @@ export function parseRoute(hash: string): Route {
   if (first === 'combine') return { name: 'combine', id: second };
   if (first === 'kitchen') return GATHER_KEYS.includes(second) ? { name: 'kitchenGame', game: second as GatherKey } : { name: 'home' };
   if (first === 'journal') return JOURNAL_TABS.includes(second) ? { name: 'journal', tab: second as JournalTab } : { name: 'home' };
-  if (first === 'adopt' || first === 'spar') {
+  if (first === 'adopt' || first === 'spar' || first === 'join' || first === 'trophy') {
     // A tapped link can pick up the punctuation after it ("…CODE)."), as pasted text can.
     const code = second.replace(/[^A-Za-z0-9_-]+$/, '');
     if (code === '') return { name: 'home' };
+    if (first === 'join') return { name: 'joinCode', code };
+    if (first === 'trophy') return { name: 'trophyCode', code };
     return first === 'adopt' ? { name: 'adoptCode', code } : { name: 'sparCode', code };
   }
   if (import.meta.env.DEV && first === 'dev' && second === 'sprites') return { name: 'devSprites' };

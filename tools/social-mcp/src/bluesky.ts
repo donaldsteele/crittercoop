@@ -1,11 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { extname } from 'node:path';
 import { AtpAgent, RichText } from '@atproto/api';
 import type { Credentials } from './credentials.ts';
-import type { ImageInput } from './limits.ts';
-
-export const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
-export const mimeOf = (p: string): string => MIME[extname(p).toLowerCase()] ?? 'application/octet-stream';
+import { imageSize, type LoadedImage } from './images.ts';
 
 type Bsky = NonNullable<Credentials['bluesky']>;
 
@@ -18,36 +13,58 @@ export async function blueskyAgent(c: Bsky): Promise<AtpAgent> {
   }
   const got = agent.session?.handle;
   if (!got || got.toLowerCase() !== c.handle.toLowerCase()) {
-    throw new Error(`Bluesky handle mismatch: signed in as ${got ?? 'unknown'}, credentials say ${c.handle}. Refusing.`);
+    throw new Error(`Bluesky handle mismatch: signed in as ${got ?? 'unknown'}, credentials say ${c.handle}. Refusing. If the account's handle changed, update bluesky.handle in the credentials file.`);
   }
   return agent;
 }
 
-export function blueskyUrl(handle: string, uri: string): string {
-  return `https://bsky.app/profile/${handle}/post/${uri.split('/').pop()}`;
+const COLLECTION = 'app.bsky.feed.post';
+
+export function blueskyUrl(did: string, rkey: string): string {
+  return `https://bsky.app/profile/${did}/post/${rkey}`;
 }
 
-export async function publishBluesky(c: Bsky, text: string, images: ImageInput[]): Promise<string> {
+/** Posts with a caller-chosen rkey, so a retry finds the existing record instead of making a second one. */
+export async function publishBluesky(c: Bsky, text: string, images: LoadedImage[], rkey: string): Promise<string> {
   const agent = await blueskyAgent(c);
+  const did = agent.session!.did;
+  const ref = { repo: did, collection: COLLECTION, rkey };
+  const exists = async () => {
+    try {
+      await agent.com.atproto.repo.getRecord(ref);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (await exists()) return blueskyUrl(did, rkey);
   const rt = new RichText({ text });
   await rt.detectFacets(agent);
   let embed: unknown;
   if (images.length) {
     const uploaded = [];
     for (const img of images) {
-      const r = await agent.uploadBlob(readFileSync(img.path), { encoding: mimeOf(img.path) });
-      uploaded.push({ alt: img.alt, image: r.data.blob });
+      const r = await agent.uploadBlob(img.bytes, { encoding: img.mime });
+      const size = imageSize(img.bytes);
+      uploaded.push({ alt: img.alt, image: r.data.blob, ...(size ? { aspectRatio: size } : {}) });
     }
     embed = { $type: 'app.bsky.embed.images', images: uploaded };
   }
-  const res = await agent.post({ text: rt.text, facets: rt.facets, ...(embed ? { embed } : {}), createdAt: new Date().toISOString() } as any);
-  return blueskyUrl(c.handle, res.uri);
+  const record = { $type: COLLECTION, text: rt.text, facets: rt.facets, ...(embed ? { embed } : {}), langs: ['en'], createdAt: new Date().toISOString() };
+  try {
+    await agent.com.atproto.repo.createRecord({ ...ref, record });
+  } catch (e) {
+    if (!(await exists())) throw e;
+  }
+  return blueskyUrl(did, rkey);
 }
 
 export async function recentBluesky(c: Bsky, limit = 10) {
   const agent = await blueskyAgent(c);
-  const r = await agent.getAuthorFeed({ actor: c.handle, limit });
-  return r.data.feed.map((f: any) => ({ url: blueskyUrl(c.handle, f.post.uri), text: f.post.record?.text ?? '', createdAt: f.post.record?.createdAt ?? f.post.indexedAt }));
+  const r = await agent.getAuthorFeed({ actor: c.handle, limit, filter: 'posts_no_replies' });
+  return r.data.feed
+    .filter((f: any) => !f.reason)
+    .map((f: any) => ({ url: blueskyUrl(f.post.author.did, String(f.post.uri).split('/').pop()!), text: f.post.record?.text ?? '', createdAt: f.post.record?.createdAt ?? f.post.indexedAt }));
 }
 
 export async function deleteBluesky(c: Bsky, url: string): Promise<void> {

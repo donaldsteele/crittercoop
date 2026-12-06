@@ -6,9 +6,10 @@ import { basename } from 'node:path';
 import { loadCredentials, type Credentials } from './credentials.ts';
 import { checkLimits, countText, LIMITS, type Target } from './limits.ts';
 import { saveDraft, textFor } from './drafts.ts';
-import { publishDraft } from './publish.ts';
-import { recentBluesky, deleteBluesky, repliesBluesky } from './bluesky.ts';
-import { recentMastodon, deleteMastodon, repliesMastodon } from './mastodon.ts';
+import { publishDraft, deletePost } from './publish.ts';
+import { toolResult } from './tools.ts';
+import { recentBluesky, repliesBluesky } from './bluesky.ts';
+import { recentMastodon, repliesMastodon } from './mastodon.ts';
 
 let creds: Credentials;
 try {
@@ -20,14 +21,7 @@ try {
 
 const TARGETS = ['bluesky', 'mastodon'] as const;
 const target = z.enum(TARGETS);
-const reply = (v: unknown, isError = false) => ({ content: [{ type: 'text' as const, text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }], isError });
-const safe = (fn: (a: any) => Promise<unknown> | unknown) => async (a: any) => {
-  try {
-    return reply(await fn(a));
-  } catch (e) {
-    return reply((e as Error).message, true);
-  }
-};
+const safe = (fn: (a: any) => Promise<unknown> | unknown) => (a: any) => toolResult(creds, () => fn(a));
 
 const server = new McpServer({ name: 'social', version: '0.1.0' });
 
@@ -45,7 +39,7 @@ server.registerTool(
   safe((a) => {
     const unavailable: string[] = [];
     const targets = [...new Set(a.targets as Target[])];
-    const usable = targets.filter((t) => (creds[t] ? true : (unavailable.push(t), false)));
+    const usable = targets.filter((t) => (creds[t] ? true : (unavailable.push(`${t}: ${creds.reasons[t] ?? 'not configured'}`), false)));
     if (!usable.length) throw new Error(`No requested target is configured: ${unavailable.join(', ')} unavailable.`);
     const errors = usable.flatMap((t) => checkLimits(a.textByTarget?.[t] ?? a.text, a.images, t));
     if (errors.length) throw new Error('Draft refused: ' + errors.join('; '));
@@ -81,16 +75,7 @@ server.registerTool(
 server.registerTool(
   'delete_post',
   { description: "Delete one of the configured account's own posts by URL. Ask the owner first.", inputSchema: { url: z.string().url() } },
-  safe(async (a) => {
-    if (new URL(a.url).host === 'bsky.app') {
-      if (!creds.bluesky) throw new Error('bluesky is not configured.');
-      await deleteBluesky(creds.bluesky, a.url);
-    } else {
-      if (!creds.mastodon) throw new Error('mastodon is not configured.');
-      await deleteMastodon(creds.mastodon, a.url);
-    }
-    return 'Deleted.';
-  }),
+  safe((a) => deletePost(a.url, creds)),
 );
 
 server.registerTool(

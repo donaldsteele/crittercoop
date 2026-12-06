@@ -15,6 +15,8 @@ export interface Draft extends DraftInput {
   hash: string;
   createdAt: string;
   published?: Partial<Record<Target, string>>;
+  /** Fixed before the first Bluesky attempt so a retry can't make a second record. Not in the hash. */
+  blueskyRkey?: string;
 }
 
 export function draftsDir(): string {
@@ -26,13 +28,13 @@ export function textFor(d: DraftInput, target: Target): string {
 }
 
 /** SHA-256 of canonical JSON of text, targets and image bytes + alt text. */
-export function computeHash(d: DraftInput): string {
+export function computeHash(d: DraftInput, bytes?: Buffer[]): string {
   const targets = [...d.targets].sort();
   const canonical = {
     text: d.text,
     textByTarget: Object.fromEntries(targets.filter((t) => d.textByTarget?.[t] !== undefined).map((t) => [t, d.textByTarget![t]])),
     targets,
-    images: d.images.map((i) => ({ alt: i.alt, sha256: createHash('sha256').update(readFileSync(i.path)).digest('hex') })),
+    images: d.images.map((i, n) => ({ alt: i.alt, sha256: createHash('sha256').update(bytes?.[n] ?? readFileSync(i.path)).digest('hex') })),
   };
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
@@ -45,7 +47,7 @@ function fileFor(id: string): string {
 export function saveDraft(input: DraftInput): { id: string; hash: string } {
   const hash = computeHash(input);
   const id = randomUUID().slice(0, 8);
-  const draft: Draft = { ...input, id, hash, createdAt: new Date().toISOString() };
+  const draft: Draft = { text: input.text, textByTarget: input.textByTarget, targets: input.targets, images: input.images.map((i) => ({ path: i.path, alt: i.alt })), id, hash, createdAt: new Date().toISOString() };
   writeDraft(draft);
   return { id, hash };
 }

@@ -5,6 +5,15 @@ import { join } from 'node:path';
 export interface Credentials {
   bluesky?: { handle: string; appPassword: string };
   mastodon?: { server: string; handle: string; accessToken: string };
+  /** Why a platform is unavailable (never contains secrets). */
+  reasons: { bluesky?: string; mastodon?: string };
+}
+
+/** Removes any known secret from a message. */
+export function redact(msg: string, c: Credentials): string {
+  let out = msg;
+  for (const s of [c.bluesky?.appPassword, c.mastodon?.accessToken]) if (s) out = out.split(s).join('[redacted]');
+  return out;
 }
 
 export function credentialsPath(): string {
@@ -32,12 +41,20 @@ export function loadCredentials(path: string = credentialsPath()): Credentials {
   } catch {
     throw new Error(`Credentials file ${path} is not valid JSON.`);
   }
-  const out: Credentials = {};
+  const out: Credentials = { reasons: {} };
   const b = raw?.bluesky;
   if (b && !isUnset(b.handle) && !isUnset(b.appPassword)) out.bluesky = { handle: String(b.handle).replace(/^@/, ''), appPassword: b.appPassword };
+  else out.reasons.bluesky = 'not set up in the credentials file';
   const m = raw?.mastodon;
   if (m && !isUnset(m.server) && !isUnset(m.handle) && !isUnset(m.accessToken)) {
-    out.mastodon = { server: String(m.server).replace(/\/+$/, ''), handle: String(m.handle).replace(/^@/, ''), accessToken: m.accessToken };
-  }
+    let https = false;
+    try {
+      https = new URL(String(m.server)).protocol === 'https:';
+    } catch {
+      /* not a URL */
+    }
+    if (https) out.mastodon = { server: String(m.server).replace(/\/+$/, ''), handle: String(m.handle).replace(/^@/, ''), accessToken: m.accessToken };
+    else out.reasons.mastodon = 'mastodon.server must be an https:// URL (the token is never sent over plain http)';
+  } else out.reasons.mastodon = 'not set up in the credentials file';
   return out;
 }

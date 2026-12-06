@@ -37,3 +37,10 @@ Claude publishes only after the owner says so in chat about the exact draft. Any
 ## Tests
 
 `npm test` and `npx tsc --noEmit` inside this folder. Tests use temp files with fake credentials and mock `fetch` and `@atproto/api`. They never touch the network and never post.
+
+## Notes
+
+- Mastodon's `Idempotency-Key` is the draft's content hash. An identical post within about an hour returns the earlier status instead of making a new one.
+- Bluesky posts get a fixed record key stored in the draft before the first attempt, so a retry after a lost response finds the existing post instead of making a second.
+- Images must be `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` with matching file contents, and can't come from the credentials file's folder. Mastodon `server` must be `https://`.
+- Each image is read once at publish time; the bytes that are hashed and checked are the bytes uploaded.

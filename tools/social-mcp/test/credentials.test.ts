@@ -35,3 +35,14 @@ describe('loadCredentials', () => {
     expect(() => loadCredentials('/nonexistent/credentials.json')).toThrow(/credentials/i);
   });
 });
+
+describe('mastodon https only', () => {
+  it('treats a non-https server as not configured, without echoing the token', () => {
+    const c = loadCredentials(
+      writeCreds(tmp(), 0o600, { mastodon: { server: 'http://mastodon.example', handle: 'a', accessToken: 'secret-token-abc' } }),
+    );
+    expect(c.mastodon).toBeUndefined();
+    expect(c.reasons.mastodon).toMatch(/https/);
+    expect(c.reasons.mastodon).not.toMatch(/secret-token-abc/);
+  });
+});

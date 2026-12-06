@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { Credentials } from './credentials.ts';
-import type { ImageInput } from './limits.ts';
-import { mimeOf } from './bluesky.ts';
+import type { LoadedImage } from './images.ts';
 
 type Masto = NonNullable<Credentials['mastodon']>;
 
@@ -30,9 +28,9 @@ export async function verifyMastodon(c: Masto): Promise<{ id: string; username: 
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function uploadMedia(c: Masto, img: ImageInput): Promise<string> {
+async function uploadMedia(c: Masto, img: LoadedImage): Promise<string> {
   const form = new FormData();
-  form.append('file', new Blob([readFileSync(img.path)], { type: mimeOf(img.path) }), basename(img.path));
+  form.append('file', new Blob([new Uint8Array(img.bytes)], { type: img.mime }), basename(img.path));
   form.append('description', img.alt);
   const r = await api(c, '/api/v2/media', { method: 'POST', body: form });
   const m = await json(r, 'media upload');
@@ -47,7 +45,7 @@ async function uploadMedia(c: Masto, img: ImageInput): Promise<string> {
   throw new Error('Mastodon media was not ready after about 30 seconds.');
 }
 
-export async function publishMastodon(c: Masto, text: string, images: ImageInput[], hash: string): Promise<string> {
+export async function publishMastodon(c: Masto, text: string, images: LoadedImage[], hash: string): Promise<string> {
   await verifyMastodon(c);
   const ids: string[] = [];
   for (const img of images) ids.push(await uploadMedia(c, img));
@@ -63,7 +61,7 @@ export async function publishMastodon(c: Masto, text: string, images: ImageInput
 export async function recentMastodon(c: Masto, limit = 10) {
   const me = await verifyMastodon(c);
   const list = await json(await api(c, `/api/v1/accounts/${me.id}/statuses?limit=${limit}`), 'timeline');
-  return list.map((s: any) => ({ url: s.url, text: String(s.content ?? '').replace(/<[^>]+>/g, ''), createdAt: s.created_at }));
+  return list.filter((s: any) => !s.reblog).map((s: any) => ({ url: s.url, text: String(s.content ?? '').replace(/<[^>]+>/g, ''), createdAt: s.created_at }));
 }
 
 export async function deleteMastodon(c: Masto, url: string): Promise<void> {

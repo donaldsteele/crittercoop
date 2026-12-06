@@ -27,10 +27,12 @@ export const DRAW = "It's a draw!";
 /** Someone who can play: one of the coop's pets, or a saved tournament's entrant (with its coop's name). */
 interface Player { key: string; pet: Pet; coopName?: string }
 
-/** The coop's pets (any of them: these games cost nothing), then a saved tournament's other entrants. */
+/** The coop's pets (any of them: these games cost nothing), then the other entrants of a saved tournament that isn't stale. */
 function playersOf(c: CoopState): Player[] {
   const out: Player[] = Object.values(c.pets).map((e) => ({ key: `${c.coopId}:${e.pet.id}`, pet: e.pet }));
-  for (const e of loadTournament(now())?.t.entrants ?? []) {
+  const saved = loadTournament(now());
+  // A stale tournament (over a day old) waits on the host's Resume or start over; its pets aren't offered meanwhile.
+  for (const e of saved && !saved.stale ? saved.t.entrants : []) {
     const key = `${e.coopId}:${e.petId}`;
     if (out.some((p) => p.key === key)) continue;
     const d = decodeGameNightCode(e.code);

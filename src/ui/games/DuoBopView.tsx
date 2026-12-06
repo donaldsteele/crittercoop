@@ -7,7 +7,7 @@ import type { DuoBop, Side } from '../../core/games/duo';
 import type { Pet } from '../../core/types';
 import { BOP_RULES as R, GAME_TUNING } from '../../data';
 import { PetStill } from '../components/PetStill';
-import { cellOf } from './BopGame';
+import { BopHole } from './BopGame';
 import type { DuoViewProps } from './DuoMatchView';
 import { useGameLoop } from './useGameLoop';
 
@@ -16,8 +16,8 @@ const secondsLeft = (s: BopState): number => Math.max(0, Math.ceil((DURATION - s
 
 /**
  * One player's half: six holes and their score. The far half is turned upside down with CSS, so its score (last in
- * the DOM) sits at the far edge, facing that player. Each hole bops on its own pointerdown, so two fingers on the
- * two halves both count; a keyboard or assistive-tech activation (a click with detail 0) bops too.
+ * the DOM) sits at the far edge, facing that player. Each BopHole bops on its own pointerdown, so two fingers on the
+ * two halves both count.
  */
 function BopHalf({ pet, board, flipped, reducedMotion, onBop }: {
   pet: Pet; board: BopState; flipped: boolean; reducedMotion: boolean; onBop(hole: number): void;
@@ -26,27 +26,9 @@ function BopHalf({ pet, board, flipped, reducedMotion, onBop }: {
   return (
     <section class={`duo-half${flipped ? ' flipped' : ''}`} role="group" aria-label={`${pet.name}'s holes`}>
       <div class="bop-grid">
-        {Array.from({ length: R.holes }, (_, h) => {
-          const kind = up[h] ?? null;
-          return (
-            <button
-              key={h}
-              type="button"
-              class={`bop-hole notch${reducedMotion ? ' still' : ''}`}
-              aria-label={`Hole ${h + 1}, ${kind ?? 'empty'}`}
-              onPointerDown={(e) => {
-                if (e.button === 0) onBop(h);
-              }}
-              onClick={(e) => {
-                if (e.detail === 0) onBop(h);
-              }}
-              onMouseDown={(e) => e.preventDefault()}
-            >
-              <span class="game-card-face" aria-hidden="true" style={{ '--cell': cellOf('hole') }} />
-              {kind && <span key={`${kind}${h}`} class="game-card-face bop-critter" aria-hidden="true" style={{ '--cell': cellOf(kind) }} />}
-            </button>
-          );
-        })}
+        {Array.from({ length: R.holes }, (_, h) => (
+          <BopHole key={h} hole={h} kind={up[h] ?? null} still={reducedMotion} onBop={onBop} />
+        ))}
       </div>
       <p class="duo-bop-score">
         <PetStill pet={pet} size="tiny" />

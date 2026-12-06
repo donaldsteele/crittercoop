@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest';
 import { PAD_NAMES } from '../../core/games/copy';
 import { addEntrant, newTournament } from '../../core/tournament';
-import { saveTournament } from '../../store/tournament';
+import { TOURNAMENT_STALE_MS, loadTournament, saveTournament } from '../../store/tournament';
 import { App } from '../App';
 import { navigate } from '../router';
 import { coop, now } from '../state';
@@ -91,6 +91,20 @@ describe('Two-player games screen', () => {
     render(<App />);
     pick(names()[0]!);
     expect(screen.getByRole('button', { name: new RegExp(`^${f.pet.name}`) })).toBeTruthy();
+  });
+
+  it("doesn't offer a stale tournament's entrants", async () => {
+    await bootHost(1);
+    const f = friendEntry(11);
+    const r = addEntrant(newTournament(1, now() - TOURNAMENT_STALE_MS - 1), f.code, false);
+    if (!r.ok) throw new Error(String(r.reason));
+    saveTournament(r.t);
+    expect(loadTournament(now())?.stale).toBe(true);
+    navigate('#/gamenight/play/match');
+    render(<App />);
+    pick(names()[0]!);
+    expect(screen.getByRole('button', { name: new RegExp(`^${names()[1]}`) })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: new RegExp(`^${f.pet.name}`) })).toBeNull();
   });
 
   it('asks for a second pet when there is only one', async () => {

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Critter Coop v0.11.0: Go anywhere</title>
+<style>
+  :root { --plum:#3d2b40; --deep:#2a1d2e; --cream:#fff4e0; --sand:#f3e2c4; --rose:#e46a8c; --gold:#f7c84a; --teal:#6cc3b3; --mint:#cfe7e0; --notch:8px; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #777; font-family: 'Pixelify Sans', monospace; font-variant-ligatures: none; color: var(--plum); }
+  #card { position: relative; overflow: hidden; background: var(--mint); }
+  #scene { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+  .notch { clip-path: polygon(var(--notch) 0, calc(100% - var(--notch)) 0, 100% var(--notch), 100% calc(100% - var(--notch)), calc(100% - var(--notch)) 100%, var(--notch) 100%, 0 calc(100% - var(--notch)), 0 var(--notch)); }
+  #head { position: absolute; }
+  #tag { display: inline-block; background: var(--rose); color: var(--cream); font-weight: 700; padding: 6px 18px 8px; }
+  h1 { font-weight: 700; line-height: 0.86; letter-spacing: 1px; text-shadow: 6px 6px 0 var(--cream); }
+  #sub { font-weight: 400; }
+  #url { position: absolute; background: var(--plum); color: var(--gold); font-weight: 700; }
+
+  /* The two phones: plum frames, cream screens. */
+  .phone { position: absolute; background: var(--plum); --notch: 14px; display: flex; }
+  .screen { background: var(--cream); flex: 1; --notch: 8px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .screen p { font-weight: 700; }
+  .screen small { display: block; font-weight: 400; }
+  .screen canvas { image-rendering: pixelated; }
+  .btn { background: var(--plum); color: var(--cream); font-weight: 700; --notch: 6px; }
+  #beam { position: absolute; image-rendering: pixelated; }
+
+  #say { position: absolute; background: var(--cream); padding: 12px 20px 14px; font-weight: 400; }
+  #band { position: absolute; left: 0; right: 0; bottom: 0; background: var(--plum); color: var(--cream); display: grid; align-items: center; }
+  .item { display: flex; align-items: center; gap: 16px; }
+  .item canvas { image-rendering: pixelated; flex: none; background: var(--deep); }
+  .item b { display: block; color: var(--gold); font-weight: 700; }
+  .item span { display: block; font-weight: 400; }
+
+  .wide #card { width: 1200px; height: 630px; }
+  .wide #head { left: 52px; top: 30px; width: 640px; }
+  .wide #tag { font-size: 28px; }
+  .wide h1 { font-size: 92px; margin-top: 12px; white-space: nowrap; }
+  .wide #sub { font-size: 27px; margin-top: 16px; line-height: 1.18; max-width: 600px; }
+  .wide #url { font-size: 24px; left: 52px; top: 276px; padding: 8px 20px 10px; }
+  .wide #old { left: 700px; top: 52px; width: 196px; height: 380px; padding: 16px 12px 22px; transform: rotate(-4deg); }
+  .wide #new { left: 950px; top: 84px; width: 196px; height: 380px; padding: 16px 12px 22px; transform: rotate(4deg); }
+  .wide .screen { padding: 14px 8px; gap: 10px; }
+  .wide .screen p { font-size: 21px; }
+  .wide .screen small { font-size: 17px; }
+  .wide .btn { font-size: 17px; padding: 6px 12px 8px; }
+  .wide #beam { left: 896px; top: 228px; }
+  .wide #say { display: none; }
+  .wide #band { height: 124px; grid-template-columns: 1fr 1fr; padding: 0 44px; gap: 40px; }
+  .wide .item canvas { width: 64px; height: 64px; }
+  .wide .item b { font-size: 30px; line-height: 1.05; }
+  .wide .item span { font-size: 21px; line-height: 1.15; margin-top: 3px; }
+
+  .square #card { width: 1080px; height: 1080px; }
+  .square #head { left: 60px; top: 50px; right: 60px; }
+  .square #tag { font-size: 34px; }
+  .square h1 { font-size: 150px; margin-top: 12px; }
+  .square #sub { font-size: 34px; margin-top: 30px; max-width: 470px; line-height: 1.15; }
+  .square #url { font-size: 32px; right: 60px; top: 50px; padding: 8px 20px 10px; }
+  .square #old { left: 560px; top: 408px; width: 206px; height: 380px; padding: 16px 12px 22px; transform: rotate(-4deg); }
+  .square #new { left: 812px; top: 430px; width: 206px; height: 380px; padding: 16px 12px 22px; transform: rotate(4deg); }
+  .square .screen { padding: 14px 8px; gap: 10px; }
+  .square .screen p { font-size: 22px; }
+  .square .screen small { font-size: 18px; }
+  .square .btn { font-size: 18px; padding: 6px 12px 8px; }
+  .square #beam { left: 768px; top: 580px; }
+  .square #say { font-size: 28px; left: 60px; top: 560px; }
+  .square #band { height: 260px; grid-template-columns: 1fr; padding: 24px 60px; gap: 18px; }
+  .square .item canvas { width: 88px; height: 88px; }
+  .square .item b { font-size: 38px; line-height: 1.05; }
+  .square .item span { font-size: 28px; line-height: 1.15; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div id="card">
+  <canvas id="scene"></canvas>
+  <div id="head">
+    <div id="tag" class="notch">New in Critter Coop</div>
+    <h1>Go anywhere</h1>
+    <p id="sub">Your pets wait while you're away, and your coop moves to a new phone with you.</p>
+  </div>
+  <div id="url" class="notch">crittercoop.com</div>
+  <p id="say" class="notch">“zzz… see you soon”</p>
+  <div id="old" class="phone notch"><div class="screen notch">
+    <p>Code 3 of 9</p>
+    <canvas id="qr"></canvas>
+    <small>Hold the phones close</small>
+  </div></div>
+  <canvas id="beam"></canvas>
+  <div id="new" class="phone notch"><div class="screen notch">
+    <p>Got 9 of 9</p>
+    <canvas id="mini"></canvas>
+    <small>Sunny barn, 3 pets</small>
+    <div class="btn notch">Use this coop</div>
+  </div></div>
+  <div id="band">
+    <div class="item"><canvas data-icon="sitter" class="notch"></canvas><div><b>Pet sitter</b><span>Going away? Your pets stay just as you left them.</span></div></div>
+    <div class="item"><canvas data-icon="move" class="notch"></canvas><div><b>Move to a new phone</b><span>Bring your coop over by QR code. No internet, no account.</span></div></div>
+  </div>
+</div>
+<script type="module" src="./promo.ts"></script>
+</body>
+</html>

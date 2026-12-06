@@ -747,3 +747,14 @@ a.family-card:active { transform: translateY(2px); }
 @media (prefers-reduced-motion: reduce) {
   .trick-spin, .trick-hop, .trick-dance { animation: none; }
 }
+
+/* Two-player games. Burrow Bop splits the screen for a phone lying flat: the far half is turned upside down, and each half's score sits at its player's edge. */
+.duo-turn { display: flex; align-items: center; gap: 8px; font-size: 20px; overflow-wrap: anywhere; }
+.duo-scores { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.duo-pick { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; text-align: left; }
+.duo-bop { display: flex; flex-direction: column; gap: 4px; }
+.duo-half { display: flex; flex-direction: column; gap: 4px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.duo-half.flipped { transform: rotate(180deg); }
+.duo-half .bop-grid { margin-top: 0; }
+.duo-bop-score { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; font-size: 20px; }
+.duo-bop-time { margin: 0; text-align: center; font-size: 24px; font-weight: 700; }

@@ -10,7 +10,7 @@ import { useGameKeys, useGameLoop } from './useGameLoop';
 
 const DURATION = GAME_TUNING.bop.durationMs;
 const secondsLeft = (s: BopState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
-const cellOf = (name: 'mole' | 'bee' | 'hole'): string => String(GAME_SPRITES.indexOf(name));
+export const cellOf = (name: 'mole' | 'bee' | 'hole'): string => String(GAME_SPRITES.indexOf(name));
 const cap = (kind: BopKind): string => (kind === 'mole' ? 'Mole' : 'Bee');
 /** The live region speaks at most once per this many ms of game time. */
 const SAY_GAP_MS = 700;

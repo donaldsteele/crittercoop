@@ -5,3 +5,9 @@ dist/
 test-results/
 playwright-report/
 *.tsbuildinfo
+
+# marketing/ stays local, except its images
+/marketing/**
+!/marketing/**/
+!/marketing/**/*.png
+!/marketing/**/*.gif

@@ -4,7 +4,7 @@ import { encodeTrophyCode } from '../../core/sharecode';
 import { champion, tournamentTrophy } from '../../core/tournament';
 import type { Tournament } from '../../core/tournament';
 import type { CoopState } from '../../core/types';
-import { CHAMPION_OF_GAME_NIGHT, SCAN_IN_APP, SCAN_WITH_YOUR_PHONE } from '../gameNightText';
+import { CANT_RECORD, CHAMPION_OF_GAME_NIGHT, SCAN_IN_APP, SCAN_WITH_YOUR_PHONE } from '../gameNightText';
 import { trophyLink, useCopyLink } from '../sharing';
 import { now, runOp } from '../state';
 import { Bracket, entrantPets } from './Bracket';
@@ -15,7 +15,7 @@ import { QrCode } from './QrCode';
 /** True while one of the host's own entrants still lacks this night's result. */
 function ownLeftToRecord(c: CoopState, t: Tournament): boolean {
   return t.entrants.some((e) => {
-    const entry = e.coopId.toLowerCase() === c.coopId.toLowerCase() ? c.pets[e.petId] : undefined;
+    const entry = e.coopId === c.coopId ? c.pets[e.petId] : undefined;
     return entry !== undefined && !entry.life.gameNight?.nights.includes(t.nightId);
   });
 }
@@ -32,11 +32,14 @@ export function ChampionPanel({ c, t, onEnd }: { c: CoopState; t: Tournament; on
   const trophy = useMemo(() => tournamentTrophy(t, now()), [t.nightId]);
   const link = useMemo(() => trophyLink(encodeTrophyCode(trophy)), [trophy]);
   const { ref, status, copy } = useCopyLink<HTMLParagraphElement>(link);
-  const [saved, setSaved] = useState(false);
+  const [recorded, setRecorded] = useState<'saved' | 'failed' | null>(null);
 
   useEffect(() => {
     if (!ownLeftToRecord(c, t)) return;
-    void runOp((s) => recordGameNight(s, trophy)).then((r) => setSaved(r.ok && r.recorded.length > 0));
+    void runOp((s) => recordGameNight(s, trophy)).then((r) => {
+      if (r.ok) setRecorded(r.recorded.length > 0 ? 'saved' : null);
+      else if (r.error !== 'none-played') setRecorded('failed');
+    });
   }, [t.nightId]);
 
   return (
@@ -47,7 +50,8 @@ export function ChampionPanel({ c, t, onEnd }: { c: CoopState; t: Tournament; on
         <p>
           <strong>{winner.name}</strong> · {winner.coopName}
         </p>
-        {saved && <p role="status">Your pets' results are on their pages.</p>}
+        {recorded === 'saved' && <p role="status">Your pets' results are on their pages.</p>}
+        {recorded === 'failed' && <p role="alert">{CANT_RECORD}</p>}
       </section>
       <Bracket t={t} />
       <section class="panel notch stack">

@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import * as gameNightOps from '../../core/gameNightOps';
-import { encodeSparCode } from '../../core/sharecode';
+import { makeShare } from '../../core/coop';
+import { testEnv } from '../../core/env';
+import { encodeSparCode, encodeTrophyCode } from '../../core/sharecode';
 import { makeSparPayload } from '../../core/sparOps';
 import { addEntrant, newTournament, savePick, startBracket } from '../../core/tournament';
 import type { Tournament } from '../../core/tournament';
@@ -12,6 +14,8 @@ import { coop, now } from '../state';
 import { bootHost, friendCoop, friendEntry, useGameNightTestSetup } from './gameNightTestKit';
 
 useGameNightTestSetup();
+
+const NOT_ENTRY = "That's not a Game night entry. Ask your friend to tap Join game night.";
 
 function paste(text: string): void {
   fireEvent.input(screen.getByLabelText('Paste link'), { target: { value: text } });
@@ -74,7 +78,24 @@ describe('Host setup', () => {
     const pet = Object.values(f.pets)[0]!.pet;
     const spar = encodeSparCode(makeSparPayload(f, pet.id, ['pounce', 'guard', 'trick'], { now: () => 0, randomU32: () => 5 }));
     paste(`https://crittercoop.com/#/spar/${spar}`);
-    expect(screen.getByRole('alert').textContent).toBe("That's not a Game night entry. Ask your friend to tap Join game night.");
+    expect(screen.getByRole('alert').textContent).toBe(NOT_ENTRY);
+    expect(localStorage.getItem(TOURNAMENT_KEY)).toBeNull();
+  });
+
+  it('refuses an adoption code and a trophy code', async () => {
+    await bootHost();
+    await openHost();
+    const f = friendCoop(11);
+    const pet = Object.values(f.pets)[0]!.pet;
+    const copy = makeShare(f, pet.id, 'copy', testEnv(0, 4)).code;
+    paste(`https://crittercoop.com/#/adopt/${copy}`);
+    expect(screen.getByRole('alert').textContent).toBe(NOT_ENTRY);
+    const trophy = encodeTrophyCode({
+      nightId: 1, at: Date.UTC(2026, 2, 14), size: 2, championName: pet.name, championCoopName: f.coopName,
+      results: [{ coopId: f.coopId, petId: pet.id, place: 1 }, { coopId: friendCoop(12).coopId, petId: pet.id, place: 2 }],
+    });
+    paste(`https://crittercoop.com/#/trophy/${trophy}`);
+    expect(screen.getByRole('alert').textContent).toBe(NOT_ENTRY);
     expect(localStorage.getItem(TOURNAMENT_KEY)).toBeNull();
   });
 

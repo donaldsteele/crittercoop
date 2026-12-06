@@ -38,10 +38,15 @@ export function roundView(d: DuoSpar, round: Round): { result: SparResult; mySid
   return { result, mySide, from: Math.max(0, result.log.findIndex((b) => b.round === round)) };
 }
 
-/** Where a match picks up: the next pick, or round 3's fight if every move is in. */
-function startPhase(d: DuoSpar): Phase {
+/**
+ * Where a match picks up. With both picks of the last round in and none of the next, that round's reveal may not
+ * have played (the app closed during it), so it plays again; otherwise the next pick. Round 3 always replays.
+ */
+export function startPhase(d: DuoSpar): Phase {
+  const done = Math.min(d.picks[0].length, d.picks[1].length);
   const turn = turnOf(d);
-  return turn ? { step: 'pick', side: turn.side } : { step: 'fight', round: 3 };
+  if (!turn || (done > 0 && d.picks[0].length === d.picks[1].length)) return { step: 'fight', round: done as Round };
+  return { step: 'pick', side: turn.side };
 }
 
 /** Names for the two sides; two pets with the same name are told apart by their coop. */

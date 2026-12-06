@@ -68,8 +68,12 @@ export function TrophyScreen() {
       return;
     }
     busy.current = true;
-    const o = await receive(link.code);
-    busy.current = false;
+    let o: Outcome;
+    try {
+      o = await receive(link.code);
+    } finally {
+      busy.current = false;
+    }
     sfx.play('problem' in o ? 'error' : 'cheer');
     setOutcome(o);
   };

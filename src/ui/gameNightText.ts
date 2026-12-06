@@ -67,5 +67,3 @@ export const passText = (name: string): string => `Pass the phone to ${name}'s p
 export const imPlayerText = (name: string): string => `I'm ${name}'s player`;
 export const winsText = (name: string): string => `${name} wins!`;
 export const vsText = (a: string, b: string): string => `${a} vs ${b}`;
-/** A round-one match with only one pet. */
-export const byeText = (name: string): string => `${name} goes straight through`;

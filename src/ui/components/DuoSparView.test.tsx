@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { duoWinner, pickDuo } from '../../core/duoSpar';
 import type { DuoSpar } from '../../core/duoSpar';
 import type { Move } from '../../core/sharecode';
-import { addEntrant, champion, duoFor, newTournament, nextMatch, startBracket } from '../../core/tournament';
+import { addEntrant, champion, duoFor, newTournament, nextMatch, savePick, startBracket } from '../../core/tournament';
 import type { Tournament } from '../../core/tournament';
 import { friendEntry } from '../screens/gameNightTestKit';
 import { DuoSparView, roundView } from './DuoSparView';
@@ -91,6 +91,26 @@ describe('DuoSparView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'See the champion' }));
     expect(champion(saves.at(-1)!)).toBe(last.rounds[0]![w]);
     expect(saves.at(-1)!.current).toBeNull();
+  });
+});
+
+describe('DuoSparView resume', () => {
+  it('replays the last completed round before the next pick', () => {
+    let t = bracket();
+    t = savePick(savePick(t, 0, 'pounce'), 1, 'guard'); // round 1 complete, its reveal maybe unseen
+    const [a, b] = [t.entrants[t.rounds[0]![0]!]!.name, t.entrants[t.rounds[0]![1]!]!.name];
+    render(<Harness start={t} saves={[]} />);
+    expect(screen.getByText('Round 1 of 3')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Your move' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(screen.getByText(`${b}'s player, pick a move. ${a}'s player, look away.`)).toBeTruthy();
+  });
+
+  it('goes straight to the pending pick mid-round', () => {
+    const t = savePick(bracket(), 0, 'pounce');
+    const [a, b] = [t.entrants[t.rounds[0]![0]!]!.name, t.entrants[t.rounds[0]![1]!]!.name];
+    render(<Harness start={t} saves={[]} />);
+    expect(screen.getByText(`${b}'s player, pick a move. ${a}'s player, look away.`)).toBeTruthy();
   });
 });
 

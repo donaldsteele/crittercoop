@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { PAD_NAMES } from '../../core/games/copy';
+import { encodeEntryCode } from '../../core/sharecode';
 import { addEntrant, newTournament } from '../../core/tournament';
 import { TOURNAMENT_STALE_MS, loadTournament, saveTournament } from '../../store/tournament';
 import { App } from '../App';
@@ -93,6 +94,35 @@ describe('Two-player games screen', () => {
     expect(screen.getByRole('button', { name: new RegExp(`^${f.pet.name}`) })).toBeTruthy();
   });
 
+  it('tells two pets with the same name apart by their coop', async () => {
+    await bootHost();
+    const mine = names()[0]!;
+    const f = friendEntry(11);
+    const code = encodeEntryCode({ pet: { ...f.pet, name: mine }, senderCoopId: f.coop.coopId, senderCoopName: f.coop.coopName, nonce: 1 });
+    const r = addEntrant(newTournament(1, now()), code, false);
+    if (!r.ok) throw new Error(String(r.reason));
+    saveTournament(r.t);
+    navigate('#/gamenight/play/copy');
+    render(<App />);
+    act(() => void fireEvent.click(screen.getByRole('button', { name: mine })));
+    pick(mine); // the friend's pet, the only one left
+    const a = `${mine} (Moon barn)`;
+    const b = `${mine} (Sunny barn)`;
+    expect(screen.getByText(`${a} vs ${b}`)).toBeTruthy();
+    vi.useFakeTimers();
+    try {
+      act(() => void fireEvent.click(screen.getByRole('button', { name: 'Start' })));
+      expect(prompt()).toBe(`${a}, add one`);
+      press(1);
+      act(() => void vi.advanceTimersByTime(8000));
+      expect(prompt()).toBe(`${b}, repeat it`);
+      press(3); // wrong
+      expect(screen.getByText(`${a} wins!`)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("doesn't offer a stale tournament's entrants", async () => {
     await bootHost(1);
     const f = friendEntry(11);
@@ -111,6 +141,6 @@ describe('Two-player games screen', () => {
     await bootHost();
     navigate('#/gamenight/play/match');
     render(<App />);
-    expect(screen.getByText('You need two pets to play. Hatch or adopt another, or host a tournament.')).toBeTruthy();
+    expect(screen.getByText("You need two pets to play. Hatch or adopt another, or add friends' pets to a tournament first.")).toBeTruthy();
   });
 });

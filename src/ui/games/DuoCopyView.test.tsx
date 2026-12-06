@@ -16,7 +16,7 @@ afterEach(() => {
 
 function setup() {
   const onEnd = vi.fn();
-  render(<DuoCopyView players={duoPets()} seed={1} reducedMotion={false} onEnd={onEnd} />);
+  render(<DuoCopyView players={duoPets()} names={['Mochi', 'Biscuit']} seed={1} reducedMotion={false} onEnd={onEnd} />);
   return { onEnd };
 }
 const advance = (ms: number): void => void act(() => void vi.advanceTimersByTime(ms));

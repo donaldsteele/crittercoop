@@ -38,7 +38,7 @@ describe('Bracket', () => {
     expect(within(box).getByRole('heading', { name: 'Final' })).toBeTruthy();
     for (const e of t.entrants) expect(within(box).getAllByText(e.name).length).toBeGreaterThan(0);
     expect(within(box).getByText('Bye')).toBeTruthy();
-    expect(within(box).getByText('To come')).toBeTruthy();
+    expect(within(box).getByText('Winner to come')).toBeTruthy();
     // The pet with the bye is already in the final.
     const byeWinner = t.entrants[t.winners[0]!.find((w) => w !== null)!]!.name;
     expect(within(box).getAllByText(byeWinner)).toHaveLength(2);

@@ -20,7 +20,7 @@ export function copyPrompt(d: DuoCopy, name: string): string {
  * Two-player Copy Me: the players share one pattern. Each turn the game plays it, the player repeats it, then adds a
  * pad. The first to miss loses. The pads and their colours are the single-player game's; there is no timer.
  */
-export function DuoCopyView({ players, onEnd }: DuoViewProps) {
+export function DuoCopyView({ players, names, onEnd }: DuoViewProps) {
   const state = useRef<DuoCopy>(newDuoCopy());
   const ended = useRef(false);
   const [, setVersion] = useState(0);
@@ -61,7 +61,7 @@ export function DuoCopyView({ players, onEnd }: DuoViewProps) {
     <section class="stack duo-game">
       <div class="duo-turn">
         <PetStill pet={player} size="tiny" />
-        <strong role="status" aria-live="polite">{copyPrompt(d, player.name)}</strong>
+        <strong role="status" aria-live="polite">{copyPrompt(d, names[d.turn])}</strong>
       </div>
       <p class="duo-scores">
         <span>Pattern: {d.seq.length}</span>

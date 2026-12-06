@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { canJoin } from '../../core/gameNightOps';
 import { advance } from '../../core/needs';
-import { encodeEntryCode, extractLink } from '../../core/sharecode';
+import { decodeAnyCode, encodeEntryCode, extractLink } from '../../core/sharecode';
 import { MAX_ENTRANTS, MIN_ENTRANTS, addEntrant, champion, newTournament, nextMatch, removeEntrant, startBracket } from '../../core/tournament';
 import type { Tournament } from '../../core/tournament';
 import type { CoopState, PetId } from '../../core/types';
@@ -14,13 +14,18 @@ import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { MessageLine } from '../components/sparParts';
 import type { Message } from '../components/sparParts';
-import { CANT_ENTER, NOT_A_LINK, STALE_TOURNAMENT, addRefusalText } from '../gameNightText';
+import { CANT_ENTER, NOT_A_LINK, SPAR_NOT_ENTRY, STALE_TOURNAMENT, addRefusalText } from '../gameNightText';
 import { navigate } from '../router';
 import { refusalText } from '../sparText';
 import { gameEnv, now } from '../state';
 import { clearTournament, loadTournament, saveTournament } from '../../store/tournament';
 
 const fresh = (): Tournament => newTournament(gameEnv().randomU32() >>> 0, now());
+
+const isSparCode = (code: string): boolean => {
+  const d = decodeAnyCode(code);
+  return d.ok && d.kind === 'spar';
+};
 
 /** Adding entrants: scan or paste a friend's entry, add your own pets, remove, Start. */
 function Setup({ c, t, onSave }: { c: CoopState; t: Tournament; onSave: (t: Tournament) => void }) {
@@ -31,7 +36,7 @@ function Setup({ c, t, onSave }: { c: CoopState; t: Tournament; onSave: (t: Tour
   };
   const add = (code: string, own: boolean): void => {
     const r = addEntrant(t, code, own);
-    if (!r.ok) return fail(addRefusalText(r.reason));
+    if (!r.ok) return fail(r.reason === 'not-entry' && isSparCode(code) ? { text: SPAR_NOT_ENTRY } : addRefusalText(r.reason));
     sfx.play('tap');
     setMessage(null);
     onSave(r.t);
@@ -78,7 +83,7 @@ function Setup({ c, t, onSave }: { c: CoopState; t: Tournament; onSave: (t: Tour
       <MessageLine message={message} />
       <section class="panel notch stack" aria-label="Entrants">
         <h3>
-          Pets in ({t.entrants.length}/{MAX_ENTRANTS})
+          In the bracket ({t.entrants.length}/{MAX_ENTRANTS})
         </h3>
         {t.entrants.length === 0 ? (
           <p class="hint">No pets yet. Scan a friend's entry or add one of yours.</p>

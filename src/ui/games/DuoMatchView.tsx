@@ -8,9 +8,11 @@ import { PetStill } from '../components/PetStill';
 import { BACK_CELL } from './MatchGame';
 import { useGameLoop } from './useGameLoop';
 
-/** What every two-player game view takes: the two players' pets (player 1 first), a seed, and where the result goes. */
+/** What every two-player game view takes: the two players' pets and names (player 1 first), a seed, and where the result goes. */
 export interface DuoViewProps {
   players: readonly [Pet, Pet];
+  /** The names to show; two pets with the same name carry their coop (see `sideNames`). */
+  names: readonly [string, string];
   seed: number;
   reducedMotion: boolean;
   onEnd(winner: Side | 'draw'): void;
@@ -19,7 +21,7 @@ export interface DuoViewProps {
 const pairsText = (n: number): string => `${n} ${n === 1 ? 'pair' : 'pairs'}`;
 
 /** Two-player Match: one board, turns pass on a miss. The current player's pet and name sit on top, with both pair counts. */
-export function DuoMatchView({ players, seed, reducedMotion, onEnd }: DuoViewProps) {
+export function DuoMatchView({ players, names, seed, reducedMotion, onEnd }: DuoViewProps) {
   const state = useRef<DuoMatch | null>(null);
   if (state.current === null) state.current = newDuoMatch(seed);
   const ended = useRef(false);
@@ -55,11 +57,11 @@ export function DuoMatchView({ players, seed, reducedMotion, onEnd }: DuoViewPro
     <section class="stack duo-game">
       <div class="duo-turn" role="status" aria-live="polite">
         <PetStill pet={current} size="tiny" />
-        <strong>{current.name}'s turn</strong>
+        <strong>{names[d.turn]}'s turn</strong>
       </div>
       <p class="duo-scores">
-        <span>{players[0].name}: {pairsText(d.pairs[0])}</span>
-        <span>{players[1].name}: {pairsText(d.pairs[1])}</span>
+        <span>{names[0]}: {pairsText(d.pairs[0])}</span>
+        <span>{names[1]}: {pairsText(d.pairs[1])}</span>
       </p>
       <div class={`match-grid${reducedMotion ? ' still' : ''}`} role="group" aria-label="Cards">
         {d.m.faces.map((face, i) => {

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as gameNightOps from '../../core/gameNightOps';
 import { makeShare } from '../../core/coop';
 import { testEnv } from '../../core/env';
-import { encodeSparCode, encodeTrophyCode } from '../../core/sharecode';
+import { encodeEntryCode, encodeSparCode, encodeTrophyCode } from '../../core/sharecode';
 import { makeSparPayload } from '../../core/sparOps';
 import { addEntrant, newTournament, savePick, startBracket } from '../../core/tournament';
 import type { Tournament } from '../../core/tournament';
@@ -11,6 +11,7 @@ import { TOURNAMENT_KEY, TOURNAMENT_STALE_MS, loadTournament } from '../../store
 import { App } from '../App';
 import { navigate } from '../router';
 import { coop, now } from '../state';
+import * as state from '../state';
 import { bootHost, friendCoop, friendEntry, useGameNightTestSetup } from './gameNightTestKit';
 
 useGameNightTestSetup();
@@ -78,7 +79,20 @@ describe('Host setup', () => {
     const pet = Object.values(f.pets)[0]!.pet;
     const spar = encodeSparCode(makeSparPayload(f, pet.id, ['pounce', 'guard', 'trick'], { now: () => 0, randomU32: () => 5 }));
     paste(`https://crittercoop.com/#/spar/${spar}`);
-    expect(screen.getByRole('alert').textContent).toBe(NOT_ENTRY);
+    expect(screen.getByRole('alert').textContent).toBe("That's a spar code. Ask your friend to tap Join game night.");
+    expect(screen.queryByRole('button', { name: /Update/ })).toBeNull();
+    expect(localStorage.getItem(TOURNAMENT_KEY)).toBeNull();
+  });
+
+  it('says an entry whose pet this version does not know needs a newer version', async () => {
+    await bootHost();
+    await openHost();
+    const f = friendCoop(11);
+    const pet = Object.values(f.pets)[0]!.pet;
+    const code = encodeEntryCode({ pet: { ...pet, genes: { ...pet.genes, speciesId: 250 } }, senderCoopId: f.coopId, senderCoopName: f.coopName, nonce: 9 });
+    paste(code);
+    expect(screen.getByRole('alert').textContent).toBe('Update Critter Coop to use this code');
+    expect(screen.getByRole('button', { name: /Update/ })).toBeTruthy();
     expect(localStorage.getItem(TOURNAMENT_KEY)).toBeNull();
   });
 
@@ -200,5 +214,21 @@ describe('Champion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'End night' }));
     expect(localStorage.getItem(TOURNAMENT_KEY)).toBeNull();
     await screen.findByRole('button', { name: /Host a tournament/ });
+  });
+
+  it("says so when the host pets' results can't be recorded", async () => {
+    const { c, ids } = await bootHost();
+    await openHost();
+    const mine = c.pets[ids[0]!]!.pet.name;
+    fireEvent.click(within(screen.getByRole('region', { name: 'Add one of mine' })).getByRole('button', { name: new RegExp(mine) }));
+    paste(friendEntry(11).code);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    playMatch();
+    const run = vi.spyOn(state, 'runOp').mockResolvedValue({ ok: false, error: 'save-failed' });
+    fireEvent.click(screen.getByRole('button', { name: 'See the champion' }));
+    expect(await screen.findByText("Couldn't record this trophy. Try again.")).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe("Couldn't record this trophy. Try again.");
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(coop.value!.pets[ids[0]!]!.life.gameNight).toBeUndefined();
   });
 });

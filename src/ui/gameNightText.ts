@@ -20,6 +20,7 @@ export const CANT_ENTER = "Couldn't make an entry for this pet. Try again.";
 export const DUPLICATE_ENTRANT = 'That pet is already in.';
 export const BRACKET_FULL = `The bracket is full (${MAX_ENTRANTS} pets).`;
 export const NOT_AN_ENTRY = "That's not a Game night entry. Ask your friend to tap Join game night.";
+export const SPAR_NOT_ENTRY = "That's a spar code. Ask your friend to tap Join game night.";
 export const NOT_A_TROPHY = "That's not a trophy code. Ask the host to show the trophy.";
 export const ENTRY_NOT_TROPHY = "That's a Game night entry, not a trophy. Show it to the host to scan.";
 const BROKEN = 'This code looks broken.';
@@ -47,7 +48,8 @@ export function addRefusalText(reason: AddRefusal | 'not-entry' | DecodeError): 
   if (reason === 'duplicate') return { text: DUPLICATE_ENTRANT };
   if (reason === 'full') return { text: BRACKET_FULL };
   if (reason === 'corrupt') return { text: BROKEN };
-  if (reason === 'newer-version') return { text: NEWER, newer: true };
+  // A pet this version doesn't know needs a newer version too, as in friendCodeText.
+  if (reason === 'newer-version' || reason === 'unknown-content') return { text: NEWER, newer: true };
   if (reason === 'started') return { text: "The bracket has started. New pets can't join now." };
   return { text: NOT_AN_ENTRY };
 }
@@ -67,3 +69,9 @@ export const passText = (name: string): string => `Pass the phone to ${name}'s p
 export const imPlayerText = (name: string): string => `I'm ${name}'s player`;
 export const winsText = (name: string): string => `${name} wins!`;
 export const vsText = (a: string, b: string): string => `${a} vs ${b}`;
+
+/** Names for two players; two pets with the same name are told apart by their coop. */
+export function sideNames(a: { name: string; coopName: string }, b: { name: string; coopName: string }): [string, string] {
+  if (a.name.toLowerCase() !== b.name.toLowerCase()) return [a.name, b.name];
+  return [`${a.name} (${a.coopName})`, `${b.name} (${b.coopName})`];
+}

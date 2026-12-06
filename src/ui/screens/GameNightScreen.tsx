@@ -37,7 +37,7 @@ export function GameNightScreen() {
       <header class="screen-head">
         <div>
           <h2>Game night</h2>
-          <p class="sub">Friends, one phone</p>
+          <p class="sub">Friends in the same room</p>
         </div>
       </header>
       <div class="stack">
@@ -53,7 +53,7 @@ export function GameNightScreen() {
           }}
         >
           <strong>Two-player games</strong>
-          <span>Pass the phone</span>
+          <span>Two players, one phone</span>
         </button>
         {games && (
           <div class="spar-modes" role="group" aria-label="Two-player games">

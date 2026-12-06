@@ -22,6 +22,7 @@ describe('gameNightText', () => {
     expect(addRefusalText('full').text).toBe('The bracket is full (8 pets).');
     expect(addRefusalText('not-entry').text).toBe("That's not a Game night entry. Ask your friend to tap Join game night.");
     expect(addRefusalText('newer-version').newer).toBe(true);
+    expect(addRefusalText('unknown-content')).toEqual({ text: 'Update Critter Coop to use this code', newer: true });
     expect(addRefusalText('corrupt').text).toBe('This code looks broken.');
   });
 

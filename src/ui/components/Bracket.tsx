@@ -38,7 +38,7 @@ export function Bracket({ t }: { t: Tournament }) {
               return (
                 <li key={m} class={`bracket-match notch${playing ? ' playing' : ''}`}>
                   {sides.map((i, k) => {
-                    if (i === null) return <span key={k} class="bracket-slot empty">{bye ? 'Bye' : 'To come'}</span>;
+                    if (i === null) return <span key={k} class="bracket-slot empty">{bye ? 'Bye' : 'Winner to come'}</span>;
                     const e = t.entrants[i]!;
                     const won = winner === i;
                     const pet = pets[i];

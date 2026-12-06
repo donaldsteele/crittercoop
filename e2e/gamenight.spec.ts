@@ -45,7 +45,7 @@ test('a friend joins by entry link, a 2-pet tournament is played on the host pho
   const entrants = host.getByRole('region', { name: 'Entrants' });
   await expect(entrants.getByText(friendPet.name, { exact: true })).toBeVisible();
   await host.getByRole('region', { name: 'Add one of mine' }).getByRole('button', { name: new RegExp(hostPet.name) }).click();
-  await expect(entrants.getByRole('heading', { name: 'Pets in (2/8)' })).toBeVisible();
+  await expect(entrants.getByRole('heading', { name: 'In the bracket (2/8)' })).toBeVisible();
   await host.getByRole('button', { name: 'Start' }).click();
 
   // 4. Three rounds: a pick, the cover screen, the other pick, then the round's fight.

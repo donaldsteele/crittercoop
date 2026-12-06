@@ -8,7 +8,7 @@ import { sideOf } from '../../core/spar';
 import type { SparResult } from '../../core/spar';
 import { duoFor, finishMatch, nextMatch, savePick } from '../../core/tournament';
 import type { Tournament } from '../../core/tournament';
-import { imPlayerText, passText, pickPrompt, vsText, winsText } from '../gameNightText';
+import { imPlayerText, passText, pickPrompt, sideNames, vsText, winsText } from '../gameNightText';
 import { MOVE_NAMES } from '../sparText';
 import { PetStill } from './PetStill';
 import { PixelButton } from './PixelButton';
@@ -47,13 +47,6 @@ export function startPhase(d: DuoSpar): Phase {
   const turn = turnOf(d);
   if (!turn || (done > 0 && d.picks[0].length === d.picks[1].length)) return { step: 'fight', round: done as Round };
   return { step: 'pick', side: turn.side };
-}
-
-/** Names for the two sides; two pets with the same name are told apart by their coop. */
-function sideNames(t: Tournament, a: number, b: number): [string, string] {
-  const ea = t.entrants[a]!, eb = t.entrants[b]!;
-  if (ea.name.toLowerCase() !== eb.name.toLowerCase()) return [ea.name, eb.name];
-  return [`${ea.name} (${ea.coopName})`, `${eb.name} (${eb.coopName})`];
 }
 
 function MovePicker({ onDone }: { onDone: (move: Move) => void }) {
@@ -97,7 +90,7 @@ export function DuoSparView({ t, onSave }: Props) {
   const d = duoFor(t, m.round, m.match);
   const [phase, setPhase] = useState<Phase>(() => startPhase(d));
   const finishing = useRef(false); // a double tap on Next match finishes the match once
-  const names = sideNames(t, m.a, m.b);
+  const names = sideNames(t.entrants[m.a]!, t.entrants[m.b]!);
   const pets = useMemo(() => [d.x.pet, d.y.pet] as const, [m.a, m.b]);
   const fight = useMemo(() => (phase.step === 'fight' ? roundView(d, phase.round) : null), [phase, t]);
   const [scoreX, scoreY] = duoScore(d);

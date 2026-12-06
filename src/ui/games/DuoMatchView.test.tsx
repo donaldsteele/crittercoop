@@ -26,9 +26,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup() {
+function setup(names: readonly [string, string] = ['Mochi', 'Biscuit']) {
   const onEnd = vi.fn();
-  render(<DuoMatchView players={duoPets()} seed={SEED} reducedMotion={false} onEnd={onEnd} />);
+  render(<DuoMatchView players={duoPets()} names={names} seed={SEED} reducedMotion={false} onEnd={onEnd} />);
   return { onEnd };
 }
 const advance = (ms: number): void => void act(() => void vi.advanceTimersByTime(ms));
@@ -83,5 +83,12 @@ describe('DuoMatchView', () => {
     takePair(pairs[0]!);
     takePair(pairs[1]!); // Biscuit 3
     expect(onEnd).toHaveBeenCalledWith('draw');
+  });
+
+  it('shows the names it is given, so two Mochis carry their coops', () => {
+    setup(['Mochi (Moon barn)', 'Mochi (Sunny barn)']);
+    expect(turnText()).toBe("Mochi (Moon barn)'s turn");
+    expect(screen.getByText('Mochi (Moon barn): 0 pairs')).toBeTruthy();
+    expect(screen.getByText('Mochi (Sunny barn): 0 pairs')).toBeTruthy();
   });
 });

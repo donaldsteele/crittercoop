@@ -18,9 +18,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup() {
+function setup(names: readonly [string, string] = ['Mochi', 'Biscuit']) {
   const onEnd = vi.fn();
-  render(<DuoBopView players={duoPets()} seed={SEED} reducedMotion={false} onEnd={onEnd} />);
+  render(<DuoBopView players={duoPets()} names={names} seed={SEED} reducedMotion={false} onEnd={onEnd} />);
   return { onEnd };
 }
 const advance = (ms: number): void => void act(() => void vi.advanceTimersByTime(ms));
@@ -72,5 +72,11 @@ describe('DuoBopView', () => {
     expect(score('Mochi')).toBe('Mochi: 0');
     advance(GAME_TUNING.bop.durationMs);
     expect(onEnd).toHaveBeenCalledWith(1);
+  });
+
+  it('shows the names it is given, so two Mochis carry their coops', () => {
+    setup(['Mochi (Moon barn)', 'Mochi (Sunny barn)']);
+    expect(score('Mochi (Moon barn)')).toBe('Mochi (Moon barn): 0');
+    expect(score('Mochi (Sunny barn)')).toBe('Mochi (Sunny barn): 0');
   });
 });

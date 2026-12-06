@@ -13,7 +13,7 @@ import { DuoBopView } from '../games/DuoBopView';
 import { DuoCopyView } from '../games/DuoCopyView';
 import { DuoMatchView } from '../games/DuoMatchView';
 import type { DuoViewProps } from '../games/DuoMatchView';
-import { vsText, winsText } from '../gameNightText';
+import { sideNames, vsText, winsText } from '../gameNightText';
 import { navigate } from '../router';
 import type { DuoGameKey } from '../router';
 import { gameEnv, now } from '../state';
@@ -21,7 +21,7 @@ import { loadTournament } from '../../store/tournament';
 
 const VIEWS: Record<DuoGameKey, ComponentType<DuoViewProps>> = { match: DuoMatchView, copy: DuoCopyView, bop: DuoBopView };
 
-export const NEED_TWO = 'You need two pets to play. Hatch or adopt another, or host a tournament.';
+export const NEED_TWO = "You need two pets to play. Hatch or adopt another, or add friends' pets to a tournament first.";
 export const DRAW = "It's a draw!";
 
 /** Someone who can play: one of the coop's pets, or a saved tournament's entrant (with its coop's name). */
@@ -96,6 +96,8 @@ export function DuoGameScreen({ c, game }: { c: CoopState; game: DuoGameKey }) {
     );
   } else {
     const players = [picks[0]!.pet, picks[1]!.pet] as const;
+    const coopOf = (p: Player): string => p.coopName ?? c.coopName;
+    const names = sideNames({ name: players[0].name, coopName: coopOf(picks[0]!) }, { name: players[1].name, coopName: coopOf(picks[1]!) });
     if (step.step === 'pick') {
       body = (
         <section class="stack duo-cover">
@@ -104,7 +106,7 @@ export function DuoGameScreen({ c, game }: { c: CoopState; game: DuoGameKey }) {
             <strong>vs</strong>
             <div class="live-pet"><PetStill pet={players[1]} /></div>
           </div>
-          <p>{vsText(players[0].name, players[1].name)}</p>
+          <p>{vsText(names[0], names[1])}</p>
           <PixelButton onClick={() => start(0)}>Start</PixelButton>
           <PixelButton variant="plain" onClick={() => setPicks([])}>
             Pick again
@@ -116,6 +118,7 @@ export function DuoGameScreen({ c, game }: { c: CoopState; game: DuoGameKey }) {
         <View
           key={step.n}
           players={players}
+          names={names}
           seed={step.seed}
           reducedMotion={reducedMotion}
           onEnd={(winner) => {
@@ -140,7 +143,7 @@ export function DuoGameScreen({ c, game }: { c: CoopState; game: DuoGameKey }) {
           ) : (
             <>
               <PetStill pet={players[w]} size="large" />
-              <h3>{winsText(players[w].name)}</h3>
+              <h3>{winsText(names[w])}</h3>
             </>
           )}
           <PixelButton onClick={() => start(step.n + 1)}>Rematch</PixelButton>

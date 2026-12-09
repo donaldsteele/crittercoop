@@ -13,6 +13,18 @@ describe('bond', () => {
     expect(bondValue(withBond({ value: 40, day: 1, gained: 0 }))).toBe(40);
   });
 
+  it('addBond across a step adds {k 7, a step}; within a step adds nothing', () => {
+    const up = addBond(withBond({ value: 24, day: 5, gained: 0 }), 3, 5 * DAY + 7);
+    expect(up.stepUp).toBe('close');
+    expect(up.entry.life.diary).toEqual([{ at: 5 * DAY + 7, k: 7, a: 2 }]);
+    const best = addBond(withBond({ value: 79, day: 5, gained: 0 }), 3, 5 * DAY);
+    expect(best.entry.life.diary).toEqual([{ at: 5 * DAY, k: 7, a: 4 }]);
+    const within = addBond(withBond({ value: 30, day: 5, gained: 0 }), 3, 5 * DAY);
+    expect(within.stepUp).toBeUndefined();
+    expect(within.entry.life.diary).toBeUndefined();
+    expect(addBond(base, 3, 7 * DAY).entry.life.diary).toBeUndefined();
+  });
+
   it('daily cap: gained 9 and +3 adds 1', () => {
     const r = addBond(withBond({ value: 10, day: 5, gained: 9 }), 3, 5 * DAY + 100);
     expect(r.added).toBe(1);

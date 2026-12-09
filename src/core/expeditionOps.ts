@@ -1,8 +1,10 @@
 import { PLACES, TUNING, getDish } from '../data';
+import { DK, TRIP_EGG, TRIP_SCARED, TRIP_TRINKET } from '../data/diaryKinds';
 import { addBond, bondValue, runawayGraceMs } from './bond';
 import type { CoopEvent } from './coop';
 import { newEggId } from './env';
 import type { Env } from './env';
+import { withDiary } from './diary';
 import { hideoutOf, resolveSearch } from './expedition';
 import { noteGoal } from './goals';
 import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
@@ -10,7 +12,7 @@ import { hash32 } from './hash';
 import { sitterOn } from './sitter';
 import { perkOf } from './trinketPerks';
 import { advance, readiness } from './needs';
-import type { ActivityRefusal, BondStep, Choice, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PendingEncounter, PetEntry, PetId, PetLife } from './types';
+import type { ActivityRefusal, BondStep, DiaryEntry, Choice, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PendingEncounter, PetEntry, PetId, PetLife } from './types';
 
 /** 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired', shared with the spar check. */
 export type ExploreRefusal = ActivityRefusal;
@@ -158,6 +160,7 @@ export function settleReturns(coopIn: CoopState, now: number, _env: Env): { coop
     const atEnd = advance(start, exp.endsAt);
     let life: PetLife = { ...without(atEnd.life, 'away'), lastCareAt: exp.endsAt };
     let eggSkipped = false;
+    let eggKept = false;
 
     if (exp.kind === 'explore') {
       life = { ...life, needs: { ...life.needs, fun: Math.min(100, life.needs.fun + TUNING.expReturnFun) } };
@@ -175,6 +178,7 @@ export function settleReturns(coopIn: CoopState, now: number, _env: Env): { coop
           foundIn: exp.placeId,
         };
         eggs.push(egg);
+        eggKept = true;
       }
       next = { ...next, inventory, trinkets, eggs };
     } else {
@@ -188,7 +192,12 @@ export function settleReturns(coopIn: CoopState, now: number, _env: Env): { coop
       report.loot = loot;
       report.eggSkipped = true;
     }
-    next = withEntry(next, { pet: atEnd.pet, life });
+    let moment: DiaryEntry = { at: exp.endsAt, k: DK.cameBack };
+    if (exp.kind === 'explore') {
+      const flags = (exp.loot.trinketId !== undefined ? TRIP_TRINKET : 0) | (eggKept ? TRIP_EGG : 0) | (exp.fearHit ? TRIP_SCARED : 0);
+      moment = { at: exp.endsAt, k: DK.trip, a: exp.placeId, ...(flags ? { b: flags } : {}) };
+    }
+    next = withEntry(next, withDiary({ pet: atEnd.pet, life }, moment));
     next = { ...next, reports: [...(next.reports ?? []), report].slice(-TUNING.reportsMax) };
     events.push({ type: 'returned', petId: atEnd.pet.id, reportId: exp.id, kind: exp.kind });
   }
@@ -213,7 +222,7 @@ export function checkRunaways(coop: CoopState, now: number): { coop: CoopState; 
   const events: CoopEvent[] = [];
   for (const { e, runAt } of due) {
     const atRun = advance(e, runAt);
-    next = withEntry(next, { pet: atRun.pet, life: { ...atRun.life, ranAwayAt: runAt } });
+    next = withEntry(next, withDiary({ pet: atRun.pet, life: { ...atRun.life, ranAwayAt: runAt } }, { at: runAt, k: DK.ranAway }));
     events.push({ type: 'ran-away', petId: e.pet.id });
   }
   return { coop: next, events };

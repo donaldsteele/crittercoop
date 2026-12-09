@@ -7,6 +7,8 @@ import { rollChild, shortIdOf } from './generate';
 import { hash32, hexToBytes } from './hash';
 import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName } from './names';
 import { dayIndex } from './day';
+import { DK } from '../data/diaryKinds';
+import { arrivedHow, backfillDiary, withDiary } from './diary';
 import { addBond } from './bond';
 import { noteGoal } from './goals';
 import { checkRunaways, settleReturns } from './expeditionOps';
@@ -95,8 +97,12 @@ export function newCoop(name: string, env: Env): OpResult {
  * in pet-ID order), then adults settle trait drift (also in pet-ID order, after every pet has grown, so all `grew`
  * events come before all `drifted` ones), then eggs (including ones just brought home) and the treat.
  */
-export function tick(coop: CoopState, env: Env): { coop: CoopState; events: CoopEvent[] } {
+export function tick(coopIn: CoopState, env: Env): { coop: CoopState; events: CoopEvent[] } {
   const now = env.now();
+  // Backfill first, so a moment recorded below (a trip home, a run away) never leaves an old pet without its first entries.
+  // backfillDiary returns the same entry when the diary already has its arrived entry, so this is cheap.
+  const filled = Object.entries(coopIn.pets).map(([id, e]) => [id, backfillDiary(e, coopIn.createdAt, now)] as const);
+  const coop: CoopState = filled.some(([id, e]) => e !== coopIn.pets[id]) ? { ...coopIn, pets: Object.fromEntries(filled) } : coopIn;
   const settled = settleReturns(coop, now, env);
   const runaways = checkRunaways(settled.coop, now);
   const events: CoopEvent[] = [...settled.events, ...runaways.events];
@@ -110,12 +116,12 @@ export function tick(coop: CoopState, env: Env): { coop: CoopState; events: Coop
   for (const id of Object.keys(pets).sort()) {
     const grown = growUp(pets[id]!);
     if (!grown.grew) continue;
-    pets[id] = grown.entry;
+    pets[id] = withDiary(grown.entry, { at: now, k: DK.grew });
     events.push({ type: 'grew', petId: id });
   }
   for (const id of Object.keys(pets).sort()) {
     const r = settleDrift(pets[id]!, runaways.coop.coopId);
-    pets[id] = r.entry;
+    pets[id] = r.change ? withDiary(r.entry, { at: now, k: DK.trait, a: r.change.from, b: r.change.to }) : r.entry;
     if (r.change) events.push({ type: 'drifted', ...r.change });
   }
   let next: CoopState = { ...runaways.coop, pets };
@@ -129,7 +135,10 @@ export function tick(coop: CoopState, env: Env): { coop: CoopState; events: Coop
     const pet = rollChild({ id: newPetId(env), egg, now });
     const place: Place = hasRoom(next) ? 'coop' : 'meadow';
     next = withEntry(next, {
-      pet, life: { needs: fullNeeds(100), place, updatedAt: now, lastCareAt: now, sleeping: false },
+      pet, life: {
+        needs: fullNeeds(100), place, updatedAt: now, lastCareAt: now, sleeping: false,
+        diary: [{ at: now, k: DK.arrived, a: arrivedHow(egg.origin.how) }],
+      },
     });
     next = { ...next, registry: registerPet(next.registry, pet) };
     events.push({ type: 'hatched', petId: pet.id, place });
@@ -182,7 +191,10 @@ export function adopt(
     const place: Place = hasRoom(coop) ? 'coop' : 'meadow';
     const entry: PetEntry = {
       pet: { ...p.pet, origin: { coopId: p.senderCoopId, coopName: p.senderCoopName, how: 'copy' } },
-      life: { needs: fullNeeds(TUNING.adoptedNeeds), place, updatedAt: now, lastCareAt: now, sleeping: false },
+      life: {
+        needs: fullNeeds(TUNING.adoptedNeeds), place, updatedAt: now, lastCareAt: now, sleeping: false,
+        diary: [{ at: now, k: DK.arrived, a: arrivedHow('copy') }],
+      },
     };
     const next = withEntry(coop, entry);
     return { ok: true, coop: { ...next, registry: registerPet(next.registry, p.pet) }, placed: place, petId: p.pet.id };
@@ -230,9 +242,12 @@ export function makeShare(coop: CoopState, petId: PetId, kind: ShareKind, env: E
  * A coop read back from a backup: the runaway clock is re-armed on its first tick, so a restored coop gets the same
  * fresh grace period as an updated one rather than running everyone away at once.
  */
-export function restoredCoop(c: CoopState): CoopState {
+export function restoredCoop(c: CoopState, movedAt?: number): CoopState {
   const { runawayArmedAt: _armed, ...rest } = c;
-  return rest;
+  if (movedAt === undefined) return rest;
+  const pets: Record<PetId, PetEntry> = {};
+  for (const [id, e] of Object.entries(rest.pets)) pets[id] = withDiary(backfillDiary(e, rest.createdAt, movedAt), { at: movedAt, k: DK.moved });
+  return { ...rest, pets };
 }
 
 /** 'ran-away' or 'away' for a pet that isn't here to be cared for or moved; null otherwise. */

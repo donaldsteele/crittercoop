@@ -121,6 +121,23 @@ describe('recordGameNight', () => {
   });
 });
 
+describe('diary', () => {
+  it('recordGameNight adds {k 11, a place, b size} at the trophy date, once; already-recorded adds nothing', () => {
+    const c = coopWith(entry());
+    const at = T0 + 3 * 86_400_000;
+    const t: TrophyPayload = { ...trophy(7, [
+      { coopId: c.coopId, petId: PET_ID, place: 2 }, { coopId: OTHER_COOP, petId: ID2, place: 1 }, { coopId: OTHER_COOP, petId: 'a1', place: 3 },
+    ]), at };
+    const r = recordGameNight(c, t);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.coop.pets[PET_ID]!.life.diary).toEqual([{ at, k: 11, a: 2, b: 3 }]);
+    const again = recordGameNight(r.coop, t);
+    if (!again.ok) throw new Error(again.error);
+    expect(again.already).toBe(1);
+    expect(again.coop.pets[PET_ID]!.life.diary).toEqual([{ at, k: 11, a: 2, b: 3 }]);
+  });
+});
+
 describe('canJoin', () => {
   it('canJoin: tired pet ok; asleep, away, meadow, ran-away refused', () => {
     const base = entry();

@@ -138,6 +138,13 @@ describe('backup schema 2', () => {
     expect(readableByV010(c)).toBe(false);
   });
 
+  it('a backup with any diary says schema 2; without one it keeps its current rule', () => {
+    const c = m4Coop();
+    expect(backupSchema(c)).toBe(1);
+    firstEntry(c).life.diary = [];
+    expect(backupSchema(c)).toBe(2);
+  });
+
   it('a malformed coop counts as unreadable instead of throwing', () => {
     expect(readableByV010({ ...m4Coop(), eggs: [null as unknown as Egg] })).toBe(false);
   });

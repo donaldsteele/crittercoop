@@ -1,4 +1,5 @@
 import { get, update } from 'idb-keyval';
+import { isDiary } from '../core/diary';
 import { GAME_NIGHTS_KEPT } from '../core/gameNightOps';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
 import { STAT_KEYS } from '../data';
@@ -157,15 +158,28 @@ function isValidCoop(c: Record<string, unknown>): boolean {
   );
 }
 
+/** A coop with any invalid pet diary removed (a bad diary is dropped, never fatal; backfill rebuilds it). Never mutates. */
+function withoutBadDiaries(coop: unknown): unknown {
+  if (!isObject(coop) || !isObject(coop.pets)) return coop;
+  const pets: Record<string, unknown> = {};
+  for (const [id, e] of Object.entries(coop.pets)) {
+    if (isObject(e) && isObject(e.life) && e.life.diary !== undefined && !isDiary(e.life.diary)) {
+      const { diary: _drop, ...life } = e.life;
+      pets[id] = { ...e, life };
+    } else pets[id] = e;
+  }
+  return { ...coop, pets };
+}
+
 /** Check and upgrade a stored or restored save. Throws SaveError 'newer' or 'invalid'; never returns a malformed save. */
 export function migrate(raw: unknown): SaveFile {
   if (!isObject(raw) || typeof raw.schema !== 'number') throw new SaveError('invalid');
   if (raw.schema > SAVE_SCHEMA) throw new SaveError('newer');
   if (raw.schema !== SAVE_SCHEMA) throw new SaveError('invalid');
-  const coop = raw.coop;
+  const coop = withoutBadDiaries(raw.coop);
   if (!isCount(raw.revision) || !isTime(raw.savedAt) || !isObject(coop) || !isValidCoop(coop)) throw new SaveError('invalid');
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
-  const file = raw as unknown as SaveFile;
+  const file = { ...raw, coop } as unknown as SaveFile;
   const c = file.coop;
   return {
     ...file,

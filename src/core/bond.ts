@@ -1,5 +1,7 @@
 import { TUNING } from '../data';
+import { DK } from '../data/diaryKinds';
 import { dayIndex } from './day';
+import { withDiary } from './diary';
 import { perkOf } from './trinketPerks';
 import type { BondStep, PetEntry, PetLife } from './types';
 
@@ -12,6 +14,8 @@ export function bondValue(entry: PetEntry): number {
 export function bondStep(value: number): BondStep {
   return value >= 80 ? 'best' : value >= 50 ? 'trusted' : value >= 25 ? 'close' : 'friendly';
 }
+
+const BOND_STEP_ID: Record<BondStep, number> = { friendly: 1, close: 2, trusted: 3, best: 4 };
 
 /**
  * Adds Bond, keeping to bondPerDay a UTC day and a cap of 100. Pure: returns a new entry.
@@ -33,7 +37,8 @@ export function addBond(entry: PetEntry, amount: number, now: number): { entry: 
   const out = { entry: { ...entry, life: { ...entry.life, bond: next } }, added };
   const before = bondStep(value);
   const after = bondStep(next.value);
-  return after !== before && next.value > value ? { ...out, stepUp: after } : out;
+  if (after === before || next.value <= value) return out;
+  return { ...out, entry: withDiary(out.entry, { at: now, k: DK.bond, a: BOND_STEP_ID[after] }), stepUp: after };
 }
 
 /** Extra to a training or expedition roll for a Bond value: 1 for every 20, up to bondExpBonusMax. */

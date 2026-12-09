@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PALETTE, PLACES, TRINKETS } from '../data';
+import { entry } from '../core/trinketFixtures';
+import type { Backdrop } from '../core/postcard';
+
+const drawPetStill = vi.fn();
+vi.mock('./petRenderer', () => ({ drawPetStill, drawsAdultArt: () => false, spriteSize: () => 48 }));
+const drawExpeditionIcon = vi.fn();
+vi.mock('./expeditionArt', () => ({ drawExpeditionIcon }));
+
+const { POSTCARD_H, POSTCARD_W, SPOT_SCENES, drawPostcard } = await import('./postcard');
+
+/** A context that records text and checks every fill stays on whole pixels. */
+function fakeCtx() {
+  const texts: string[] = [];
+  const fractional: number[][] = [];
+  const ctx = {
+    imageSmoothingEnabled: true, fillStyle: '', font: '16px x', textAlign: 'left', textBaseline: 'alphabetic',
+    fillRect: (...r: number[]) => { if (r.some((n) => !Number.isInteger(n))) fractional.push(r); },
+    fillText: (t: string) => { texts.push(t); },
+    measureText: (t: string) => ({ width: Array.from(t).length * Number.parseInt(ctx.font, 10) * 0.6 }),
+    save() {}, restore() {}, translate() {}, scale() {}, beginPath() {}, rect() {}, clip() {}, setTransform() {},
+  };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, raw: ctx, texts, fractional };
+}
+
+beforeEach(() => { drawPetStill.mockClear(); drawExpeditionIcon.mockClear(); });
+
+describe('drawPostcard', () => {
+  it('draws yard and every place without throwing, with a 40-char caption and a 24-char pet name', () => {
+    expect(POSTCARD_W).toBe(1200);
+    expect(POSTCARD_H).toBe(800);
+    for (const p of PLACES) expect(SPOT_SCENES[p.id]).toBeDefined();
+    const e = entry();
+    e.pet.name = 'N'.repeat(24);
+    const backdrops: Backdrop[] = [{ kind: 'yard' }, ...PLACES.map((p): Backdrop => ({ kind: 'spot', placeId: p.id }))];
+    for (const backdrop of backdrops) {
+      const { ctx, raw, texts, fractional } = fakeCtx();
+      drawPostcard(ctx, { entry: e, coopName: 'C'.repeat(24), backdrop, caption: 'W'.repeat(40), date: Date.UTC(2026, 11, 8, 12) });
+      expect(raw.imageSmoothingEnabled).toBe(false);
+      expect(texts).toContain('W'.repeat(40));
+      expect(texts.some((t) => t.startsWith(`${'N'.repeat(24)} · ${'C'.repeat(24)} · `) && t.endsWith(' · Critter Coop'))).toBe(true);
+      expect(fractional).toEqual([]);
+    }
+    expect(drawPetStill).toHaveBeenCalledTimes(backdrops.length);
+    // Spots have their place's icons as props; the yard has none.
+    expect(drawExpeditionIcon.mock.calls.length).toBeGreaterThanOrEqual(2 * PLACES.length);
+    for (const p of PLACES) expect(drawExpeditionIcon.mock.calls.some((c) => c[1] === p.key)).toBe(true);
+  });
+
+  it('footer includes the trinket name when wearing', () => {
+    const e = entry({ wearing: 11 });
+    const { ctx, texts } = fakeCtx();
+    drawPostcard(ctx, { entry: e, coopName: 'Moon barn', backdrop: { kind: 'yard' }, caption: 'Hi', date: Date.UTC(2026, 11, 8, 12) });
+    const name = TRINKETS.find((t) => t.id === 11)!.name;
+    expect(texts.some((t) => t.startsWith(`Pip, wearing the ${name} · Moon barn · `) && t.endsWith(' · Critter Coop'))).toBe(true);
+  });
+
+  it('a dark spot glows lavender behind the pet; the yard does not', () => {
+    const lavender = PALETTE[13]!;
+    const fills = (backdrop: Backdrop): string[] => {
+      const { ctx, raw } = fakeCtx();
+      const seen: string[] = [];
+      const fill = raw.fillRect;
+      raw.fillRect = (...r: number[]) => { seen.push(raw.fillStyle); fill(...r); };
+      drawPostcard(ctx, { entry: entry(), coopName: 'M', backdrop, caption: 'Hi', date: 0 });
+      return seen;
+    };
+    expect(SPOT_SCENES[2]!.dark).toBe(true);
+    expect(fills({ kind: 'spot', placeId: 2 })).toContain(lavender);
+    expect(fills({ kind: 'yard' })).not.toContain(lavender);
+  });
+});

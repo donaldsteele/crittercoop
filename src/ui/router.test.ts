@@ -61,6 +61,14 @@ describe('parseRoute', () => {
     expect(parseRoute('#/journal/family/ab12cd34/extra')).toEqual({ name: 'home' });
   });
 
+  it('reads the diary and postcard routes', () => {
+    expect(parseRoute('#/pet/abc/diary')).toEqual({ name: 'diary', id: 'abc' });
+    expect(parseRoute('#/pet/abc/postcard')).toEqual({ name: 'postcard', id: 'abc' });
+    expect(parseRoute('#/pet/abc/postcard/3')).toEqual({ name: 'postcard', id: 'abc', entry: 3 });
+    expect(parseRoute('#/pet/abc/postcard/x')).toEqual({ name: 'home' });
+    expect(parseRoute('#/pet/abc/other')).toEqual({ name: 'home' });
+  });
+
   it('reads a pet id', () => {
     expect(parseRoute('#/pet/x1')).toEqual({ name: 'pet', id: 'x1' });
   });

@@ -62,4 +62,21 @@ describe('v0.1.0 writes', () => {
     const m3 = saveM3 as unknown as { coop: Coop };
     expect(Object.values(m3.coop.pets).some((e) => e.life.train !== undefined)).toBe(true);
   });
+
+  it("v0.1.0's tick and care keep a v0.13.0 pet diary, an unknown kind included", () => {
+    // The m13 fixture itself holds hatching eggs and a sitter v0.1.0 knows nothing of, so a diary is added to the m5 pet.
+    const input = JSON.parse(JSON.stringify(saveM5)) as { savedAt: number; coop: Coop };
+    const petId = Object.keys(input.coop.pets).find((id) => {
+      const life = input.coop.pets[id]!.life;
+      return life.place === 'coop' && life.away === undefined && life.ranAwayAt === undefined;
+    })!;
+    const diary = [{ at: 1, k: 1, a: 1 }, { at: 2, k: 3, a: 2, b: 3, n: 2 }, { at: 3, k: 99, a: 7 }];
+    input.coop.pets[petId]!.life.diary = diary;
+    const s = migrate(JSON.parse(JSON.stringify(input)));
+    const env = testEnv(s.savedAt + 1, 7);
+    const fed = feedPet(tick(s.coop, env).coop, petId, 0, env);
+    if (!fed.ok) throw new Error(fed.error);
+    const out = JSON.parse(JSON.stringify(fed.coop)) as Coop;
+    expect(out.pets[petId]!.life.diary).toEqual(diary);
+  });
 });

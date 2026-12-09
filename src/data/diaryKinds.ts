@@ -1,0 +1,18 @@
+/**
+ * Diary entry kinds (v0.13.0). FROZEN and append-only: a kind id is stored in saves and never renumbered, reused or
+ * removed. A save may hold a kind this version does not know; it is kept and shown generically.
+ */
+export const DK = {
+  arrived: 1, grew: 2, trip: 3, ranAway: 4, cameBack: 5, trait: 6, bond: 7, medal: 8, spar: 9, league: 10,
+  gameNight: 11, parent: 12, moved: 13, started: 14,
+} as const;
+
+/** Kinds that fold into the newest same-kind entry of the same UTC day (and same `a`). */
+export const DIARY_MERGES: readonly number[] = [DK.trip, DK.spar, DK.moved];
+/** Kinds the cap never drops. */
+export const DIARY_KEEP: readonly number[] = [DK.arrived, DK.grew, DK.started];
+
+/** Trip `b` flags. */
+export const TRIP_TRINKET = 1, TRIP_EGG = 2, TRIP_SCARED = 4;
+/** Arrived `a` values. */
+export const ARRIVED_HATCHED = 1, ARRIVED_COPY = 2, ARRIVED_EGG = 3;

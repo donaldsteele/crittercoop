@@ -28,6 +28,8 @@ import { NewerSave } from './screens/NewerSave';
 import { Onboarding } from './screens/Onboarding';
 import { MeadowScreen } from './screens/MeadowScreen';
 import { NoteScreen } from './screens/NoteScreen';
+import { DiaryScreen } from './screens/DiaryScreen';
+import { PostcardScreen } from './screens/PostcardScreen';
 import { PetScreen } from './screens/PetScreen';
 import { PlayScreen } from './screens/PlayScreen';
 import { QuestScreen } from './screens/QuestScreen';
@@ -57,6 +59,8 @@ function DevGallery() {
 /** Screens for a ready coop. Adopt and spar links and the receive side of a move are routed in App, since they also work before there is a coop. */
 function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'pet') return <PetScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'diary') return <DiaryScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'postcard') return <PostcardScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'meadow') return <MeadowScreen c={c} />;
   if (route.name === 'settings') return <SettingsScreen c={c} />;
   if (route.name === 'share') return <ShareScreen key={route.id} c={c} id={route.id} />;

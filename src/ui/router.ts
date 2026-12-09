@@ -16,6 +16,7 @@ export type Route =
   | { name: 'home' } | { name: 'pet'; id: string } | { name: 'meadow' } | { name: 'adopt' }
   | { name: 'adoptCode'; code: string } | { name: 'share'; id: string } | { name: 'settings' }
   | { name: 'spar'; petId: string } | { name: 'sparCode'; code: string } | { name: 'quest'; id: string } | { name: 'note'; id: string }
+  | { name: 'diary'; id: string } | { name: 'postcard'; id: string; entry?: number }
   | { name: 'play'; id: string } | { name: 'combine'; id: string }
   | { name: 'journal'; tab: JournalTab; focus?: string }
   | { name: 'kitchen' } | { name: 'kitchenGame'; game: GatherKey } | { name: 'cook'; dishId: number }
@@ -28,6 +29,7 @@ export type Route =
  * Hash routes: `#/pet/<id>`, `#/meadow`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`,
  * `#/spar/pet/<petId>`, `#/spar/<code>`, `#/quest/<id>`, `#/note/<id>`, `#/play/<id>`, `#/combine/<id>`,
  * `#/journal` (Species), `#/journal/recipes`, `#/journal/trinkets`, `#/journal/family`, `#/journal/family/<shortId>`,
+ * `#/pet/<id>/diary`, `#/pet/<id>/postcard` and `#/pet/<id>/postcard/<index>`.
  * `#/kitchen`, `#/kitchen/<berry-patch|pond|forage>` and `#/kitchen/cook/<dishId>`.
  * `#/move/send` and `#/move/receive` (moving a coop to a new phone).
  * Game night: `#/gamenight`, `#/gamenight/<join|host|trophy>`, `#/gamenight/play/<match|copy|bop>`, `#/join/<code>` and
@@ -37,6 +39,13 @@ export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/');
   if (parts.length === 3 && parts[0] === 'spar' && parts[1] === 'pet' && parts[2] !== '') {
     return { name: 'spar', petId: parts[2]! };
+  }
+  if (parts[0] === 'pet' && parts[1] && (parts.length === 3 || parts.length === 4)) {
+    const id = parts[1];
+    if (parts.length === 3 && parts[2] === 'diary') return { name: 'diary', id };
+    if (parts.length === 3 && parts[2] === 'postcard') return { name: 'postcard', id };
+    if (parts.length === 4 && parts[2] === 'postcard' && /^\d+$/.test(parts[3]!)) return { name: 'postcard', id, entry: Number(parts[3]) };
+    return { name: 'home' };
   }
   if (parts.length === 3 && parts[0] === 'journal' && parts[1] === 'family' && parts[2] !== '') {
     return { name: 'journal', tab: 'family', focus: parts[2]! };

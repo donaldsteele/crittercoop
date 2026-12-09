@@ -758,3 +758,9 @@ a.family-card:active { transform: translateY(2px); }
 .duo-half .bop-grid { margin-top: 0; }
 .duo-bop-score { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; font-size: 20px; }
 .duo-bop-time { margin: 0; text-align: center; font-size: 24px; font-weight: 700; }
+
+/* Pet diary (v0.13.0) */
+.diary-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.diary-list li { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: baseline; }
+.diary-date { font-size: 16px; opacity: 0.7; white-space: nowrap; }
+.diary-card-btn { grid-column: 2; justify-self: start; padding: 4px 8px; font-size: 16px; }

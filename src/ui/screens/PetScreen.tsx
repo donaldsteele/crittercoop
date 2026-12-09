@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EventToast } from '../components/EventToast';
+import { DiaryList } from '../components/DiaryList';
 import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canCombine, cooldownLeftMs } from '../../core/combine';
@@ -41,6 +42,7 @@ import { growsUpText, stageName } from '../growthText';
 import { PET_CANVASES, canvasBounds, feetY, petBase } from '../layout';
 import { exploreRefusalText } from '../questText';
 import { navigate } from '../router';
+import { visibleDiary } from '../diaryText';
 import { gameNightPetLine } from '../gameNightText';
 import { refusalText } from '../sparText';
 import { now, runOp } from '../state';
@@ -216,6 +218,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const combineWhy = combineText && !quiet && combineText !== sparWhy && combineText !== questWhy ? combineText : null;
   const combineDescribedBy = combine.ok ? undefined : combineWhy ? 'combine-why' : combineText === questWhy ? 'quest-why' : 'spar-why';
   const report = unseenReports(c).find((r) => r.petId === id);
+  const diaryRows = visibleDiary(life);
   const tuckLine = asleep && life.bond?.tucked && tuckMsg ? tuckMsg.text : '';
   // Coop time left for a baby at home; 0 means it grows on the next tick, so there is nothing to count down.
   const growsIn = life.place === 'coop' && !ranAway ? growsUpInMs(pet) : null;
@@ -371,6 +374,16 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
         <p class="hint">{life.league.champion ? 'League Champion' : `League: Tier ${life.league.tier} ${LEAGUE_TIER_NAMES[life.league.tier - 1] ?? ''}`}</p>
       )}
       {life.gameNight && <p class="hint">{gameNightPetLine(life.gameNight)}</p>}
+      {diaryRows.length > 0 && (
+        <section class="panel notch stack" aria-labelledby="diary-h">
+          <h3 id="diary-h">Diary</h3>
+          <DiaryList rows={diaryRows.slice(0, 5)} pet={pet} c={c} />
+          <PixelButton variant="plain" onClick={() => navigate(`#/pet/${id}/diary`)}>
+            Read the whole diary
+          </PixelButton>
+        </section>
+      )}
+      {!ranAway && <PixelButton onClick={() => navigate(`#/pet/${id}/postcard`)}>Make a postcard</PixelButton>}
     </>
   );
 }

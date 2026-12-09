@@ -25,14 +25,15 @@ function capped(next: DiaryEntry[]): DiaryEntry[] {
   return next;
 }
 
-/** Add an entry: merge it into the newest same-day match for merging kinds, else append, then apply the cap. */
+/** Add an entry: merge it into the newest entry of the same kind and place on the same UTC day for merging kinds, else append, then apply the cap. */
 export function addDiary(life: PetLife, e: DiaryEntry): PetLife {
   const list = life.diary ?? [];
   if (DIARY_MERGES.includes(e.k)) {
+    const day = dayIndex(e.at);
     let i = list.length - 1;
-    while (i >= 0 && list[i]!.k !== e.k) i--;
+    while (i >= 0 && !(list[i]!.k === e.k && list[i]!.a === e.a && dayIndex(list[i]!.at) === day)) i--;
     const found = list[i];
-    if (found && found.a === e.a && dayIndex(found.at) === dayIndex(e.at)) {
+    if (found) {
       const b = (found.b ?? 0) | (e.b ?? 0);
       const merged = make(found.at, found.k, found.a, b || undefined, (found.n ?? 1) + 1);
       return { ...life, diary: list.map((x, j) => (j === i ? merged : x)) };

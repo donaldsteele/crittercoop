@@ -34,6 +34,18 @@ describe('addDiary', () => {
     expect(l.diary).toEqual([{ at: D0, k: 3, a: 2, b: 3, n: 2 }, { at: D0 + 9, k: 3, a: 3 }]);
     expect(add(baseLife, { at: D0, k: DK.trip, a: 2 }, { at: D0, k: DK.trip, a: 2 }).diary![0]).not.toHaveProperty('b');
   });
+  it('alternating spar results on one day merge into two entries, not four', () => {
+    const l = add(baseLife, { at: D0, k: DK.spar, a: 1 }, { at: D0 + 1, k: DK.spar, a: 0 }, { at: D0 + 2, k: DK.spar, a: 1 }, { at: D0 + 3, k: DK.spar, a: 0 });
+    expect(l.diary).toEqual([{ at: D0, k: 9, a: 1, n: 2 }, { at: D0 + 1, k: 9, a: 0, n: 2 }]);
+  });
+  it('a trip elsewhere in between does not block merging the same place again that day', () => {
+    const l = add(baseLife, { at: D0, k: DK.trip, a: 2 }, { at: D0 + 1, k: DK.trip, a: 3 }, { at: D0 + 2, k: DK.trip, a: 2 });
+    expect(l.diary).toEqual([{ at: D0, k: 3, a: 2, n: 2 }, { at: D0 + 1, k: 3, a: 3 }]);
+  });
+  it('the next UTC day still appends after an alternating day', () => {
+    const l = add(baseLife, { at: D0, k: DK.spar, a: 1 }, { at: D0 + 1, k: DK.spar, a: 0 }, { at: D0 + DAY, k: DK.spar, a: 1 });
+    expect(l.diary).toHaveLength(3);
+  });
   it('kinds that do not merge (grew, medal) always append', () => {
     expect(add(baseLife, { at: D0, k: DK.grew }, { at: D0, k: DK.grew }, { at: D0, k: DK.medal, a: 1 }, { at: D0, k: DK.medal, a: 1 }).diary).toHaveLength(4);
   });

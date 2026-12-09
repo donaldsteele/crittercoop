@@ -54,17 +54,17 @@ function gameNightLine(e: DiaryEntry): string {
   return pick(e, [`I made the ${word} at Game night.${size}`, `I played at Game night and made the ${word}.${size}`]);
 }
 
-function arrivedLine(e: DiaryEntry, pet: Pet): string {
-  const coop = pet.origin.coopName;
-  if (e.a === ARRIVED_COPY) return pick(e, [`I came to live at ${coop}'s coop.`, `I moved into ${coop}'s coop today.`]);
+function arrivedLine(e: DiaryEntry, pet: Pet, home: string): string {
+  const coop = pet.origin.coopName; // where the pet came from: the sender's coop
+  if (e.a === ARRIVED_COPY) return pick(e, [`I came from ${coop}'s coop to live at ${home}!`, `I left ${coop}'s coop and moved into ${home}!`]);
   if (e.a === ARRIVED_EGG) return pick(e, [`I hatched from an egg ${coop} sent!`, `I was an egg ${coop} sent, and now I've hatched!`]);
   return pick(e, ['I hatched today! Everything is so big.', 'I hatched today! Hello, world.']);
 }
 
 /** The pet's line for one entry, or null for a kind this version doesn't know. */
-export function diaryLine(e: DiaryEntry, pet: Pet, _coop: CoopState): string | null {
+export function diaryLine(e: DiaryEntry, pet: Pet, coop: CoopState): string | null {
   switch (e.k) {
-    case DK.arrived: return arrivedLine(e, pet);
+    case DK.arrived: return arrivedLine(e, pet, coop.coopName);
     case DK.grew: return pick(e, ["I'm all grown up now!", 'I grew up today! I feel so tall.']);
     case DK.trip: return tripLine(e);
     case DK.ranAway: return pick(e, ['Nobody played with me, so I went off on my own for a bit.', 'I felt lonely, so I went off on my own for a bit.']);

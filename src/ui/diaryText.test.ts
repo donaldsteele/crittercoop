@@ -37,7 +37,7 @@ describe('diaryLine', () => {
     expect(line({ at: 1, k: DK.trait, a: 4, b: 3 })).toMatch(/shy.*brave/);
     expect(line({ at: 1, k: DK.medal, a: 7, b: 2 })).toContain('gold medal at Burrow Bop');
     expect(line({ at: 1, k: DK.medal, a: 1, b: 1 })).toContain('silver');
-    expect(line({ at: 1, k: DK.arrived, a: 2 })).toBe("I came to live at Moonbarn's coop.");
+    expect(line({ at: 1, k: DK.arrived, a: 2 })).toMatch(/^I (came from|left) Moonbarn's coop (to live at|and moved into) .+!$/);
     expect(line({ at: 1, k: DK.arrived, a: 3 })).toBe('I hatched from an egg Moonbarn sent!');
     expect(line({ at: 1, k: DK.arrived, a: 1 })).toMatch(/hatched/);
     expect(line({ at: 1, k: DK.gameNight, a: 1, b: 8 })).toContain('Champion of Game night');

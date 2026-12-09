@@ -295,6 +295,20 @@ describe('finishGame best scores', () => {
     expect(b.outcome.best).toMatchObject({ score: 12, isNew: false, medalUp: false });
   });
 
+  it('finishGame with a medal up adds {k 8, a gameId, b tier}; a new best without a medal change adds nothing', () => {
+    const { coop, env, petId, now } = setup();
+    const medals = (c: CoopState) => c.pets[petId]!.life.diary?.filter((d) => d.k === 8);
+    const low = ok(finishGame(coop, petId, match(12, 1), env));
+    expect(medals(low.coop)).toEqual([]);
+    const gold = ok(finishGame(coop, petId, match(TIER2, 1), env));
+    expect(medals(gold.coop)).toEqual([{ at: now, k: 8, a: MATCH, b: 2 }]);
+    const better = ok(finishGame(gold.coop, petId, match(TIER2 + 1, 2), env));
+    expect(better.outcome.best).toMatchObject({ isNew: true, medalUp: false });
+    expect(medals(better.coop)).toEqual(medals(gold.coop));
+    const silver = ok(finishGame(low.coop, petId, match(60, 2), env));
+    expect(medals(silver.coop)).toEqual([{ at: now, k: 8, a: MATCH, b: 1 }]);
+  });
+
   it('a medal rise is reported', () => {
     const { coop, env, petId } = setup();
     const r = ok(finishGame(coop, petId, match(TIER2), env));

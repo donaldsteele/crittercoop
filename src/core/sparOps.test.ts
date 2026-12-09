@@ -8,7 +8,7 @@ import { decodeAnyCode, encodeSparCode, encodeShareCode } from './sharecode';
 import type { Plan, SparPayload } from './sharecode';
 import { sideOf, simulateSpar } from './spar';
 import { LEAGUE } from '../data';
-import { LEAGUE_COOP_ID, leaguePayload, partnerPayload } from './league';
+import { LEAGUE_COOP_ID, LEAGUE_TIERS, leaguePayload, partnerPayload } from './league';
 import { applySpar, canSpar, checkFriendCode, makeSparPayload, opponentPayload } from './sparOps';
 import type { SparMode } from './sparOps';
 import type { CoopState, Expedition, PetId } from './types';
@@ -171,6 +171,30 @@ describe('applySpar', () => {
     const r2 = apply(full, env, { mode: 'friend', mine, theirs });
     expect(r2.coop.pets[MINE]!.life.needs).toMatchObject({ fun: 100, energy: 25 - TUNING.sparEnergy });
     expect(r.coop.pets[MATE]).toEqual(coop.pets[MATE]);
+  });
+
+  it('friend spar win adds {k 9, a 1}; a repeat adds nothing; practice gives one pet a 1 and the other a 0', () => {
+    const { coop, env, fr } = setup();
+    const mine = makeSparPayload(coop, MINE, PLAN, env);
+    const win = apply(coop, env, { mode: 'friend', mine, theirs: friendFight(mine, true, fr) });
+    expect(win.coop.pets[MINE]!.life.diary).toEqual([{ at: T0, k: 9, a: 1 }]);
+    expect(win.coop.pets[MATE]!.life.diary).toBeUndefined();
+    const loss = apply(coop, env, { mode: 'friend', mine, theirs: friendFight(mine, false, fr) });
+    expect(loss.coop.pets[MINE]!.life.diary).toEqual([{ at: T0, k: 9, a: 0 }]);
+
+    const theirs = friendFight(mine, true, fr);
+    const first = apply(coop, env, { mode: 'friend', mine, theirs });
+    const again = apply(first.coop, env, { mode: 'friend', mine, theirs });
+    expect(again.repeat).toBe(true);
+    expect(again.coop.pets[MINE]!.life.diary).toEqual(first.coop.pets[MINE]!.life.diary);
+
+    const a = makeSparPayload(coop, MINE, PLAN, env);
+    const b = makeSparPayload(coop, MATE, ['trick', 'trick', 'trick'], env);
+    const pr = apply(coop, env, { mode: 'practice', mine: a, theirs: b, myOtherPetId: MATE });
+    const got = [MINE, MATE].map((id) => pr.coop.pets[id]!.life.diary);
+    expect(got.map((d) => d!.length)).toEqual([1, 1]);
+    expect(got.map((d) => d![0]!.a).sort()).toEqual([0, 1]);
+    expect(got[0]![0]!.a).toBe(pr.won ? 1 : 0);
   });
 
   it('records w/l and ribbons: friend win +1, loss none, practice none', () => {
@@ -473,6 +497,19 @@ describe('league and partner fights', () => {
     const mine = mineOf(c, env);
     return apply(rested(c), env, { mode: 'league', mine, theirs: leagueFight(mine, index, env), leagueIndex: index }).coop;
   };
+
+  it('clearing a league tier adds {k 10, a tier}; champion adds {k 10, a LEAGUE_TIERS, b 1}', () => {
+    const { coop: c0, env } = setup();
+    let coop = strong(c0);
+    const ordered = [...LEAGUE].sort((x, y) => x.tier - y.tier || x.index - y.index).map((o) => o.index);
+    for (const i of ordered) coop = beat(coop, i, env);
+    const entries = coop.pets[MINE]!.life.diary!.filter((d) => d.k === 10);
+    expect(entries.map(({ k, a, b }) => ({ k, a, b }))).toEqual([
+      ...Array.from({ length: LEAGUE_TIERS - 1 }, (_, t) => ({ k: 10, a: t + 1, b: undefined })),
+      { k: 10, a: LEAGUE_TIERS, b: 1 },
+    ]);
+    expect(coop.pets[MATE]!.life.diary).toBeUndefined();
+  });
 
   it('applies needs and the food cap, marks the win, gives a ribbon once, and trains Charm', () => {
     const { coop: c0, env } = setup();

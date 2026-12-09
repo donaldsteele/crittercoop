@@ -1,3 +1,5 @@
+import { DK } from '../data/diaryKinds';
+import { withDiary } from './diary';
 import { readiness } from './needs';
 import type { Placing, TrophyPayload } from './sharecode';
 import type { ActivityRefusal, CoopState, GameNightRecord, OpResult, PetId } from './types';
@@ -40,7 +42,8 @@ export function recordGameNight(
       already++;
       continue;
     }
-    pets = { ...pets, [petId]: { ...entry, life: { ...entry.life, gameNight: withNight(prev, t.nightId, place) } } };
+    const noted = { ...entry, life: { ...entry.life, gameNight: withNight(prev, t.nightId, place) } };
+    pets = { ...pets, [petId]: withDiary(noted, { at: t.at, k: DK.gameNight, a: place, b: t.results.length }) };
     recorded.push({ petId, place });
   }
   return { ok: true, coop: recorded.length === 0 ? coop : { ...coop, pets }, recorded, already };

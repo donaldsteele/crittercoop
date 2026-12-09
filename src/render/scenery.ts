@@ -12,10 +12,14 @@ const SUN = PALETTE[7]!; // gold
 const SUN_LIGHT = PALETTE[8]!; // butter
 const HILLS = PALETTE[12]!; // sprout
 const GROUND = PALETTE[11]!; // leaf
-const GRASS = PALETTE[12]!; // sprout
 const PETAL = PALETTE[6]!; // pink
 const PETAL_ALT = PALETTE[2]!; // cream
 const HEART = PALETTE[8]!; // butter
+
+/** Colours for the sky, hills and ground; the Coop yard is the default. Postcards paint trip spots in their own. */
+export interface SceneColors { sky: string; haze: string; hill: string; ground: string }
+
+export const YARD_COLORS: SceneColors = { sky: SKY, haze: HAZE, hill: HILLS, ground: GROUND };
 
 /** A painter in half-block units: fills `fw`×`fh` half blocks at half block (fx, fy). */
 type Fine = (fx: number, fy: number, fw: number, fh: number) => void;
@@ -38,13 +42,13 @@ function fillShape(fine: Fine, fx: number, fy: number, w: number, h: number, ins
 }
 
 /** Sky with a frost haze low over the hills, fading out upwards in a dither over three half-block rows. */
-export function drawSky(ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number): void {
+export function drawSky(ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, colors: SceneColors = YARD_COLORS): void {
   const fine = finePainter(ctx, p);
   const cols = Math.ceil((2 * w) / p);
-  ctx.fillStyle = SKY;
+  ctx.fillStyle = colors.sky;
   ctx.fillRect(0, 0, w, h);
   const hazeTop = Math.round((2 * groundY) / p) - 8; // four blocks of haze, mostly behind the hills
-  ctx.fillStyle = HAZE;
+  ctx.fillStyle = colors.haze;
   fine(0, hazeTop, cols, 8);
   for (let x = 0; x < cols; x++) {
     if (x % 2 === (Math.floor(x / 2) % 2)) fine(x, hazeTop - 1, 1, 1);
@@ -86,12 +90,12 @@ export function drawClouds(ctx: CanvasRenderingContext2D, w: number, p: number, 
   for (const [cx, cy] of clouds) drawCloud(fine, ctx, ((cx + drift) % (cols + 12)) - 10, cy - 1);
 }
 
-/** Far hills: a rolling ridge of sprout behind the ground line, up to about five blocks tall. */
-export function drawHills(ctx: CanvasRenderingContext2D, w: number, groundY: number, p: number): void {
+/** Far hills: a rolling ridge of sprout (or colors.hill) behind the ground line, up to about five blocks tall. */
+export function drawHills(ctx: CanvasRenderingContext2D, w: number, groundY: number, p: number, colors: SceneColors = YARD_COLORS): void {
   const fine = finePainter(ctx, p);
   const cols = Math.ceil((2 * w) / p);
   const gy = Math.round((2 * groundY) / p);
-  ctx.fillStyle = HILLS;
+  ctx.fillStyle = colors.hill;
   for (let x = 0; x < cols; x++) {
     const t = x / cols;
     const hgt = Math.round(5.5 + 3 * Math.sin(t * Math.PI * 2.2 + 0.6) + 1.4 * Math.sin(t * Math.PI * 5.3 + 1.7));
@@ -106,12 +110,12 @@ export type Tufts = readonly (readonly [number, number])[];
  * The meadow: leaf ground whose grass blades poke up into the hills in half blocks, sprout tufts of five blades at
  * `tufts`, and a few small flowers. Everything below `groundY` is ground.
  */
-export function drawGround(ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, tufts: Tufts): void {
+export function drawGround(ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, tufts: Tufts, colors: SceneColors = YARD_COLORS): void {
   const fine = finePainter(ctx, p);
   const cols = Math.ceil(w / p);
   const fcols = 2 * cols;
   const gy = Math.round(groundY / p);
-  ctx.fillStyle = GROUND;
+  ctx.fillStyle = colors.ground;
   ctx.fillRect(0, groundY, w, h - groundY);
   // Blades along the edge, in the ground's colour against the hills: one half block up at irregular spacing, a
   // taller one now and then.
@@ -123,7 +127,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: number, h: number, 
   // Tufts: five blades rising to the middle, in half blocks; sprout on the ground, leaf where they stand on the
   // horizon against the hills.
   for (const [fx, dy] of tufts) {
-    ctx.fillStyle = dy < 0 ? GROUND : GRASS;
+    ctx.fillStyle = dy < 0 ? colors.ground : colors.hill; // the yard's grass is the hills' sprout
     const x = 2 * Math.round(fx * (cols - 3));
     const y = 2 * (gy + dy);
     fine(x, y, 1, 2);

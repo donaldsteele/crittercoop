@@ -8,7 +8,7 @@
 # hybrid egg makes v0.1.0's tick throw (a pinned known limit: time stops there until the update). M6: a backup of a
 # coop v0.1.0 can't read says schema 2, which v0.1.0 refuses as newer; one it can read restores.
 # M12: Game night entry (kind 3) and trophy (kind 4) codes come back as 'newer-version'.
-# An old tab left open across an update keeps every newer field when it ticks and saves.
+# An old tab left open across an update keeps every newer field (a v0.13.0 pet diary included) when it ticks and saves.
 # Runs every tests/compat/*.compat.ts.
 # Needs the v0.1.0 tag (CI checks out with fetch-depth: 0).
 set -euo pipefail

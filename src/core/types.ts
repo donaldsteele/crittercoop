@@ -46,7 +46,11 @@ export interface PetLife {
   wearing?: number;
   /** Game night record (v0.12.0); absent until the first night is recorded. */
   gameNight?: GameNightRecord;
+  /** The pet's story (v0.13.0), oldest first; absent until the first tick backfills it. */
+  diary?: DiaryEntry[];
 }
+/** One diary line: `k` is a frozen kind id (data/diaryKinds.ts); `a`, `b`, `n` are kind-specific numbers (`n` is a repeat count). */
+export interface DiaryEntry { at: number; k: number; a?: number; b?: number; n?: number }
 /**
  * What a pet keeps from Game nights: nights recorded, championships won, the best placing (1 champion to 4
  * quarter-final), and the newest 50 night ids (newest last) so a trophy code is recorded once per pet.

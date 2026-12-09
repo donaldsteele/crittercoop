@@ -705,3 +705,32 @@ describe('pet sitter validation', () => {
     expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });
 });
+
+describe('Diary validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m5Json)) as R;
+  const life = (s: R): R => (Object.values(s.coop.pets as R)[0] as R).life as R;
+
+  it('bad diary is dropped, save still loads (other pets and fields intact)', () => {
+    const s = fresh();
+    life(s).diary = [{ at: 1, k: 0 }];
+    life(s).bond = { value: 5, day: 1, gained: 0 };
+    const out = migrate(s);
+    const l = Object.values(out.coop.pets)[0]!.life;
+    expect(l.diary).toBeUndefined();
+    expect(l.bond).toEqual({ value: 5, day: 1, gained: 0 });
+    expect(out.coop.createdAt).toBe(s.coop.createdAt);
+    expect(Object.keys(out.coop.pets)).toEqual(Object.keys(s.coop.pets));
+    expect(life(s).diary).toEqual([{ at: 1, k: 0 }]); // input not mutated
+  });
+  it('a valid diary with an unknown kind survives a save round-trip', async () => {
+    const s = fresh();
+    const diary = [{ at: 5, k: 40, a: 2, n: 3 }, { at: 6, k: 14 }];
+    life(s).diary = diary;
+    const migrated = migrate(s);
+    expect(await writeSave(migrated.coop, 0, 7)).toEqual({ ok: true, revision: 1 });
+    const loaded = await loadSave();
+    if (loaded.status !== 'ok') throw new Error('not ok');
+    expect(Object.values(loaded.save.coop.pets)[0]!.life.diary).toEqual(diary);
+  });
+});

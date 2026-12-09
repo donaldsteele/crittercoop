@@ -7,6 +7,7 @@ import { rollChild, shortIdOf } from './generate';
 import { hash32, hexToBytes } from './hash';
 import { COOP_NAME_MAX, PET_NAME_MAX, sanitizeName } from './names';
 import { dayIndex } from './day';
+import { backfillDiary } from './diary';
 import { addBond } from './bond';
 import { noteGoal } from './goals';
 import { checkRunaways, settleReturns } from './expeditionOps';
@@ -107,6 +108,7 @@ export function tick(coop: CoopState, env: Env): { coop: CoopState; events: Coop
     pets[id] = frozen && !entry.life.away && now > entry.life.updatedAt
       ? { pet: entry.pet, life: { ...entry.life, updatedAt: now } } : advance(entry, now);
   }
+  for (const id of Object.keys(pets)) pets[id] = backfillDiary(pets[id]!, runaways.coop.createdAt, now);
   for (const id of Object.keys(pets).sort()) {
     const grown = growUp(pets[id]!);
     if (!grown.grew) continue;

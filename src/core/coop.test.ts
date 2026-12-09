@@ -43,6 +43,17 @@ function donor(seed: number, kind: ShareKind): SharePayload {
   return r.payload;
 }
 
+it('tick backfills every pet without a diary, and a second tick adds nothing', () => {
+  const { coop, env } = hatchedCoop(3);
+  const stripped: CoopState = { ...coop, pets: Object.fromEntries(Object.entries(coop.pets).map(([id, e]) => { const { diary: _d, ...life } = e.life; return [id, { ...e, life }]; })) };
+  env.advance(MIN);
+  const a = tick(stripped, env).coop;
+  for (const e of Object.values(a.pets)) expect(e.life.diary!.map((d) => d.k)).toEqual([1, 14]);
+  env.advance(MIN);
+  const b = tick(a, env).coop;
+  for (const [id, e] of Object.entries(b.pets)) expect(e.life.diary).toEqual(a.pets[id]!.life.diary);
+});
+
 describe('newCoop', () => {
   it('newCoop gives an incubating starter egg and 2 of each special food', () => {
     const env = testEnv(T0, 1);

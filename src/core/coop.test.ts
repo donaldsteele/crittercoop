@@ -872,6 +872,13 @@ describe('diary hooks', () => {
     expect(fresh.life.diary).toEqual([{ at: env.now(), k: 1, a: 3 }]);
   });
 
+  it('restoredCoop(c, t) on a pet with no diary backfills first, then adds moved last', () => {
+    const { coop } = hatchedCoop(9);
+    const stripped: CoopState = { ...coop, pets: Object.fromEntries(Object.entries(coop.pets).map(([id, e]) => { const { diary: _d, ...life } = e.life; return [id, { ...e, life }]; })) };
+    const moved = restoredCoop(stripped, T0 + 5 * DAY);
+    for (const e of Object.values(moved.pets)) expect(e.life.diary!.map((d) => d.k)).toEqual([1, 14, 13]);
+  });
+
   it('restoredCoop(c, t) adds {k 13} to every pet; restoredCoop(c) adds nothing', () => {
     const { coop } = hatchedCoop(8);
     const before = Object.values(coop.pets).map((e) => e.life.diary);

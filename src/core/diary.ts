@@ -45,16 +45,23 @@ export function arrivedHow(how: Origin['how']): number {
   return how === 'hatched' ? ARRIVED_HATCHED : how === 'copy' ? ARRIVED_COPY : ARRIVED_EGG;
 }
 
-/** Give a pet without a diary its first entries, once. A pet with any diary (even empty) is returned unchanged. */
+/**
+ * Give a pet its first entries, once: it runs when the pet has no diary or no arrived entry (a moment may have been
+ * recorded first). Existing entries are kept; the result is ordered by `at`. A diary with an arrived entry is unchanged.
+ */
 export function backfillDiary(entry: PetEntry, coopCreatedAt: number, now: number): PetEntry {
-  if (entry.life.diary !== undefined) return entry;
+  const have = entry.life.diary ?? [];
+  if (have.some((d) => d.k === DK.arrived)) return entry;
   const { pet, life } = entry;
   const born = Math.max(pet.bornAt, coopCreatedAt);
-  const diary: DiaryEntry[] = [make(born, DK.arrived, arrivedHow(pet.origin.how))];
+  const has = (k: number): boolean => have.some((d) => d.k === k);
+  const added: DiaryEntry[] = [make(born, DK.arrived, arrivedHow(pet.origin.how))];
   // Only a rough date: growing up runs on coop time, not the clock.
-  if (pet.stage === 'adult') diary.push(make(Math.min(now, born + TUNING.babyToAdultMs), DK.grew));
-  if (life.gameNight) diary.push(make(now, DK.gameNight, life.gameNight.best));
-  diary.push(make(now, DK.started));
+  if (pet.stage === 'adult' && !has(DK.grew)) added.push(make(Math.min(now, born + TUNING.babyToAdultMs), DK.grew));
+  if (life.gameNight && !has(DK.gameNight)) added.push(make(now, DK.gameNight, life.gameNight.best));
+  if (!has(DK.started)) added.push(make(now, DK.started));
+  // Array.prototype.sort is stable, so equal times keep their order (existing entries first).
+  const diary = [...have, ...added].sort((x, y) => x.at - y.at);
   return { pet, life: { ...life, diary } };
 }
 

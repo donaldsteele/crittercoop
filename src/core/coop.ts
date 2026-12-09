@@ -246,7 +246,7 @@ export function restoredCoop(c: CoopState, movedAt?: number): CoopState {
   const { runawayArmedAt: _armed, ...rest } = c;
   if (movedAt === undefined) return rest;
   const pets: Record<PetId, PetEntry> = {};
-  for (const [id, e] of Object.entries(rest.pets)) pets[id] = withDiary(e, { at: movedAt, k: DK.moved });
+  for (const [id, e] of Object.entries(rest.pets)) pets[id] = withDiary(backfillDiary(e, rest.createdAt, movedAt), { at: movedAt, k: DK.moved });
   return { ...rest, pets };
 }
 

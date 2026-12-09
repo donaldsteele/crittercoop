@@ -12,7 +12,7 @@ import { hash32 } from './hash';
 import { sitterOn } from './sitter';
 import { perkOf } from './trinketPerks';
 import { advance, readiness } from './needs';
-import type { ActivityRefusal, BondStep, Choice, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PendingEncounter, PetEntry, PetId, PetLife } from './types';
+import type { ActivityRefusal, BondStep, DiaryEntry, Choice, CoopState, Egg, Expedition, ExpeditionReport, OpResult, PendingEncounter, PetEntry, PetId, PetLife } from './types';
 
 /** 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired', shared with the spar check. */
 export type ExploreRefusal = ActivityRefusal;
@@ -192,10 +192,11 @@ export function settleReturns(coopIn: CoopState, now: number, _env: Env): { coop
       report.loot = loot;
       report.eggSkipped = true;
     }
-    const flags = (exp.loot.trinketId !== undefined ? TRIP_TRINKET : 0) | (eggKept ? TRIP_EGG : 0) | (exp.fearHit ? TRIP_SCARED : 0);
-    const moment = exp.kind === 'explore'
-      ? { at: exp.endsAt, k: DK.trip, a: exp.placeId, ...(flags ? { b: flags } : {}) }
-      : { at: exp.endsAt, k: DK.cameBack };
+    let moment: DiaryEntry = { at: exp.endsAt, k: DK.cameBack };
+    if (exp.kind === 'explore') {
+      const flags = (exp.loot.trinketId !== undefined ? TRIP_TRINKET : 0) | (eggKept ? TRIP_EGG : 0) | (exp.fearHit ? TRIP_SCARED : 0);
+      moment = { at: exp.endsAt, k: DK.trip, a: exp.placeId, ...(flags ? { b: flags } : {}) };
+    }
     next = withEntry(next, withDiary({ pet: atEnd.pet, life }, moment));
     next = { ...next, reports: [...(next.reports ?? []), report].slice(-TUNING.reportsMax) };
     events.push({ type: 'returned', petId: atEnd.pet.id, reportId: exp.id, kind: exp.kind });

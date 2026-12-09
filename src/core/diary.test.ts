@@ -69,10 +69,18 @@ describe('backfillDiary', () => {
     expect(d[1]).toEqual({ at: D0 + 7, k: 11, a: 2 });
     expect(d[2]).toEqual({ at: D0 + 7, k: 14 });
   });
-  it('runs once: a pet with diary [] is returned unchanged', () => {
+  it('runs once: a diary that already has an arrived entry is returned unchanged', () => {
     const e = entry();
-    const withEmpty = { ...e, life: { ...e.life, diary: [] } };
-    expect(backfillDiary(withEmpty, 0, D0)).toBe(withEmpty);
+    const withArrived = { ...e, life: { ...e.life, diary: [{ at: D0, k: 1, a: 1 }] } };
+    expect(backfillDiary(withArrived, 0, D0)).toBe(withArrived);
+    const done = backfillDiary(e, 0, D0);
+    expect(backfillDiary(done, 0, D0 + 5)).toBe(done);
+  });
+  it('a diary with only a moment gets arrived and started added, ordered by at', () => {
+    const e = entry();
+    const moved = { ...e, life: { ...e.life, diary: [{ at: D0 + 100, k: 13 }] } };
+    const d = backfillDiary(moved, 0, D0 + 50).life.diary!;
+    expect(d).toEqual([{ at: D0, k: 1, a: 1 }, { at: D0 + 50, k: 14 }, { at: D0 + 100, k: 13 }]);
   });
 });
 

@@ -76,6 +76,25 @@ describe('PostcardScreen', () => {
     expect(screen.queryByText('Saved!')).toBeNull();
   });
 
+  it('with a ready picture, Share calls navigator.share within the tap itself (iOS needs the tap to still count)', async () => {
+    const share = vi.fn(async () => {});
+    nav.share = share;
+    nav.canShare = vi.fn(() => true);
+    await open({}, (i) => `#/pet/${i}/postcard`);
+    await new Promise((r) => setTimeout(r, 400)); // the ready picture is made shortly after each redraw
+    const toBlob = HTMLCanvasElement.prototype.toBlob as unknown as ReturnType<typeof vi.fn>;
+    toBlob.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(share).toHaveBeenCalledTimes(1); // synchronously: nothing awaited before it
+    expect(toBlob).not.toHaveBeenCalled();
+    // A caption change makes the ready picture stale: the next tap makes a fresh one first.
+    fireEvent.input(caption(), { target: { value: 'New words' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' }).hasAttribute('disabled')).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+    expect(toBlob).toHaveBeenCalled();
+  });
+
   it('says so when the picture cannot be made', async () => {
     HTMLCanvasElement.prototype.toBlob = vi.fn(function (cb: BlobCallback) { cb(null); });
     await open({}, (i) => `#/pet/${i}/postcard`);

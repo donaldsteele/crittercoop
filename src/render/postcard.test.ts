@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PLACES, TRINKETS } from '../data';
+import { PALETTE, PLACES, TRINKETS } from '../data';
 import { entry } from '../core/trinketFixtures';
 import type { Backdrop } from '../core/postcard';
 
@@ -54,5 +54,20 @@ describe('drawPostcard', () => {
     drawPostcard(ctx, { entry: e, coopName: 'Moon barn', backdrop: { kind: 'yard' }, caption: 'Hi', date: Date.UTC(2026, 11, 8, 12) });
     const name = TRINKETS.find((t) => t.id === 11)!.name;
     expect(texts.some((t) => t.startsWith(`Pip, wearing the ${name} · Moon barn · `) && t.endsWith(' · Critter Coop'))).toBe(true);
+  });
+
+  it('a dark spot glows lavender behind the pet; the yard does not', () => {
+    const lavender = PALETTE[13]!;
+    const fills = (backdrop: Backdrop): string[] => {
+      const { ctx, raw } = fakeCtx();
+      const seen: string[] = [];
+      const fill = raw.fillRect;
+      raw.fillRect = (...r: number[]) => { seen.push(raw.fillStyle); fill(...r); };
+      drawPostcard(ctx, { entry: entry(), coopName: 'M', backdrop, caption: 'Hi', date: 0 });
+      return seen;
+    };
+    expect(SPOT_SCENES[2]!.dark).toBe(true);
+    expect(fills({ kind: 'spot', placeId: 2 })).toContain(lavender);
+    expect(fills({ kind: 'yard' })).not.toContain(lavender);
   });
 });

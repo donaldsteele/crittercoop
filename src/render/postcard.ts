@@ -17,15 +17,15 @@ const CREAM = PALETTE[2]!;
 const SAND = PALETTE[3]!;
 const FONT = '"Pixelify Sans", ui-monospace, monospace';
 
-/** A trip spot's colours; `sunny` spots have the sun and clouds overhead. */
-export interface SpotScene extends SceneColors { sunny: boolean }
+/** A trip spot's colours; `sunny` spots have the sun and clouds overhead, `dark` ones a glow behind the pet so it stands out. */
+export interface SpotScene extends SceneColors { sunny: boolean; dark: boolean }
 
 /** One row per place in data/places.ts. */
 export const SPOT_SCENES: Record<number, SpotScene> = {
-  1: { sky: PALETTE[8]!, haze: PALETTE[2]!, hill: PALETTE[9]!, ground: PALETTE[11]!, sunny: true }, // Mossy Woods: butter light over teal woods
-  2: { sky: PALETTE[1]!, haze: PALETTE[14]!, hill: PALETTE[0]!, ground: PALETTE[14]!, sunny: false }, // Crystal Caves: deep plum dark
-  3: { sky: PALETTE[15]!, haze: PALETTE[2]!, hill: PALETTE[13]!, ground: PALETTE[2]!, sunny: true }, // Cloud Peaks: lavender peaks, snow
-  4: { sky: PALETTE[10]!, haze: PALETTE[15]!, hill: PALETTE[9]!, ground: PALETTE[3]!, sunny: true }, // Sunken Shore: teal sea, sand
+  1: { sky: PALETTE[8]!, haze: PALETTE[2]!, hill: PALETTE[9]!, ground: PALETTE[11]!, sunny: true, dark: false }, // Mossy Woods: butter light over teal woods
+  2: { sky: PALETTE[1]!, haze: PALETTE[14]!, hill: PALETTE[0]!, ground: PALETTE[14]!, sunny: false, dark: true }, // Crystal Caves: deep plum dark
+  3: { sky: PALETTE[15]!, haze: PALETTE[2]!, hill: PALETTE[13]!, ground: PALETTE[2]!, sunny: true, dark: false }, // Cloud Peaks: lavender peaks, snow
+  4: { sky: PALETTE[10]!, haze: PALETTE[15]!, hill: PALETTE[9]!, ground: PALETTE[3]!, sunny: true, dark: false }, // Sunken Shore: teal sea, sand
 };
 
 // The picture window inside the border, and the scene's block size: one pet layout pixel, so the backdrop matches the
@@ -72,8 +72,8 @@ function drawBorder(ctx: CanvasRenderingContext2D): void {
   ctx.fillRect(PIC.x - 4, PIC.y - 4, PIC.w + 8, PIC.h + 8);
 }
 
-/** The backdrop in picture coordinates: the yard's scenery, or a spot's in its colours with its icon as props. */
-function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop): void {
+/** The backdrop in picture coordinates: the yard's scenery, or a spot's in its colours with its icon as props (and a glow behind a pet `petSize` px tall when it is dark). */
+function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: number): void {
   const place = backdrop.kind === 'spot' ? getPlace(backdrop.placeId) : undefined;
   const scene = place ? SPOT_SCENES[place.id] : undefined;
   const colors = scene ?? YARD_COLORS;
@@ -85,7 +85,28 @@ function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop): void {
   }
   drawHills(ctx, PIC.w, GROUND_Y, P, colors);
   drawGround(ctx, PIC.w, PIC.h, GROUND_Y, P, TUFTS, colors);
+  if (scene?.dark) drawGlow(ctx, PIC.w / 2, FEET_Y - petSize * 0.4, petSize * 0.75, petSize * 0.66);
   if (place) for (const [x, bottom, scale] of PROPS) drawExpeditionIcon(ctx, place.key as ExpeditionIcon, x, bottom - 16 * scale, scale);
+}
+
+/**
+ * A soft glow behind the pet on a dark backdrop: a lavender oval inside a dusk one, with dithered edges, in 6 px
+ * cells (one art pixel of the 2x art), centred at (cx, cy) in picture coordinates.
+ */
+function drawGlow(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number): void {
+  const cell = 6;
+  const steps: readonly (readonly [number, string, boolean])[] = [
+    [0.5, PALETTE[13]!, false], [0.6, PALETTE[13]!, true], [0.95, PALETTE[14]!, false], [1.1, PALETTE[14]!, true],
+  ];
+  for (let y = Math.floor((cy - ry * 1.1) / cell); y * cell <= cy + ry * 1.1; y++) {
+    for (let x = Math.floor((cx - rx * 1.1) / cell); x * cell <= cx + rx * 1.1; x++) {
+      const d = ((x * cell + cell / 2 - cx) / rx) ** 2 + ((y * cell + cell / 2 - cy) / ry) ** 2;
+      const step = steps.find(([r, , dither]) => d <= r && (!dither || (x + y) % 2 === 0));
+      if (!step) continue;
+      ctx.fillStyle = step[1];
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+    }
+  }
 }
 
 /** The caption on a cream label centred along the top of the picture. */
@@ -117,10 +138,10 @@ export function drawPostcard(ctx: CanvasRenderingContext2D, o: { entry: PetEntry
   ctx.rect(PIC.x, PIC.y, PIC.w, PIC.h);
   ctx.clip();
   ctx.translate(PIC.x, PIC.y);
-  drawScene(ctx, o.backdrop);
-  ctx.scale(2, 2);
   const base = drawsAdultArt(o.entry.pet) ? 6 : 8;
   const size = spriteSize(o.entry.pet, base);
+  drawScene(ctx, o.backdrop, 2 * size);
+  ctx.scale(2, 2);
   drawPetStill(ctx, o.entry, Math.round(PIC.w / 4 - size / 2), Math.round(FEET_Y / 2 - size), base);
   ctx.restore();
   drawCaption(ctx, o.caption);

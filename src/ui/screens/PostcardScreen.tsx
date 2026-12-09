@@ -66,7 +66,10 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
   const [fontsReady, setFontsReady] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [canShare] = useState(canSharePictures);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** A PNG of the preview, made shortly after each redraw, and what it shows (`look`). */
+  const ready = useRef<{ look: string; blob: Blob } | null>(null);
 
   // The card uses the game's pixel font: draw again once it has loaded.
   useEffect(() => {
@@ -83,19 +86,40 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
     const ctx = canvasRef.current?.getContext('2d');
     if (ctx) drawPostcard(ctx, { entry: stored, coopName: c.coopName, backdrop, caption: clampCaption(caption), date });
   };
-  // Drawn again on every change, and on each coop tick, so a pet whose art loads late still appears.
-  useEffect(draw, [stored, c.coopName, backdrop, caption, fontsReady]);
+  // What the card shows, apart from the pet's needs ticking: a ready PNG is used only while this still matches.
+  const look = JSON.stringify([backdrop, clampCaption(caption), c.coopName, fontsReady, pet.name, pet.stage, stored.life.wearing ?? 0]);
+  // Drawn again on every change, and on each coop tick, so a pet whose art loads late still appears. A PNG of it is
+  // made a moment later, so a tap on Share can open the share sheet at once: iOS refuses a share once the tap's
+  // activation has lapsed, which awaiting toBlob in the tap can do.
+  useEffect(() => {
+    draw();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void pngOf(canvas).then((blob) => { if (live && blob) ready.current = { look, blob }; });
+    }, 250);
+    return () => { live = false; clearTimeout(timer); };
+  }, [stored, c.coopName, backdrop, caption, fontsReady]);
 
-  const save = async (): Promise<void> => {
+  const finish = (r: Awaited<ReturnType<typeof sharePicture>>): void => {
+    setNote(r === 'saved' ? 'Saved!' : r === 'failed' ? "Couldn't make the picture." : '');
+    setBusy(false);
+  };
+
+  const save = (): void => {
     const canvas = canvasRef.current;
     if (!canvas || busy) return;
     setBusy(true);
     setNote('');
+    const name = fileName(pet.name, date);
+    // With a ready PNG of what is showing, sharePicture reaches navigator.share inside this tap, with nothing awaited.
+    if (ready.current?.look === look) {
+      void sharePicture(ready.current.blob, name).then(finish);
+      return;
+    }
     draw();
-    const blob = await pngOf(canvas);
-    const r = blob ? await sharePicture(blob, fileName(pet.name, date)) : 'failed';
-    setNote(r === 'saved' ? 'Saved!' : r === 'failed' ? "Couldn't make the picture." : '');
-    setBusy(false);
+    void pngOf(canvas).then((blob) => (blob ? sharePicture(blob, name) : 'failed' as const)).then(finish);
   };
 
   const typed = (e: Event): void => {
@@ -145,8 +169,8 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
           ))}
         </div>
       </section>
-      <PixelButton onClick={() => void save()} disabled={busy}>
-        {canSharePictures() ? 'Share' : 'Save picture'}
+      <PixelButton onClick={save} disabled={busy}>
+        {canShare ? 'Share' : 'Save picture'}
       </PixelButton>
       <p class="hint" role="status">{note}</p>
       <a href={`#/pet/${id}`}>Back to {pet.name}</a>

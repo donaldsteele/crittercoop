@@ -88,7 +88,9 @@ describe('sharePicture', () => {
     const share = vi.fn(async (_d: { files: File[] }) => {});
     nav.share = share;
     nav.canShare = vi.fn(() => true);
-    expect(await sharePicture(png(), 'card.png')).toBe('shared');
+    const pending = sharePicture(png(), 'card.png');
+    expect(share).toHaveBeenCalledTimes(1); // reached within the caller's tap, before anything is awaited
+    expect(await pending).toBe('shared');
     const file = share.mock.calls[0]![0].files[0]!;
     expect(file.name).toBe('card.png');
     expect(file.type).toBe('image/png');

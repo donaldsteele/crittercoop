@@ -3,7 +3,7 @@ import saveV1 from '../../tests/fixtures/save.v1.json';
 import { BASIC_FOOD_ID, FOODS, TUNING } from '../data';
 import { migrate } from '../store/save';
 import {
-  adopt, carePet, coopCount, dayIndex, feedPet, makeShare, movePet, newCoop, renameCoop, renamePet, tick,
+  adopt, carePet, coopCount, dayIndex, feedPet, makeShare, movePet, newCoop, renameCoop, renamePet, restoredCoop, tick,
 } from './coop';
 import { testEnv } from './env';
 import { freshDrift } from './drift';
@@ -178,6 +178,7 @@ describe('adopt', () => {
     expect(entry.life).toEqual({
       needs: { hunger: TUNING.adoptedNeeds, fun: TUNING.adoptedNeeds, energy: TUNING.adoptedNeeds },
       place: 'coop', updatedAt: env.now(), lastCareAt: env.now(), sleeping: false,
+      diary: [{ at: env.now(), k: 1, a: 2 }],
     });
     expect(r.coop.registry[shortIdOf(p.pet.id)]!.name).toBe(p.pet.name);
     expect(adopt(r.coop, p, env)).toEqual({ ok: false, error: 'already-have' });
@@ -484,6 +485,14 @@ describe('growth', () => {
     return { coop, ticks };
   }
 
+  it('growing up adds {k 2} at now', () => {
+    const { coop, env, petId } = hatchedCoop(40);
+    const { ticks } = homeSteps(coop, env, petId, 6);
+    const grew = ticks[5]!.coop.pets[petId]!.life.diary!.filter((d) => d.k === 2);
+    expect(grew).toEqual([{ at: env.now(), k: 2 }]);
+    expect(ticks[4]!.coop.pets[petId]!.life.diary!.some((d) => d.k === 2)).toBe(false);
+  });
+
   it('a hatched pet grows after 72 h at home, with a grew event', () => {
     const { coop, env, petId } = hatchedCoop(40);
     const before = coop.pets[petId]!.pet;
@@ -689,6 +698,8 @@ describe('drift', () => {
         { type: 'drifted', petId: run.petId, from: run.traits[slot], to: ALOOF },
       ]);
       expect(pet.life.drift!.lastDriftAt).toBe(pet.pet.coopAgeMs);
+      // drift adds {k 6, a from, b to}
+      expect(pet.life.diary!.filter((d) => d.k === 6).map(({ k, a, b }) => ({ k, a, b }))).toEqual([{ k: 6, a: run.traits[slot], b: ALOOF }]);
       expect(run.ticks.flatMap((t) => drifted(t.events))).toHaveLength(1);
     }
     expect(found).toBe(true);
@@ -842,3 +853,31 @@ function carePetOk<T>(r: OpResult<T>): Extract<OpResult<T>, { ok: true }> {
   if (!r.ok) throw new Error(r.error);
   return r as Extract<OpResult<T>, { ok: true }>;
 }
+
+describe('diary hooks', () => {
+  it('hatching a starter egg gives the new pet diary [{k 1, a 1}] and no started entry', () => {
+    const { coop, env, petId } = hatchedCoop(2);
+    expect(coop.pets[petId]!.life.diary).toEqual([{ at: env.now(), k: 1, a: 1 }]);
+    env.advance(MIN);
+    expect(tick(coop, env).coop.pets[petId]!.life.diary).toEqual([{ at: coop.pets[petId]!.life.diary![0]!.at, k: 1, a: 1 }]);
+  });
+
+  it('hatching an egg from a friend gives the new pet diary [{k 1, a 3}]', () => {
+    const { coop, env } = hatchedCoop(7);
+    const r = adopt(coop, donor(301, 'egg'), env);
+    if (!r.ok) throw new Error(r.error);
+    env.advance(TUNING.hatchMs);
+    const t = tick(r.coop, env).coop;
+    const fresh = Object.values(t.pets).find((e) => e.pet.origin.how === 'egg')!;
+    expect(fresh.life.diary).toEqual([{ at: env.now(), k: 1, a: 3 }]);
+  });
+
+  it('restoredCoop(c, t) adds {k 13} to every pet; restoredCoop(c) adds nothing', () => {
+    const { coop } = hatchedCoop(8);
+    const before = Object.values(coop.pets).map((e) => e.life.diary);
+    expect(Object.values(restoredCoop(coop).pets).map((e) => e.life.diary)).toEqual(before);
+    const moved = restoredCoop(coop, T0 + 5 * DAY);
+    for (const e of Object.values(moved.pets)) expect(e.life.diary!.at(-1)).toEqual({ at: T0 + 5 * DAY, k: 13 });
+    expect(Object.values(coop.pets).map((e) => e.life.diary)).toEqual(before);
+  });
+});

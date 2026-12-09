@@ -761,3 +761,51 @@ describe('startExpedition perks', () => {
     }));
   });
 });
+
+describe('diary hooks', () => {
+  /** A stored v0.6.0-style trip (no encounters) with the loot and fear given. */
+  function tripWith(over: Partial<Expedition>, basket: Egg[] = []) {
+    const { coop: c0, env, petId } = setup();
+    const { exp } = go(c0, env, petId, PEAKS);
+    const { encounters: _e, ...plain } = exp;
+    const away: Expedition = { ...plain, ...over };
+    const coop = { ...patchLife(c0, petId, { away }), eggs: basket };
+    return { coop, env, petId, away };
+  }
+
+  it('trip return with trinket and fear adds {k 3, a placeId, b 5} at endsAt; a skipped egg sets no egg flag', () => {
+    const full = Array.from({ length: TUNING.expEggCap }, (_, i) => basketEgg(i + 1));
+    const t = tripWith({ loot: { foods: {}, trinketId: 1, eggSpeciesId: 1 }, fearHit: true }, full);
+    const r = settleReturns(t.coop, t.away.endsAt + MIN, t.env);
+    expect(lifeOf(r.coop, t.petId).diary!.filter((d) => d.k === 3)).toEqual([{ at: t.away.endsAt, k: 3, a: PEAKS, b: 5 }]);
+  });
+
+  it('a kept egg sets the egg flag, and no flags leaves b out', () => {
+    const egg = tripWith({ loot: { foods: {}, eggSpeciesId: 1 }, fearHit: false });
+    const a = settleReturns(egg.coop, egg.away.endsAt, egg.env);
+    expect(lifeOf(a.coop, egg.petId).diary!.filter((d) => d.k === 3)).toEqual([{ at: egg.away.endsAt, k: 3, a: PEAKS, b: 2 }]);
+    const none = tripWith({ loot: { foods: {} }, fearHit: false });
+    const b = settleReturns(none.coop, none.away.endsAt, none.env);
+    expect(lifeOf(b.coop, none.petId).diary!.filter((d) => d.k === 3)).toEqual([{ at: none.away.endsAt, k: 3, a: PEAKS }]);
+  });
+
+  it('search return adds {k 5} and no k 3', () => {
+    const { coop: c0, env, petId } = setup();
+    to(env, T0 + RUN + 2 * DAY);
+    const ran = tick(c0, env).coop;
+    const searching = ok(startSearch(ran, petId, env)).coop;
+    const endsAt = lifeOf(searching, petId).away!.endsAt;
+    const r = settleReturns(searching, endsAt, env);
+    const diary = lifeOf(r.coop, petId).diary!;
+    expect(diary.filter((d) => d.k === 5)).toEqual([{ at: endsAt, k: 5 }]);
+    expect(diary.some((d) => d.k === 3)).toBe(false);
+  });
+
+  it('running away adds {k 4} at runAt', () => {
+    const { coop, env, petId } = setup();
+    const care = lifeOf(coop, petId).lastCareAt;
+    to(env, care + RUN + MIN);
+    const r = checkRunaways(coop, env.now());
+    expect(lifeOf(r.coop, petId).diary!.filter((d) => d.k === 4)).toEqual([{ at: care + RUN, k: 4 }]);
+  });
+});

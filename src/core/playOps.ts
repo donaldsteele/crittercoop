@@ -2,7 +2,9 @@ import { GAMES, GAME_INFO, TUNING, gameKeyOf } from '../data';
 import type { GoalEvent } from '../data';
 import type { StatKey } from '../data/stories';
 import { playGame } from './care';
+import { DK } from '../data/diaryKinds';
 import { withEntry } from './coop';
+import { withDiary } from './diary';
 import type { Env } from './env';
 import { gameTier, playEffects } from './games/common';
 import { noteGoal } from './goals';
@@ -85,7 +87,10 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
   const train = { ...rec, points: rec.points + gained, last: sessionId };
   const noted = noteBest(petBest(r.entry.life, result.gameId), score, (s) => gameTier(result.gameId, s));
   const best = noted.best > 0 ? { ...r.entry.life.best, [result.gameId]: noted.best } : r.entry.life.best;
-  const next: PetEntry = { pet: trained.pet, life: { ...r.entry.life, train, ...(best ? { best } : {}) } };
+  const settled: PetEntry = { pet: trained.pet, life: { ...r.entry.life, train, ...(best ? { best } : {}) } };
+  const { medal, medalUp } = noted.report;
+  const next = medalUp && medal !== 'none'
+    ? withDiary(settled, { at: now, k: DK.medal, a: result.gameId, b: medal === 'gold' ? 2 : 1 }) : settled;
   const outcome: PlayOutcome = {
     stat, points, gained, limit, fun: next.life.needs.fun - r.funBefore, favourite: fav, gaveUp, repeat: false,
     trainingLeft: Math.max(0, trainLimit(r.entry) - train.points), best: noted.report,

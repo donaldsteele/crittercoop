@@ -1,7 +1,9 @@
 import { RECIPES, TUNING } from '../data';
+import { DK } from '../data/diaryKinds';
 import { incubatingCount, refOf, registerPet, withEntry } from './coop';
 import { newEggId } from './env';
 import type { Env } from './env';
+import { withDiary } from './diary';
 import { combineSpecies } from './generate';
 import { hash32, hexToBytes } from './hash';
 import { advance, readiness } from './needs';
@@ -83,7 +85,8 @@ export function combinePets(coop: CoopState, aId: PetId, bId: PetId, env: Env): 
     arrivedAt: now,
   };
 
-  let next = withEntry(withEntry(coop, a), b);
+  const parent = { at: now, k: DK.parent, a: speciesId };
+  let next = withEntry(withEntry(coop, withDiary(a, parent)), withDiary(b, parent));
   next = { ...next, eggs: [...next.eggs, egg] };
   const firstFind = recipeId !== undefined && coop.recipes?.[recipeId] === undefined;
   if (firstFind && recipeId !== undefined) next = { ...next, recipes: { ...coop.recipes, [recipeId]: now } };

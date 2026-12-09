@@ -66,6 +66,14 @@ function eggLike(coop: CoopState, id: string, incubating: boolean, hatchAt?: num
   };
 }
 
+describe('diary', () => {
+  it('combinePets adds {k 12, a eggSpecies} to both parents', () => {
+    const { coop, env } = setup();
+    const r = ok(combinePets(coop, A, B, env));
+    for (const id of [A, B]) expect(r.coop.pets[id]!.life.diary).toEqual([{ at: T0, k: 12, a: r.speciesId }]);
+  });
+});
+
 describe('combinePets', () => {
   it('two adults lay an egg with both parents', () => {
     const { coop, env } = setup();

@@ -10,7 +10,7 @@ import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { QrScanner } from '../components/QrScanner';
 import { navigate } from '../router';
-import { coop, onboarding, replaceCoop, showWelcome } from '../state';
+import { coop, now, onboarding, replaceCoop, showWelcome } from '../state';
 
 const BAD = "That didn't come through right. Try again.";
 const RESTARTED = 'Started over: those codes were from a different move.';
@@ -91,7 +91,7 @@ export function MoveReceiveScreen() {
   const use = async (): Promise<void> => {
     if (!pending || busy) return;
     setBusy(true);
-    const r = await replaceCoop(restoredCoop(pending.coop));
+    const r = await replaceCoop(restoredCoop(pending.coop, now()));
     setBusy(false);
     if (!r.ok) {
       sfx.play('error');

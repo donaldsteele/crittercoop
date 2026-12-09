@@ -1,9 +1,11 @@
 import { FOODS, LEAGUE, TUNING } from '../data';
+import { DK } from '../data/diaryKinds';
 import { dayIndex } from './day';
+import { withDiary } from './diary';
 import type { Env } from './env';
 import { noteGoal } from './goals';
 import { hash32 } from './hash';
-import { LEAGUE_COOP_ID, afterWin, canChallenge, progressOf } from './league';
+import { LEAGUE_COOP_ID, LEAGUE_TIERS, afterWin, canChallenge, progressOf } from './league';
 import { advance, readiness } from './needs';
 import { createRng } from './rng';
 import { SPAR_SIM_VERSION, decodeAnyCode, encodeSparCode } from './sharecode';
@@ -182,13 +184,16 @@ export function applySpar(
   const pets = { ...coop.pets };
   myIds.forEach((id, i) => {
     // The second practice pet is the opponent: it won when mine lost, and never earns a ribbon.
-    pets[id] = withNeeds(pets[id]!, now, i === 0 ? won : !won, i === 0 && ribbon);
+    const side = i === 0 ? won : !won;
+    pets[id] = withDiary(withNeeds(pets[id]!, now, side, i === 0 && ribbon), { at: now, k: DK.spar, a: side ? 1 : 0 });
   });
   // A social fight (friend, rival or league) trains my pet's Charm; practice and partner fights don't.
   if (mode === 'friend' || mode === 'rival' || mode === 'league') pets[myIds[0]!] = trainCharm(pets[myIds[0]!]!, now).entry;
   if (after) {
     const e = pets[mine.pet.id]!;
-    pets[mine.pet.id] = { ...e, life: { ...e.life, league: after.progress } };
+    const moved = { ...e, life: { ...e.life, league: after.progress } };
+    const lg = after.tierUp !== null ? { a: after.tierUp - 1 } : after.champion ? { a: LEAGUE_TIERS, b: 1 } : null;
+    pets[mine.pet.id] = lg ? withDiary(moved, { at: now, k: DK.league, ...lg }) : moved;
   }
 
   const today = dayIndex(now);

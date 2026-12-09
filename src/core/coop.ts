@@ -100,9 +100,9 @@ export function newCoop(name: string, env: Env): OpResult {
 export function tick(coopIn: CoopState, env: Env): { coop: CoopState; events: CoopEvent[] } {
   const now = env.now();
   // Backfill first, so a moment recorded below (a trip home, a run away) never leaves an old pet without its first entries.
-  const coop: CoopState = Object.values(coopIn.pets).some((e) => e.life.diary === undefined)
-    ? { ...coopIn, pets: Object.fromEntries(Object.entries(coopIn.pets).map(([id, e]) => [id, backfillDiary(e, coopIn.createdAt, now)])) }
-    : coopIn;
+  // backfillDiary returns the same entry when the diary already has its arrived entry, so this is cheap.
+  const filled = Object.entries(coopIn.pets).map(([id, e]) => [id, backfillDiary(e, coopIn.createdAt, now)] as const);
+  const coop: CoopState = filled.some(([id, e]) => e !== coopIn.pets[id]) ? { ...coopIn, pets: Object.fromEntries(filled) } : coopIn;
   const settled = settleReturns(coop, now, env);
   const runaways = checkRunaways(settled.coop, now);
   const events: CoopEvent[] = [...settled.events, ...runaways.events];

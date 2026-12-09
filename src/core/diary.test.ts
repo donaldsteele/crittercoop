@@ -76,6 +76,13 @@ describe('backfillDiary', () => {
     const done = backfillDiary(e, 0, D0);
     expect(backfillDiary(done, 0, D0 + 5)).toBe(done);
   });
+  it('backfill applies the same cap, never dropping kinds 1, 2 and 14', () => {
+    const e = entry({ stage: 'adult' });
+    const full = { ...e, life: { ...e.life, diary: Array.from({ length: DIARY_MAX }, (_, i) => ({ at: D0 + i, k: 3, a: i })) } };
+    const d = backfillDiary(full, 0, D0 + 1000).life.diary!;
+    expect(d).toHaveLength(DIARY_MAX);
+    expect(d.filter((x) => [1, 2, 14].includes(x.k)).map((x) => x.k).sort((a, b) => a - b)).toEqual([1, 2, 14]);
+  });
   it('a diary with only a moment gets arrived and started added, ordered by at', () => {
     const e = entry();
     const moved = { ...e, life: { ...e.life, diary: [{ at: D0 + 100, k: 13 }] } };

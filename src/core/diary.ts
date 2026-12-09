@@ -15,6 +15,16 @@ function make(at: number, k: number, a?: number, b?: number, n?: number): DiaryE
   return e;
 }
 
+/** Drop the oldest droppable entries until at most DIARY_MAX remain; kinds in DIARY_KEEP are never dropped. */
+function capped(next: DiaryEntry[]): DiaryEntry[] {
+  while (next.length > DIARY_MAX) {
+    const drop = next.findIndex((x) => !DIARY_KEEP.includes(x.k));
+    if (drop < 0) break;
+    next.splice(drop, 1);
+  }
+  return next;
+}
+
 /** Add an entry: merge it into the newest same-day match for merging kinds, else append, then apply the cap. */
 export function addDiary(life: PetLife, e: DiaryEntry): PetLife {
   const list = life.diary ?? [];
@@ -28,13 +38,7 @@ export function addDiary(life: PetLife, e: DiaryEntry): PetLife {
       return { ...life, diary: list.map((x, j) => (j === i ? merged : x)) };
     }
   }
-  const next = [...list, make(e.at, e.k, e.a, e.b, e.n)];
-  while (next.length > DIARY_MAX) {
-    const drop = next.findIndex((x) => !DIARY_KEEP.includes(x.k));
-    if (drop < 0) break;
-    next.splice(drop, 1);
-  }
-  return { ...life, diary: next };
+  return { ...life, diary: capped([...list, make(e.at, e.k, e.a, e.b, e.n)]) };
 }
 
 export function withDiary(entry: PetEntry, e: DiaryEntry): PetEntry {
@@ -61,7 +65,7 @@ export function backfillDiary(entry: PetEntry, coopCreatedAt: number, now: numbe
   if (life.gameNight && !has(DK.gameNight)) added.push(make(now, DK.gameNight, life.gameNight.best));
   if (!has(DK.started)) added.push(make(now, DK.started));
   // Array.prototype.sort is stable, so equal times keep their order (existing entries first).
-  const diary = [...have, ...added].sort((x, y) => x.at - y.at);
+  const diary = capped([...have, ...added].sort((x, y) => x.at - y.at));
   return { pet, life: { ...life, diary } };
 }
 

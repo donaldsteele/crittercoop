@@ -5,6 +5,7 @@ import { migrate } from '../store/save';
 import {
   adopt, carePet, coopCount, dayIndex, feedPet, makeShare, movePet, newCoop, renameCoop, renamePet, restoredCoop, tick,
 } from './coop';
+import { addBond } from './bond';
 import { testEnv } from './env';
 import { freshDrift } from './drift';
 import { startExpedition } from './expeditionOps';
@@ -870,6 +871,17 @@ describe('diary hooks', () => {
     const t = tick(r.coop, env).coop;
     const fresh = Object.values(t.pets).find((e) => e.pet.origin.how === 'egg')!;
     expect(fresh.life.diary).toEqual([{ at: env.now(), k: 1, a: 3 }]);
+  });
+
+  it('a hook on a diary-less pet before its first tick still gets the backfill at tick', () => {
+    const { coop, env, petId } = hatchedCoop(10);
+    const e = coop.pets[petId]!;
+    const { diary: _d, ...life } = e.life;
+    const bonded = addBond({ ...e, life }, 5, env.now() + 1).entry;
+    bonded.life.diary = [{ at: env.now(), k: 7, a: 2 }];
+    env.advance(MIN);
+    const t = tick({ ...coop, pets: { [petId]: bonded } }, env).coop.pets[petId]!;
+    expect(t.life.diary!.map((d) => d.k).sort((a, b) => a - b)).toEqual([1, 7, 14]);
   });
 
   it('restoredCoop(c, t) on a pet with no diary backfills first, then adds moved last', () => {

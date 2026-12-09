@@ -6,7 +6,12 @@ import { PLACE_NAMES } from './gameNightText';
 
 // Words for the pet diary (v0.13.0). Entries store only numbers; the pet's voice is written here, when it is shown.
 
-const BOND_WORDS: Record<number, string> = { 1: "We're friends now.", 2: "We're close now. I learned a trick!", 3: 'I trust you so much now.', 4: "We're best friends now." };
+const BOND_WORDS: Record<number, readonly [string, string]> = {
+  1: ["We're friends now.", 'We became friends today.'],
+  2: ["We're close now. I learned a trick!", 'We got closer today. I learned a trick!'],
+  3: ['I trust you so much now.', 'We trust each other now.'],
+  4: ["We're best friends now.", 'We became best friends today!'],
+};
 
 const pick = <T,>(e: DiaryEntry, options: readonly T[]): T => options[hash32('diary', e.at, e.k) % options.length]!;
 const traitName = (id: number | undefined): string => (TRAITS.find((t) => t.id === id)?.name ?? 'different').toLowerCase();
@@ -15,7 +20,8 @@ const traitName = (id: number | undefined): string => (TRAITS.find((t) => t.id =
 function tripLine(e: DiaryEntry): string {
   const place = getPlace(e.a ?? 0)?.name ?? 'somewhere new';
   const flags = e.b ?? 0;
-  const found = flags & TRIP_EGG ? ' and found an egg!' : flags & TRIP_TRINKET ? ' and found something shiny!' : '.';
+  const egg = (flags & TRIP_EGG) !== 0, shiny = (flags & TRIP_TRINKET) !== 0;
+  const found = egg && shiny ? ' and found something shiny and an egg!' : egg ? ' and found an egg!' : shiny ? ' and found something shiny!' : '.';
   const times = (e.n ?? 1) > 1 ? ` I went ${e.n} times today.` : '';
   const base = pick(e, [`I explored ${place}`, `I went to ${place}`, `I had an adventure at ${place}`]) + found;
   if (flags & TRIP_SCARED) return `${base} Something there scared me a little, but I'm okay.${times}`;
@@ -34,22 +40,24 @@ function sparLine(e: DiaryEntry): string {
 
 function leagueLine(e: DiaryEntry): string {
   if (e.b === 1) return pick(e, ["I'm the Spar League champion!", 'I beat every tier of the Spar League. I am the champion!']);
-  const tier = LEAGUE_TIER_NAMES[(e.a ?? 0) - 1] ?? 'next';
+  const tier = LEAGUE_TIER_NAMES[(e.a ?? 0) - 1];
+  if (!tier) return 'I beat a tier of the Spar League!';
   return pick(e, [`I beat the ${tier} tier of the Spar League!`, `I cleared the ${tier} tier in the Spar League!`]);
 }
 
 function gameNightLine(e: DiaryEntry): string {
   const place = e.a as keyof typeof PLACE_NAMES;
+  if (!(place in PLACE_NAMES)) return `I played at Game night!${e.b ? ` There were ${e.b} pets!` : ''}`;
   const size = e.b ? ` There were ${e.b} pets!` : '';
   if (place === 1) return `I was Champion of Game night!${size}`;
-  const word = PLACE_NAMES[place] ?? PLACE_NAMES[4];
+  const word = PLACE_NAMES[place];
   return pick(e, [`I made the ${word} at Game night.${size}`, `I played at Game night and made the ${word}.${size}`]);
 }
 
 function arrivedLine(e: DiaryEntry, pet: Pet): string {
   const coop = pet.origin.coopName;
-  if (e.a === ARRIVED_COPY) return `I came to live at ${coop}'s coop.`;
-  if (e.a === ARRIVED_EGG) return `I hatched from an egg ${coop} sent!`;
+  if (e.a === ARRIVED_COPY) return pick(e, [`I came to live at ${coop}'s coop.`, `I moved into ${coop}'s coop today.`]);
+  if (e.a === ARRIVED_EGG) return pick(e, [`I hatched from an egg ${coop} sent!`, `I was an egg ${coop} sent, and now I've hatched!`]);
   return pick(e, ['I hatched today! Everything is so big.', 'I hatched today! Hello, world.']);
 }
 
@@ -62,7 +70,7 @@ export function diaryLine(e: DiaryEntry, pet: Pet, _coop: CoopState): string | n
     case DK.ranAway: return pick(e, ['Nobody played with me, so I went off on my own for a bit.', 'I felt lonely, so I went off on my own for a bit.']);
     case DK.cameBack: return pick(e, ['I came home. I missed everyone.', "I'm back home. It's good to see you."]);
     case DK.trait: return pick(e, [`I don't feel so ${traitName(e.a)} any more. I feel ${traitName(e.b)}!`, `I used to feel ${traitName(e.a)}, but now I feel ${traitName(e.b)}.`]);
-    case DK.bond: return BOND_WORDS[e.a ?? 0] ?? 'We grew closer today.';
+    case DK.bond: { const w = BOND_WORDS[e.a ?? 0]; return w ? pick(e, w) : 'We grew closer today.'; }
     case DK.medal: {
       const game = PLAY_GAMES.find((g) => g.id === e.a)?.name ?? 'a game';
       const tier = e.b === 2 ? 'gold' : 'silver';
@@ -73,7 +81,9 @@ export function diaryLine(e: DiaryEntry, pet: Pet, _coop: CoopState): string | n
     case DK.gameNight: return gameNightLine(e);
     case DK.parent: {
       const species = getSpecies(e.a ?? 0)?.name;
-      return species ? pick(e, [`I'm going to be a parent! A ${species} egg is on its way.`, `We have a ${species} egg. I'm going to be a parent!`]) : "I'm going to be a parent!";
+      if (!species) return "I'm going to be a parent!";
+      const art = /^[aeiou]/i.test(species) ? 'an' : 'a';
+      return pick(e, [`I'm going to be a parent! ${art[0]!.toUpperCase()}${art.slice(1)} ${species} egg is on its way.`, `We have ${art} ${species} egg. I'm going to be a parent!`]);
     }
     case DK.moved: return pick(e, ['We moved to a new phone. Same coop, new view.', 'We moved to a new phone. Everything came with us!']);
     case DK.started: return 'I started a diary today!';

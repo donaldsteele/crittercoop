@@ -48,7 +48,7 @@ describe('pet page diary', () => {
     const diary: DiaryEntry[] = Array.from({ length: 7 }, (_, i) => ({ at: at(2026, 10, 1 + i), k: 7, a: 4 }));
     diary[0] = { at: at(2026, 10, 1), k: 14 };
     const { id } = await open(diary, (i) => `#/pet/${i}`);
-    expect(screen.getAllByText("We're best friends now.")).toHaveLength(5);
+    expect(screen.getAllByText(/best friends/)).toHaveLength(5);
     expect(screen.queryByText('I started a diary today!')).toBeNull();
     expect(screen.getByRole('button', { name: 'Make a postcard' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Read the whole diary' }));
@@ -84,6 +84,11 @@ describe('DiaryScreen', () => {
     expect(buttons).toHaveLength(3);
     fireEvent.click(buttons[0]!);
     expect(location.hash).toBe(`#/pet/${id}/postcard/3`);
+  });
+
+  it('says so when there is nothing to show', async () => {
+    const { name } = await open([{ at: 1, k: 40 }], (i) => `#/pet/${i}/diary`);
+    expect(screen.getByText(`Nothing in ${name}'s diary yet.`)).toBeTruthy();
   });
 
   it('shows the not-found line for an unknown pet', async () => {

@@ -47,6 +47,18 @@ describe('diaryLine', () => {
     expect(line({ at: 1, k: DK.league, a: 8, b: 1 })).toMatch(/champion/);
   });
 
+  it('uses a/an for the egg species, and both trip finds', () => {
+    for (let at = 0; at < 8; at++) {
+      expect(line({ at, k: DK.parent, a: 13 })).toMatch(/\ban Emberfox egg/i);
+      expect(line({ at, k: DK.parent, a: 1 })).toMatch(/\ba Fox egg/i);
+      expect(line({ at, k: DK.parent, a: 3 })).toMatch(/\ban Axolotl egg/i);
+      expect(line({ at, k: DK.trip, a: 1, b: TRIP_EGG | TRIP_TRINKET })).toMatch(/shiny.*egg/);
+      expect(line({ at, k: DK.gameNight, a: 0 })).not.toMatch(/quarter/);
+      expect(line({ at, k: DK.gameNight, a: 9 })).toContain('I played at Game night');
+      expect(line({ at, k: DK.league, a: 99 })).not.toMatch(/next/);
+    }
+  });
+
   it('kind 14 is exactly "I started a diary today!"; no line contains "recipe"', () => {
     expect(line({ at: 1, k: DK.started })).toBe('I started a diary today!');
     for (const k of Object.values(DK)) for (let at = 0; at < 6; at++) for (const a of [0, 1, 2, 3, 4]) expect(line({ at, k, a, b: 1, n: 2 })).not.toMatch(/recipe/i);

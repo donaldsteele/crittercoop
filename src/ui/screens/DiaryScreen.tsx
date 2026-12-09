@@ -31,6 +31,7 @@ export function DiaryScreen({ c, id }: { c: CoopState; id: string }) {
       <header class="screen-head">
         <h2>{pet.name}'s diary</h2>
       </header>
+      {months.length === 0 && <p class="hint">Nothing in {pet.name}'s diary yet.</p>}
       {months.map((m) => (
         <section key={m.title} class="panel notch stack">
           <h3>{m.title}</h3>

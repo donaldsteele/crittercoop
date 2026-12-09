@@ -1,7 +1,7 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
-// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0. writeFrozen only ever creates a file; it never rewrites one, and it
+// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0, save.m13.json since v0.13.0 (built by hand from save.m12.json, not generated). writeFrozen only ever creates a file; it never rewrites one, and it
 // logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

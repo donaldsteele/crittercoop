@@ -10,6 +10,7 @@ import m8Json from '../../tests/fixtures/save.m8.json';
 import m9Json from '../../tests/fixtures/save.m9.json';
 import m11Json from '../../tests/fixtures/save.m11.json';
 import m12Json from '../../tests/fixtures/save.m12.json';
+import m13Json from '../../tests/fixtures/save.m13.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -258,6 +259,24 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: m12 });
     expect(await writeSave(m12.coop, m12.revision, m12.savedAt + 1)).toEqual({ ok: true, revision: m12.revision + 1 });
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m12, revision: m12.revision + 1, savedAt: m12.savedAt + 1 } });
+  });
+
+  it('save.m13.json loads, its diary is kept, and an unknown kind survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m13Json)) as SaveFile;
+    const m13 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m13).toEqual(raw);
+    const diaries = Object.values(m13.coop.pets).map((e) => e.life.diary).filter((d) => d !== undefined);
+    expect(diaries).toHaveLength(1);
+    const kinds = diaries[0]!.map((d) => d.k);
+    for (const k of [1, 3, 9, 11, 14, 99]) expect(kinds).toContain(k);
+    expect(diaries[0]!.find((d) => d.k === 3)?.b).toBeDefined();
+    expect(diaries[0]!.find((d) => d.k === 9)?.n).toBeDefined();
+    expect(diaries[0]!.find((d) => d.k === 99)).toBeDefined();
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m13 });
+    expect(await writeSave(m13.coop, m13.revision, m13.savedAt + 1)).toEqual({ ok: true, revision: m13.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m13, revision: m13.revision + 1, savedAt: m13.savedAt + 1 } });
   });
 
   it('the M7 trip settled long after it ends gives the same report as settling every window on time', () => {

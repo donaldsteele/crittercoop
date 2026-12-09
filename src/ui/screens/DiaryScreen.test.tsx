@@ -61,7 +61,7 @@ describe('pet page diary', () => {
     expect(screen.queryByRole('button', { name: 'Read the whole diary' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Make a postcard' }));
     expect(location.hash).toBe(`#/pet/${id}/postcard`);
-    expect(screen.getByRole('heading', { name: 'Postcard' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Postcard of / })).toBeTruthy();
   });
 });
 

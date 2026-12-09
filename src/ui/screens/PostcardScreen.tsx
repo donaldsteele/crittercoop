@@ -1,14 +1,155 @@
-import type { CoopState } from '../../core/types';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { CAPTION_MAX, captionFromLine, captionSuggestions, clampCaption, postcardBackdrops } from '../../core/postcard';
+import type { Backdrop } from '../../core/postcard';
+import type { CoopState, PetEntry } from '../../core/types';
+import { getPlace } from '../../data';
+import { DK } from '../../data/diaryKinds';
+import { POSTCARD_H, POSTCARD_W, drawPostcard } from '../../render/postcard';
 import { NavBar } from '../components/NavBar';
+import { PixelButton } from '../components/PixelButton';
+import { diaryLine } from '../diaryText';
+import { canSharePictures, sharePicture } from '../download';
+import { now } from '../state';
 
-/** `#/pet/<id>/postcard[/<index>]`: a placeholder until the postcard maker arrives. */
-export function PostcardScreen({ c, id }: { c: CoopState; id: string }) {
-  const pet = c.pets[id]?.pet;
+const sameBackdrop = (a: Backdrop, b: Backdrop): boolean => a.kind === b.kind && (a.kind === 'yard' || (b.kind === 'spot' && a.placeId === b.placeId));
+const backdropName = (b: Backdrop): string => (b.kind === 'spot' ? getPlace(b.placeId)?.name ?? '' : 'Coop yard');
+
+/** `crittercoop-<name-slug>-<YYYY-MM-DD>.png`, in local time. */
+function fileName(name: string, at: number): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pet';
+  const d = new Date(at);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `crittercoop-${slug}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.png`;
+}
+
+/** The canvas as a PNG, or null when the browser can't make one. */
+function pngOf(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((b) => resolve(b), 'image/png');
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+/** `#/pet/<id>/postcard[/<index>]`: make a picture of a pet to share or save. */
+export function PostcardScreen({ c, id, entry }: { c: CoopState; id: string; entry?: number }) {
+  const stored = c.pets[id];
+  if (!stored || stored.life.ranAwayAt !== undefined) {
+    return (
+      <main class="screen">
+        <p>That pet isn't here.</p>
+        <a href="#/">Back to the coop</a>
+        <NavBar current="postcard" />
+      </main>
+    );
+  }
+  return <PostcardMaker c={c} id={id} stored={stored} entryIndex={entry} />;
+}
+
+function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string; stored: PetEntry; entryIndex?: number }) {
+  const { pet } = stored;
+  const backdrops = postcardBackdrops(stored, c);
+  const [backdrop, setBackdrop] = useState<Backdrop>(() => {
+    const e = entryIndex === undefined ? undefined : stored.life.diary?.[entryIndex];
+    const spot = e?.k === DK.trip ? backdrops.find((b) => b.kind === 'spot' && b.placeId === e.a) : undefined;
+    return spot ?? { kind: 'yard' };
+  });
+  const suggestions = captionSuggestions(stored, backdrop);
+  const [caption, setCaption] = useState(() => {
+    const e = entryIndex === undefined ? undefined : stored.life.diary?.[entryIndex];
+    const line = e ? captionFromLine(diaryLine(e, pet, c) ?? '') : '';
+    return line || suggestions[0]!;
+  });
+  const [date] = useState(now);
+  const [fontsReady, setFontsReady] = useState(false);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  // The card uses the game's pixel font: draw again once it has loaded.
+  useEffect(() => {
+    let live = true;
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (!fonts) return;
+    void Promise.all([fonts.load('700 44px "Pixelify Sans"'), fonts.load('400 30px "Pixelify Sans"')])
+      .catch(() => undefined)
+      .then(() => { if (live) setFontsReady(true); });
+    return () => { live = false; };
+  }, []);
+
+  const draw = (): void => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (ctx) drawPostcard(ctx, { entry: stored, coopName: c.coopName, backdrop, caption: clampCaption(caption), date });
+  };
+  // Drawn again on every change, and on each coop tick, so a pet whose art loads late still appears.
+  useEffect(draw, [stored, c.coopName, backdrop, caption, fontsReady]);
+
+  const save = async (): Promise<void> => {
+    const canvas = canvasRef.current;
+    if (!canvas || busy) return;
+    setBusy(true);
+    setNote('');
+    draw();
+    const blob = await pngOf(canvas);
+    const r = blob ? await sharePicture(blob, fileName(pet.name, date)) : 'failed';
+    setNote(r === 'saved' ? 'Saved!' : r === 'failed' ? "Couldn't make the picture." : '');
+    setBusy(false);
+  };
+
+  const typed = (e: Event): void => {
+    const input = e.currentTarget as HTMLInputElement;
+    const cut = Array.from(input.value.trimStart()).slice(0, CAPTION_MAX).join(''); // trimmed fully when drawn
+    input.value = cut;
+    setCaption(cut);
+  };
+
   return (
     <main class="screen">
-      <h2>Postcard</h2>
-      <p>{pet ? `Postcards for ${pet.name} are coming soon.` : "That pet isn't here."}</p>
-      <a href={pet ? `#/pet/${id}` : '#/'}>Back</a>
+      <header class="screen-head">
+        <h2>Postcard of {pet.name}</h2>
+      </header>
+      <canvas
+        ref={canvasRef}
+        width={POSTCARD_W}
+        height={POSTCARD_H}
+        class="postcard-preview"
+        role="img"
+        aria-label={`Postcard of ${pet.name}: ${clampCaption(caption)}`}
+      />
+      <section class="panel notch stack">
+        <h3>Backdrop</h3>
+        <div class="postcard-choices" role="group" aria-label="Backdrop">
+          {backdrops.map((b) => (
+            <PixelButton
+              key={backdropName(b)}
+              variant={sameBackdrop(b, backdrop) ? 'primary' : 'plain'}
+              class="postcard-choice"
+              aria-pressed={sameBackdrop(b, backdrop)}
+              onClick={() => setBackdrop(b)}
+            >
+              {backdropName(b)}
+            </PixelButton>
+          ))}
+        </div>
+        <label class="field" for="postcard-caption">
+          Caption
+        </label>
+        <input id="postcard-caption" class="pixel-input notch" value={caption} autocomplete="off" onInput={typed} />
+        <div class="postcard-choices" role="group" aria-label="Caption ideas">
+          {suggestions.map((s) => (
+            <PixelButton key={s} variant="plain" class="postcard-choice" onClick={() => setCaption(s)}>
+              {s}
+            </PixelButton>
+          ))}
+        </div>
+      </section>
+      <PixelButton onClick={() => void save()} disabled={busy}>
+        {canSharePictures() ? 'Share' : 'Save picture'}
+      </PixelButton>
+      <p class="hint" role="status">{note}</p>
+      <a href={`#/pet/${id}`}>Back to {pet.name}</a>
       <NavBar current="postcard" />
     </main>
   );

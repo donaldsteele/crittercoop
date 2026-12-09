@@ -764,3 +764,8 @@ a.family-card:active { transform: translateY(2px); }
 .diary-list li { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: baseline; }
 .diary-date { font-size: 16px; opacity: 0.7; white-space: nowrap; }
 .diary-card-btn { grid-column: 2; justify-self: start; padding: 4px 8px; font-size: 16px; }
+
+/* Postcards (v0.13.0): the 1200 × 800 card, scaled down to fit a 360 px phone. */
+.postcard-preview { display: block; width: 100%; max-width: 600px; height: auto; align-self: center; }
+.postcard-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.postcard-choice { padding: 6px 10px; font-size: 16px; }

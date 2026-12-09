@@ -60,7 +60,7 @@ function DevGallery() {
 function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'pet') return <PetScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'diary') return <DiaryScreen key={route.id} c={c} id={route.id} />;
-  if (route.name === 'postcard') return <PostcardScreen key={route.id} c={c} id={route.id} />;
+  if (route.name === 'postcard') return <PostcardScreen key={`${route.id}/${route.entry ?? ''}`} c={c} id={route.id} entry={route.entry} />;
   if (route.name === 'meadow') return <MeadowScreen c={c} />;
   if (route.name === 'settings') return <SettingsScreen c={c} />;
   if (route.name === 'share') return <ShareScreen key={route.id} c={c} id={route.id} />;

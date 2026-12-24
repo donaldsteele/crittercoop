@@ -279,6 +279,35 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m13, revision: m13.revision + 1, savedAt: m13.savedAt + 1 } });
   });
 
+  it('takenCodes and giftsMade round-trip; absent stays absent (m13 still migrates to itself)', () => {
+    const raw = JSON.parse(JSON.stringify(m13Json)) as SaveFile;
+    expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
+    expect('takenCodes' in migrate(JSON.parse(JSON.stringify(raw))).coop).toBe(false);
+    expect('giftsMade' in migrate(JSON.parse(JSON.stringify(raw))).coop).toBe(false);
+    const withBoth = { ...raw, coop: { ...raw.coop, takenCodes: ['g:abcd1234:5', 't:abcd1234:0'], giftsMade: [{ code: 'x', at: 3 }] } };
+    expect(migrate(JSON.parse(JSON.stringify(withBoth)))).toEqual(withBoth);
+  });
+
+  it('a takenCodes list with junk, 500 keys or a non-array loads, keeping the newest 200 well-formed keys', () => {
+    const raw = JSON.parse(JSON.stringify(m13Json)) as SaveFile;
+    const keys = Array.from({ length: 500 }, (_, i) => `g:abcd1234:${i}`);
+    const mixed = [...keys.slice(0, 250), 'junk', 7, null, ...keys.slice(250)];
+    const loaded = migrate({ ...raw, coop: { ...raw.coop, takenCodes: mixed } });
+    expect(loaded.coop.takenCodes).toEqual(keys.slice(-200));
+    const bad = migrate({ ...raw, coop: { ...raw.coop, takenCodes: 'nope' } });
+    expect('takenCodes' in bad.coop).toBe(false);
+  });
+
+  it('a giftsMade list with a bad item keeps the good ones; a non-array is dropped', () => {
+    const raw = JSON.parse(JSON.stringify(m13Json)) as SaveFile;
+    const good = { code: 'a', at: 1 };
+    const loaded = migrate({ ...raw, coop: { ...raw.coop, giftsMade: [good, { code: 5, at: 1 }, { code: 'b', at: 'x' }, null, { code: 'c', at: 2 }] } });
+    expect(loaded.coop.giftsMade).toEqual([good, { code: 'c', at: 2 }]);
+    const many = Array.from({ length: 14 }, (_, i) => ({ code: String(i), at: i }));
+    expect(migrate({ ...raw, coop: { ...raw.coop, giftsMade: many } }).coop.giftsMade).toEqual(many.slice(-10));
+    expect('giftsMade' in migrate({ ...raw, coop: { ...raw.coop, giftsMade: {} } }).coop).toBe(false);
+  });
+
   it('the M7 trip settled long after it ends gives the same report as settling every window on time', () => {
     const m7 = migrate(JSON.parse(JSON.stringify(m7Json)));
     const env = testEnv(m7.savedAt, 1);

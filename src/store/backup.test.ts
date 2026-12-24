@@ -38,6 +38,12 @@ describe('backup', () => {
     expect(backupSchema(ate)).toBe(2);
   });
 
+  it('takenCodes and giftsMade alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c: CoopState = { ...save.coop, takenCodes: ['g:abcd1234:5'], giftsMade: [{ code: 'x', at: 1 }] };
+    expect(backupSchema(c)).toBe(1);
+    expect(readableByV010(c)).toBe(true);
+  });
+
   it('a bond above 0 makes a backup schema 2', () => {
     const m4 = JSON.parse(JSON.stringify(m4Json)) as SaveFile;
     const [id, entry] = Object.entries(m4.coop.pets)[0]!;

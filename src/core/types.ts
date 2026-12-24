@@ -150,6 +150,10 @@ export interface CoopState {
   goals?: { day: number; items: { id: number; n: number; done?: true }[] };
   /** The pet sitter has the pets (v0.11.0): while set, pets that are home are frozen. Removed, never set to undefined. */
   sitter?: { since: number };
+  /** Gift and team keys this coop has used (v0.14.0), newest last: each code works once. */
+  takenCodes?: string[];
+  /** Gift codes this coop made (v0.14.0), newest last. */
+  giftsMade?: { code: string; at: number }[];
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

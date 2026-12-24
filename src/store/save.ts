@@ -1,8 +1,10 @@
 import { get, update } from 'idb-keyval';
 import { isDiary } from '../core/diary';
 import { GAME_NIGHTS_KEPT } from '../core/gameNightOps';
+import { isCodeKey } from '../core/giftOps';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
 import { STAT_KEYS } from '../data';
+import { TUNING } from '../data/tuning';
 import type { StatKey } from '../data';
 import type { CoopState, StepKind } from '../core/types';
 import { saveStore } from './db';
@@ -36,6 +38,7 @@ const isRival = (v: unknown): boolean =>
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
 // Deep shape checks, so a hand-edited or damaged backup can never be restored and then crash a screen.
+const isGiftMade = (v: unknown): v is { code: string; at: number } => isObject(v) && isString(v.code) && isTime(v.at);
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isOptTime = (v: unknown): boolean => v === undefined || isTime(v);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
@@ -180,11 +183,14 @@ export function migrate(raw: unknown): SaveFile {
   if (!isCount(raw.revision) || !isTime(raw.savedAt) || !isObject(coop) || !isValidCoop(coop)) throw new SaveError('invalid');
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
-  const c = file.coop;
+  const { takenCodes: rawTaken, giftsMade: rawGifts, ...c } = file.coop;
   return {
     ...file,
     coop: {
       ...c,
+      // v0.14.0. Absent stays absent; a bad list is cut to its good items, a non-array is dropped.
+      ...(Array.isArray(rawTaken) ? { takenCodes: rawTaken.filter(isCodeKey).slice(-TUNING.takenCodesMax) } : {}),
+      ...(Array.isArray(rawGifts) ? { giftsMade: rawGifts.filter(isGiftMade).slice(-TUNING.giftsMadeMax) } : {}),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,

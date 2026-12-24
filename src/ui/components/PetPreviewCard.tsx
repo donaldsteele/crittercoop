@@ -10,10 +10,10 @@ import { TraitChips } from './TraitChips';
 
 const { w: W, h: H } = PET_CANVASES.preview;
 
-const KIND_LABELS = { copy: 'Copy', egg: 'Egg', spar: 'Spar' } as const;
+const KIND_LABELS = { copy: 'Copy', egg: 'Egg', spar: 'Spar', team: 'Team trip' } as const;
 
 /** A pet arriving by link: animated sprite, name, species, traits, where it's from and whether it's a copy, an egg or a spar opponent. */
-export function PetPreviewCard({ pet, kind, fromCoop }: { pet: Pet; kind: ShareKind | 'spar'; fromCoop: string }) {
+export function PetPreviewCard({ pet, kind, fromCoop }: { pet: Pet; kind: ShareKind | 'spar' | 'team'; fromCoop: string }) {
   const species = getSpecies(pet.genes.speciesId)?.name ?? 'Critter';
   const t = now();
   const entry: PetEntry = {

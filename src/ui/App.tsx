@@ -12,7 +12,6 @@ import { CorruptSaveBanner } from './components/SaveRescue';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useRoute } from './router';
 import type { Route } from './router';
-import { NavBar } from './components/NavBar';
 import { GiftLinkScreen } from './screens/GiftLinkScreen';
 import { GiftScreen } from './screens/GiftScreen';
 import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
@@ -39,6 +38,7 @@ import { QuestScreen } from './screens/QuestScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ShareScreen } from './screens/ShareScreen';
 import { SitterScreen } from './screens/SitterScreen';
+import { TeamLinkScreen } from './screens/TeamLinkScreen';
 import { SparLinkScreen } from './screens/SparLinkScreen';
 import { SparScreen } from './screens/SparScreen';
 import { TrophyLinkScreen, TrophyScreen } from './screens/TrophyScreen';
@@ -60,19 +60,6 @@ function DevGallery() {
 }
 
 /** Screens for a ready coop. Adopt and spar links and the receive side of a move are routed in App, since they also work before there is a coop. */
-/** `#/team/<code>` until the team trip screen lands. */
-function TeamPlaceholder() {
-  return (
-    <main class="screen">
-      <header class="screen-head">
-        <h2>Team trip</h2>
-      </header>
-      <p>Team trips are coming soon.</p>
-      <NavBar current="teamCode" />
-    </main>
-  );
-}
-
 function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'pet') return <PetScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'diary') return <DiaryScreen key={route.id} c={c} id={route.id} />;
@@ -101,7 +88,6 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'joinCode') return <JoinLinkScreen />;
   if (route.name === 'gift') return <GiftScreen c={c} />;
   if (route.name === 'giftThanks') return <GiftScreen key={route.reportId} c={c} thanksFor={route.reportId} />;
-  if (route.name === 'teamCode') return <TeamPlaceholder />; // Task 5 replaces this
   return <CoopScreen c={c} />;
 }
 
@@ -136,6 +122,8 @@ export function App() {
         <SparLinkScreen key={route.code} code={route.code} c={c} />
       ) : route.name === 'giftCode' ? (
         <GiftLinkScreen key={route.code} code={route.code} c={c} />
+      ) : route.name === 'teamCode' ? (
+        <TeamLinkScreen key={route.code} code={route.code} c={c} />
       ) : route.name === 'moveReceive' ? (
         <MoveReceiveScreen />
       ) : onboarding.value || !c ? (

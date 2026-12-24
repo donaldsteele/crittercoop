@@ -28,6 +28,19 @@ function tripLine(e: DiaryEntry): string {
   return base + times;
 }
 
+/** A team trip: the friend is named by the report that ended when the entry was made, else "a friend". */
+function teamTripLine(e: DiaryEntry, pet: Pet, coop: CoopState): string {
+  const place = getPlace(e.a ?? 0)?.name ?? 'somewhere new';
+  const n = e.n ?? 1;
+  if (n > 1) return `I went on ${n} team trips to the ${place} today!`;
+  const friend = coop.reports?.find((r) => r.petId === pet.id && r.friend && r.endsAt === e.at)?.friend?.name ?? 'a friend';
+  const flags = e.b ?? 0;
+  const egg = (flags & TRIP_EGG) !== 0, shiny = (flags & TRIP_TRINKET) !== 0;
+  const found = egg && shiny ? ' We found something shiny and an egg!' : egg ? ' We found an egg!' : shiny ? ' We found something shiny!' : '';
+  const base = pick(e, [`I went on a team trip to the ${place} with ${friend}!`, `I went on a team trip to the ${place} with ${friend}! What a day.`]);
+  return base + found + (flags & TRIP_SCARED ? " Something there scared me a little, but I'm okay." : '');
+}
+
 function sparLine(e: DiaryEntry): string {
   const n = e.n ?? 1;
   if (e.a === 1) {
@@ -67,8 +80,7 @@ export function diaryLine(e: DiaryEntry, pet: Pet, coop: CoopState): string | nu
     case DK.arrived: return arrivedLine(e, pet, coop.coopName);
     case DK.grew: return pick(e, ["I'm all grown up now!", 'I grew up today! I feel so tall.']);
     case DK.trip: return tripLine(e);
-    // Placeholder until the team trip UI gives kind 15 its own line naming the friend.
-    case DK.teamTrip: return tripLine(e);
+    case DK.teamTrip: return teamTripLine(e, pet, coop);
     case DK.ranAway: return pick(e, ['Nobody played with me, so I went off on my own for a bit.', 'I felt lonely, so I went off on my own for a bit.']);
     case DK.cameBack: return pick(e, ['I came home. I missed everyone.', "I'm back home. It's good to see you."]);
     case DK.trait: return pick(e, [`I don't feel so ${traitName(e.a)} any more. I feel ${traitName(e.b)}!`, `I used to feel ${traitName(e.a)}, but now I feel ${traitName(e.b)}.`]);

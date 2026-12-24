@@ -17,7 +17,7 @@ export function AwayPanel({ petId, name, trip }: { petId: string; name: string; 
   return (
     <section class="away-panel notch stack">
       <p>
-        <strong>{trip.kind === 'search' ? `You're searching ${place} for ${name}.` : `${name} is exploring ${place}.`}</strong>
+        <strong>{trip.kind === 'search' ? `You're searching ${place} for ${name}.` : trip.friend ? `${name} is exploring ${place} with ${trip.friend.name}.` : `${name} is exploring ${place}.`}</strong>
       </p>
       {/* Always rendered, so the link is announced once when an encounter opens. */}
       <p role="status" aria-live="polite">

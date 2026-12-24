@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExpeditionReport } from '../../core/types';
 import { ReportCard } from './ReportCard';
@@ -30,5 +30,20 @@ describe('ReportCard', () => {
     render(<ReportCard report={report} />);
     expect(screen.getAllByText(/You said dash/)).toHaveLength(1);
     expect(screen.queryByText(/You chose/)).toBeNull();
+  });
+});
+
+describe('ReportCard with a friend', () => {
+  it('shows the friend line and the thank-you button navigates to #/gift/thanks/<id>', () => {
+    const friend = { petId: 'bbbbbbbbbbbb', name: 'Nibs', speciesId: 1, coopId: 'c', coopName: 'Sunny barn', stats: { speed: 1, strength: 1, wits: 1 } };
+    render(<ReportCard report={{ ...report, friend } as unknown as ExpeditionReport} />);
+    expect(screen.getByText('with Nibs from Sunny barn')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send Nibs a thank-you' }));
+    expect(location.hash).toBe('#/gift/thanks/abcdef012345');
+  });
+
+  it('shows no friend line on a solo trip', () => {
+    render(<ReportCard report={report} />);
+    expect(screen.queryByText(/thank-you/)).toBeNull();
   });
 });

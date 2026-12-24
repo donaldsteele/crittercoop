@@ -538,3 +538,11 @@ describe('decor and backups', () => {
     expect(backupSchema(c)).toBe(1);
   });
 });
+
+describe('keeper and backups', () => {
+  it('keeper and keeperAsked alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c: CoopState = { ...m4Coop(), keeper: { skin: 2, hair: 3, hairColor: 4, shirt: 5 }, keeperAsked: 20811 };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+});

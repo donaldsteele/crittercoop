@@ -210,3 +210,21 @@ describe('decor over a transfer (v0.18.0)', () => {
     expect(parsed.save).toEqual(save);
   });
 });
+
+describe('keeper over a transfer (v0.19.0)', () => {
+  it('a transfer round-trip keeps keeper and keeperAsked', async () => {
+    const save = JSON.parse(readFileSync('tests/fixtures/save.m17.json', 'utf8')) as SaveFile;
+    save.coop.keeper = { skin: 3, hair: 1, hairColor: 2, shirt: 4 };
+    save.coop.keeperAsked = 20811;
+    const frames = await makeFrames(exportBackup(save), 'KEEP');
+    const r = await assemble(feed(frames));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const parsed = parseBackup(r.text);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.save.coop.keeper).toEqual({ skin: 3, hair: 1, hairColor: 2, shirt: 4 });
+    expect(parsed.save.coop.keeperAsked).toBe(20811);
+    expect(parsed.save).toEqual(save);
+  });
+});

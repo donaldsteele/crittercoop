@@ -1227,3 +1227,41 @@ describe('decor validation', () => {
     }
   });
 });
+
+describe('keeper validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m18Json)) as R;
+
+  it('keeper and keeperAsked round-trip; absent stays absent (m18 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    for (const k of ['keeper', 'keeperAsked']) expect(migrate(fresh()).coop).not.toHaveProperty(k);
+    const s = fresh();
+    s.coop.keeper = { skin: 3, hair: 2, hairColor: 5, shirt: 5 };
+    s.coop.keeperAsked = 20811;
+    const out = migrate(s);
+    expect(out.coop.keeper).toEqual({ skin: 3, hair: 2, hairColor: 5, shirt: 5 });
+    expect(out.coop.keeperAsked).toBe(20811);
+    expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+  });
+
+  it('a bad keeper (out of range, missing key, wrong type) drops the field; extra keys are cut; a bad keeperAsked drops; never fatal', () => {
+    const good = { skin: 0, hair: 0, hairColor: 0, shirt: 0 };
+    for (const k of [{ ...good, skin: 4 }, { ...good, hair: 4 }, { ...good, hairColor: 6 }, { ...good, shirt: -1 }, { skin: 0, hair: 0, hairColor: 0 },
+      { ...good, shirt: 1.5 }, { ...good, hair: '1' }, 'x', 5, null, [], [0, 0, 0, 0]]) {
+      const t = fresh();
+      t.coop.keeper = k;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t).coop, JSON.stringify(k)).not.toHaveProperty('keeper');
+      expect(migrate(t)).toEqual(fresh());
+    }
+    const x = fresh();
+    x.coop.keeper = { ...good, shirt: 3, extra: 1 };
+    expect(migrate(x).coop.keeper).toEqual({ ...good, shirt: 3 });
+    for (const a of [-1, 1.5, '5', null, {}, true]) {
+      const t = fresh();
+      t.coop.keeperAsked = a;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t).coop, JSON.stringify(a)).not.toHaveProperty('keeperAsked');
+    }
+  });
+});

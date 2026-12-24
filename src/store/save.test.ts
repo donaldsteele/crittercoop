@@ -16,7 +16,9 @@ import m15Json from '../../tests/fixtures/save.m15.json';
 import m16Json from '../../tests/fixtures/save.m16.json';
 import m17Json from '../../tests/fixtures/save.m17.json';
 import m18Json from '../../tests/fixtures/save.m18.json';
+import m19Json from '../../tests/fixtures/save.m19.json';
 import { yardPlacements } from '../core/decor';
+import { dayIndex } from '../core/day';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -386,13 +388,30 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m18, revision: m18.revision + 1, savedAt: m18.savedAt + 1 } });
   });
 
+  it('save.m19.json loads, keeps keeper and keeperAsked, and survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m19Json)) as SaveFile;
+    const m19 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m19).toEqual(raw);
+    expect(m19.coop.keeper).toEqual({ skin: 2, hair: 2, hairColor: 3, shirt: 4 });
+    expect(m19.coop.keeperAsked).toBe(dayIndex(m19.savedAt));
+    expect(m19.coop.sitter).toBeDefined();
+    const m18 = JSON.parse(JSON.stringify(m18Json)) as SaveFile;
+    const { keeper: _k, keeperAsked: _a, ...rest } = m19.coop;
+    expect({ ...m19, coop: rest }).toEqual(m18);
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m19 });
+    expect(await writeSave(m19.coop, m19.revision, m19.savedAt + 1)).toEqual({ ok: true, revision: m19.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m19, revision: m19.revision + 1, savedAt: m19.savedAt + 1 } });
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
     for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json, m15Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
     }
-    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json, m18Json]) {
+    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json, m18Json, m19Json]) {
       const raw = JSON.parse(JSON.stringify(j)) as SaveFile;
       expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
     }

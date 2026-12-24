@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { captionFromLine } from '../src/core/postcard';
-import { freshPage, onboard, petHeader } from './helpers';
+import { freshPage, onboard, openPet, petHeader } from './helpers';
 
 /** Play Match to the end with the keyboard (it is fully determined by the cards) and press Done. */
 async function playMatch(page: Page): Promise<void> {
@@ -58,7 +58,7 @@ test('a pet keeps a diary, shows it on its page and its own screen, and makes a 
   // 2. A Match played well enough for a medal adds a medal line.
   await page.goto('/#/');
   await page.clock.fastForward('03:00:00');
-  await page.locator('.pet-chip', { hasText: name }).click();
+  await openPet(page, name);
   await playMatch(page);
   await page.goto(`/#/pet/${id}`);
   await expect(diary.getByText(/medal at Match/)).toBeVisible();
@@ -106,6 +106,7 @@ test('a v0.12.0 save gets a diary started once, and not again after a reload', a
   // The fixture's coop is with the pet sitter; take the pets back first.
   await page.goto('/#/');
   await page.getByRole('button', { name: "I'm back" }).click();
+  await page.getByRole('button', { name: /is back! See the report$/ }).click();
   await page.getByRole('button', { name: 'Nice!' }).click();
   await page.clock.runFor(10_000); // a few ticks
 

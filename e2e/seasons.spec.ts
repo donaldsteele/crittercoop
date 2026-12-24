@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { sideScroll } from './comfort-checks';
-import { onboard } from './helpers';
+import { onboard, openPet } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -70,7 +70,7 @@ test('the Seasons setting picks the hemisphere or turns seasons off, and the Kit
 test('the Old Orchard shows the food in season, and a spring trip tells its spring story', async ({ browser }) => {
   const page = await restoredRowan(browser);
   await page.goto('/#/');
-  await page.locator('.pet-chip', { hasText: 'Rowan' }).click();
+  await openPet(page, 'Rowan');
   await page.getByRole('button', { name: 'Quest' }).click();
   const card = page.locator('section', { has: page.getByRole('heading', { name: 'Old Orchard' }) });
   await expect(card.getByText('30 min')).toBeVisible();
@@ -91,7 +91,7 @@ test('the Old Orchard shows the food in season, and a spring trip tells its spri
 test('a new season writes one diary line, once, even after a reload', async ({ browser }) => {
   const page = await restoredRowan(browser, 4); // saved in winter, now it is spring
   await page.goto('/#/');
-  await page.locator('.pet-chip', { hasText: 'Rowan' }).click();
+  await openPet(page, 'Rowan');
   await page.clock.fastForward('01:00'); // a tick notes the new season
   const diary = page.getByRole('region', { name: 'Diary' });
   await expect(diary.getByText('The blossoms are out!')).toHaveCount(1);

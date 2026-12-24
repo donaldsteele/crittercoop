@@ -47,6 +47,13 @@ describe('theme.css', () => {
     for (const s of sizes) expect(s).toMatch(/^calc\(\d+(\.\d+)?px \* var\(--text-scale\)\)$/);
   });
 
+  it('the world\'s DOM layers (news strip, bar, panels, status line) sit above the yard canvas', () => {
+    const rule = /\.news-strip, \.world-bar\.navbar, \.world-panel, \.world-status \{([^}]*)\}/.exec(css);
+    expect(rule?.[1]).toMatch(/position: absolute;/);
+    expect(rule?.[1]).toMatch(/z-index: 1;/);
+    expect(css).not.toMatch(/\.world-canvas \{[^}]*z-index/);
+  });
+
   it('html.big-text sets --text-scale to 1.25 and :root to 1', () => {
     expect(root['--text-scale']).toBe('1');
     expect(vars(block('html.big-text'))['--text-scale']).toBe('1.25');

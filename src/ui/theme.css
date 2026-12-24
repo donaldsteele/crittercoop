@@ -825,8 +825,10 @@ a.family-card:active { transform: translateY(2px); }
 .world { position: fixed; inset: 0; overflow: hidden; background: var(--bg); }
 .pixel-canvas.world-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
 .pixel-canvas.world-canvas:focus-visible { outline: 3px solid var(--plum); outline-offset: -3px; }
+/* z-index 1: the canvas comes later in the DOM, so without it the canvas would paint over this DOM (DOM order then keeps panels over the status line). */
 .news-strip, .world-bar.navbar, .world-panel, .world-status {
   position: absolute;
+  z-index: 1;
   left: 0;
   right: 0;
   width: min(448px, calc(100% - 32px));

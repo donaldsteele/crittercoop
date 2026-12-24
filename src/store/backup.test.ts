@@ -27,6 +27,7 @@ import m17Json from '../../tests/fixtures/save.m17.json';
 import backupM17 from '../../tests/fixtures/backup.m17.json';
 import m18Json from '../../tests/fixtures/save.m18.json';
 import backupM18 from '../../tests/fixtures/backup.m18.json';
+import backupM19 from '../../tests/fixtures/backup.m19.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -341,6 +342,17 @@ describe('backup schema 2', () => {
     expect(readableByV010(m18.coop)).toBe(false);
     expect(JSON.parse(exportBackup(m18)).schema).toBe(2);
     expect(parseBackup(exportBackup(m18))).toEqual({ ok: true, save: m18 });
+  });
+
+  it('backup.m19.json says schema 1 and restores to the same save', () => {
+    const text = JSON.stringify(backupM19);
+    expect(JSON.parse(text).schema).toBe(1);
+    const r = parseBackup(text);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.save.coop.keeper).toEqual({ skin: 0, hair: 3, hairColor: 5, shirt: 0 });
+    expect(r.save.coop).not.toHaveProperty('keeperAsked');
+    expect(exportBackup(r.save)).toBe(text);
   });
 
   it('the M12 save (v0.12.0, a Game night record) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {

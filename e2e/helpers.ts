@@ -18,13 +18,38 @@ export async function nameCoopAndHatch(page: Page, coopName: string): Promise<vo
   await expect(page.getByText(/^Say hi to/)).toBeVisible();
 }
 
-/** First launch through to the starter pet's page. Returns the pet's id. */
+/** First launch through to the starter pet's page (making the keeper as it comes). Returns the pet's id. */
 export async function onboard(page: Page, coopName: string): Promise<string> {
   await page.goto('/');
   await nameCoopAndHatch(page, coopName);
   await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page).toHaveURL(/#\/pet\//);
   return petIdFromUrl(page);
+}
+
+/** The Yard bar's Backpack button. */
+export async function openBackpack(page: Page): Promise<void> {
+  await page.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Backpack', exact: true }).click();
+}
+
+/** The Yard bar's Pets button: the list of pet chips. */
+export async function openPets(page: Page): Promise<void> {
+  await page.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Pets', exact: true }).click();
+}
+
+/** The Yard bar's Places, then one place: its panel opens with the keeper beside it. */
+export async function openPlace(page: Page, place: 'Nest' | 'Noticeboard'): Promise<void> {
+  await page.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Places', exact: true }).click();
+  await page.getByRole('button', { name: place, exact: true }).click();
+}
+
+/** From the yard: Pets, the pet's chip, then its panel's More, to its page. */
+export async function openPet(page: Page, name: string): Promise<void> {
+  await openPets(page);
+  await page.locator('.pet-chip', { hasText: name }).first().click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page).toHaveURL(/#\/pet\//);
 }
 
 export function petIdFromUrl(page: Page): string {

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { freshPage, onboard, petHeader } from './helpers';
+import { freshPage, onboard, openPets, petHeader } from './helpers';
 
 interface Stored {
   needs: Record<string, number> | undefined;
@@ -55,7 +55,8 @@ test('The pet sitter keeps pets as they were for ten days', async ({ browser }) 
   await page.getByRole('button', { name: "I'm back" }).click();
   await expect(page.getByText('Welcome back! Your pets were looked after for 10 days.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pet sitter' })).toHaveCount(0);
-  await expect(page.getByRole('img', { name: new RegExp(`^The coop, with .*${name}`) })).toBeVisible();
+  await openPets(page);
+  await expect(page.locator('.pet-chip', { hasText: name })).toBeVisible();
   await expect(page).toHaveURL(/#\/$/);
   await expect(async () => {
     const after = await stored(page, id);

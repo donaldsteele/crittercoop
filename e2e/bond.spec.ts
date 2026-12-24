@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { onboard } from './helpers';
+import { onboard, openPet } from './helpers';
 
 const FIXTURE = 'tests/fixtures/save.m5.json';
 type Entry = { pet: { name: string }; life: { sleeping: boolean; needs: { energy: number }; bond?: { value: number; day: number; gained: number } } };
@@ -51,7 +51,7 @@ test('answer an encounter on an expedition and tuck in a sleeper, offline', asyn
   await expect(page.getByRole('heading', { name: 'Oak barn' })).toBeVisible();
 
   // 3. Sorrel's page shows her Bond; from there to Mossy Woods.
-  await page.locator('.pet-chip', { hasText: 'Sorrel' }).click();
+  await openPet(page, 'Sorrel');
   expect(await bondOf(page)).toBe(23);
   await page.getByRole('button', { name: 'Quest' }).click();
   await page.getByRole('button', { name: 'Go to Mossy Woods' }).click();
@@ -59,7 +59,7 @@ test('answer an encounter on an expedition and tuck in a sleeper, offline', asyn
 
   // 4. On the way, the Coop asks for her: the banner shows once the first encounter's window opens (15 minutes at most).
   await page.goto('/#/');
-  const banner = page.getByRole('link', { name: 'Sorrel needs you!' });
+  const banner = page.locator('.news-strip').getByRole('link', { name: 'Sorrel needs you!' });
   for (let i = 0; i < 30 && (await banner.count()) === 0; i++) await page.clock.fastForward(30_000);
   await expect(banner).toBeVisible();
 
@@ -80,13 +80,13 @@ test('answer an encounter on an expedition and tuck in a sleeper, offline', asyn
   // 7. Back on the pet page the hearts read 3 higher.
   await page.goto('/#/');
   await expect(banner).toHaveCount(0);
-  await page.locator('.pet-chip', { hasText: 'Sorrel' }).click();
+  await openPet(page, 'Sorrel');
   expect(await bondOf(page)).toBe(26);
   await expect(page.getByRole('img', { name: /^Bond: Close, 26 of 100$/ })).toBeVisible();
 
   // 8. Cinder is asleep and has no Bond yet: tucking in adds 2.
   await page.goto('/#/');
-  await page.locator('.pet-chip', { hasText: 'Cinder' }).click();
+  await openPet(page, 'Cinder');
   await page.getByRole('button', { name: 'Tuck in' }).click();
   await expect(page.getByText('Cinder snuggles in.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tuck in' })).toHaveCount(0);

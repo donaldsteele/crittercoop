@@ -5,7 +5,7 @@ import { TILE, makeGrid, tileAt, type Tile, type View, type WalkGrid } from './g
 //
 // A fenced yard, 24 × 18 tiles. A grassy bank runs along the back; the house stands just in front of it at the top
 // centre with the nest on its left and the noticeboard on its right. A two-tile path leads from the door down to a
-// small round clearing in the middle. Trees and bushes frame the edges and leave the middle open for the pets.
+// the middle of the yard, where it bends off toward the lower right. Trees and bushes frame the edges and leave the middle open for the pets.
 
 export const YARD_ROWS: readonly string[] = [
   '------------------------',
@@ -18,10 +18,10 @@ export const YARD_ROWS: readonly string[] = [
   '|...........==.........|',
   '|..,........==......,..|',
   '|.....,.....==.........|',
-  '|..........====....,...|',
-  '|.*,......======.......|',
-  '|.........======....,..|',
-  '|....,.....====........|',
+  '|...........===....,...|',
+  '|.*,.........===.......|',
+  '|.............===...,..|',
+  '|....,.........==......|',
   '|.......,.......,....*.|',
   '|..,...............,...|',
   '|......................|',

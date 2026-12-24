@@ -67,12 +67,12 @@ describe('world art', () => {
   it('drawTile paints a tile once per season and art, at 32 × 32; drawThing draws its 64 px cell', async () => {
     const { mod, paintFrame } = await load(true);
     const { ctx, calls } = fakeCtx();
-    mod.drawTile(ctx, 'path', 10, 20, 'autumn');
-    mod.drawTile(ctx, 'path', 42, 20, 'autumn');
-    mod.drawTile(ctx, 'path', 42, 20, 'winter');
+    mod.drawTile(ctx, 'grass', 10, 20, 'autumn');
+    mod.drawTile(ctx, 'grass', 42, 20, 'autumn');
+    mod.drawTile(ctx, 'grass', 42, 20, 'winter');
     mod.drawTile(ctx, 'fence-v', 0, 0);
     expect(paintFrame).toHaveBeenCalledTimes(3);
-    expect(paintFrame.mock.calls[0]![1]).toBe(mod.TILE_ART.indexOf('path'));
+    expect(paintFrame.mock.calls[0]![1]).toBe(mod.TILE_ART.indexOf('grass'));
     expect(paintFrame.mock.calls[0]![2].colors).toEqual(mod.tileColors('autumn'));
     expect(paintFrame.mock.calls[0]![3]).toMatchObject({ pixels: [] });
     expect(paintFrame.mock.calls[2]![1]).toBe(7);
@@ -82,5 +82,23 @@ describe('world art', () => {
     calls.length = 0;
     mod.drawThing(ctx, 'nest', 5, 6);
     expect(calls[0]!.slice(1)).toEqual([4 * 64, 0, 64, 64, 5, 6, 64, 64]);
+  });
+
+  it('the path keeps its own colours in every season: one warm paint, PALETTE indexes, never the season ground or haze', async () => {
+    const { mod, paintFrame } = await load(true);
+    const { ctx, calls } = fakeCtx();
+    for (const season of [...Object.keys(SEASON_LOOKS), undefined] as (SeasonKey | undefined)[]) mod.drawTile(ctx, 'path', 0, 0, season);
+    expect(paintFrame).toHaveBeenCalledTimes(1);
+    expect(paintFrame.mock.calls[0]![1]).toBe(mod.TILE_ART.indexOf('path'));
+    expect(paintFrame.mock.calls[0]![2].colors).toEqual(mod.PATH_COLORS);
+    expect(calls).toHaveLength(Object.keys(SEASON_LOOKS).length + 1);
+    expect(Object.keys(mod.PATH_COLORS).sort()).toEqual([...ROLE_ORDER].sort());
+    for (const role of ROLE_ORDER) expect(Number.isInteger(mod.PATH_COLORS[role]) && mod.PATH_COLORS[role] < PALETTE.length).toBe(true);
+    expect(mod.PATH_COLORS.outline).toBe(0);
+    // the path's fill (role shine) and stones (role accent) differ from every season's ground and haze
+    for (const season of Object.keys(SEASON_LOOKS) as SeasonKey[]) {
+      const look = yardLook(season);
+      for (const role of ['shine', 'accent'] as const) expect([look.ground, look.haze], `${season} ${role}`).not.toContain(PALETTE[mod.PATH_COLORS[role]]);
+    }
   });
 });

@@ -56,14 +56,21 @@ export function tileColors(season?: SeasonKey): FormDef['colors'] {
   };
 }
 
-/** Draws one tile, TILE px square, with its top-left at (x, y), in the season's colours. Nothing before the sheet loads. */
+/**
+ * The path's own colours, the same in every season: a warm golden dirt path (role shine) with orange stones (role accent) in
+ * plum outlines, as PALETTE indexes. It reads on green summer grass and on the cream winter ground alike.
+ */
+export const PATH_COLORS: FormDef['colors'] = { outline: 0, main: 3, light: 3, accent: 4, eye: 3, shine: 7, pattern: 3, extra: 3 };
+
+/** Draws one tile, TILE px square, with its top-left at (x, y), in the season's colours (the path in PATH_COLORS). Nothing before the sheet loads. */
 export function drawTile(ctx: CanvasRenderingContext2D, art: TileArt, x: number, y: number, season?: SeasonKey): void {
   const i = TILE_ART.indexOf(art);
   if (!tiles || !tiles.frames[i]) return;
-  const key = `${season ?? 'summer'}:${art}`;
+  const fixed = art === 'path';
+  const key = fixed ? 'fixed:path' : `${season ?? 'summer'}:${art}`;
   let img = painted.get(key);
   if (!img) {
-    const form: FormDef = { id: 0, key: 'tile', name: 'Tile', rare: false, colors: tileColors(season) };
+    const form: FormDef = { id: 0, key: 'tile', name: 'Tile', rare: false, colors: fixed ? PATH_COLORS : tileColors(season) };
     img = paintFrame(tiles, i, form, NO_PATTERN);
     painted.set(key, img);
   }

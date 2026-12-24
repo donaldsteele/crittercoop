@@ -216,3 +216,21 @@ describe('festivals', () => {
     expect(achievementRows(c).find((r) => r.def.id === 23)).toMatchObject({ n: 4 });
   });
 });
+
+describe('seasonal titles (v0.17.0)', () => {
+  test('metricValue seasonFoods and seasonTrinkets count held seasonal foods and trinkets; holding all four foods earns Four Seasons and the Bobble Hat on settle', () => {
+    const c = empty();
+    expect(metricValue(c, 'seasonFoods')).toBe(0);
+    expect(metricValue(c, 'seasonTrinkets')).toBe(0);
+    const some = { ...c, inventory: { ...c.inventory, 11: 2, 12: 0, 13: 1 }, trinkets: { 17: 1, 18: 0, 20: 3 } };
+    expect(metricValue(some, 'seasonFoods')).toBe(2);
+    expect(metricValue(some, 'seasonTrinkets')).toBe(2);
+    expect(settleAchievements(some, T0).achievements?.[24]).toBeUndefined();
+    const all = { ...c, inventory: { ...c.inventory, 11: 1, 12: 1, 13: 1, 14: 1 }, trinkets: { 17: 1, 18: 1, 19: 1, 20: 1 } };
+    const settled = settleAchievements(all, T0);
+    expect(settled.achievements?.[24]).toBe(T0);
+    expect(settled.achievements?.[25]).toBe(T0);
+    expect(settled.hats).toEqual(expect.arrayContaining([21, 22]));
+    expect(achievementRows(all).find((r) => r.def.id === 24)).toMatchObject({ n: 4 });
+  });
+});

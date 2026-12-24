@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, KITCHEN_GAMES, PLAY_GAMES, RECIPES, getAchievement } from '../data';
+import { ACHIEVEMENTS, KITCHEN_GAMES, PLAY_GAMES, RECIPES, SEASONS, getAchievement } from '../data';
 import type { AchievementDef, AchievementMetric } from '../data';
 import { bondStep, bondValue } from './bond';
 import { discoveredSpeciesIds, trinketsFound } from './journal';
@@ -33,6 +33,8 @@ export function metricValue(coop: CoopState, m: AchievementMetric): number {
     case 'species': return discoveredSpeciesIds(coop).length;
     case 'secrets': return RECIPES.filter((r) => coop.recipes?.[r.id] !== undefined).length;
     case 'festivals': return coop.tally?.festival ?? 0;
+    case 'seasonFoods': return SEASONS.filter((s) => (coop.inventory[s.food] ?? 0) > 0).length;
+    case 'seasonTrinkets': return SEASONS.filter((s) => (coop.trinkets?.[s.trinket] ?? 0) > 0).length;
     default: return 0;
   }
 }

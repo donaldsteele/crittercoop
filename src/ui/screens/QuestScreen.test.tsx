@@ -190,3 +190,13 @@ describe('QuestScreen: encounter choices', () => {
     expect(screen.queryByRole('button', { name: 'Think it through' })).toBeNull();
   });
 });
+
+describe('QuestScreen seasons', () => {
+  it('the Old Orchard card shows "In season: Strawberry" in April and the other cards show no season line', async () => {
+    await openQuest(); // March 14: spring
+    expect(screen.getByText('In season: Strawberry')).toBeTruthy();
+    expect(screen.getAllByText(/^In season:/)).toHaveLength(1);
+    const card = screen.getByRole('heading', { name: 'Old Orchard' }).closest('section')!;
+    expect(within(card).getByText('In season: Strawberry')).toBeTruthy();
+  });
+});

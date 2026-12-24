@@ -1,10 +1,11 @@
 import type { JSX } from 'preact';
 import { sfx } from '../../audio/sfx';
 import { finishCook, finishGather, missingFor } from '../../core/kitchen';
+import { seasonNow } from '../../core/season';
 import { kitchenBestOf, kitchenMedal } from '../../core/medals';
 import { newSession } from '../../core/games/common';
 import type { CoopState } from '../../core/types';
-import { DISHES, FOODS, KITCHEN_GAMES, KITCHEN_TUNING, getDish } from '../../data';
+import { DISHES, FOODS, KITCHEN_GAMES, KITCHEN_TUNING, getDish, seasonOfFood } from '../../data';
 import type { GatherKey } from '../../data';
 import { MedalBadge } from '../components/MedalBadge';
 import { NavBar } from '../components/NavBar';
@@ -15,10 +16,11 @@ import { KitchenShell } from '../games/KitchenShell';
 import type { KitchenViewProps } from '../games/KitchenShell';
 import { PondGame } from '../games/PondGame';
 import { StirGame } from '../games/StirGame';
+import { inSeasonText } from '../seasonText';
 import { cookedText, foundText, kitchenErrorText, missingText } from '../kitchenText';
 import { BEST_SCORES_HEADING, bestLines, bestText, medalCountText } from '../playText';
 import { navigate } from '../router';
-import { gameEnv, runOp } from '../state';
+import { gameEnv, now, runOp } from '../state';
 
 const VIEWS: Record<GatherKey | 'stir', (v: KitchenViewProps) => JSX.Element> = {
   'berry-patch': (v) => <BerryPatchGame {...v} />,
@@ -36,6 +38,9 @@ const leave = (): void => navigate('#/kitchen');
 /** `#/kitchen`: the stash, the three gathering games, the Cookbook and the treats on hand. */
 export function KitchenScreen({ c }: { c: CoopState }) {
   const treats = DISHES.filter((d) => (c.treats?.[d.id] ?? 0) > 0);
+  const season = seasonNow(c.settings, now());
+  // The classic foods, plus each seasonal food that is held or in season now.
+  const stash = INGREDIENT_FOODS.filter((f) => !seasonOfFood(f.id) || (c.inventory[f.id] ?? 0) > 0 || f.id === season.food);
   return (
     <main class="screen">
       <header class="screen-head">
@@ -44,12 +49,13 @@ export function KitchenScreen({ c }: { c: CoopState }) {
       <section class="panel notch kitchen-stash" aria-labelledby="kitchen-stash-head">
         <h3 id="kitchen-stash-head">Stash</h3>
         <ul class="kitchen-stash-list" aria-label="Stash">
-          {INGREDIENT_FOODS.map((f) => (
+          {stash.map((f) => (
             <li key={f.id}>
               {f.name} {c.inventory[f.id] ?? 0}
             </li>
           ))}
         </ul>
+        <p class="hint">{inSeasonText(FOODS.find((f) => f.id === season.food)?.name ?? season.name)}</p>
       </section>
       <div class="actions kitchen-gather">
         {GATHER.map((g) => (

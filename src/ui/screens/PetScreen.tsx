@@ -16,6 +16,7 @@ import { advance } from '../../core/needs';
 import { createRng } from '../../core/rng';
 import { canSpar } from '../../core/sparOps';
 import { say, speechContextFor } from '../../core/speech';
+import { seasonLook } from '../../core/season';
 import type { SpeechContext } from '../../core/speech';
 import type { CoopState, PetEntry } from '../../core/types';
 import { LEAGUE_TIER_NAMES, TUNING, getSpecies } from '../../data';
@@ -191,7 +192,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     const e = latest.current;
     const base = petBase(e.pet, 'pet');
     const size = spriteSize(e.pet, base);
-    drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced);
+    drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced, undefined, seasonLook(c.settings, t));
     // An empty spot while the pet is out: the signpost for a trip, its note if it ran away.
     const s = petStatus(e);
     if (s === 'ran-away') drawExpeditionIcon(ctx, 'note', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 3 - 16 * BASE, BASE);

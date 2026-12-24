@@ -8,9 +8,15 @@ import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { captionFromLine } from '../../core/postcard';
 import { diaryLine } from '../diaryText';
+import * as postcardArt from '../../render/postcard';
 import { navigate } from '../router';
 import { act } from 'preact/test-utils';
 import { artReady, boot, coop, createCoop, onboarding, resetState, runTick } from '../state';
+
+vi.mock('../../render/postcard', async (orig) => {
+  const m = await orig<typeof import('../../render/postcard')>();
+  return { ...m, drawPostcard: vi.fn(m.drawPostcard) };
+});
 
 const T0 = Date.UTC(2026, 2, 14, 12);
 const nav = navigator as unknown as { share?: unknown; canShare?: unknown };
@@ -165,5 +171,17 @@ describe('PostcardScreen hats', () => {
       coop.value = { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, hat: 2 } } } };
     });
     await waitFor(() => expect(getContext.mock.calls.length).toBeGreaterThan(before));
+  });
+});
+
+describe('PostcardScreen season', () => {
+  it('a yard postcard is drawn with the coop season', async () => {
+    const stub = new Proxy({}, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t: Record<string, unknown>, k: string, v) => ((t[k] = v), true) });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(stub as unknown as CanvasRenderingContext2D);
+    const spy = vi.mocked(postcardArt.drawPostcard);
+    spy.mockClear();
+    await open({}, (i) => `#/pet/${i}/postcard`);
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(spy.mock.calls.every((a) => a[1].season === 'spring')).toBe(true);
   });
 });

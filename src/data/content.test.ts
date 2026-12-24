@@ -208,7 +208,7 @@ describe('content tables', () => {
   });
 
   it('appends achievement 23 festival-fan exactly as the spec table', () => {
-    expect(ACHIEVEMENTS.slice(22).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
+    expect(ACHIEVEMENTS.slice(22, 23).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
       [23, 'festival-fan', 'play', 'Festival Fan', 'Finish 4 festivals', 'festivals', 4, null],
     ]);
     expect(Object.keys(getAchievement(23)!).sort()).toEqual(['group', 'how', 'id', 'key', 'metric', 'need', 'title']);
@@ -411,5 +411,15 @@ describe('content tables', () => {
       ...ENCOUNTER_PROMPTS.map((r) => r.text),
     ];
     for (const t of texts) expect(t.toLowerCase(), t).not.toContain('recipe');
+  });
+});
+
+describe('seasonal achievements', () => {
+  it('appends achievements 24 four-seasons and 25 orchard-keeper exactly as the seasons spec table; hats 21 and 22 are each the prize of one achievement', () => {
+    expect(ACHIEVEMENTS.slice(23, 25).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
+      [24, 'four-seasons', 'kitchen', 'Four Seasons', 'Have all four seasonal foods at once', 'seasonFoods', 4, 21],
+      [25, 'orchard-keeper', 'trip', 'Orchard Keeper', 'Find all four Old Orchard trinkets', 'seasonTrinkets', 4, 22],
+    ]);
+    for (const h of [21, 22]) expect(ACHIEVEMENTS.filter((a) => a.hat === h)).toHaveLength(1);
   });
 });

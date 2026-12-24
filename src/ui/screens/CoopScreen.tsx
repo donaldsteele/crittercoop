@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { festivalNow } from '../../core/festival';
+import { seasonLook } from '../../core/season';
 import { titleOf } from '../../core/achievements';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
 import { timeLeft } from '../../core/expedition';
@@ -118,6 +119,7 @@ export function CoopScreen({ c }: { c: CoopState }) {
           notes={notes}
           awayCount={awayCount}
           festival={fest.def.key}
+          season={seasonLook(c.settings, t)}
           onPet={open}
           onNote={openNote}
         />

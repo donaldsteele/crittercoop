@@ -4,7 +4,7 @@ export type AchievementGroup = 'play' | 'care' | 'trip' | 'kitchen' | 'spar' | '
 /** A number the core measures from the save (core/achievements.ts); `tally.<event>` is the lifetime count of a goal event. */
 export type AchievementMetric =
   | 'medals' | 'golds' | 'kitchenGolds' | 'bondBest' | 'adults' | 'trinkets' | 'teamTrips' | 'sparWins' | 'leagueTier'
-  | 'champions' | 'trophies' | 'rivals' | 'giftsMade' | 'species' | 'secrets' | 'festivals' | `tally.${GoalEvent}`;
+  | 'champions' | 'trophies' | 'rivals' | 'giftsMade' | 'species' | 'secrets' | 'festivals' | 'seasonFoods' | 'seasonTrinkets' | `tally.${GoalEvent}`;
 export interface AchievementDef { id: number; key: string; group: AchievementGroup; title: string; how: string; metric: AchievementMetric; need: number; hat?: number }
 
 /**
@@ -35,6 +35,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 21, key: 'naturalist', group: 'friends', title: 'Naturalist', how: 'Meet 12 different species', metric: 'species', need: 12, hat: 4 },
   { id: 22, key: 'matchmaker', group: 'friends', title: 'Matchmaker', how: 'Find 3 secret hybrids', metric: 'secrets', need: 3 },
   { id: 23, key: 'festival-fan', group: 'play', title: 'Festival Fan', how: 'Finish 4 festivals', metric: 'festivals', need: 4 },
+  { id: 24, key: 'four-seasons', group: 'kitchen', title: 'Four Seasons', how: 'Have all four seasonal foods at once', metric: 'seasonFoods', need: 4, hat: 21 },
+  { id: 25, key: 'orchard-keeper', group: 'trip', title: 'Orchard Keeper', how: 'Find all four Old Orchard trinkets', metric: 'seasonTrinkets', need: 4, hat: 22 },
 ];
 
 export const getAchievement = (id: number): AchievementDef | undefined => ACHIEVEMENTS.find((a) => a.id === id);

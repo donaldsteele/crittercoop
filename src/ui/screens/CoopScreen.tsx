@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { yardPlacements } from '../../core/decor';
 import { festivalNow } from '../../core/festival';
@@ -22,26 +21,9 @@ import { navigate } from '../router';
 import { FestivalCard } from '../components/FestivalCard';
 import { GoalsCard } from '../components/GoalsCard';
 import { InstallCard } from '../components/InstallCard';
-import { now, runTick } from '../state';
+import { now } from '../state';
+import { useClock } from '../useClock';
 import { countdown } from './Onboarding';
-
-/**
- * The current time, ticking every second while something is due (`dueAt` is finite), and a game tick as soon as it
- * is: an egg hatching or a pet coming home.
- */
-export function useClock(dueAt: number): number {
-  const [t, setT] = useState(now);
-  useEffect(() => {
-    if (dueAt === Infinity) return;
-    const timer = setInterval(() => {
-      const n = now();
-      setT(n);
-      if (n >= dueAt) void runTick();
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [dueAt]);
-  return t;
-}
 
 /** Home: the coop scene with its wandering pets and incubating eggs. */
 export function CoopScreen({ c }: { c: CoopState }) {

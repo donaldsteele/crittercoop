@@ -1,0 +1,28 @@
+import { expect, test } from 'vitest';
+import * as text from './worldText';
+import { basketText, feedAllText, worldLabel } from './worldText';
+
+test('feedAllText, worldLabel joins and basketText read as listed; no world text says "recipe"', () => {
+  expect(feedAllText(1)).toBe('Fed 1 pet some Chow.');
+  expect(feedAllText(3)).toBe('Fed 3 pets some Chow.');
+  expect(worldLabel('the nest', ['Rowan', 'Hoot'])).toBe('The yard. You are by the nest. Near you: Rowan and Hoot.');
+  expect(worldLabel(undefined, [])).toBe('The yard.');
+  expect(worldLabel(undefined, ['Rowan'])).toBe('The yard. Near you: Rowan.');
+  expect(worldLabel('the noticeboard', [])).toBe('The yard. You are by the noticeboard.');
+  expect(worldLabel(undefined, ['A', 'B', 'C'])).toBe('The yard. Near you: A, B and C.');
+  expect(basketText(1)).toBe('Basket: 1 egg');
+  expect(basketText(2)).toBe('Basket: 2 eggs');
+  expect(text.WHERE).toEqual({ nest: 'the nest', board: 'the noticeboard' });
+  expect(text.FEED_ALL).toBe('Feed all');
+  expect([text.PETS, text.PLACES, text.BACKPACK, text.CLOSE, text.NEST, text.NOTICEBOARD]).toEqual(
+    ['Pets', 'Places', 'Backpack', 'Close', 'Nest', 'Noticeboard'],
+  );
+  expect(text.FEED_NONE).toBe('No one is hungry and awake right now.');
+  expect(text.NO_PETS).toBe('No pets in the coop right now. Bring some back from the Meadow.');
+  const all = [
+    ...Object.values(text as Record<string, unknown>).filter((v): v is string => typeof v === 'string'),
+    ...Object.values(text.WHERE),
+    feedAllText(1), feedAllText(2), worldLabel('the nest', ['A', 'B']), basketText(1), basketText(3),
+  ];
+  for (const s of all) expect(s.toLowerCase()).not.toContain('recipe');
+});

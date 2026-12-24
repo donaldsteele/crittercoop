@@ -819,6 +819,32 @@ a.family-card:active { transform: translateY(2px); }
 .decor-find { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .decor-find li { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 
+/* The walkable Yard (v0.19.0): one full-screen canvas, 1 canvas px per CSS px, with DOM over it. The news strip is at
+   the top; the world bar sits where the nav bar does (same height and bottom offset, so the toast stack still clears
+   it); panels sit between the two and scroll inside. */
+.world { position: fixed; inset: 0; overflow: hidden; background: var(--bg); }
+.pixel-canvas.world-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+.pixel-canvas.world-canvas:focus-visible { outline: 3px solid var(--plum); outline-offset: -3px; }
+.news-strip, .world-bar.navbar, .world-panel, .world-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: min(448px, calc(100% - 32px));
+  margin: 0 auto;
+}
+.news-strip { top: calc(8px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; font-size: calc(16px * var(--text-scale)); }
+.world-bar.navbar { bottom: calc(16px + env(safe-area-inset-bottom)); }
+.world-bar .pixel-btn { min-height: 44px; padding: 4px 2px; font-size: calc(15px * var(--text-scale)); line-height: 1.1; overflow-wrap: anywhere; }
+/* 16 px under the bar, 56 px of bar, 8 px of air. */
+.world-panel, .world-status { bottom: calc(80px + env(safe-area-inset-bottom)); }
+.world-panel { max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
+.world-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.world-panel-head h3 { font-size: calc(18px * var(--text-scale)); overflow-wrap: anywhere; }
+.world-panel-head h3:focus { outline: none; }
+.world-places { display: flex; flex-wrap: wrap; gap: 8px; }
+.world-places .pixel-btn { flex: 1 1 140px; }
+.world-status { padding: 6px 10px; text-align: center; font-weight: 700; color: var(--deep-plum); background: var(--butter); pointer-events: none; }
+
 /* Comfort: Big text scales every font size; High contrast is AA for all text. */
 html.big-text { --text-scale: 1.25; }
 /* Four tabs of 77 px cannot hold "Settings" at 22 px, so the bar holds its normal 18px (14.4px x 1.25) and never shrinks. */
@@ -826,6 +852,12 @@ html.big-text .navbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 html.big-text .navbar a { font-size: calc(14.4px * var(--text-scale)); padding: 0; min-height: 48px; }
 html.big-text .journal-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 html.big-text .journal-tabs a { text-align: center; overflow-wrap: anywhere; }
+/* The world bar holds its normal 15px, as the nav bar does, and grows to 48 px; panels and the status line move up with it. */
+html.big-text .world-bar .pixel-btn { font-size: calc(12px * var(--text-scale)); min-height: 48px; }
+html.big-text .world-panel, html.big-text .world-status { bottom: calc(84px + env(safe-area-inset-bottom)); }
+html.big-text .world-panel { max-height: 55dvh; }
+html.big-text .news-strip { gap: 8px; }
+html.big-text .world-canvas:focus-visible { outline-width: 4px; }
 
 html.high-contrast {
   --bg: var(--frost);
@@ -871,3 +903,9 @@ html.high-contrast .journal-tabs a { border: 2px solid var(--deep-plum); }
 html.high-contrast .hearts { font-size: calc(20px * var(--text-scale)); font-weight: 700; }
 html.high-contrast .hearts i { color: #7d6c8c; }
 html.high-contrast .hearts i.on { color: #b0123f; }
+html.high-contrast .world-status,
+html.high-contrast .news-strip { color: var(--ink); background: var(--panel); }
+html.high-contrast .world-panel { color: var(--ink); background: var(--panel); }
+html.high-contrast .world-bar.navbar { background: var(--bg); }
+html.high-contrast .world { background: var(--bg); }
+html.high-contrast .pixel-canvas.world-canvas:focus-visible { outline-color: var(--deep-plum); }

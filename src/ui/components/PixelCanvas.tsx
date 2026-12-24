@@ -21,6 +21,13 @@ interface Props {
   onTap?: (x: number, y: number) => void;
   /** Pointer down, move (while down) and up, with the point in canvas pixels. The canvas captures the pointer. */
   onPointer?: (kind: 'down' | 'move' | 'up', x: number, y: number) => void;
+  /**
+   * The most frames a second. When set, a frame draws only once at least 1000 / maxFps ms have passed, and the loop
+   * stops while the page is hidden. Absent draws every animation frame, as before.
+   */
+  maxFps?: number;
+  tabIndex?: number;
+  onKeyDown?: (e: KeyboardEvent) => void;
 }
 
 /** True when the user asked for less motion. Safe where matchMedia is missing (tests). */
@@ -28,7 +35,7 @@ export function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onPointer }: Props) {
+export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onPointer, maxFps, tabIndex, onKeyDown }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef(draw);
   drawRef.current = draw;
@@ -44,20 +51,58 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
     canvas.addEventListener('contextlost', lost);
     canvas.addEventListener('contextrestored', restored);
     let frame = 0;
-    const loop = (): void => {
+    const paint = (): void => {
       ctx.setTransform(CANVAS_DENSITY, 0, 0, CANVAS_DENSITY, 0, 0);
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, width, height);
       drawRef.current(ctx);
-      frame = requestAnimationFrame(loop);
     };
-    loop();
-    return () => {
+    if (maxFps === undefined) {
+      const loop = (): void => {
+        paint();
+        frame = requestAnimationFrame(loop);
+      };
+      loop();
+      return () => {
+        cancelAnimationFrame(frame);
+        canvas.removeEventListener('contextlost', lost);
+        canvas.removeEventListener('contextrestored', restored);
+      };
+    }
+    // Capped: a frame is due once a whole interval has passed. The slack carries over, so a frame that comes a little
+    // early is drawn on the next one without the rate dropping.
+    const interval = 1000 / maxFps;
+    let last = -Infinity;
+    let running = false;
+    const capped = (): void => {
+      const at = performance.now();
+      const elapsed = at - last;
+      if (elapsed >= interval) {
+        last = elapsed < 2 * interval ? at - (elapsed % interval) : at;
+        paint();
+      }
+      frame = requestAnimationFrame(capped);
+    };
+    const start = (): void => {
+      if (running) return;
+      running = true;
+      last = -Infinity;
+      capped();
+    };
+    const stop = (): void => {
+      running = false;
       cancelAnimationFrame(frame);
+    };
+    const visibility = (): void => (document.hidden ? stop() : start());
+    document.addEventListener('visibilitychange', visibility);
+    if (!document.hidden) start();
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', visibility);
       canvas.removeEventListener('contextlost', lost);
       canvas.removeEventListener('contextrestored', restored);
     };
-  }, [width, height]);
+  }, [width, height, maxFps]);
 
   /**
    * The event's point in canvas pixels, or null while the canvas has no size. Measured inside the border (a game
@@ -103,6 +148,8 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
       aria-label={label || undefined}
       aria-hidden={label ? undefined : 'true'}
       class={`pixel-canvas${cls ? ` ${cls}` : ''}`}
+      tabIndex={tabIndex}
+      onKeyDown={onKeyDown}
       onClick={tap}
       onPointerDown={pointer('down')}
       onPointerMove={pointer('move')}

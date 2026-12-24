@@ -50,6 +50,11 @@ describe('findPath', () => {
     const a = findPath(g, { tx: 0, ty: 0 }, { tx: 4, ty: 2 });
     for (let i = 0; i < 5; i++) expect(findPath(g, { tx: 0, ty: 0 }, { tx: 4, ty: 2 })).toEqual(a);
     expect(a).toHaveLength(4);
+    // Two equal-cost routes (E then SE, or SE then E): the tie order pins the diagonal first.
+    expect(findPath(gridOf(['...', '...', '...']), { tx: 0, ty: 0 }, { tx: 2, ty: 1 })).toEqual([
+      { tx: 1, ty: 1 },
+      { tx: 2, ty: 1 },
+    ]);
   });
 });
 

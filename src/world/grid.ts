@@ -26,6 +26,6 @@ export function isOpen(g: WalkGrid, t: Tile): boolean {
 
 export const tileAt = (p: Pt): Tile => ({ tx: Math.floor(p.x / TILE), ty: Math.floor(p.y / TILE) });
 
-export const tileCentre = (t: Tile): Pt => ({ x: t.tx * TILE + 16, y: t.ty * TILE + 16 });
+export const tileCentre = (t: Tile): Pt => ({ x: t.tx * TILE + TILE / 2, y: t.ty * TILE + TILE / 2 });
 
 export const chebyshev = (a: Tile, b: Tile): number => Math.max(Math.abs(a.tx - b.tx), Math.abs(a.ty - b.ty));

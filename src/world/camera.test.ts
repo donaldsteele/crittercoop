@@ -25,6 +25,20 @@ describe('camera', () => {
     expect(Number.isInteger(easeCamera({ x: 0, y: 7 }, goal, 33, false).x)).toBe(true);
   });
 
+  test('cameraGoal centres a smaller world on a whole pixel', () => {
+    expect(cameraGoal({ x: 0, y: 0 }, { w: 361, h: 640 }, { w: 768, h: 575 }).y).toBe(-32);
+    expect(Number.isInteger(cameraGoal({ x: 0, y: 0 }, { w: 361, h: 640 }, { w: 768, h: 575 }).y)).toBe(true);
+  });
+
+  test('easing repeatedly at 16.7 ms reaches the goal exactly within 2 s', () => {
+    for (const dist of [37, -37, 3, 2]) {
+      let cam = { x: 0, y: 0 };
+      const goal = { x: dist, y: dist };
+      for (let t = 0; t < 2000 && (cam.x !== goal.x || cam.y !== goal.y); t += 16.7) cam = easeCamera(cam, goal, 16.7, false);
+      expect(cam).toEqual(goal);
+    }
+  });
+
   test('toWorld adds the camera offset', () => {
     expect(toWorld({ x: 10, y: 20 }, { x: 100, y: -32 })).toEqual({ x: 110, y: -12 });
   });

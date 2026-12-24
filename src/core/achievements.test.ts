@@ -114,7 +114,7 @@ describe('settleAchievements', () => {
     const c = { ...handBuilt(), hats: [12, 3] };
     const s = settleAchievements(c, T0);
     // medals (1), Game Fan (2), Best Friend (6, hat 10), Team Player (11), Kitchen Star (14), Climber (16), League Champion (17, hat 6), Game Night Hero (18).
-    expect(Object.keys(s.achievements!).map(Number).sort((x, y) => x - y)).toEqual([1, 2, 6, 11, 14, 16, 17, 18]);
+    expect(Object.keys(s.achievements!).map(Number).sort((x, y) => x - y)).toEqual([1, 2, 6, 11, 14, 16, 17, 18, 27]);
     expect(Object.values(s.achievements!).every((t) => t === T0)).toBe(true);
     expect(s.hats).toEqual([3, 6, 10, 12]);
     expect(settleAchievements(s, T0 + 5)).toBe(s);
@@ -150,7 +150,7 @@ describe('achievementsSince', () => {
     const after = settleAchievements(before, T0);
     const first = achievementsSince(before, after);
     expect(first.summary).toBe(true);
-    expect(first.earned.map((a) => a.id)).toEqual([1, 2, 6, 11, 14, 16, 17, 18]);
+    expect(first.earned.map((a) => a.id)).toEqual([1, 2, 6, 11, 14, 16, 17, 18, 27]);
     const later = { ...after, achievements: { 99: T0, 21: T0, 3: T0, ...after.achievements } };
     const next = achievementsSince(after, later);
     expect(next.summary).toBe(false);

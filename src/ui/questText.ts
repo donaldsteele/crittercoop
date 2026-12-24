@@ -2,7 +2,7 @@ import type { ExploreRefusal } from '../core/expeditionOps';
 import { hash32 } from '../core/hash';
 import { createRng } from '../core/rng';
 import type { Loot } from '../core/types';
-import { FOODS, TRINKETS, getPlace } from '../data';
+import { FOODS, TRINKETS, getPlace, withArticle } from '../data';
 import type { StatKey } from '../data';
 import { tiredHint } from './kitchenText';
 
@@ -45,8 +45,6 @@ function foodCount(foodId: number, n: number): string {
   if (n === 1 || SAME_PLURAL.has(food.key)) return `${n} ${food.name}`;
   return `${n} ${/[^aeiou]y$/.test(food.name) ? `${food.name.slice(0, -1)}ies` : `${food.name}s`}`;
 }
-
-const withArticle = (name: string): string => `${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`;
 
 /** What a trip brought home: '2 Glowberries, 1 Mushroom, an egg and a Snail Shell'; nothing → 'nothing this time'. */
 export function lootText(loot: Loot): string {

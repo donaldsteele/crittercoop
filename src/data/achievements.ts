@@ -4,12 +4,14 @@ export type AchievementGroup = 'play' | 'care' | 'trip' | 'kitchen' | 'spar' | '
 /** A number the core measures from the save (core/achievements.ts); `tally.<event>` is the lifetime count of a goal event. */
 export type AchievementMetric =
   | 'medals' | 'golds' | 'kitchenGolds' | 'bondBest' | 'adults' | 'trinkets' | 'teamTrips' | 'sparWins' | 'leagueTier'
-  | 'champions' | 'trophies' | 'rivals' | 'giftsMade' | 'species' | 'secrets' | 'festivals' | 'seasonFoods' | 'seasonTrinkets' | `tally.${GoalEvent}`;
-export interface AchievementDef { id: number; key: string; group: AchievementGroup; title: string; how: string; metric: AchievementMetric; need: number; hat?: number }
+  | 'champions' | 'trophies' | 'rivals' | 'giftsMade' | 'species' | 'secrets' | 'festivals' | 'seasonFoods' | 'seasonTrinkets' | 'decorPlaced' | `tally.${GoalEvent}`;
+export interface AchievementDef { id: number; key: string; group: AchievementGroup; title: string; how: string; metric: AchievementMetric; need: number; hat?: number;
+  /** a DECOR id this title pays (v0.18.0) */
+  decor?: number }
 
 /**
- * Lifetime titles (v0.15.0): earned once `metric` reaches `need`, kept for good, and some pay out a hat (data/hats.ts).
- * Append-only: ids, keys, groups, titles, how-to lines, metrics, needs and hats are never changed or reused.
+ * Lifetime titles (v0.15.0): earned once `metric` reaches `need`, kept for good, and some pay out a hat (data/hats.ts) or, from v0.18.0, a decoration (data/decor.ts).
+ * Append-only: ids, keys, groups, titles, how-to lines, metrics, needs, hats and decor are never changed or reused.
  */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 1, key: 'first-medal', group: 'play', title: 'Medal Winner', how: 'Win a medal in any game', metric: 'medals', need: 1 },
@@ -37,6 +39,14 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 23, key: 'festival-fan', group: 'play', title: 'Festival Fan', how: 'Finish 4 festivals', metric: 'festivals', need: 4 },
   { id: 24, key: 'four-seasons', group: 'kitchen', title: 'Four Seasons', how: 'Have all four seasonal foods at once', metric: 'seasonFoods', need: 4, hat: 21 },
   { id: 25, key: 'orchard-keeper', group: 'trip', title: 'Orchard Keeper', how: 'Find all four Old Orchard trinkets', metric: 'seasonTrinkets', need: 4, hat: 22 },
+  { id: 26, key: 'picnic-chef', group: 'kitchen', title: 'Picnic Chef', how: 'Cook 25 dishes', metric: 'tally.cook', need: 25, decor: 13 },
+  { id: 27, key: 'trophy-keeper', group: 'spar', title: 'Trophy Keeper', how: 'Win 2 Game nights', metric: 'trophies', need: 2, decor: 14 },
+  { id: 28, key: 'party-planner', group: 'play', title: 'Party Planner', how: 'Finish 5 festivals', metric: 'festivals', need: 5, decor: 15 },
+  { id: 29, key: 'home-sweet-coop', group: 'care', title: 'Home Sweet Coop', how: 'Decorate 6 spots in the yard', metric: 'decorPlaced', need: 6, decor: 16 },
+  { id: 30, key: 'snuggle-expert', group: 'care', title: 'Snuggle Expert', how: 'Tuck in a sleeping pet 30 times', metric: 'tally.tuck', need: 30, decor: 17 },
+  { id: 31, key: 'ball-champ', group: 'care', title: 'Ball Champ', how: 'Play ball 40 times', metric: 'tally.ball', need: 40, decor: 18 },
+  { id: 32, key: 'best-buddies', group: 'care', title: 'Best Buddies', how: 'Become Best Friends with 2 pets', metric: 'bondBest', need: 2, decor: 19 },
+  { id: 33, key: 'spar-star', group: 'spar', title: 'Spar Star', how: 'Win 25 spars', metric: 'sparWins', need: 25, decor: 20 },
 ];
 
 export const getAchievement = (id: number): AchievementDef | undefined => ACHIEVEMENTS.find((a) => a.id === id);

@@ -68,6 +68,10 @@ export const TUNING = {
   comfortBase: 0.5,
   seasonTreatChance: 0.25,
   seasonFindChance: 0.1,
+  /** Chance a settled trip also brings a decoration for the coop (v0.18.0); drawn from its own stream. */
+  decorFindChance: 0.08,
+  /** Chance the daily snack also brings the current season's decoration (v0.18.0). */
+  seasonDecorChance: 0.1,
   wellRestedFun: 10,
   // Food supply and arrivals
   starterFoodEach: 2,

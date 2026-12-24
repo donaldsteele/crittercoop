@@ -14,6 +14,7 @@ import m13Json from '../../tests/fixtures/save.m13.json';
 import m14Json from '../../tests/fixtures/save.m14.json';
 import m15Json from '../../tests/fixtures/save.m15.json';
 import m16Json from '../../tests/fixtures/save.m16.json';
+import m17Json from '../../tests/fixtures/save.m17.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -340,13 +341,36 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m16, revision: m16.revision + 1, savedAt: m16.savedAt + 1 } });
   });
 
+  it('save.m17.json loads, keeps settings.seasons, season, the k 18 entry, seasonal stash, trinket, treat, hat, title and both seasonAtStart fields, and survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m17Json)) as SaveFile;
+    const m17 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m17).toEqual(raw);
+    expect(m17.coop.settings).toEqual({ muted: false, comfort: { big: true, slow: false }, seasons: { south: true, off: false } });
+    expect(m17.coop.season).toBe(3);
+    const rowan = Object.values(m17.coop.pets).find((e) => e.pet.name === 'Rowan')!;
+    expect(rowan.life.diary).toContainEqual({ at: m17.savedAt - 7200000, k: 18, a: 3 });
+    expect(m17.coop.inventory).toMatchObject({ 11: 1, 12: 1, 13: 2, 14: 1 });
+    expect(m17.coop.trinkets![19]).toBe(1);
+    expect(m17.coop.treats![10]).toBe(1);
+    expect(m17.coop.hats).toEqual([9, 17, 21]);
+    expect(m17.coop.achievements!['24']).toBe(m17.savedAt - 600000);
+    const tumble = Object.values(m17.coop.pets).find((e) => e.pet.name === 'Tumble')!;
+    expect(tumble.life.away!.seasonAtStart).toBe(3);
+    expect(m17.coop.reports!.at(-1)).toMatchObject({ id: 'a17a17a17a17', placeId: 5, seasonAtStart: 3, seen: true });
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m17 });
+    expect(await writeSave(m17.coop, m17.revision, m17.savedAt + 1)).toEqual({ ok: true, revision: m17.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m17, revision: m17.revision + 1, savedAt: m17.savedAt + 1 } });
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
     for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json, m15Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
     }
-    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json]) {
+    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json]) {
       const raw = JSON.parse(JSON.stringify(j)) as SaveFile;
       expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
     }

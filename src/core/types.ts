@@ -114,7 +114,14 @@ export interface Expedition {
    * deciding on time even across a rename, growth or drift.
    */
   petAtStart?: { name: string; fear: string; fearName: string; extraFood: boolean };
+  /** Team trips (v0.14.0) only: the friend's pet that went along, as it was when the trip started. */
+  friend?: FriendOnTrip;
 }
+/**
+ * The friend's pet on a team trip (v0.14.0), snapshotted from the team code at the start. Only planning reads
+ * `stats`; the rest names the friend in the report.
+ */
+export interface FriendOnTrip { petId: PetId; name: string; speciesId: number; coopId: CoopId; coopName: string; stats: Stats }
 export interface ExpeditionReport extends Expedition {
   petId: PetId; petName: string; seen: boolean;
   /** The trip found an egg but the basket was full, so it was left behind (M2). */
@@ -150,6 +157,10 @@ export interface CoopState {
   goals?: { day: number; items: { id: number; n: number; done?: true }[] };
   /** The pet sitter has the pets (v0.11.0): while set, pets that are home are frozen. Removed, never set to undefined. */
   sitter?: { since: number };
+  /** Gift and team keys this coop has used (v0.14.0), newest last: each code works once. */
+  takenCodes?: string[];
+  /** Gift codes this coop made (v0.14.0), newest last. */
+  giftsMade?: { code: string; at: number }[];
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

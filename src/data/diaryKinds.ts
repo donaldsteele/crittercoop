@@ -4,11 +4,11 @@
  */
 export const DK = {
   arrived: 1, grew: 2, trip: 3, ranAway: 4, cameBack: 5, trait: 6, bond: 7, medal: 8, spar: 9, league: 10,
-  gameNight: 11, parent: 12, moved: 13, started: 14,
+  gameNight: 11, parent: 12, moved: 13, started: 14, teamTrip: 15,
 } as const;
 
 /** Kinds that fold into the newest same-kind entry of the same UTC day (and same `a`). */
-export const DIARY_MERGES: readonly number[] = [DK.trip, DK.spar, DK.moved];
+export const DIARY_MERGES: readonly number[] = [DK.trip, DK.spar, DK.moved, DK.teamTrip];
 /** Kinds the cap never drops. */
 export const DIARY_KEEP: readonly number[] = [DK.arrived, DK.grew, DK.started];
 

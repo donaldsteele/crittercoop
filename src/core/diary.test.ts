@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../data';
 import { DK, TRIP_EGG, TRIP_TRINKET } from '../data/diaryKinds';
+import { DIARY_KEEP, DIARY_MERGES } from '../data/diaryKinds';
 import { DIARY_MAX, addDiary, backfillDiary, isDiary } from './diary';
 import type { DiaryEntry, PetEntry, PetLife } from './types';
 
@@ -59,6 +60,23 @@ describe('addDiary', () => {
     expect(l.diary).toHaveLength(DIARY_MAX);
     expect(l.diary![0]!.k).toBe(1);
     expect(l.diary![59]!.at).toBe(100 * DAY);
+  });
+});
+
+describe('team trip diary', () => {
+  it('kind 15 merges like trips (same UTC day and place) and is droppable by the cap', () => {
+    expect(DK.teamTrip).toBe(15);
+    expect(DIARY_MERGES).toContain(15);
+    expect(DIARY_KEEP).not.toContain(15);
+    const l = add(baseLife, { at: D0, k: DK.teamTrip, a: 2, b: TRIP_TRINKET }, { at: D0 + 5, k: DK.teamTrip, a: 2, b: TRIP_EGG },
+      { at: D0 + 9, k: DK.teamTrip, a: 3 }, { at: D0 + 12, k: DK.trip, a: 2 });
+    expect(l.diary).toEqual([{ at: D0, k: 15, a: 2, b: 3, n: 2 }, { at: D0 + 9, k: 15, a: 3 }, { at: D0 + 12, k: 3, a: 2 }]);
+    expect(add(baseLife, { at: D0, k: DK.teamTrip, a: 2 }, { at: D0 + DAY, k: DK.teamTrip, a: 2 }).diary).toHaveLength(2);
+    let c = add(baseLife, { at: 0, k: DK.arrived, a: 1 });
+    for (let i = 1; i <= 100; i++) c = addDiary(c, { at: i * DAY, k: DK.teamTrip, a: 1 });
+    expect(c.diary).toHaveLength(DIARY_MAX);
+    expect(c.diary![0]!.k).toBe(1);
+    expect(c.diary![1]!.at).toBe(42 * DAY);
   });
 });
 

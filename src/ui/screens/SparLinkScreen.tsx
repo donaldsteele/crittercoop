@@ -15,6 +15,7 @@ import { SparFight } from '../components/SparFight';
 import { SparResultCard } from '../components/SparResultCard';
 import { MessageLine, MoveIcon, PlanPicker, SparCodePanel, WrongScreenNotice, runSpar, sparErrorText } from '../components/sparParts';
 import type { Fight, Message } from '../components/sparParts';
+import { giftOrTeamNotice } from '../giftText';
 import { navigate } from '../router';
 import { clearLockedSpar, loadLockedSpar, sparLink, stashPendingSpar } from '../sharing';
 import type { LockedSpar } from '../sharing';
@@ -241,7 +242,9 @@ export function SparLinkScreen({ code, c }: { code: string; c: CoopState | null 
       <header class="screen-head">
         <h2>Spar</h2>
       </header>
-      {!checked.ok && checked.error === 'not-spar' ? (
+      {!checked.ok && (checked.error === 'gift' || checked.error === 'team') ? (
+        <WrongScreenNotice {...giftOrTeamNotice(checked.error, code)} />
+      ) : !checked.ok && checked.error === 'not-spar' ? (
         <WrongScreenNotice text={friendCodeText('not-spar').text} button="Open in Adopt" hash={`#/adopt/${code}`} />
       ) : error || !theirs ? (
         <MessageLine message={error} />

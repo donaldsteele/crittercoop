@@ -3,6 +3,7 @@ import { markReportSeen } from '../../core/expeditionOps';
 import type { ExpeditionReport } from '../../core/types';
 import { getPlace } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
+import { navigate } from '../router';
 import { lootText, placeName } from '../questText';
 import { runOp } from '../state';
 import { PixelButton } from './PixelButton';
@@ -32,6 +33,7 @@ export function ReportCard({ report }: { report: ExpeditionReport }) {
         <div>
           <h2 id={`report-${report.id}`}>{search ? `You found ${report.petName}!` : `${report.petName} is back!`}</h2>
           <p class="sub">{placeName(report.placeId)}</p>
+          {report.friend && <p class="sub">with {report.friend.name} from {report.friend.coopName}</p>}
         </div>
       </div>
       <ul class="trip-log">
@@ -41,6 +43,11 @@ export function ReportCard({ report }: { report: ExpeditionReport }) {
       </ul>
       {!search && (earlyHome ? <p class="reward notch">Came home early.</p> : <p class="reward notch">Found: {lootText(report.loot)}</p>)}
       {!search && report.eggSkipped && <p class="reward notch">No room for the egg.</p>}
+      {report.friend && (
+        <PixelButton variant="plain" onClick={() => navigate(`#/gift/thanks/${report.id}`)}>
+          Send {report.friend.name} a thank-you
+        </PixelButton>
+      )}
       <PixelButton onClick={() => void seen()}>Nice!</PixelButton>
     </section>
   );

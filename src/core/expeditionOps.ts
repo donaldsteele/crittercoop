@@ -8,6 +8,9 @@ import { withDiary } from './diary';
 import { hideoutOf, resolveSearch } from './expedition';
 import { noteGoal } from './goals';
 import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
+import type { PlanInput } from './expeditionPlan';
+import { codeKey, rememberCode } from './giftOps';
+import type { TeamPayload } from './sharecode';
 import { hash32 } from './hash';
 import { sitterOn } from './sitter';
 import { perkOf } from './trinketPerks';
@@ -58,6 +61,23 @@ function resolved(build: () => Expedition): Expedition | null {
  * its window closes); the pet's Bond is snapshotted for those decisions. The loot is granted by `settleReturns`.
  */
 export function startExpedition(coop: CoopState, petId: PetId, placeId: number, env: Env): OpResult<{ expeditionId: string }> {
+  return sendOnTrip(coop, petId, placeId, env);
+}
+
+/**
+ * Send a pet on a team trip (v0.14.0) with the friend's pet from a team code: a trip like any other, but each encounter
+ * scores the better of the two pets. Refuses the sender's own pet ('own-pet') and a code this coop already used
+ * ('used-code'), then as startExpedition does. On success the code is remembered, so it works once.
+ */
+export function startTeamTrip(coop: CoopState, petId: PetId, placeId: number, team: TeamPayload, env: Env): OpResult<{ expeditionId: string }> {
+  if (team.senderCoopId === coop.coopId) return fail('own-pet');
+  const key = codeKey('t', team.senderCoopId, team.nonce);
+  if (coop.takenCodes?.includes(key)) return fail('used-code');
+  const r = sendOnTrip(coop, petId, placeId, env, { pet: team.pet, coopId: team.senderCoopId, coopName: team.senderCoopName });
+  return r.ok ? { ...r, coop: rememberCode(r.coop, key) } : r;
+}
+
+function sendOnTrip(coop: CoopState, petId: PetId, placeId: number, env: Env, friend?: PlanInput['friend']): OpResult<{ expeditionId: string }> {
   const now = env.now();
   const check = canExplore(coop, petId, now);
   if (!check.ok) return fail(check.reason);
@@ -68,6 +88,7 @@ export function startExpedition(coop: CoopState, petId: PetId, placeId: number, 
   const away = resolved(() =>
     planExpedition({
       id, placeId, pet: entry.pet, startedAt: now, seed, canFindEgg: coop.eggs.length < TUNING.expEggCap, bond: bondValue(entry), perk: perkOf(entry.life),
+      ...(friend ? { friend } : {}),
     }),
   );
   if (!away) return fail('unknown-content');
@@ -195,7 +216,7 @@ export function settleReturns(coopIn: CoopState, now: number, _env: Env): { coop
     let moment: DiaryEntry = { at: exp.endsAt, k: DK.cameBack };
     if (exp.kind === 'explore') {
       const flags = (exp.loot.trinketId !== undefined ? TRIP_TRINKET : 0) | (eggKept ? TRIP_EGG : 0) | (exp.fearHit ? TRIP_SCARED : 0);
-      moment = { at: exp.endsAt, k: DK.trip, a: exp.placeId, ...(flags ? { b: flags } : {}) };
+      moment = { at: exp.endsAt, k: exp.friend ? DK.teamTrip : DK.trip, a: exp.placeId, ...(flags ? { b: flags } : {}) };
     }
     next = withEntry(next, withDiary({ pet: atEnd.pet, life }, moment));
     next = { ...next, reports: [...(next.reports ?? []), report].slice(-TUNING.reportsMax) };

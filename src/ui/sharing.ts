@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { sfx } from '../audio/sfx';
-import { decodeAnyCode, joinUrl, shareUrl, sparUrl, trophyUrl } from '../core/sharecode';
+import { decodeAnyCode, giftUrl, joinUrl, shareUrl, sparUrl, teamUrl, trophyUrl } from '../core/sharecode';
 import type { SparPayload } from '../core/sharecode';
 import type { CoopState, PetId } from '../core/types';
 
@@ -72,6 +72,16 @@ export function joinLink(code: string): string {
 /** The Game night trophy link for a code, likewise. */
 export function trophyLink(code: string): string {
   return inProduction() ? trophyUrl(code) : `${location.origin}/#/trophy/${code}`;
+}
+
+/** The gift link for a code, likewise. */
+export function giftLink(code: string): string {
+  return inProduction() ? giftUrl(code) : `${location.origin}/#/gift/${code}`;
+}
+
+/** The team trip link for a code, likewise. */
+export function teamLink(code: string): string {
+  return inProduction() ? teamUrl(code) : `${location.origin}/#/team/${code}`;
 }
 
 /** Copy text to the clipboard. On failure, select `fallback`'s text so the user can copy it by hand. */

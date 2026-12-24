@@ -18,7 +18,7 @@ import { useClock } from './CoopScreen';
 const fearName = (key: string): string => FEARS.find((f) => f.key === key)?.name ?? key;
 
 /** One destination: its icon, trip length, eggs, hazards and the Go button. */
-function PlaceCard({ place, pet, blocked, onGo }: { place: PlaceDef; pet: Pet; blocked: boolean; onGo: () => void }) {
+export function PlaceCard({ place, pet, blocked, onGo }: { place: PlaceDef; pet: Pet; blocked: boolean; onGo: () => void }) {
   const tuning = PLACE_TUNING[place.key];
   const eggs = tuning.eggs.map(([id]) => getSpecies(id)?.name ?? 'Mystery').join(', ');
   const petFear = FEARS.find((f) => f.id === pet.genes.fear);

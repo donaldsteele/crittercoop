@@ -1,4 +1,4 @@
-import { FEARS, FOODS, GAMES, HABITS, QUIRKS, SPEECH_STYLES, TRAITS, getSpecies } from '../data';
+import { DISHES, FEARS, FOODS, GAMES, HABITS, QUIRKS, SPEECH_STYLES, TRINKETS, TRAITS, getSpecies } from '../data';
 import { ByteReader, ByteWriter, crc16, fromBase64Url, toBase64Url } from './bytes';
 import { bytesToHex, hexToBytes } from './hash';
 import { COOP_NAME_MAX, NAME_CHARSET, PET_NAME_MAX, sanitizeName } from './names';
@@ -11,7 +11,8 @@ import type { CoopId, EggId, Genes, ParentRef, Pet, PetId, Size } from './types'
 export type ShareKind = 'copy' | 'egg';
 export interface SharePayload { kind: ShareKind; pet: Pet; senderCoopId: CoopId; senderCoopName: string; eggId?: EggId }
 /** 'game-night': an entry or trophy code (kinds 3 and 4), which only Game night reads. */
-export type DecodeError = 'corrupt' | 'newer-version' | 'unknown-content' | 'game-night';
+/** 'gift' / 'team': a gift or team code (kinds 5 and 6), which only the Friends screens read. */
+export type DecodeError = 'corrupt' | 'newer-version' | 'unknown-content' | 'game-night' | 'gift' | 'team';
 export type DecodeResult =
   | { ok: true; payload: SharePayload }
   | { ok: false; error: DecodeError };
@@ -39,6 +40,18 @@ export type GameNightDecodeResult =
   | { ok: true; kind: 'entry'; payload: EntryPayload }
   | { ok: true; kind: 'trophy'; payload: TrophyPayload }
   | { ok: false; error: DecodeError | 'not-game-night' };
+// Friends codes. Gift (kind 5): nonce u32, coop id (4 bytes), coop name, then item type u8 (0 food, 1 dish, 2 trinket),
+// item id u8 and count u8 (1..5); then reserved and CRC. Team (kind 6): the copy body, then nonce u32, then reserved and CRC.
+export type GiftItemType = 'food' | 'dish' | 'trinket';
+/** The index is the item type byte. */
+export const GIFT_ITEM_TYPES: readonly GiftItemType[] = ['food', 'dish', 'trinket'];
+export const GIFT_COUNT_MAX = 5;
+export interface GiftPayload { nonce: number; senderCoopId: CoopId; senderCoopName: string; item: GiftItemType; itemId: number; count: number }
+export interface TeamPayload { pet: Pet; senderCoopId: CoopId; senderCoopName: string; nonce: number }
+export type GiftOrTeamDecodeResult =
+  | { ok: true; kind: 'gift'; payload: GiftPayload }
+  | { ok: true; kind: 'team'; payload: TeamPayload }
+  | { ok: false; error: DecodeError | 'not-gift-or-team' };
 /** Move codes in the plan byte; 3 is invalid. */
 export const MOVES: readonly Move[] = ['pounce', 'guard', 'trick'];
 export const SPAR_SIM_VERSION = 1;
@@ -51,16 +64,22 @@ const KINDS: readonly ShareKind[] = ['copy', 'egg'];
 const SPAR_KIND = 2;
 const ENTRY_KIND = 3;
 const TROPHY_KIND = 4;
+const GIFT_KIND = 5;
+const TEAM_KIND = 6;
+const LAST_KIND = TEAM_KIND;
 const TROPHY_MIN = 2;
 const TROPHY_MAX = 8;
 const COPY_EGG: ReadonlySet<number> = new Set([0, 1]);
 const COPY_EGG_SPAR: ReadonlySet<number> = new Set([0, 1, SPAR_KIND]);
 const GAME_NIGHT: ReadonlySet<number> = new Set([ENTRY_KIND, TROPHY_KIND]);
+const GIFT_TEAM: ReadonlySet<number> = new Set([GIFT_KIND, TEAM_KIND]);
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
 const SHARE_BASE = 'https://crittercoop.com/#/adopt/';
 const SPAR_BASE = 'https://crittercoop.com/#/spar/';
 const JOIN_BASE = 'https://crittercoop.com/#/join/';
 const TROPHY_BASE = 'https://crittercoop.com/#/trophy/';
+const GIFT_BASE = 'https://crittercoop.com/#/gift/';
+const TEAM_BASE = 'https://crittercoop.com/#/team/';
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.round(v) || 0));
 
@@ -195,6 +214,32 @@ export function encodeEntryCode(p: EntryPayload): string {
   return toBase64Url(finishCode(w));
 }
 
+export function encodeTeamCode(p: TeamPayload): string {
+  if (!isU32(p.nonce)) throw new Error('nonce must be a u32');
+  const w = new ByteWriter();
+  writeBody(w, TEAM_KIND, p.pet, p.senderCoopId, p.senderCoopName);
+  w.u32(p.nonce);
+  return toBase64Url(finishCode(w));
+}
+
+export function encodeGiftCode(p: GiftPayload): string {
+  if (!isU32(p.nonce)) throw new Error('nonce must be a u32');
+  const type = GIFT_ITEM_TYPES.indexOf(p.item);
+  if (type < 0) throw new Error('unknown gift item type');
+  if (!Number.isInteger(p.count) || p.count < 1 || p.count > GIFT_COUNT_MAX) throw new Error(`count must be 1..${GIFT_COUNT_MAX}`);
+  if (p.item === 'food' && FOODS.find((f) => f.id === p.itemId)?.basic) throw new Error('basic food is not giftable');
+  const w = new ByteWriter();
+  w.u8(VERSION);
+  w.u8(GIFT_KIND);
+  w.u32(p.nonce);
+  writeHex(w, p.senderCoopId, 4, 'coop id');
+  writeName(w, p.senderCoopName, COOP_NAME_MAX, 'coop name', true);
+  w.u8(type);
+  writeId8(w, p.itemId, 'item id');
+  w.u8(p.count);
+  return toBase64Url(finishCode(w));
+}
+
 export function encodeTrophyCode(p: TrophyPayload): string {
   if (!isU32(p.nightId)) throw new Error('nightId must be a u32');
   const minutes = Math.floor((p.at - EPOCH_MS) / MINUTE_MS);
@@ -232,12 +277,28 @@ type Parsed =
   | { kind: ShareKind; payload: SharePayload }
   | { kind: 'spar'; payload: SparPayload }
   | { kind: 'entry'; payload: EntryPayload }
-  | { kind: 'trophy'; payload: TrophyPayload };
+  | { kind: 'trophy'; payload: TrophyPayload }
+  | { kind: 'gift'; payload: GiftPayload }
+  | { kind: 'team'; payload: TeamPayload };
 
 /** The reserved u16 (non-zero means a newer writer) and nothing left but the CRC. */
 function readEnd(r: ByteReader): void {
   if (r.u16() !== 0) throw new Newer();
   if (r.remaining !== 2) throw new Corrupt();
+}
+
+function readGift(r: ByteReader): GiftPayload {
+  const nonce = r.u32();
+  const senderCoopId = bytesToHex(r.bytes(4));
+  const senderCoopName = readName(r, COOP_NAME_MAX, true);
+  const type = r.u8();
+  if (type >= GIFT_ITEM_TYPES.length) throw new Newer();
+  const itemId = r.u8();
+  const count = r.u8();
+  if (count < 1 || count > GIFT_COUNT_MAX) throw new Corrupt();
+  if (type === 0 && itemId === 0) throw new Corrupt();
+  readEnd(r);
+  return { nonce, senderCoopId, senderCoopName, item: GIFT_ITEM_TYPES[type]!, itemId, count };
 }
 
 function readTrophy(r: ByteReader): TrophyPayload {
@@ -261,7 +322,7 @@ function readTrophy(r: ByteReader): TrophyPayload {
 }
 
 /**
- * Parses a CRC-checked code. Only the kind indexes in `accept` are read; another known kind (0..4) throws Refused,
+ * Parses a CRC-checked code. Only the kind indexes in `accept` are read; another known kind (0..6) throws Refused,
  * and an unknown kind is newer.
  */
 function parse(bytes: Uint8Array, accept: ReadonlySet<number>): Parsed {
@@ -270,10 +331,12 @@ function parse(bytes: Uint8Array, accept: ReadonlySet<number>): Parsed {
   if (version > VERSION) throw new Newer();
   if (version !== VERSION) throw new Corrupt();
   const kindIndex = r.u8();
-  if (kindIndex > TROPHY_KIND) throw new Newer();
+  if (kindIndex > LAST_KIND) throw new Newer();
   if (!accept.has(kindIndex)) throw new Refused(kindIndex);
   if (kindIndex === TROPHY_KIND) return { kind: 'trophy', payload: readTrophy(r) };
-  const kind: ShareKind | 'spar' | 'entry' = kindIndex === SPAR_KIND ? 'spar' : kindIndex === ENTRY_KIND ? 'entry' : KINDS[kindIndex]!;
+  if (kindIndex === GIFT_KIND) return { kind: 'gift', payload: readGift(r) };
+  const kind: ShareKind | 'spar' | 'entry' | 'team' =
+    kindIndex === SPAR_KIND ? 'spar' : kindIndex === ENTRY_KIND ? 'entry' : kindIndex === TEAM_KIND ? 'team' : KINDS[kindIndex]!;
   const id = bytesToHex(r.bytes(6));
   const senderCoopId = bytesToHex(r.bytes(4));
   const flags = r.u8();
@@ -312,7 +375,7 @@ function parse(bytes: Uint8Array, accept: ReadonlySet<number>): Parsed {
     if (simVersion > SPAR_SIM_VERSION) throw new Newer();
     spar = { plan: plan as Plan, nonce, simVersion, replyTo: r.u32() };
   }
-  const entryNonce = kind === 'entry' ? r.u32() : 0;
+  const entryNonce = kind === 'entry' || kind === 'team' ? r.u32() : 0;
   readEnd(r);
 
   const genes: Genes = {
@@ -322,10 +385,10 @@ function parse(bytes: Uint8Array, accept: ReadonlySet<number>): Parsed {
   const pet: Pet = {
     id, name, seed, genes, stats: { brawn: brawn!, speed: speed!, wits: wits!, charm: charm! },
     stage: sizeStage & 4 ? 'adult' : 'baby', bornAt, coopAgeMs, careScore,
-    origin: { coopId: senderCoopId, coopName: senderCoopName, how: kind === 'spar' || kind === 'entry' ? 'copy' : kind }, lineage,
+    origin: { coopId: senderCoopId, coopName: senderCoopName, how: kind === 'spar' || kind === 'entry' || kind === 'team' ? 'copy' : kind }, lineage,
   };
   if (kind === 'spar') return { kind, payload: { pet, senderCoopId, senderCoopName, ...spar! } };
-  if (kind === 'entry') return { kind, payload: { pet, senderCoopId, senderCoopName, nonce: entryNonce } };
+  if (kind === 'entry' || kind === 'team') return { kind, payload: { pet, senderCoopId, senderCoopName, nonce: entryNonce } };
   const payload: SharePayload = { kind, pet, senderCoopId, senderCoopName };
   if (eggId !== undefined) payload.eggId = eggId;
   return { kind, payload };
@@ -345,7 +408,13 @@ function knowsContent(pet: Pet): boolean {
   );
 }
 
-/** `refused` is a known kind (0..4) outside `accept`; each caller says what that means for it. */
+/** A gift names an item this version has: a non-basic food, a dish or a trinket. */
+function knowsGift(g: GiftPayload): boolean {
+  if (g.item === 'food') return FOODS.some((f) => f.id === g.itemId && !f.basic);
+  return has(g.item === 'dish' ? DISHES : TRINKETS, g.itemId);
+}
+
+/** `refused` is a known kind (0..6) outside `accept`; each caller says what that means for it. */
 function decodeBytes(code: string, accept: ReadonlySet<number>): Parsed | { error: DecodeError } | { refused: number } {
   const bytes = fromBase64Url(code);
   if (!bytes || bytes.length < 3) return { error: 'corrupt' };
@@ -360,13 +429,16 @@ function decodeBytes(code: string, accept: ReadonlySet<number>): Parsed | { erro
     if (e instanceof Corrupt || e instanceof RangeError) return { error: 'corrupt' };
     throw e;
   }
-  // A trophy carries pet and coop ids only, no pet content to check.
-  if (parsed.kind !== 'trophy' && !knowsContent(parsed.payload.pet)) return { error: 'unknown-content' };
+  // A trophy carries pet and coop ids only, no pet content to check; a gift carries an item instead.
+  if (parsed.kind === 'gift') {
+    if (!knowsGift(parsed.payload)) return { error: 'unknown-content' };
+  } else if (parsed.kind !== 'trophy' && !knowsContent(parsed.payload.pet)) return { error: 'unknown-content' };
   return parsed;
 }
 
 /** Copy, egg and spar codes read the Game night kinds (3 and 4) as 'game-night'. */
-const refusedError = (kindIndex: number): DecodeError => (GAME_NIGHT.has(kindIndex) ? 'game-night' : 'newer-version');
+const refusedError = (kindIndex: number): DecodeError =>
+  GAME_NIGHT.has(kindIndex) ? 'game-night' : kindIndex === GIFT_KIND ? 'gift' : kindIndex === TEAM_KIND ? 'team' : 'newer-version';
 
 /**
  * Decodes a copy or egg code. Spar codes and unknown kinds give 'newer-version', so adopt never sees them; entry and
@@ -400,6 +472,16 @@ export function decodeGameNightCode(code: string): GameNightDecodeResult {
   throw new Error(`unreachable: ${r.kind} parsed by decodeGameNightCode`);
 }
 
+/** Decodes a gift or team code. Every other known kind gives 'not-gift-or-team'. */
+export function decodeGiftOrTeam(code: string): GiftOrTeamDecodeResult {
+  const r = decodeBytes(code, GIFT_TEAM);
+  if ('refused' in r) return { ok: false, error: 'not-gift-or-team' };
+  if ('error' in r) return { ok: false, error: r.error };
+  if (r.kind === 'gift') return { ok: true, kind: 'gift', payload: r.payload };
+  if (r.kind === 'team') return { ok: true, kind: 'team', payload: r.payload };
+  throw new Error(`unreachable: ${r.kind} parsed by decodeGiftOrTeam`);
+}
+
 export function shareUrl(code: string): string {
   return SHARE_BASE + code;
 }
@@ -416,8 +498,16 @@ export function trophyUrl(code: string): string {
   return TROPHY_BASE + code;
 }
 
-export type LinkRoute = 'adopt' | 'spar' | 'join' | 'trophy';
-const LINK_ROUTES: readonly LinkRoute[] = ['adopt', 'spar', 'join', 'trophy'];
+export function giftUrl(code: string): string {
+  return GIFT_BASE + code;
+}
+
+export function teamUrl(code: string): string {
+  return TEAM_BASE + code;
+}
+
+export type LinkRoute = 'adopt' | 'spar' | 'join' | 'trophy' | 'gift' | 'team';
+const LINK_ROUTES: readonly LinkRoute[] = ['adopt', 'spar', 'join', 'trophy', 'gift', 'team'];
 
 /**
  * Pull a code and its route out of pasted or scanned text: a full link (`#/adopt/`, `#/spar/`, `#/join/` or `#/trophy/`),

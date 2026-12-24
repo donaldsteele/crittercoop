@@ -7,10 +7,11 @@ import type { CoopState } from '../../core/types';
 import { isIosSafari, isStandalone } from '../../platform/install';
 import { HomeScreenPanel } from '../components/HomeScreenPanel';
 import { NavBar } from '../components/NavBar';
-import { SparCodeNotice } from '../components/sparParts';
+import { SparCodeNotice, WrongScreenNotice } from '../components/sparParts';
 import { PetPreviewCard } from '../components/PetPreviewCard';
 import { UpdateButton } from '../components/UpdateButton';
 import { PixelButton } from '../components/PixelButton';
+import { giftOrTeamNotice } from '../giftText';
 import { navigate } from '../router';
 import { adoptLink, stashPendingAdopt } from '../sharing';
 import { onboarding, runOp } from '../state';
@@ -97,6 +98,8 @@ export function AdoptLinkScreen({ code, c }: { code: string; c: CoopState | null
           <p role="alert">{BROKEN}</p>
         ) : decoded.error === 'game-night' ? (
           <p role="alert">{GAME_NIGHT_CODE}</p>
+        ) : decoded.error === 'gift' || decoded.error === 'team' ? (
+          <WrongScreenNotice {...giftOrTeamNotice(decoded.error, code)} />
         ) : (
           <div class="stack">
             <p role="alert">{NEWER}</p>

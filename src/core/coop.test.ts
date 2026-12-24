@@ -11,7 +11,8 @@ import { freshDrift } from './drift';
 import { startExpedition } from './expeditionOps';
 import { shortIdOf } from './generate';
 import { hash32 } from './hash';
-import { decodeShareCode } from './sharecode';
+import { decodeGiftOrTeam, decodeShareCode } from './sharecode';
+import { makeTeamCode } from './coop';
 import type { SharePayload, ShareKind } from './sharecode';
 import type { CoopState, DriftRecord, OpResult, PetEntry, PetId } from './types';
 
@@ -443,6 +444,30 @@ describe('makeShare', () => {
     if (!egg.ok) throw new Error(egg.error);
     expect(egg.payload.kind).toBe('egg');
     expect(egg.payload.eggId).toMatch(/^[0-9a-f]{12}$/);
+  });
+});
+
+describe('makeTeamCode', () => {
+  it('makeTeamCode encodes the advanced pet and a fresh nonce; throws for a ran-away pet', () => {
+    const { coop, env, petId } = hatchedCoop(15, 'Sharer');
+    env.advance(3_600_000);
+    const a = makeTeamCode(coop, petId, env);
+    expect(a.coop.pets[petId]!.life.updatedAt).toBe(env.now());
+    expect(a.coop.pets[petId]!.life.away).toBeUndefined();
+    const d = decodeGiftOrTeam(a.code);
+    if (!d.ok || d.kind !== 'team') throw new Error('expected a team code');
+    // A decoded copy body says how: 'copy'; everything else is the advanced pet.
+    expect(d.payload.pet).toEqual({ ...a.coop.pets[petId]!.pet, origin: { ...a.coop.pets[petId]!.pet.origin, how: 'copy' } });
+    expect(d.payload.senderCoopId).toBe(coop.coopId);
+    expect(d.payload.senderCoopName).toBe('Sharer');
+    expect(Number.isInteger(d.payload.nonce)).toBe(true);
+    const b = decodeGiftOrTeam(makeTeamCode(a.coop, petId, env).code);
+    if (!b.ok || b.kind !== 'team') throw new Error('expected a team code');
+    expect(b.payload.nonce).not.toBe(d.payload.nonce);
+    const e = coop.pets[petId]!;
+    const ran: CoopState = { ...coop, pets: { ...coop.pets, [petId]: { ...e, life: { ...e.life, ranAwayAt: env.now() } } } };
+    expect(() => makeTeamCode(ran, petId, env)).toThrow();
+    expect(() => makeTeamCode(coop, 'ffffffffffff', env)).toThrow();
   });
 });
 

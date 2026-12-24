@@ -79,3 +79,26 @@ describe('diaryDate', () => {
     expect(diaryDate(at)).toBe(new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
   });
 });
+
+describe('team trip diary line (kind 15)', () => {
+  const reports = [{ petId: 'p1', endsAt: 500, friend: { name: 'Nibs' } }];
+  const cp = { reports } as unknown as CoopState;
+  const p = { id: 'p1', name: 'Mochi', origin: { coopId: 'x', coopName: 'Moonbarn', how: 'copy' } } as unknown as Pet;
+
+  it('names the friend from the matching report, else "a friend"; merged says the count', () => {
+    for (let at = 0; at < 4; at++) {
+      expect(diaryLine({ at: 500, k: DK.teamTrip, a: 2 }, p, cp)).toMatch(/^I went on a team trip to the Crystal Caves with Nibs!/);
+      expect(diaryLine({ at: 501, k: DK.teamTrip, a: 2 }, p, cp)).toMatch(/with a friend!/);
+    }
+    expect(diaryLine({ at: 500, k: DK.teamTrip, a: 2, n: 3 }, p, cp)).toBe('I went on 3 team trips to the Crystal Caves today!');
+    expect(diaryLine({ at: 500, k: DK.teamTrip, a: 2, b: TRIP_TRINKET | TRIP_EGG }, p, cp)).toMatch(/something shiny and an egg/);
+    expect(diaryLine({ at: 500, k: DK.teamTrip, a: 2, n: 3, b: TRIP_TRINKET | TRIP_EGG | TRIP_SCARED }, p, cp)).toBe("I went on 3 team trips to the Crystal Caves today! We found something shiny and an egg! Something there scared me a little, but I'm okay.");
+    expect(diaryLine({ at: 500, k: DK.teamTrip, a: 2, b: TRIP_SCARED }, p, cp)).toMatch(/scared/);
+  });
+
+  it('visibleDiary shows kind 15; no diary line contains "recipe"', () => {
+    const life = { diary: [{ at: 1, k: DK.teamTrip, a: 1 }] } as unknown as PetLife;
+    expect(visibleDiary(life)).toHaveLength(1);
+    for (const k of Object.values(DK)) for (let at = 0; at < 6; at++) expect(diaryLine({ at, k, a: 1, b: 1 }, p, cp)).not.toMatch(/recipe/i);
+  });
+});

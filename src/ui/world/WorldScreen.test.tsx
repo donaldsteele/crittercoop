@@ -381,3 +381,174 @@ describe('WorldScreen', () => {
     expect(at()).toBe(there);
   });
 });
+
+describe('WorldScreen: news, care and the report', () => {
+  const news = () => document.querySelector<HTMLElement>('.news-strip');
+  /** As App renders it: reading the coop signal, so the screen follows every op. */
+  const Live = () => <WorldScreen c={coop.value!} backpack={false} />;
+  const show = () => render(<Live />);
+
+  test('the news strip shows "Sorrel needs you!" as a link to #/quest/<id>, and Next news cycles "1 of 3"', async () => {
+    const env = await withPets(['Fern'], (e, i) => ({
+      ...e,
+      pet: i === 0 ? { ...e.pet, name: 'Sorrel' } : e.pet,
+      life: i === 1 ? { ...e.life, ranAwayAt: T0 } : e.life,
+    }));
+    const sorrel = Object.values(coop.value!.pets)[0]!.pet;
+    await runOp((c, e) => startExpedition(c, sorrel.id, 1, e));
+    const away = coop.value!.pets[sorrel.id]!.life.away!;
+    env.advance(away.startedAt + away.encounters![0]!.at + 1000 - env.now());
+    await runTick();
+    await runOp((c) => {
+      const egg = { ...c.eggs[0]!, id: 'egg-n1', incubating: true, hatchAt: env.now() + 125_000 };
+      return { ok: true, coop: { ...c, eggs: [egg] } };
+    });
+    show();
+    const strip = within(news()!);
+    const link = strip.getByRole('link', { name: 'Sorrel needs you!' });
+    expect(link.getAttribute('href')).toBe(`#/quest/${sorrel.id}`);
+    expect(strip.getByText('1 of 3')).toBeTruthy();
+    // The always-mounted, visually hidden live line, as on the Coop screen.
+    const live = screen.getByText('Sorrel needs you');
+    expect(live.getAttribute('role')).toBe('status');
+    expect(live.getAttribute('aria-live')).toBe('polite');
+    expect(live.classList.contains('visually-hidden')).toBe(true);
+
+    fireEvent.click(strip.getByRole('button', { name: 'Next news' }));
+    expect(strip.getByRole('link', { name: 'Fern left a note' }).getAttribute('href')).toBe(`#/note/${'0'.repeat(15)}1`);
+    expect(strip.getByText('2 of 3')).toBeTruthy();
+    fireEvent.click(strip.getByRole('button', { name: 'Next news' }));
+    expect(strip.getByText('3 of 3')).toBeTruthy();
+    const egg = strip.getByRole('button', { name: 'Egg hatches in 2:05' });
+    fireEvent.click(strip.getByRole('button', { name: 'Next news' }));
+    expect(strip.getByText('1 of 3')).toBeTruthy();
+    expect(strip.getByRole('link', { name: 'Sorrel needs you!' })).toBeTruthy();
+    expect(egg.isConnected).toBe(false);
+    // The egg item opens the nest.
+    fireEvent.click(strip.getByRole('button', { name: 'Next news' }));
+    fireEvent.click(strip.getByRole('button', { name: 'Next news' }));
+    fireEvent.click(strip.getByRole('button', { name: /^Egg hatches in / }));
+    expect(panel.value).toEqual({ kind: 'nest' });
+  });
+
+  test('the news strip renders nothing with no news, but the needs-you line stays mounted', async () => {
+    await withPets();
+    show();
+    expect(news()).toBeNull();
+    const live = document.querySelector('.visually-hidden[role="status"][aria-live="polite"]');
+    expect(live).not.toBeNull();
+    expect(live!.textContent).toBe('');
+  });
+
+  test('the report item opens the report panel; Nice! marks it seen and closes it', async () => {
+    const env = await withPets();
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    await runOp((c, e) => startExpedition(c, pet.id, 1, e));
+    env.advance(coop.value!.pets[pet.id]!.life.away!.endsAt - env.now());
+    await runTick();
+    show();
+    const item = within(news()!).getByRole('button', { name: `${pet.name} is back! See the report` });
+    fireEvent.click(item);
+    const id = coop.value!.reports!.find((r) => !r.seen)!.id;
+    expect(panel.value).toEqual({ kind: 'report', id });
+    const region = within(screen.getByRole('region', { name: 'Trip report' }));
+    expect(region.getByRole('heading', { name: `${pet.name} is back!` })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(region.getByRole('button', { name: 'Nice!' }));
+    });
+    await vi.waitFor(() => expect(coop.value!.reports!.find((r) => r.id === id)!.seen).toBe(true));
+    await vi.waitFor(() => expect(panel.value).toBeNull());
+    expect(screen.queryByRole('region', { name: 'Trip report' })).toBeNull();
+    expect(screen.queryByText(`${pet.name} is back! See the report`)).toBeNull();
+  });
+
+  test('the pet panel: Feed → Chow feeds and the bubble reacts; Pat is "Pat {name}"; More opens #/pet/<id>; Play opens #/play/<id>', async () => {
+    await withPets([], (e) => ({ ...e, life: { ...e.life, needs: { ...e.life.needs, hunger: 30 } } }));
+    const { pet } = Object.values(coop.value!.pets)[0]!;
+    panel.value = { kind: 'pet', id: pet.id };
+    show();
+    const region = within(screen.getByRole('region', { name: pet.name }));
+    expect(document.activeElement).toBe(region.getByRole('heading', { level: 3, name: pet.name }));
+    const speech = () => region.getByTestId('speech');
+    expect(speech().dataset.context).toBe('greet');
+    expect(region.getByRole('meter', { name: 'Hunger' })).toBeTruthy();
+    expect(document.querySelector('.world-panel .hearts')).not.toBeNull();
+    const feed = region.getByRole('button', { name: 'Feed' });
+    expect(feed.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(feed);
+    expect(feed.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => {
+      fireEvent.click(region.getByRole('button', { name: 'Chow ∞' }));
+    });
+    await vi.waitFor(() => expect(coop.value!.pets[pet.id]!.life.needs.hunger).toBeGreaterThan(30));
+    await vi.waitFor(() => expect(speech().dataset.context).toBe('yum'));
+    expect(region.queryByRole('group', { name: 'Choose a food' })).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(region.getByRole('button', { name: `Pat ${pet.name}` }));
+    });
+    await vi.waitFor(() => expect(speech().dataset.context).not.toBe('yum'));
+
+    expect(region.getByRole('button', { name: 'Rest' })).toBeTruthy();
+    fireEvent.click(region.getByRole('button', { name: 'More' }));
+    expect(location.hash).toBe(`#/pet/${pet.id}`);
+    fireEvent.click(region.getByRole('button', { name: 'Play' }));
+    expect(location.hash).toBe(`#/play/${pet.id}`);
+  });
+
+  test('an asleep pet: Feed is off without treats, Wake shows, Tuck in writes the status line', async () => {
+    await withPets([], (e) => ({ ...e, life: { ...e.life, sleeping: true, needs: { ...e.life.needs, energy: 10 } } }));
+    await runOp((c) => ({ ok: true, coop: { ...c, treats: {} } }));
+    const { pet } = Object.values(coop.value!.pets)[0]!;
+    panel.value = { kind: 'pet', id: pet.id };
+    show();
+    const region = within(screen.getByRole('region', { name: pet.name }));
+    expect(region.getByRole<HTMLButtonElement>('button', { name: 'Feed' }).disabled).toBe(true);
+    expect(region.getByRole<HTMLButtonElement>('button', { name: 'Play' }).disabled).toBe(true);
+    expect(region.getByRole('button', { name: 'Wake' })).toBeTruthy();
+    const line = document.querySelector<HTMLElement>('.world-panel [role="status"][tabindex="-1"]')!;
+    expect(line.textContent).toBe('');
+    await act(async () => {
+      fireEvent.click(region.getByRole('button', { name: 'Tuck in' }));
+    });
+    await vi.waitFor(() => expect(coop.value!.pets[pet.id]!.life.bond?.tucked).toBe(true));
+    await vi.waitFor(() => expect(line.textContent).toBe(`${pet.name} snuggles in.`));
+    expect(line.isConnected).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(line));
+    expect(region.queryByRole('button', { name: 'Tuck in' })).toBeNull();
+  });
+
+  test("an away pet's panel shows its trip panel and More only; a ran-away pet opens none", async () => {
+    await withPets(['Fern'], (e, i) => (i === 1 ? { ...e, life: { ...e.life, ranAwayAt: T0 } } : e));
+    const { pet } = Object.values(coop.value!.pets)[0]!;
+    await runOp((c, e) => startExpedition(c, pet.id, 1, e));
+    panel.value = { kind: 'pet', id: pet.id };
+    show();
+    const region = screen.getByRole('region', { name: pet.name });
+    expect(region.querySelector('.away-panel')).not.toBeNull();
+    expect(within(region).getByText(`${pet.name} is exploring Mossy Woods.`)).toBeTruthy();
+    expect(within(region).getAllByRole('button').map((b) => b.textContent)).toEqual(['Close', 'More']);
+    fireEvent.click(within(region).getByRole('button', { name: 'More' }));
+    expect(location.hash).toBe(`#/pet/${pet.id}`);
+    cleanup();
+
+    panel.value = { kind: 'pet', id: `${'0'.repeat(15)}1` };
+    show();
+    expect(screen.queryByRole('region', { name: 'Fern' })).toBeNull();
+    expect(document.querySelector('.world-panel')).toBeNull();
+  });
+
+  test('a hatch shows the event toast with role status in the world', async () => {
+    const env = await freshCoop();
+    show();
+    env.advance(TUNING.hatchMs);
+    await act(async () => {
+      await runTick();
+    });
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    await vi.waitFor(() => {
+      const toast = document.querySelector<HTMLElement>('p.toast[role="status"]');
+      expect(toast?.textContent).toBe(`${pet.name} hatched!`);
+    });
+  });
+});

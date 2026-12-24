@@ -36,3 +36,16 @@ export function basketText(n: number): string {
 
 /** What the keeper is "by", for worldLabel. */
 export const WHERE: Readonly<Record<'nest' | 'board', string>> = { nest: 'the nest', board: 'the noticeboard' };
+
+export const NEXT_NEWS = 'Next news';
+export const TRIP_REPORT = 'Trip report';
+export const MORE = 'More';
+
+/** Where the news strip is: "1 of 3". */
+export function newsCount(n: number, of: number): string {
+  return `${n} of ${of}`;
+}
+
+export function patText(name: string): string {
+  return `Pat ${name}`;
+}

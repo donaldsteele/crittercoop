@@ -844,6 +844,15 @@ a.family-card:active { transform: translateY(2px); }
 .world-places { display: flex; flex-wrap: wrap; gap: 8px; }
 .world-places .pixel-btn { flex: 1 1 140px; }
 .world-status { padding: 6px 10px; text-align: center; font-weight: 700; color: var(--deep-plum); background: var(--butter); pointer-events: none; }
+/* One news line: the item (a link or a link-like button), then "1 of 3" and Next when there is more. */
+.news-line { display: flex; align-items: center; gap: 8px; }
+.news-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.news-open { padding: 0; border: 0; font: inherit; color: inherit; text-align: left; text-decoration: underline; background: none; cursor: pointer; }
+.news-count { flex: none; font-size: calc(14px * var(--text-scale)); white-space: nowrap; }
+.pixel-btn.news-next { flex: none; min-height: 44px; padding: 4px 10px; font-size: calc(15px * var(--text-scale)); }
+/* The pet panel's care buttons: three to a row, so "Pat <name>" fits at 360 px. */
+.actions.world-care { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.actions.world-care .pixel-btn { overflow-wrap: anywhere; }
 
 /* Comfort: Big text scales every font size; High contrast is AA for all text. */
 html.big-text { --text-scale: 1.25; }
@@ -906,6 +915,7 @@ html.high-contrast .hearts i.on { color: #b0123f; }
 html.high-contrast .world-status,
 html.high-contrast .news-strip { color: var(--ink); background: var(--panel); }
 html.high-contrast .world-panel { color: var(--ink); background: var(--panel); }
+html.high-contrast .news-line { color: var(--ink); background: var(--panel); border: 2px solid var(--deep-plum); }
 html.high-contrast .world-bar.navbar { background: var(--bg); }
 html.high-contrast .world { background: var(--bg); }
 html.high-contrast .pixel-canvas.world-canvas:focus-visible { outline-color: var(--deep-plum); }

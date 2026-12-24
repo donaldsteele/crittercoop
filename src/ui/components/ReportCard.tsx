@@ -9,14 +9,15 @@ import { runOp } from '../state';
 import { PixelButton } from './PixelButton';
 import { PixelCanvas } from './PixelCanvas';
 
-/** A finished trip: where the pet went, what happened, and what it brought home. */
-export function ReportCard({ report }: { report: ExpeditionReport }) {
+/** A finished trip: where the pet went, what happened, and what it brought home. `onSeen` runs after Nice! marks it seen. */
+export function ReportCard({ report, onSeen }: { report: ExpeditionReport; onSeen?: () => void }) {
   const place = getPlace(report.placeId);
   const search = report.kind === 'search';
   const earlyHome = report.fearHit && Object.keys(report.loot.foods).length === 0;
   const seen = async (): Promise<void> => {
     sfx.play('tap');
     await runOp((c) => markReportSeen(c, report.id));
+    onSeen?.();
   };
   return (
     <section class="panel notch report-card stack" aria-labelledby={`report-${report.id}`}>

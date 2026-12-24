@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { yardPlacements } from '../../core/decor';
-import { petStatus } from '../../core/expeditionOps';
+import { petStatus, unseenReports } from '../../core/expeditionOps';
 import { keeperOf } from '../../core/keeper';
 import { seasonLook } from '../../core/season';
 import type { CoopState, PetEntry } from '../../core/types';
@@ -17,13 +17,19 @@ import { findPath, findPathNear } from '../../world/path';
 import type { RoamPose } from '../../world/roam';
 import { startWalk, stepKey, stepWalker, walkFrame, type Walker } from '../../world/walker';
 import { NOTE_TILES, YARD_GRID, YARD_PX, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
+import { EventToast } from '../components/EventToast';
 import { PixelCanvas } from '../components/PixelCanvas';
+import { ReportCard } from '../components/ReportCard';
+import { useEventToast } from '../eventToast';
 import { navigate } from '../router';
 import { now } from '../state';
-import { WHERE, worldLabel } from '../worldText';
+import { useClock } from '../useClock';
+import { TRIP_REPORT, WHERE, worldLabel } from '../worldText';
+import { NewsStrip } from './NewsStrip';
+import { PetPanel } from './PetPanel';
 import { useViewSize } from './useViewSize';
 import { WorldBar } from './WorldBar';
-import { BoardPanel, NestPanel, PetsList, PlacesList } from './WorldPanels';
+import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';
 import { keeper, keeperKey, panel, petPose, worldReduced, worldStatus } from './worldState';
 
 /** Pets draw at base 2: babies 32 px, adults 48 px. */
@@ -110,6 +116,11 @@ export function WorldScreen({ c }: { c: CoopState; backpack: boolean }) {
   const lastAt = useRef<number | null>(null);
   const goal = useRef<Goal | null>(null);
   const [label, setLabel] = useState(() => labelOf(keeper.peek(), yardOf(c, now(), worldReduced(c)).pets));
+  const toast = useEventToast(c);
+  // Ticks while an egg is due or a pet is out, so the news strip counts down and sees a waiting choice open.
+  const nextHatch = Math.min(...c.eggs.filter((e) => e.incubating).map((e) => e.hatchAt ?? Infinity));
+  const nextReturn = Math.min(...Object.values(c.pets).map((e) => (e.life.place === 'coop' ? e.life.away?.endsAt ?? Infinity : Infinity)));
+  const t = useClock(Math.min(nextHatch, nextReturn));
 
   const camNow = (): Pt => cam.current ?? cameraGoal(keeper.peek().pos, view, YARD_PX);
 
@@ -233,10 +244,15 @@ export function WorldScreen({ c }: { c: CoopState; backpack: boolean }) {
 
   const open = panel.value;
   const status = worldStatus.value;
+  const report = open?.kind === 'report' ? unseenReports(c).find((r) => r.id === open.id) : undefined;
   return (
     <main class="world">
       <h2 class="visually-hidden">{c.coopName}</h2>
-      {/* The news strip goes here. */}
+      {/* The world's own status line, first, then the news strip's needs-you line. */}
+      <p class={status ? 'hint world-status' : 'visually-hidden'} role="status" aria-live="polite">
+        {status}
+      </p>
+      <NewsStrip c={c} t={t} />
       <PixelCanvas
         width={view.w}
         height={view.h}
@@ -248,14 +264,18 @@ export function WorldScreen({ c }: { c: CoopState; backpack: boolean }) {
         onTap={tap}
         onKeyDown={key}
       />
-      <p class={status ? 'hint world-status' : 'visually-hidden'} role="status" aria-live="polite">
-        {status}
-      </p>
       {open?.kind === 'pets' && <PetsList c={c} />}
       {open?.kind === 'places' && <PlacesList />}
       {open?.kind === 'nest' && <NestPanel c={c} />}
       {open?.kind === 'board' && <BoardPanel c={c} />}
-      {/* The pet, report and keeper panels go here. */}
+      {open?.kind === 'pet' && <PetPanel key={open.id} c={c} id={open.id} />}
+      {report && (
+        <WorldPanelFrame key={report.id} title={TRIP_REPORT}>
+          <ReportCard report={report} onSeen={() => (panel.value = null)} />
+        </WorldPanelFrame>
+      )}
+      {/* The keeper panel goes here. */}
+      {toast && <EventToast role="status">{toast}</EventToast>}
       <WorldBar />
     </main>
   );

@@ -67,6 +67,8 @@ export function diaryLine(e: DiaryEntry, pet: Pet, coop: CoopState): string | nu
     case DK.arrived: return arrivedLine(e, pet, coop.coopName);
     case DK.grew: return pick(e, ["I'm all grown up now!", 'I grew up today! I feel so tall.']);
     case DK.trip: return tripLine(e);
+    // Placeholder until the team trip UI gives kind 15 its own line naming the friend.
+    case DK.teamTrip: return tripLine(e);
     case DK.ranAway: return pick(e, ['Nobody played with me, so I went off on my own for a bit.', 'I felt lonely, so I went off on my own for a bit.']);
     case DK.cameBack: return pick(e, ['I came home. I missed everyone.', "I'm back home. It's good to see you."]);
     case DK.trait: return pick(e, [`I don't feel so ${traitName(e.a)} any more. I feel ${traitName(e.b)}!`, `I used to feel ${traitName(e.a)}, but now I feel ${traitName(e.b)}.`]);

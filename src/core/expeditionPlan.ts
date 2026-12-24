@@ -7,9 +7,10 @@
 // - one stream per encounter, createRng(hash32('enc', seed, i)), always drawn in the same order: the roll (stored at
 //   planning), the comfort draw, the win food and the early home line;
 // - createRng(hash32('bondline', seed)): from Close up, one Bond aside and where it goes, so no other draw changes;
+// - createRng(hash32('team', seed)): on a team trip (v0.14.0), the team aside, where it goes, and the team home line;
 // - createRng(hash32('consolation', seed)) for the consolation food at settlement.
 
-import { ASIDES, BOND_LINES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, STAT_KEYS, TUNING, fillStory } from '../data';
+import { ASIDES, BOND_LINES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, STAT_KEYS, TEAM_LINES, TUNING, fillStory } from '../data';
 import type { PlaceTuning, StatKey, TrinketEffect } from '../data';
 import { bondRollBonus, bondStep } from './bond';
 import {
@@ -18,10 +19,16 @@ import {
 import type { ExpeditionInput, RawStep } from './expedition';
 import { hash32 } from './hash';
 import { createRng } from './rng';
-import type { Choice, Expedition, ExpeditionStep, PendingEncounter } from './types';
+import type { Choice, CoopId, Expedition, ExpeditionStep, PendingEncounter, Pet } from './types';
 
-/** `bond` is the pet's Bond value at the start; it is kept on the trip as `bondAtStart`. */
-export interface PlanInput extends ExpeditionInput { bond: number; perk?: TrinketEffect }
+/**
+ * `bond` is the pet's Bond value at the start; it is kept on the trip as `bondAtStart`. `friend` (v0.14.0) is the
+ * friend's pet on a team trip, from its team code; it is snapshotted as `Expedition.friend`.
+ */
+export interface PlanInput extends ExpeditionInput { bond: number; perk?: TrinketEffect; friend?: { pet: Pet; coopId: CoopId; coopName: string } }
+
+const TEAM_ASIDES = TEAM_LINES.filter((l) => l.kind === 'aside');
+const TEAM_HOMES = TEAM_LINES.filter((l) => l.kind === 'home');
 
 /** Story text of an encounter step until it is decided. */
 const PENDING_LINE = '{name} stops. Something is up ahead…';
@@ -49,7 +56,7 @@ const scaredEnd = (at: number, dur: number): number => at + Math.round(TUNING.ex
 
 /** Plans a new trip: every encounter, with no truncation at a fear, and `endsAt` at the full length. */
 export function planExpedition(input: PlanInput): Expedition {
-  const { id, placeId, pet, startedAt, seed, canFindEgg, bond, perk = {} } = input;
+  const { id, placeId, pet, startedAt, seed, canFindEgg, bond, perk = {}, friend } = input;
   const place = placeOrThrow(placeId);
   const tuning = PLACE_TUNING[place.key];
   const rng = createRng(seed);
@@ -57,6 +64,12 @@ export function planExpedition(input: PlanInput): Expedition {
   const { effects, bonus } = mergeEffects(pet);
   const perkStat = (stat: StatKey): number => (perk.tripStat && (perk.tripStat.stat === 'all' || perk.tripStat.stat === stat) ? perk.tripStat.amount : 0);
   const fearImmune = effects.some((e) => e.fearImmune);
+  // A friend helps with its stat plus trait bonus (no perk, no Bond); fear, encounters and extra food stay your pet's.
+  const friendBonus = friend ? mergeEffects(friend.pet).bonus : undefined;
+  const scoreOf = (stat: StatKey): number => {
+    const solo = pet.stats[stat] + bonus(stat) + perkStat(stat);
+    return friend && friendBonus ? Math.max(solo, friend.pet.stats[stat] + friendBonus(stat)) : solo;
+  };
   const n = Math.max(1, tuning.encounters + (effects.some((e) => e.extraEncounter) ? 1 : 0) - (effects.some((e) => e.fewerEncounters) ? 1 : 0));
 
   const base = { name: pet.name, place: place.name, fear: fear.name };
@@ -67,7 +80,7 @@ export function planExpedition(input: PlanInput): Expedition {
     const enc = rng.pick(ENCOUNTERS[place.key]);
     const other = rng.pick(STAT_KEYS.filter((k) => k !== enc.stat));
     planned.push({
-      encId: enc.key, stat: enc.stat, statScore: pet.stats[enc.stat] + bonus(enc.stat) + perkStat(enc.stat), roll: encounterDraws(seed, i, tuning).roll, options: [enc.stat, other],
+      encId: enc.key, stat: enc.stat, statScore: scoreOf(enc.stat), roll: encounterDraws(seed, i, tuning).roll, options: [enc.stat, other],
       fear: enc.fearKey === fear.key && !fearImmune, step: raw.length,
     });
     raw.push({ kind: 'encounter', text: fillStory(PENDING_LINE, base) });
@@ -100,8 +113,21 @@ export function planExpedition(input: PlanInput): Expedition {
     raw.splice(at, 0, { kind: 'aside', text });
   }
 
+  // Drawn from the plan stream whether or not a friend comes, so the plan stream is the same either way.
+  let homeText = fillStory(rng.pick(HOME_LINES.normal), base);
+  if (friend) {
+    const t = createRng(hash32('team', seed));
+    const teamBase = { ...base, friend: friend.pet.name };
+    const line = t.pick(TEAM_ASIDES);
+    // Placed like the Bond line: at most just before the home step.
+    const at = t.int(raw.length + 1);
+    for (const e of planned) if (e.step >= at) e.step++;
+    raw.splice(at, 0, { kind: 'aside', text: fillStory(line.text, teamBase) });
+    homeText = fillStory(t.pick(TEAM_HOMES).text, teamBase);
+  }
+
   const duration = Math.round(tuning.durationMs / 1000) * 1000;
-  const steps = schedule(raw, { kind: 'home', text: fillStory(rng.pick(HOME_LINES.normal), base) }, duration);
+  const steps = schedule(raw, { kind: 'home', text: homeText }, duration);
   const encounters = planned.map(({ step, ...e }): PendingEncounter => {
     const at = steps[step]!.at;
     const next = steps[step + 1]!.at;
@@ -112,6 +138,12 @@ export function planExpedition(input: PlanInput): Expedition {
     id, kind: 'explore', placeId, startedAt, endsAt: startedAt + duration, seed, steps, loot, fearHit: false,
     encounters, bondAtStart: bond, difficultyAtStart: tuning.difficulty,
     petAtStart: { name: pet.name, fear: fear.key, fearName: fear.name, extraFood: effects.some((e) => e.extraFood) || perk.extraFood === true },
+    ...(friend ? {
+      friend: {
+        petId: friend.pet.id, name: friend.pet.name, speciesId: friend.pet.genes.speciesId, coopId: friend.coopId, coopName: friend.coopName,
+        stats: { ...friend.pet.stats },
+      },
+    } : {}),
   };
 }
 

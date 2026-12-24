@@ -11,6 +11,9 @@ import {
   canExplore, checkRunaways, chooseEncounter, markReportSeen, petStatus, settleReturns, startExpedition, startSearch, unseenReports,
 } from './expeditionOps';
 import { runawayGraceMs } from './bond';
+import { startTeamTrip } from './expeditionOps';
+import { codeKey } from './giftOps';
+import type { TeamPayload } from './sharecode';
 import { hash32 } from './hash';
 import { decodeShareCode } from './sharecode';
 import { canSpar } from './sparOps';
@@ -807,5 +810,111 @@ describe('diary hooks', () => {
     to(env, care + RUN + MIN);
     const r = checkRunaways(coop, env.now());
     expect(lifeOf(r.coop, petId).diary!.filter((d) => d.k === 4)).toEqual([{ at: care + RUN, k: 4 }]);
+  });
+});
+
+describe('team trips', () => {
+  /** A team code payload for a pet from another coop. */
+  function friendTeam(nonce = 42): TeamPayload {
+    const other = setup(7);
+    const pet = { ...other.coop.pets[other.petId]!.pet, name: 'Biscuit' };
+    return { pet, senderCoopId: 'feedbeef', senderCoopName: 'Far Farm', nonce };
+  }
+  const friendOf = (t: TeamPayload) => ({ pet: t.pet, coopId: t.senderCoopId, coopName: t.senderCoopName });
+
+  function teamGo(coop: CoopState, env: Env, id: PetId, placeId: number, t: TeamPayload): { coop: CoopState; exp: Expedition } {
+    const r = ok(startTeamTrip(coop, id, placeId, t, env));
+    return { coop: r.coop, exp: lifeOf(r.coop, id).away! };
+  }
+
+  it('startTeamTrip sends a ready pet with the friend, notes the trip goal and remembers t:<coopId>:<nonce>', () => {
+    const { coop, env, petId } = setup();
+    env.advance(MIN);
+    const t = friendTeam();
+    const c = goalsAt(coop, env.now(), [6, 7, 1]);
+    const r = ok(startTeamTrip(c, petId, WOODS, t, env));
+    const life = lifeOf(r.coop, petId);
+    const away = life.away!;
+    expect(away.id).toBe(r.expeditionId);
+    expect(away).toEqual(planExpedition({
+      id: r.expeditionId, placeId: WOODS, pet: r.coop.pets[petId]!.pet, startedAt: env.now(), seed: away.seed, canFindEgg: true, bond: 0,
+      friend: friendOf(t),
+    }));
+    expect(away.friend).toEqual({
+      petId: t.pet.id, name: 'Biscuit', speciesId: t.pet.genes.speciesId, coopId: 'feedbeef', coopName: 'Far Farm', stats: t.pet.stats,
+    });
+    expect(life.lastCareAt).toBe(env.now());
+    expect(life.sleeping).toBe(false);
+    expect(petStatus(r.coop.pets[petId]!)).toBe('away');
+    expect(goalN(r.coop, 6)).toBe(1);
+    expect(r.coop.takenCodes).toEqual([codeKey('t', 'feedbeef', 42)]);
+    expect(r.coop.takenCodes).toEqual(['t:feedbeef:42']);
+  });
+
+  it('startTeamTrip refuses own-pet, used-code, no-place and every readiness reason, writing nothing', () => {
+    const { coop, env, petId } = setup();
+    const t = friendTeam();
+    const used: CoopState = { ...coop, takenCodes: [codeKey('t', t.senderCoopId, t.nonce)] };
+    const own: TeamPayload = { ...t, senderCoopId: coop.coopId };
+    const tired = (c: CoopState) => patchLife(c, petId, { needs: { hunger: 100, fun: 100, energy: 29 } });
+    const refuse = (c: CoopState, p: TeamPayload, placeId = WOODS, id = petId) => startTeamTrip(c, id, placeId, p, env);
+    expect(refuse(coop, own)).toEqual({ ok: false, error: 'own-pet' });
+    expect(refuse({ ...used, takenCodes: [codeKey('t', coop.coopId, t.nonce)] }, own)).toEqual({ ok: false, error: 'own-pet' });
+    expect(refuse(used, t)).toEqual({ ok: false, error: 'used-code' });
+    expect(refuse(tired(used), t, 99)).toEqual({ ok: false, error: 'used-code' });
+    // A gift key with the same coop and nonce is not the team key.
+    expect(refuse({ ...coop, takenCodes: [codeKey('g', t.senderCoopId, t.nonce)] }, t).ok).toBe(true);
+    expect(refuse(coop, t, 99)).toEqual({ ok: false, error: 'no-place' });
+    expect(refuse(coop, t, 0)).toEqual({ ok: false, error: 'no-place' });
+    const now = env.now();
+    expect(refuse(coop, t, WOODS, 'ffffffffffff')).toEqual({ ok: false, error: 'no-pet' });
+    expect(refuse(patchLife(coop, petId, { place: 'meadow' }), t)).toEqual({ ok: false, error: 'in-meadow' });
+    expect(refuse(go(coop, env, petId, WOODS).coop, t)).toEqual({ ok: false, error: 'away' });
+    expect(refuse(patchLife(coop, petId, { ranAwayAt: now }), t)).toEqual({ ok: false, error: 'ran-away' });
+    expect(refuse(patchLife(coop, petId, { sleeping: true }), t)).toEqual({ ok: false, error: 'asleep' });
+    expect(refuse(tired(coop), t)).toEqual({ ok: false, error: 'tired' });
+    expect(refuse(tired(coop), t, 99)).toEqual({ ok: false, error: 'tired' });
+    const odd = patchPet(coop, petId, { genes: { ...coop.pets[petId]!.pet.genes, fear: 0 } });
+    expect(refuse(odd, t)).toEqual({ ok: false, error: 'unknown-content' });
+  });
+
+  it('a team trip return adds diary {k 15, a placeId, b flags} and no k 3; two the same UTC day at one place merge to n 2', () => {
+    const { coop: c0, env, petId } = setup();
+    const first = teamGo(c0, env, petId, PEAKS, friendTeam(1));
+    const done = finishExpedition(decideDue(first.exp, first.exp.endsAt));
+    const flags = (done.loot.trinketId !== undefined ? 1 : 0) | (done.loot.eggSpeciesId !== undefined ? 2 : 0) | (done.fearHit ? 4 : 0);
+    const back = settleReturns(first.coop, first.exp.endsAt, env).coop;
+    const diary = lifeOf(back, petId).diary!;
+    expect(diary.filter((d) => d.k === 15)).toEqual([{ at: first.exp.endsAt, k: 15, a: PEAKS, ...(flags ? { b: flags } : {}) }]);
+    expect(diary.some((d) => d.k === 3)).toBe(false);
+
+    to(env, first.exp.endsAt + MIN);
+    const second = teamGo(rested(back, petId, env.now()), env, petId, PEAKS, friendTeam(2));
+    expect(Math.floor(second.exp.endsAt / DAY)).toBe(Math.floor(first.exp.endsAt / DAY));
+    const twice = lifeOf(settleReturns(second.coop, second.exp.endsAt, env).coop, petId).diary!;
+    const k15 = twice.filter((d) => d.k === 15);
+    expect(k15).toHaveLength(1);
+    expect(k15[0]).toMatchObject({ at: first.exp.endsAt, k: 15, a: PEAKS, n: 2 });
+    expect(twice.some((d) => d.k === 3)).toBe(false);
+  });
+
+  it('team trip loot lands in your coop exactly once and the report keeps friend', () => {
+    const { coop: c0, env, petId } = setup();
+    const { coop, exp: planned } = teamGo(c0, env, petId, PEAKS, friendTeam());
+    const exp = finishExpedition(decideDue(planned, planned.endsAt));
+    to(env, exp.endsAt + MIN);
+    const once = settleReturns(coop, env.now(), env).coop;
+    env.advance(H);
+    const twice = settleReturns(once, env.now(), env).coop;
+    const ids = new Set([...Object.keys(coop.inventory), ...Object.keys(exp.loot.foods)].map(Number));
+    for (const id of ids) {
+      expect(once.inventory[id] ?? 0).toBe((coop.inventory[id] ?? 0) + (exp.loot.foods[id] ?? 0));
+      expect(twice.inventory[id] ?? 0).toBe(once.inventory[id] ?? 0);
+    }
+    const reports = unseenReports(twice);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toEqual({ ...exp, petId, petName: coop.pets[petId]!.pet.name, seen: false });
+    expect(reports[0]!.friend).toEqual(planned.friend);
+    expect(reports[0]!.friend).toBeDefined();
   });
 });

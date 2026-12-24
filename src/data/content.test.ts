@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../tests/fixtures/content-ids.v1.json';
 import { BOND_LINES, GOALS, CONTENT_TABLES, DISHES, ENCOUNTERS, ENCOUNTER_PROMPTS, KITCHEN_GAMES, NAME_SUGGESTIONS, PALETTE, PLACE_TUNING, RECIPES, ROLE_ORDER, SPECIES, TRAITS } from './index';
+import { TEAM_LINES } from './index';
 
 describe('content tables', () => {
   it('every shipped id still exists with the same key', () => {
@@ -55,6 +56,19 @@ describe('content tables', () => {
     expect(CONTENT_TABLES.goals).toBe(GOALS);
     expect(GOALS.map((g) => g.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     for (const g of GOALS) expect(g.need).toBeGreaterThan(0);
+  });
+
+  it('registers the team lines: unique ids and keys, ≥4 asides and ≥3 homes, each with {name} and {friend}', () => {
+    expect(CONTENT_TABLES.teamLines).toBe(TEAM_LINES);
+    expect(new Set(TEAM_LINES.map((l) => l.id)).size).toBe(TEAM_LINES.length);
+    expect(new Set(TEAM_LINES.map((l) => l.key)).size).toBe(TEAM_LINES.length);
+    expect(TEAM_LINES.filter((l) => l.kind === 'aside').length).toBeGreaterThanOrEqual(4);
+    expect(TEAM_LINES.filter((l) => l.kind === 'home').length).toBeGreaterThanOrEqual(3);
+    for (const l of TEAM_LINES) {
+      expect(l.text, l.key).toContain('{name}');
+      expect(l.text, l.key).toContain('{friend}');
+      expect(['aside', 'home']).toContain(l.kind);
+    }
   });
 
   it('registers the Bond lines', () => {

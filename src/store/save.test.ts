@@ -544,6 +544,29 @@ describe('migrate validates every field', () => {
     ['difficultyAtStart -1', (x) => { x.difficultyAtStart = -1; }],
     ["difficultyAtStart 'hard'", (x) => { x.difficultyAtStart = 'hard'; }],
   ];
+  it('a friend snapshot on away and on a report survives a round-trip; a friend with a bad coopId fails the save', () => {
+    const friend = { petId: '0123456789ab', name: 'Biscuit', speciesId: 2, coopId: 'feedbeef', coopName: 'Far Farm', stats: { brawn: 10, speed: 20, wits: 30, charm: 40 } };
+    const s = interactive((x) => { x.friend = friend; });
+    s.coop.reports[0].friend = friend;
+    const loaded = migrate(JSON.parse(JSON.stringify(s)));
+    expect(Object.values(loaded.coop.pets).find((e) => e.life.away?.friend)!.life.away!.friend).toEqual(friend);
+    expect(loaded.coop.reports![0]!.friend).toEqual(friend);
+    expect(migrate(JSON.parse(JSON.stringify(loaded)))).toEqual(loaded);
+    const bad = (change: (fr: Raw) => void, onReport = false): Raw => {
+      const b = JSON.parse(JSON.stringify(s)) as Raw;
+      change(onReport ? b.coop.reports[0].friend : awayPet(b).life.away.friend);
+      return b;
+    };
+    const invalid = expect.objectContaining({ code: 'invalid' });
+    expect(() => migrate(bad((fr) => { fr.coopId = 'xyz'; }))).toThrowError(invalid);
+    expect(() => migrate(bad((fr) => { fr.coopId = 'xyz'; }, true))).toThrowError(invalid);
+    expect(() => migrate(bad((fr) => { fr.petId = 'nope'; }))).toThrowError(invalid);
+    expect(() => migrate(bad((fr) => { fr.name = ''; }))).toThrowError(invalid);
+    expect(() => migrate(bad((fr) => { fr.speciesId = 300; }))).toThrowError(invalid);
+    expect(() => migrate(bad((fr) => { fr.coopName = 5; }))).toThrowError(invalid);
+    expect(() => migrate(bad((fr) => { fr.stats.wits = 101; }))).toThrowError(invalid);
+    expect(() => migrate(bad((fr) => { delete fr.stats; }))).toThrowError(invalid);
+  });
   it.each(encounterCases)('Bond: a trip with %s is invalid', (_n, change) => {
     expect(() => migrate(interactive(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });

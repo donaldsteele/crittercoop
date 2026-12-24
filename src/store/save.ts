@@ -90,6 +90,9 @@ const isPendingEncounter = (e: unknown): boolean =>
 /** What an interactive trip snapshots from its pet at the start; required alongside `encounters`. */
 const isPetAtStart = (p: unknown): boolean =>
   isObject(p) && isPetName(p.name) && isString(p.fear) && isString(p.fearName) && isBool(p.extraFood);
+/** The friend's pet on a team trip (v0.14.0); optional, but a bad one fails the save like a bad petAtStart. */
+const isFriendOnTrip = (f: unknown): boolean =>
+  isObject(f) && isHex12(f.petId) && isPetName(f.name) && isId8(f.speciesId) && isHex8(f.coopId) && isString(f.coopName) && isStats(f.stats);
 const isExpedition = (x: unknown): boolean =>
   isObject(x) && isHex12(x.id) && (x.kind === 'explore' || x.kind === 'search') && isId8(x.placeId) &&
   isTime(x.startedAt) && isTime(x.endsAt) && x.endsAt >= x.startedAt && isTime(x.seed) && isBool(x.fearHit) &&
@@ -98,7 +101,8 @@ const isExpedition = (x: unknown): boolean =>
     STEP_KINDS.includes(st.kind as StepKind) && isString(st.text)) &&
   isLoot(x.loot) && (x.encounters === undefined || (isArrayOf(x.encounters, isPendingEncounter) && isPetAtStart(x.petAtStart))) &&
   (x.bondAtStart === undefined || (isCount(x.bondAtStart) && x.bondAtStart <= 100)) &&
-  (x.difficultyAtStart === undefined || isCount(x.difficultyAtStart));
+  (x.difficultyAtStart === undefined || isCount(x.difficultyAtStart)) &&
+  (x.friend === undefined || isFriendOnTrip(x.friend));
 const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Record<string, unknown>).petId) &&
   isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen) &&
   ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));

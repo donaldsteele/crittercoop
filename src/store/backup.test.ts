@@ -130,6 +130,17 @@ describe('backup schema 2', () => {
     expect(readableByV010(load(m5Json).coop)).toBe(false);
   });
 
+  it('a pet away on a team trip, or a team report, makes a backup schema 2', () => {
+    const friend = { petId: '0123456789ab', name: 'Biscuit', speciesId: 1, coopId: 'feedbeef', coopName: 'Far Farm', stats: { brawn: 10, speed: 20, wits: 30, charm: 40 } };
+    expect(backupSchema(load(m2Json).coop)).toBe(1);
+    const away = load(m2Json).coop;
+    Object.values(away.pets).find((e) => e.life.away?.kind === 'explore')!.life.away!.friend = friend;
+    expect(backupSchema(away)).toBe(2);
+    const report = load(m2Json).coop;
+    report.reports![0]!.friend = friend;
+    expect(backupSchema(report)).toBe(2);
+  });
+
   it('a pet wearing a trinket makes the coop unreadable by v0.1.0', () => {
     const c = m4Coop();
     expect(readableByV010(c)).toBe(true);

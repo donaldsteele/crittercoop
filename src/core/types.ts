@@ -114,7 +114,14 @@ export interface Expedition {
    * deciding on time even across a rename, growth or drift.
    */
   petAtStart?: { name: string; fear: string; fearName: string; extraFood: boolean };
+  /** Team trips (v0.14.0) only: the friend's pet that went along, as it was when the trip started. */
+  friend?: FriendOnTrip;
 }
+/**
+ * The friend's pet on a team trip (v0.14.0), snapshotted from the team code at the start. Only planning reads
+ * `stats`; the rest names the friend in the report.
+ */
+export interface FriendOnTrip { petId: PetId; name: string; speciesId: number; coopId: CoopId; coopName: string; stats: Stats }
 export interface ExpeditionReport extends Expedition {
   petId: PetId; petName: string; seen: boolean;
   /** The trip found an egg but the basket was full, so it was left behind (M2). */

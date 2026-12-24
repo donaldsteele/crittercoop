@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOND_LINES, ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, TUNING, fillStory, getTrinketPerk } from '../data';
+import { TEAM_LINES } from '../data';
 import { testEnv } from './env';
 import { resolveExpedition, revealedSteps, timeLeft } from './expedition';
 import type { ExpeditionInput } from './expedition';
@@ -553,5 +554,121 @@ describe('trinket perks on trips', () => {
       expect(decideEncounter(same, i, undefined)).toEqual(decideEncounter(exp, i, undefined));
     }
     expect(finishExpedition(decideDue(same, T0 + DAY))).toEqual(finishExpedition(decideDue(exp, T0 + DAY)));
+  });
+});
+
+describe('team trips', () => {
+  const FRIEND_COOP = 'feedbeef';
+  function friendPet(o: { stats?: Stats; traits?: [number, number]; fear?: number } = {}): Pet {
+    const base = rollPet({
+      id: '0123456789ab', speciesId: 2, seed: 9, now: 0, name: 'Biscuit',
+      origin: { coopId: FRIEND_COOP, coopName: 'Far Farm', how: 'hatched' },
+    });
+    return {
+      ...base,
+      stats: o.stats ?? flat(25),
+      genes: { ...base.genes, traits: o.traits ?? NEUTRAL, fear: o.fear ?? FEAR_WATER },
+    };
+  }
+  const team = (p: Pet, placeId: number, seed: number, f: Pet, bond = 0): PlanInput =>
+    ({ ...input(p, placeId, seed, bond), friend: { pet: f, coopId: FRIEND_COOP, coopName: 'Far Farm' } });
+  const vars = { name: 'Pip', friend: 'Biscuit', place: 'Mossy Woods' };
+  const teamAsides = TEAM_LINES.filter((l) => l.kind === 'aside').map((l) => fillStory(l.text, vars));
+  const teamHomes = TEAM_LINES.filter((l) => l.kind === 'home').map((l) => fillStory(l.text, vars));
+
+  it('friend undefined plans the identical trip to no friend field for 50 seeds', () => {
+    for (const s of seeds(50)) {
+      for (const bond of [0, 60]) {
+        const plain = planExpedition(input(pet({ fear: FEAR_BUGS }), WOODS, s, bond));
+        const none = planExpedition({ ...input(pet({ fear: FEAR_BUGS }), WOODS, s, bond), friend: undefined });
+        expect(none).toEqual(plain);
+        expect('friend' in none).toBe(false);
+      }
+    }
+  });
+
+  it('each encounter scores the better of the two pets for its stat (friend stat plus its trait bonus)', () => {
+    const p = pet({ stats: flat(25) });
+    const f = friendPet({ stats: { brawn: 10, speed: 20, wits: 60, charm: 25 }, traits: [ENERGETIC, SHY] });
+    for (const s of seeds(50)) {
+      const solo = planExpedition(input(p, WOODS, s));
+      const t = planExpedition(team(p, WOODS, s, f));
+      encs(t).forEach((e, i) => {
+        const friendScore = f.stats[e.stat] + (e.stat === 'speed' ? 10 : 0);
+        expect(e.statScore).toBe(Math.max(encs(solo)[i]!.statScore, friendScore));
+      });
+    }
+  });
+
+  it('a friend never lowers a score and never adds or removes a fear encounter, for 50 seeds', () => {
+    const p = pet({ fear: FEAR_BUGS, stats: flat(40) });
+    for (const f of [friendPet({ stats: flat(0), traits: [BRAVE, SHY] }), friendPet({ stats: flat(90), fear: FEAR_BUGS })]) {
+      for (const s of seeds(50)) {
+        const solo = planExpedition(input(p, WOODS, s));
+        const t = planExpedition(team(p, WOODS, s, f));
+        expect(encs(t).map((e) => [e.encId, e.fear, e.roll, e.options])).toEqual(encs(solo).map((e) => [e.encId, e.fear, e.roll, e.options]));
+        encs(t).forEach((e, i) => expect(e.statScore).toBeGreaterThanOrEqual(encs(solo)[i]!.statScore));
+        expect(t.loot).toEqual(solo.loot);
+        expect(t.endsAt).toBe(solo.endsAt);
+      }
+    }
+  });
+
+  it("fear comes only from your pet: your pet's fear still scares on a team trip", () => {
+    const scaredy = pet({ fear: FEAR_BUGS });
+    const { exp, i } = fearTrip(scaredy);
+    const t = planExpedition(team(scaredy, WOODS, exp.seed, friendPet({ traits: [BRAVE, SHY], stats: flat(100) })));
+    expect(encs(t)[i]!.fear).toBe(true);
+    expect(t.petAtStart).toEqual(exp.petAtStart);
+    expect(decideEncounter(t, i, undefined).encounters![i]!.result).toBe('scared');
+    // A friend afraid of bugs adds no fear to a brave pet's trip.
+    const brave = pet({ fear: FEAR_BUGS, traits: [BRAVE, SHY] });
+    for (const s of seeds(200)) expect(encs(planExpedition(team(brave, WOODS, s, friendPet({ fear: FEAR_BUGS })))).some((e) => e.fear)).toBe(false);
+  });
+
+  it('snapshots the friend: petId, name, speciesId, coopId, coopName and stats', () => {
+    const f = friendPet({ stats: { brawn: 1, speed: 2, wits: 3, charm: 4 } });
+    const t = planExpedition(team(pet(), WOODS, 5, f));
+    expect(t.friend).toEqual({
+      petId: f.id, name: 'Biscuit', speciesId: f.genes.speciesId, coopId: FRIEND_COOP, coopName: 'Far Farm', stats: { brawn: 1, speed: 2, wits: 3, charm: 4 },
+    });
+    expect(t.friend!.stats).not.toBe(f.stats);
+  });
+
+  it('a team trip has exactly one team aside naming both pets and ends with a team home line', () => {
+    for (const s of seeds(100)) {
+      for (const bond of [0, 60]) {
+        const solo = planExpedition(input(pet(), WOODS, s, bond));
+        const t = planExpedition(team(pet(), WOODS, s, friendPet(), bond));
+        const asides = t.steps.filter((st) => st.kind === 'aside' && teamAsides.includes(st.text));
+        expect(asides).toHaveLength(1);
+        expect(asides[0]!.text).toContain('Pip');
+        expect(asides[0]!.text).toContain('Biscuit');
+        expect(t.steps.at(-1)!.kind).toBe('home');
+        expect(teamHomes).toContain(t.steps.at(-1)!.text);
+        expect(t.steps).toHaveLength(solo.steps.length + 1);
+        expect(t.steps.map((st) => st.at)).toEqual([...t.steps.map((st) => st.at)].sort((a, b) => a - b));
+        // Each encounter still sits on an encounter step.
+        for (const e of encs(t)) expect(t.steps.find((st) => st.at === e.at)!.kind).toBe('encounter');
+        // Without the team aside and home line, the story is the solo one.
+        expect(t.steps.filter((st) => !teamAsides.includes(st.text) && st.kind !== 'home' && st.kind !== 'encounter').map((st) => st.text))
+          .toEqual(solo.steps.filter((st) => st.kind !== 'home' && st.kind !== 'encounter').map((st) => st.text));
+      }
+    }
+  });
+
+  it('deciding a team trip late equals deciding it on time', () => {
+    const p = pet({ fear: FEAR_BUGS });
+    const f = friendPet({ stats: flat(60) });
+    for (const s of seeds(100)) {
+      const e = planExpedition(team(p, WOODS, s, f, 40));
+      for (const enc of encs(e)) {
+        const at = T0 + enc.closesAt;
+        expect(decideDue(e, at + 3 * DAY)).toEqual(decideDue(decideDue(e, at), at + 3 * DAY));
+      }
+      const end = finishExpedition(decideDue(e, e.endsAt));
+      expect(finishExpedition(decideDue(e, e.endsAt + 3 * DAY))).toEqual(end);
+      expect(end.friend).toEqual(e.friend);
+    }
   });
 });

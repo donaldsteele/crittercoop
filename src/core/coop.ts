@@ -16,7 +16,7 @@ import { settleDrift } from './drift';
 import { growUp } from './growth';
 import { advance, isEggReady } from './needs';
 import { sitterOn } from './sitter';
-import { encodeShareCode } from './sharecode';
+import { encodeShareCode, encodeTeamCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
 import { trainCharm } from './training';
 import type {
@@ -236,6 +236,19 @@ export function makeShare(coop: CoopState, petId: PetId, kind: ShareKind, env: E
   const payload: SharePayload = { kind, pet: advanced.pet, senderCoopId: coop.coopId, senderCoopName: coop.coopName };
   if (kind === 'egg') payload.eggId = newEggId(env);
   return { coop: withEntry(coop, advanced), code: encodeShareCode(payload) };
+}
+
+/**
+ * A team trip code (v0.14.0) for one of this coop's pets, as it is now, with a fresh nonce so a friend can use it once.
+ * The pet stays home and nothing is stored but the advance. Throws like makeShare.
+ */
+export function makeTeamCode(coop: CoopState, petId: PetId, env: Env): { coop: CoopState; code: string } {
+  const entry = coop.pets[petId];
+  if (!entry) throw new Error(`no pet ${petId}`);
+  if (entry.life.ranAwayAt !== undefined) throw new Error(`pet ${petId} ran away`);
+  const advanced = advance(entry, env.now());
+  const code = encodeTeamCode({ pet: advanced.pet, senderCoopId: coop.coopId, senderCoopName: coop.coopName, nonce: env.randomU32() >>> 0 });
+  return { coop: withEntry(coop, advanced), code };
 }
 
 /**

@@ -986,3 +986,40 @@ describe('seasons on trips (v0.17.0)', () => {
     expect(exp.friend?.name).toBe('Biscuit');
   });
 });
+
+describe('decor finds (v0.18.0)', () => {
+  const decorHits = (seed: number): boolean => createRng(hash32('decor', seed)).chance(TUNING.decorFindChance);
+
+  it('settleReturns adds a found piece to coop.decor; a team trip finds the same way', () => {
+    const { coop: c0, env, petId } = setup();
+    const { coop: solo, exp: planned } = go(c0, env, petId, PEAKS);
+    const seed = Array.from({ length: 2000 }, (_, i) => i).find((s) => decorHits(s) && !finishExpedition(decideDue({ ...planned, seed: s }, planned.endsAt)).fearHit)!;
+    const run = (coop: CoopState, exp: Expedition): { before: CoopState; after: CoopState; done: Expedition } => {
+      const before = patchLife({ ...coop, decor: { 6: 1, 9: 2 } }, petId, { away: { ...exp, seed } });
+      const done = finishExpedition(decideDue({ ...exp, seed }, exp.endsAt));
+      to(env, exp.endsAt + MIN);
+      return { before, after: settleReturns(before, env.now(), env).coop, done };
+    };
+    const a = run(solo, planned);
+    expect(a.done.loot.decorId).toBe(6);
+    expect(a.after.decor).toEqual({ 6: 2, 9: 2 });
+    expect(unseenReports(a.after)[0]!.loot.decorId).toBe(6);
+    // A trip that finds nothing leaves coop.decor as it was (absent stays absent).
+    const miss = Array.from({ length: 200 }, (_, i) => i).find((s) => !decorHits(s))!;
+    const quiet = patchLife(solo, petId, { away: { ...planned, seed: miss } });
+    expect('decor' in settleReturns(quiet, env.now(), env).coop).toBe(false);
+
+    const other = setup(7);
+    const t: TeamPayload = { pet: { ...other.coop.pets[other.petId]!.pet, name: 'Biscuit' }, senderCoopId: 'feedbeef', senderCoopName: 'Far Farm', nonce: 42 };
+    const { coop: c1, env: env1, petId: p1 } = setup();
+    const team = ok(startTeamTrip(c1, p1, PEAKS, t, env1));
+    const tExp = lifeOf(team.coop, p1).away!;
+    expect(tExp.friend).toBeDefined();
+    const before = patchLife(team.coop, p1, { away: { ...tExp, seed } });
+    const done = finishExpedition(decideDue({ ...tExp, seed }, tExp.endsAt));
+    to(env1, tExp.endsAt + MIN);
+    const after = settleReturns(before, env1.now(), env1).coop;
+    expect(done.loot.decorId).toBe(6);
+    expect(after.decor).toEqual({ 6: 1 });
+  });
+});

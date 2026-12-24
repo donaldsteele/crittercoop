@@ -104,3 +104,47 @@ describe('drawPostcard', () => {
     expect(fills('spring')).toEqual(fills());
   });
 });
+describe('drawPostcard decor', () => {
+  const placements = [{ slot: 0, decorId: 6 }, { slot: 3, decorId: 1 }, { slot: 8, decorId: 2 }];
+
+  it('a yard postcard with no decor paints exactly as before; with decor it draws back pieces before the hills and every piece before the pet', async () => {
+    vi.resetModules();
+    const events: string[] = [];
+    vi.doMock('./decorArt', () => ({
+      drawBackDecor: (_c: unknown, p?: readonly unknown[]) => { if (p && p.length > 0) events.push('back'); },
+      groundDecor: (p: readonly { slot: number }[] | undefined, _w: number, _g: number, _p: number, row: string) =>
+        (p ?? []).filter((x) => (row === 'back' ? x.slot >= 2 && x.slot <= 5 : x.slot >= 6)).map(() => ({ feet: 0, draw: () => { events.push(row); } })),
+    }));
+    vi.doMock('./scenery', async (importActual) => {
+      const actual = await importActual<typeof import('./scenery')>();
+      return { ...actual, drawHills: (...a: Parameters<typeof actual.drawHills>) => { events.push('hills'); actual.drawHills(...a); }, drawGround: (...a: Parameters<typeof actual.drawGround>) => { events.push('ground'); actual.drawGround(...a); } };
+    });
+    const { drawPostcard: draw } = await import('./postcard');
+    drawPetStill.mockImplementation(() => { events.push('pet'); });
+    const o = { entry: entry(), coopName: 'M', backdrop: { kind: 'yard' } as Backdrop, caption: 'Hi', date: 0 };
+    draw(fakeCtx().ctx, o);
+    const plain = [...events];
+    events.length = 0;
+    draw(fakeCtx().ctx, { ...o, decor: [] });
+    expect(events).toEqual(plain);
+    expect(plain).toEqual(['hills', 'ground', 'pet']);
+    events.length = 0;
+    draw(fakeCtx().ctx, { ...o, decor: placements });
+    expect(events).toEqual(['back', 'hills', 'ground', 'back', 'front', 'pet']);
+    drawPetStill.mockReset();
+    vi.doUnmock('./decorArt');
+    vi.doUnmock('./scenery');
+  });
+
+  it('a spot postcard ignores decor', () => {
+    const fills = (decor?: typeof placements): string[] => {
+      const { ctx, raw } = fakeCtx();
+      const seen: string[] = [];
+      const fill = raw.fillRect;
+      raw.fillRect = (...r: number[]) => { seen.push(`${raw.fillStyle} ${r.join(',')}`); fill(...r); };
+      drawPostcard(ctx, { entry: entry(), coopName: 'M', backdrop: { kind: 'spot', placeId: 3 }, caption: 'Hi', date: 0, ...(decor ? { decor } : {}) });
+      return seen;
+    };
+    expect(fills(placements)).toEqual(fills());
+  });
+});

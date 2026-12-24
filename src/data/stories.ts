@@ -146,10 +146,16 @@ export const NOTE_LINES = [
   'I wanted an adventure. I was a little bit scared of {fear}, but I went anyway. —{name}',
 ] as const;
 
+/** A decoration found on a trip (v0.18.0). */
+export const DECOR_FIND_LINE = '{name} found {decor} for the coop!';
+
+/** 'a Kite', 'an Owl'. */
+export const withArticle = (name: string): string => `${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`;
+
 /** A seasonal find on a trip (v0.17.0). */
 export const SEASON_FIND_LINE = '{name} found {food}, fresh for {season}!';
 
-type StoryVar = 'name' | 'place' | 'fear' | 'food' | 'trinket' | 'species' | 'trait' | 'friend' | 'season';
+type StoryVar = 'name' | 'place' | 'fear' | 'food' | 'trinket' | 'species' | 'trait' | 'friend' | 'season' | 'decor';
 
 /** Replaces each {var} with its value; a placeholder with no value is removed. */
 export function fillStory(raw: string, vars: Partial<Record<StoryVar, string>>): string {

@@ -3,7 +3,7 @@ import { isDiary } from '../core/diary';
 import { GAME_NIGHTS_KEPT } from '../core/gameNightOps';
 import { isCodeKey } from '../core/giftOps';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
-import { STAT_KEYS } from '../data';
+import { STAT_KEYS, YARD_SLOTS, getDecor } from '../data';
 import { TUNING } from '../data/tuning';
 import type { StatKey } from '../data';
 import type { CoopState, StepKind } from '../core/types';
@@ -77,7 +77,8 @@ const STEP_KINDS: readonly StepKind[] = ['encounter', 'aside', 'fear', 'find', '
 const isCountMap = (v: unknown): boolean => isObject(v) && Object.values(v).every(isCount);
 const isLoot = (l: unknown): boolean =>
   isObject(l) && isObject(l.foods) && Object.entries(l.foods).every(([k, n]) => /^\d+$/.test(k) && isCount(n)) &&
-  (l.eggSpeciesId === undefined || isId8(l.eggSpeciesId)) && (l.trinketId === undefined || isId8(l.trinketId));
+  (l.eggSpeciesId === undefined || isId8(l.eggSpeciesId)) && (l.trinketId === undefined || isId8(l.trinketId)) &&
+  (l.decorId === undefined || isId8(l.decorId));
 const isStatKey = (v: unknown): boolean => STAT_KEYS.includes(v as StatKey);
 const isChoice = (c: unknown): boolean =>
   isObject(c) && ((c.kind === 'stat' && isStatKey(c.stat)) || (c.kind === 'treat' && isCount(c.dishId) && c.dishId >= 1) || c.kind === 'comfort');
@@ -219,6 +220,15 @@ function cleanSettings(settings: CoopState['settings']): CoopState['settings'] {
   return { ...rest, ...(comfort ? { comfort } : {}), ...(seasons ? { seasons } : {}) };
 }
 
+/** Decor counts (v0.18.0) cut to an id8 key and a count value. */
+const cleanDecor = (o: Record<string, unknown>): Record<number, number> =>
+  Object.fromEntries(Object.entries(goodEntries(o, /^(0|[1-9]\d{0,2})$/, isCount)).filter(([k]) => Number(k) <= 255));
+
+/** A yard layout (v0.18.0) cut to spots 0 to 9 holding a known piece that fits that spot. */
+const cleanYard = (o: Record<string, unknown>): Record<number, number> =>
+  Object.fromEntries(Object.entries(o).filter((kv): kv is [string, number] =>
+    /^[0-9]$/.test(kv[0]) && typeof kv[1] === 'number' && getDecor(kv[1])?.spot === YARD_SLOTS[Number(kv[0])]));
+
 /** Check and upgrade a stored or restored save. Throws SaveError 'newer' or 'invalid'; never returns a malformed save. */
 export function migrate(raw: unknown): SaveFile {
   if (!isObject(raw) || typeof raw.schema !== 'number') throw new SaveError('invalid');
@@ -228,7 +238,8 @@ export function migrate(raw: unknown): SaveFile {
   if (!isCount(raw.revision) || !isTime(raw.savedAt) || !isObject(coop) || !isValidCoop(coop)) throw new SaveError('invalid');
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
-  const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, festival: rawFestival, season: rawSeason, ...c } = file.coop;
+  const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, festival: rawFestival, season: rawSeason,
+    decor: rawDecor, yard: rawYard, decorUsed: rawUsed, ...c } = file.coop;
   return {
     ...file,
     coop: {
@@ -246,6 +257,11 @@ export function migrate(raw: unknown): SaveFile {
       ...(isFestival(rawFestival) ? { festival: rawFestival } : {}),
       // v0.17.0. A season id: absent stays absent, anything else bad drops the field (the next tick notes it silently).
       ...(isId8(rawSeason) && rawSeason >= 1 ? { season: rawSeason } : {}),
+      // v0.18.0. Absent stays absent and a wrong type drops the field. Decor counts keep unknown ids (as trinket counts
+      // do); the yard keeps only known pieces in a spot of their kind (over-count is trimmed when drawing).
+      ...(isObject(rawDecor) ? { decor: cleanDecor(rawDecor) } : {}),
+      ...(isObject(rawYard) ? { yard: cleanYard(rawYard) } : {}),
+      ...(Array.isArray(rawUsed) ? { decorUsed: [...new Set((rawUsed as unknown[]).filter(isId8))].sort((a, b) => a - b) } : {}),
       // settings.comfort and settings.seasons: unknown boolean keys survive; a non-object drops the field.
       settings: cleanSettings(c.settings),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],

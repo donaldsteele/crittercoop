@@ -1,6 +1,8 @@
 import type { Backdrop } from '../core/postcard';
 import type { PetEntry } from '../core/types';
 import { PALETTE, TRINKETS, getPlace } from '../data';
+import type { DecorPlacement } from '../data';
+import { drawBackDecor, groundDecor } from './decorArt';
 import type { ExpeditionIcon } from './expeditionArt';
 import { drawExpeditionIcon } from './expeditionArt';
 import { drawPetStill, drawsAdultArt, spriteSize } from './petRenderer';
@@ -75,7 +77,7 @@ function drawBorder(ctx: CanvasRenderingContext2D): void {
 }
 
 /** The backdrop in picture coordinates: the yard's scenery, or a spot's in its colours with its icon as props (and a glow behind a pet `petSize` px tall when it is dark). */
-function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: number, season?: SeasonKey): void {
+function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: number, season?: SeasonKey, decor?: readonly DecorPlacement[]): void {
   const place = backdrop.kind === 'spot' ? getPlace(backdrop.placeId) : undefined;
   const scene = place ? SPOT_SCENES[place.id] : undefined;
   const yard = scene ? undefined : season; // only the yard has a season; a spot is one scene all year
@@ -87,9 +89,11 @@ function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: n
     drawClouds(ctx, PIC.w, P, CLOUDS, 0, true);
   }
   if (!scene) drawSeasonSky(ctx, yard, PIC.w, GROUND_Y, P, 0, true);
+  if (!scene) drawBackDecor(ctx, decor, PIC.w, GROUND_Y, P);
   drawHills(ctx, PIC.w, GROUND_Y, P, colors);
   if (!scene) drawSeasonHills(ctx, yard, PIC.w, GROUND_Y, P);
   drawGround(ctx, PIC.w, PIC.h, GROUND_Y, P, TUFTS, colors);
+  if (!scene) for (const row of ['back', 'front'] as const) for (const piece of groundDecor(decor, PIC.w, GROUND_Y, P, row)) piece.draw(ctx);
   if (scene?.dark) drawGlow(ctx, PIC.w / 2, FEET_Y - petSize * 0.4, petSize * 0.75, petSize * 0.66);
   if (place) for (const [x, bottom, scale] of PROPS) drawExpeditionIcon(ctx, place.key as ExpeditionIcon, x, bottom - 16 * scale, scale);
 }
@@ -135,7 +139,7 @@ function footerText(entry: PetEntry, coopName: string, date: number): string {
 }
 
 /** Draws the whole card on a POSTCARD_W × POSTCARD_H context with no transform. */
-export function drawPostcard(ctx: CanvasRenderingContext2D, o: { entry: PetEntry; coopName: string; backdrop: Backdrop; caption: string; date: number; season?: SeasonKey }): void {
+export function drawPostcard(ctx: CanvasRenderingContext2D, o: { entry: PetEntry; coopName: string; backdrop: Backdrop; caption: string; date: number; season?: SeasonKey; decor?: readonly DecorPlacement[] }): void {
   ctx.imageSmoothingEnabled = false;
   drawBorder(ctx);
   ctx.save();
@@ -145,7 +149,7 @@ export function drawPostcard(ctx: CanvasRenderingContext2D, o: { entry: PetEntry
   ctx.translate(PIC.x, PIC.y);
   const base = drawsAdultArt(o.entry.pet) ? 6 : 8;
   const size = spriteSize(o.entry.pet, base);
-  drawScene(ctx, o.backdrop, 2 * size, o.season);
+  drawScene(ctx, o.backdrop, 2 * size, o.season, o.decor);
   ctx.scale(2, 2);
   drawPetStill(ctx, o.entry, Math.round(PIC.w / 4 - size / 2), Math.round(FEET_Y / 2 - size), base);
   ctx.restore();

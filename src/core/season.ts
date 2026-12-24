@@ -77,3 +77,8 @@ function lastSeasonLine(e: PetEntry): number | undefined {
 export function seasonTreat(coopId: string, day: number): boolean {
   return hash32('season-treat', hexToBytes(coopId), day) < TUNING.seasonTreatChance * 2 ** 32;
 }
+
+/** Whether the daily snack brings this season's decor piece today (v0.18.0): its own hash label, so no other roll changes. */
+export function seasonDecor(coopId: string, day: number): boolean {
+  return hash32('season-decor', hexToBytes(coopId), day) < TUNING.seasonDecorChance * 2 ** 32;
+}

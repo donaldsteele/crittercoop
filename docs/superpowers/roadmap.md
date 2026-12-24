@@ -10,8 +10,8 @@ Agreed with the owner on 2026-12-05. There are 15 features, released in 8 weekly
 | 4 | v0.14.0 | Friends, further | #2 One-time gift codes (food, dish, trinket). #3 Team trips with a friend's pet. | Live 2026-12-24. Launch kit in `marketing/v0.14.0/`. |
 | 5 | v0.15.0 | Dress up | #10 Hats and accessories. #8 Achievements wall (titles). | Live 2026-12-24. Launch kit in `marketing/v0.15.0/`. |
 | 6 | v0.16.0 | Festivals | #11 Weekly themed festivals (date-seeded, offline). #15 Comfort settings (big text, high contrast, slower games). | Live 2026-12-24. Launch kit in `marketing/v0.16.0/`. |
-| 7 | v0.17.0 | Seasons | #12 The Meadow follows the real season, with seasonal foods and a seasonal trip spot. | Built, awaiting release. |
-| 8 | v0.18.0 | Home sweet coop | #7 Coop decorating (the largest feature). | |
+| 7 | v0.17.0 | Seasons | #12 The Meadow follows the real season, with seasonal foods and a seasonal trip spot. | Live 2026-12-24. Launch kit in `marketing/v0.17.0/`. |
+| 8 | v0.18.0 | Home sweet coop | #7 Coop decorating (the largest feature). | Built, awaiting release. |
 
 ## Why this order
 
@@ -50,3 +50,7 @@ Agreed with the owner on 2026-12-05. There are 15 features, released in 8 weekly
 - **Offline only.** The game has no network calls and no ads.
 - **Navigation.** Use `navigate()`, never `location.hash`.
 - **Kitchen wording.** The Kitchen never says "recipe".
+
+## Closing note
+
+All 8 weeks are built, with 14 of the 15 planned features (#9 was dropped in week 3). The frozen formats and fixtures now run to m18. Any later work starts a new roadmap and keeps every rule above.

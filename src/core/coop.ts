@@ -1,4 +1,4 @@
-import { CLASSIC_FOODS, FOODS, SPECIES, TUNING } from '../data';
+import { CLASSIC_FOODS, FOODS, SPECIES, TUNING, decorOfSeason } from '../data';
 import { feed, pat, playBall, toggleRest } from './care';
 import type { CareResult, Reaction } from './care';
 import { newCoopId, newEggId, newPetId } from './env';
@@ -10,13 +10,14 @@ import { dayIndex } from './day';
 import { DK } from '../data/diaryKinds';
 import { arrivedHow, backfillDiary, withDiary } from './diary';
 import { addBond } from './bond';
+import { addDecor } from './decor';
 import { noteEvents } from './tally';
 import { checkRunaways, settleReturns } from './expeditionOps';
 import { settleDrift } from './drift';
 import { growUp } from './growth';
 import { advance, isEggReady } from './needs';
 import { sitterOn } from './sitter';
-import { noteSeason, seasonNow, seasonTreat } from './season';
+import { noteSeason, seasonDecor, seasonNow, seasonTreat } from './season';
 import { encodeShareCode, encodeTeamCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
 import { trainCharm } from './training';
@@ -25,7 +26,7 @@ import type {
 } from './types';
 
 export type CoopEvent =
-  | { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number; extra?: number }
+  | { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number; extra?: number; decor?: number }
   | { type: 'returned'; petId: PetId; reportId: string; kind: ExpeditionKind } | { type: 'ran-away'; petId: PetId }
   | { type: 'grew'; petId: PetId } | { type: 'drifted'; petId: PetId; from: number; to: number };
 
@@ -161,8 +162,11 @@ export function tick(coopIn: CoopState, env: Env): { coop: CoopState; events: Co
     const extra = seasonTreat(coop.coopId, today) ? seasonNow(coop.settings, now).food : undefined;
     const inventory = { ...next.inventory, [foodId]: (next.inventory[foodId] ?? 0) + 1 };
     if (extra !== undefined) inventory[extra] = (inventory[extra] ?? 0) + 1;
+    // v0.18.0: on a season-decor day it brings this season's decor piece too (stored hemisphere, even when Off).
+    const decor = seasonDecor(coop.coopId, today) ? decorOfSeason(seasonNow(coop.settings, now).id)?.id : undefined;
     next = { ...next, inventory, lastTreatDay: today };
-    events.push({ type: 'treat', foodId, ...(extra !== undefined ? { extra } : {}) });
+    if (decor !== undefined) next = addDecor(next, decor, 1);
+    events.push({ type: 'treat', foodId, ...(extra !== undefined ? { extra } : {}), ...(decor !== undefined ? { decor } : {}) });
   }
   next = noteSeason(next, now);
   return { coop: next, events };

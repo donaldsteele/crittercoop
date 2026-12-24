@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BOND_LINES, ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, SEASON_FIND_LINE, TUNING, fillStory, getSeason, getTrinketPerk } from '../data';
+import { BOND_LINES, DECOR_FIND_LINE, ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, SEASON_FIND_LINE, TUNING, decorOfPlace, fillStory, getSeason, getTrinketPerk, withArticle } from '../data';
 import { TEAM_LINES } from '../data';
 import { testEnv } from './env';
 import { resolveExpedition, revealedSteps, timeLeft } from './expedition';
 import type { ExpeditionInput } from './expedition';
-import { decideDue, decideEncounter, finishExpedition, foodTable, openEncounter, planExpedition, seasonFind, trinketPool } from './expeditionPlan';
+import { decideDue, decideEncounter, decorFind, finishExpedition, foodTable, openEncounter, planExpedition, seasonFind, trinketPool } from './expeditionPlan';
 import { createRng } from './rng';
 import type { PlanInput } from './expeditionPlan';
 import { settleReturns } from './expeditionOps';
@@ -45,6 +45,12 @@ const input = (p: Pet, placeId: number, seed: number, bond = 0, canFindEgg = tru
 const seeds = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 const encs = (e: Expedition) => e.encounters!;
 const name = { name: 'Pip' };
+/** A finished trip without the v0.18.0 decor find: `loot.decorId` and its find step, the one just before home (as decorPins). */
+function withoutDecor(exp: Expedition): Expedition {
+  if (exp.loot.decorId === undefined) return exp;
+  const { decorId: _d, ...loot } = exp.loot;
+  return { ...exp, loot, steps: [...exp.steps.slice(0, -2), exp.steps.at(-1)!] };
+}
 
 /** When a pet scared at `at` gets home, as ms after startedAt. */
 const scaredEnd = (e: Expedition, at: number): number => at + Math.round(TUNING.expFearReturnFrac * (e.endsAt - e.startedAt - at));
@@ -705,13 +711,13 @@ describe('places 1-4 unchanged by Seasons (v0.17.0)', () => {
               const { seasonAtStart: _drop, ...rest } = plan;
               const strip = (e: Expedition): Expedition => { const { seasonAtStart: _s, ...r } = e; return r; };
               out.push(rest);
-              out.push(strip(finishExpedition(decideDue(plan, plan.endsAt))));
+              out.push(strip(withoutDecor(finishExpedition(decideDue(plan, plan.endsAt)))));
               let picked = plan;
               encs(plan).forEach((e, i) => {
                 const choice: Choice = e.fear ? { kind: 'comfort' } : i % 2 ? { kind: 'treat', dishId: 1 } : { kind: 'stat', stat: e.options[0] };
                 picked = decideEncounter(picked, i, choice);
               });
-              out.push(strip(finishExpedition(decideDue(picked, picked.endsAt))));
+              out.push(strip(withoutDecor(finishExpedition(decideDue(picked, picked.endsAt)))));
             }
           }
         }
@@ -833,8 +839,8 @@ describe('Old Orchard and seasonal finds (v0.17.0)', () => {
     let hits = 0;
     for (const s of seeds(500)) {
       const decided = decideDue(planExpedition(seasonal(pet({ stats: flat(s % 2 ? 0 : 100) }), WOODS, s, 4)), Infinity);
-      const cons = finishExpedition(strip(decided));
-      const done = finishExpedition(decided);
+      const cons = withoutDecor(finishExpedition(strip(decided)));
+      const done = withoutDecor(finishExpedition(decided));
       if (!findHits(s)) {
         expect(seasonFind(decided)).toBe(decided);
         expect(done).toEqual({ ...cons, seasonAtStart: 4 });
@@ -871,5 +877,75 @@ describe('Old Orchard and seasonal finds (v0.17.0)', () => {
       .find((e) => e.fearHit && findHits(e.seed))!;
     expect(real).toBeDefined();
     expect(finishExpedition(real)).toBe(real);
+  });
+});
+
+describe('decor finds (v0.18.0)', () => {
+  const decorHits = (seed: number): boolean => createRng(hash32('decor', seed)).chance(TUNING.decorFindChance);
+  const seasonal = (p: Pet, placeId: number, seed: number, season: number): PlanInput => ({ ...input(p, placeId, seed), season });
+  const stripDecor = (e: Expedition): Expedition => {
+    if (e.loot.decorId === undefined) return e;
+    const { decorId: _d, ...loot } = e.loot;
+    return { ...e, loot, steps: [...e.steps.slice(0, -2), e.steps.at(-1)!] };
+  };
+
+  it('decorFind uses its own stream: seasonFind and consolation results are unchanged, and a hit adds decorId and one find step just before home', () => {
+    let hits = 0;
+    for (const placeId of [1, 2, 3, 4, 5]) {
+      for (const s of seeds(200)) {
+        const decided = decideDue(planExpedition(seasonal(pet({ stats: flat(s % 2 ? 0 : 100) }), placeId, s, 1 + (s % 4))), Infinity);
+        if (decided.fearHit) continue;
+        const done = finishExpedition(decided);
+        const without = stripDecor(done);
+        expect(decorFind(without)).toEqual(done);
+        if (!decorHits(s)) {
+          expect(done.loot.decorId).toBeUndefined();
+          expect(decorFind(without)).toBe(without);
+          continue;
+        }
+        hits++;
+        const def = decorOfPlace(placeId)!;
+        const home = without.steps.at(-1)!;
+        expect(done).toEqual({
+          ...without,
+          loot: { ...without.loot, decorId: def.id },
+          steps: [...without.steps.slice(0, -1), { at: home.at, kind: 'find', text: fillStory(DECOR_FIND_LINE, { name: 'Pip', decor: withArticle(def.name) }) }, home],
+        });
+      }
+    }
+    expect(hits).toBeGreaterThan(40);
+    expect(hits).toBeLessThan(130);
+  });
+
+  it('decorFind does nothing for a scared trip, a v0.6.0 trip, or a trip with no encounters; over 400 seeds it hits about 8%', () => {
+    const s = seeds(500).find(decorHits)!;
+    const hit = decideDue(planExpedition(input(pet(), WOODS, s)), Infinity);
+    expect(hit.fearHit).toBeFalsy();
+    expect(decorFind(hit)).not.toBe(hit);
+    const scared = { ...hit, fearHit: true };
+    expect(decorFind(scared)).toBe(scared);
+    const { encounters: _e, ...noEnc } = hit;
+    expect(decorFind(noEnc)).toBe(noEnc);
+    const old = resolveExpedition(oldInput(pet(), WOODS, s));
+    expect(old.encounters).toBeUndefined();
+    expect(decorFind(old)).toBe(old);
+    const unknownPlace = { ...hit, placeId: 99 };
+    expect(decorFind(unknownPlace)).toBe(unknownPlace);
+    const n = seeds(400).filter(decorHits).length;
+    expect(n).toBeGreaterThan(15);
+    expect(n).toBeLessThan(50);
+    const found = seeds(400).filter((x) => finishExpedition(decideDue(planExpedition(input(pet(), WOODS, x)), Infinity)).loot.decorId !== undefined);
+    expect(found.every(decorHits)).toBe(true);
+  });
+
+  it('the decor find line names the place piece with its article', () => {
+    expect(DECOR_FIND_LINE).toBe('{name} found {decor} for the coop!');
+    const s = seeds(500).find(decorHits)!;
+    const done = finishExpedition(decideDue(planExpedition(input(pet(), WOODS, s)), Infinity));
+    expect(done.loot.decorId).toBe(4);
+    expect(done.steps.at(-2)).toEqual({ at: done.steps.at(-1)!.at, kind: 'find', text: 'Pip found a Mushroom Stool for the coop!' });
+    const orchard = finishExpedition(decideDue(planExpedition(input(pet(), 5, s)), Infinity));
+    if (orchard.loot.decorId !== undefined) expect(orchard.steps.at(-2)!.text).toBe('Pip found a Birdbath for the coop!');
+    expect(fillStory(DECOR_FIND_LINE, { name: 'Pip', decor: withArticle('Old Lantern') })).toBe('Pip found an Old Lantern for the coop!');
   });
 });

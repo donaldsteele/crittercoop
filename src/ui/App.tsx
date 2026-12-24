@@ -20,6 +20,7 @@ import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
 import { AdoptScreen } from './screens/AdoptScreen';
 import { CombineScreen } from './screens/CombineScreen';
 import { FestivalScreen } from './screens/FestivalScreen';
+import { DecorateScreen } from './screens/DecorateScreen';
 import { CoopScreen } from './screens/CoopScreen';
 import { CookScreen, GatherScreen, KitchenScreen } from './screens/KitchenScreen';
 import { DuoGameScreen } from './screens/DuoGameScreen';
@@ -91,6 +92,7 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'trophyCode') return <TrophyLinkScreen key={route.code} code={route.code} />;
   if (route.name === 'joinCode') return <JoinLinkScreen />;
   if (route.name === 'festival') return <FestivalScreen c={c} />;
+  if (route.name === 'decorate') return <DecorateScreen c={c} />;
   if (route.name === 'gift') return <GiftScreen c={c} />;
   if (route.name === 'giftThanks') return <GiftScreen key={route.reportId} c={c} thanksFor={route.reportId} />;
   return <CoopScreen c={c} />;

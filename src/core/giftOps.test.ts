@@ -139,3 +139,46 @@ describe('remembered codes', () => {
     expect(isCodeKey(5)).toBe(false);
   });
 });
+
+describe('decor gifts (v0.18.0)', () => {
+  it('giftable lists decor after trinkets with spare = found copies not placed; starters never appear', () => {
+    const c = base({ decor: { 6: 2, 9: 1, 12: 3 }, yard: { 0: 6, 2: 9, 3: 1, 4: 12 } });
+    const rows = giftable(c);
+    expect(rows.filter((r) => r.item === 'decor')).toEqual([
+      { item: 'decor', itemId: 6, name: 'Kite', spare: 1 },
+      { item: 'decor', itemId: 12, name: 'Snowman', spare: 2 },
+    ]);
+    expect(rows.at(-1)!.item).toBe('decor');
+    expect(rows.findIndex((r) => r.item === 'decor')).toBeGreaterThan(rows.findLastIndex((r) => r.item === 'trinket'));
+    // A coop with only its starters has no decor to give, placed or not.
+    expect(giftable(base()).some((r) => r.item === 'decor')).toBe(false);
+    expect(giftable(base({ yard: { 2: 1 } })).some((r) => r.item === 'decor')).toBe(false);
+    // Without decor fields the list is exactly as before.
+    expect(giftable(base())).toEqual(giftable(base({ decor: {} })));
+  });
+
+  it('makeGift refuses a placed or starter copy (not-enough); takeGift adds to decor', () => {
+    const c = base({ decor: { 6: 2, 9: 1 }, yard: { 0: 6, 2: 9 } });
+    expect(makeGift(c, { item: 'decor', itemId: 9, count: 1 }, env())).toEqual({ ok: false, error: 'not-enough' });
+    expect(makeGift(c, { item: 'decor', itemId: 1, count: 1 }, env())).toEqual({ ok: false, error: 'not-enough' });
+    expect(makeGift(c, { item: 'decor', itemId: 6, count: 2 }, env())).toEqual({ ok: false, error: 'not-enough' });
+    expect(makeGift(c, { item: 'decor', itemId: 99, count: 1 }, env())).toEqual({ ok: false, error: 'unknown-item' });
+    const r = makeGift(c, { item: 'decor', itemId: 6, count: 1 }, env());
+    if (!r.ok) throw new Error(r.error);
+    expect(r.coop.decor).toEqual({ 6: 1, 9: 1 });
+    expect(r.coop.yard).toEqual(c.yard);
+    expect(r.coop.inventory).toEqual(c.inventory);
+    const d = decodeGiftOrTeam(r.code);
+    expect(d).toEqual({ ok: true, kind: 'gift', payload: expect.objectContaining({ item: 'decor', itemId: 6, count: 1 }) });
+
+    const fresh = base();
+    expect('decor' in fresh).toBe(false);
+    const t = takeGift(fresh, payload({ nonce: 9, item: 'decor', itemId: 6, count: 2 }), env());
+    if (!t.ok) throw new Error(t.error);
+    expect(t.coop.decor).toEqual({ 6: 2 });
+    const t2 = takeGift({ ...t.coop }, payload({ nonce: 10, item: 'decor', itemId: 12, count: 1 }), env());
+    if (!t2.ok) throw new Error(t2.error);
+    expect(t2.coop.decor).toEqual({ 6: 2, 12: 1 });
+    expect(t2.coop.takenCodes).toEqual([codeKey('g', OTHER, 9), codeKey('g', OTHER, 10)]);
+  });
+});

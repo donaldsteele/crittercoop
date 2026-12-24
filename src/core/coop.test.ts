@@ -11,7 +11,7 @@ import { freshDrift } from './drift';
 import { startExpedition } from './expeditionOps';
 import { shortIdOf } from './generate';
 import { hash32 } from './hash';
-import { seasonNow, seasonTreat } from './season';
+import { seasonDecor, seasonNow, seasonTreat } from './season';
 import { DK } from '../data/diaryKinds';
 import { decodeGiftOrTeam, decodeShareCode } from './sharecode';
 import { makeTeamCode } from './coop';
@@ -170,6 +170,40 @@ describe('tick', () => {
     expect(sum(b.coop.inventory)).toBe(sum(coop.inventory) + 1);
     expect(a.coop.inventory[extra]).toBe((coop.inventory[extra] ?? 0) + 1);
     expect(a.coop.inventory[ta.foodId]).toBe((coop.inventory[ta.foodId] ?? 0) + 1);
+  });
+
+  it('on a seasonDecor day the snack keeps its food and extra, adds 1 of the season piece (south and Off follow the stored hemisphere) and sets decor on the event', () => {
+    const { coop, env } = hatchedCoop(4);
+    // Mid-July: summer in the north (piece 10, Paddling Pool), winter in the south (piece 12, Snowman).
+    env.advance(Date.UTC(2027, 6, 15, 12) - env.now());
+    const today = dayIndex(env.now());
+    const hexes = Array.from({ length: 256 }, (_, i) => `c0ffee${i.toString(16).padStart(2, '0')}`);
+    const yes = hexes.find((h) => seasonDecor(h, today) && seasonTreat(h, today))!;
+    const no = hexes.find((h) => !seasonDecor(h, today) && seasonTreat(h, today))!;
+    expect(yes).toBeDefined();
+    expect(no).toBeDefined();
+    const run = (coopId: string, seasons?: CoopState['settings']['seasons'], decor?: Record<number, number>) =>
+      tick({ ...coop, coopId, settings: { ...coop.settings, ...(seasons ? { seasons } : {}) }, ...(decor ? { decor } : {}) }, testEnv(env.now(), 77));
+    const treatOf = (r: ReturnType<typeof tick>) => r.events.find((e) => e.type === 'treat')!;
+    const a = run(yes);
+    const b = run(no);
+    const ta = treatOf(a);
+    const tb = treatOf(b);
+    if (ta.type !== 'treat' || tb.type !== 'treat') throw new Error('expected treat');
+    expect(tb.decor).toBeUndefined();
+    expect('decor' in tb).toBe(false);
+    expect(ta).toEqual({ ...tb, decor: 10 });
+    expect(a.coop.inventory).toEqual(b.coop.inventory);
+    expect(a.coop.decor).toEqual({ 10: 1 });
+    expect('decor' in b.coop).toBe(false);
+    // The south's extra is its own season food too; only decor is checked against it here.
+    const south = treatOf(run(yes, { south: true }));
+    if (south.type !== 'treat') throw new Error('expected treat');
+    expect(south).toEqual({ type: 'treat', foodId: tb.foodId, extra: south.extra, decor: 12 });
+    expect(treatOf(run(yes, { off: true }))).toEqual({ ...tb, decor: 10 });
+    const southOff = run(yes, { off: true, south: true }, { 12: 2, 4: 1 });
+    expect(treatOf(southOff)).toEqual(south);
+    expect(southOff.coop.decor).toEqual({ 12: 3, 4: 1 });
   });
 
   it('tick notes the season: a coop marked winter ticked in spring writes "spring" (k 18, a 1) for its home pets once', () => {

@@ -5,6 +5,7 @@ import type { CoopEvent } from './coop';
 import { newEggId } from './env';
 import type { Env } from './env';
 import { withDiary } from './diary';
+import { addDecor } from './decor';
 import { hideoutOf, resolveSearch } from './expedition';
 import { noteEvents } from './tally';
 import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
@@ -204,6 +205,7 @@ export function settleReturns(coopIn: CoopState, now: number, _env: Env): { coop
         eggKept = true;
       }
       next = { ...next, inventory, trinkets, eggs };
+      if (exp.loot.decorId !== undefined) next = addDecor(next, exp.loot.decorId, 1);
     } else {
       const v = TUNING.searchReturnNeeds;
       life = { ...without(life, 'ranAwayAt'), needs: { hunger: v, fun: v, energy: v } };

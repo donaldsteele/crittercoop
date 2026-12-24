@@ -58,4 +58,10 @@ describe('questText', () => {
     for (const e of ['closed', 'bad-choice', 'not-away']) expect(choiceErrorText('Pip', e)).toBe('That moment has passed.');
     expect(choiceErrorText('Pip', 'no-pet')).toBe("That pet isn't here.");
   });
+
+  it('lootText adds "a Kite" for a decor find', () => {
+    expect(lootText({ foods: {}, decorId: 6 })).toBe('a Kite');
+    expect(lootText({ foods: { 1: 2 }, trinketId: 1, decorId: 6 })).toBe('2 Glowberries, an Acorn Cap and a Kite');
+    expect(lootText({ foods: {}, decorId: 4 })).toBe('a Mushroom Stool');
+  });
 });

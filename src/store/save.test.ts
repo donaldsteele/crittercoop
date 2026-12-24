@@ -15,6 +15,8 @@ import m14Json from '../../tests/fixtures/save.m14.json';
 import m15Json from '../../tests/fixtures/save.m15.json';
 import m16Json from '../../tests/fixtures/save.m16.json';
 import m17Json from '../../tests/fixtures/save.m17.json';
+import m18Json from '../../tests/fixtures/save.m18.json';
+import { yardPlacements } from '../core/decor';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -364,13 +366,33 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m17, revision: m17.revision + 1, savedAt: m17.savedAt + 1 } });
   });
 
+  it('save.m18.json loads, keeps decor, yard, decorUsed, the k 19 entry, title 26 and the report decorId, draws six placements, and survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m18Json)) as SaveFile;
+    const m18 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m18).toEqual(raw);
+    expect(m18.coop.decor).toEqual({ 4: 1, 6: 1, 7: 2, 8: 1, 12: 1, 13: 1 });
+    expect(m18.coop.yard).toEqual({ 0: 6, 2: 1, 3: 12, 6: 7, 7: 7, 9: 13 });
+    expect(m18.coop.decorUsed).toEqual([1, 6, 7, 12, 13]);
+    const rowan = Object.values(m18.coop.pets).find((e) => e.pet.name === 'Rowan')!;
+    expect(rowan.life.diary).toContainEqual({ at: m18.savedAt - 3600000, k: 19, a: 6, n: 2 });
+    expect(m18.coop.achievements!['26']).toBe(m18.savedAt - 300000);
+    expect(m18.coop.tally!.cook).toBeGreaterThanOrEqual(25);
+    expect(m18.coop.reports!.at(-1)).toMatchObject({ id: 'a18a18a18a18', placeId: 5, loot: { decorId: 8 }, seen: true });
+    expect(yardPlacements(m18.coop)).toHaveLength(6);
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m18 });
+    expect(await writeSave(m18.coop, m18.revision, m18.savedAt + 1)).toEqual({ ok: true, revision: m18.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m18, revision: m18.revision + 1, savedAt: m18.savedAt + 1 } });
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
     for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json, m15Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
     }
-    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json]) {
+    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json, m18Json]) {
       const raw = JSON.parse(JSON.stringify(j)) as SaveFile;
       expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
     }
@@ -1133,6 +1155,75 @@ describe('seasons validation', () => {
       expect(() => migrate(t)).not.toThrow();
       expect(migrate(t).coop, JSON.stringify(season)).not.toHaveProperty('season');
       expect(migrate(t)).toEqual(fresh());
+    }
+  });
+});
+
+describe('decor validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m17Json)) as R;
+
+  it('decor, yard and decorUsed round-trip; absent stays absent (m17 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    for (const k of ['decor', 'yard', 'decorUsed']) expect(migrate(fresh()).coop).not.toHaveProperty(k);
+    const s = fresh();
+    s.coop.decor = { 4: 2, 6: 1, 16: 1, 200: 3 };
+    s.coop.yard = { 0: 6, 1: 16, 2: 1, 9: 4 };
+    s.coop.decorUsed = [1, 4, 6, 16];
+    const out = migrate(s);
+    expect(out.coop.decor).toEqual({ 4: 2, 6: 1, 16: 1, 200: 3 });
+    expect(out.coop.yard).toEqual({ 0: 6, 1: 16, 2: 1, 9: 4 });
+    expect(out.coop.decorUsed).toEqual([1, 4, 6, 16]);
+    expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    const e = fresh();
+    e.coop.decor = {};
+    e.coop.yard = {};
+    e.coop.decorUsed = [];
+    expect(migrate(e).coop).toMatchObject({ decor: {}, yard: {}, decorUsed: [] });
+  });
+
+  it('decor keeps unknown ids and drops bad counts; yard drops slot 10, unknown ids and wrong-spot pieces; decorUsed is cut to id8s; a non-object or non-array drops the field; never fatal', () => {
+    const s = fresh();
+    s.coop.decor = { 1: 2, 99: 4, 0: 1, 255: 1, 256: 1, 1000: 1, '01': 1, '-1': 1, x: 1, 5: -1, 6: 1.5, 7: '2', 8: null, 9: 0 };
+    s.coop.yard = { 0: 6, 1: 1, 2: 4, 3: 99, 4: 6, 5: '4', 10: 1, '-1': 1, '01': 1, x: 1, 9: 20, 8: 1.5 };
+    s.coop.decorUsed = [6, 1, 6, 300, -1, 1.5, 'x', null, 0, 255];
+    const out = migrate(s);
+    expect(out.coop.decor).toEqual({ 0: 1, 1: 2, 9: 0, 99: 4, 255: 1 });
+    expect(out.coop.yard).toEqual({ 0: 6, 2: 4, 9: 20 });
+    expect(out.coop.decorUsed).toEqual([0, 1, 6, 255]);
+    for (const junk of [5, 'x', null, true, [1, 2]]) {
+      const t = fresh();
+      t.coop.decor = junk;
+      t.coop.yard = junk;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t)).toEqual(fresh());
+    }
+    for (const junk of [5, 'x', null, true, { 0: 1 }]) {
+      const t = fresh();
+      t.coop.decorUsed = junk;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t)).toEqual(fresh());
+    }
+  });
+
+  it('Loot.decorId round-trips on a report; 1.5 or 300 fails the save like a bad trinketId', () => {
+    expect('decorId' in migrate(fresh()).coop.reports![0]!.loot).toBe(false);
+    const s = fresh();
+    s.coop.reports[0].loot.decorId = 6;
+    s.coop.reports[1].loot.decorId = 200;
+    const out = migrate(JSON.parse(JSON.stringify(s)));
+    expect(out.coop.reports![0]!.loot.decorId).toBe(6);
+    expect(out.coop.reports![1]!.loot.decorId).toBe(200);
+    expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    const invalid = expect.objectContaining({ code: 'invalid' });
+    for (const bad of [1.5, 300, -1, '6', null]) {
+      const t = fresh();
+      t.coop.reports[0].loot.decorId = bad;
+      expect(() => migrate(t)).toThrowError(invalid);
+      // Like a bad trinketId, which fails the same way.
+      const u = fresh();
+      u.coop.reports[0].loot.trinketId = bad;
+      expect(() => migrate(u)).toThrowError(invalid);
     }
   });
 });

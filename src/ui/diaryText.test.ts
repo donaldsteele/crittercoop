@@ -126,3 +126,12 @@ describe('diaryLine seasons', () => {
     expect(line({ at: 1, k: DK.season })).toBe('The season changed!');
   });
 });
+
+describe('diaryLine decor', () => {
+  it('diary kind 19 says "We made the coop extra cosy!" whatever a and n are', () => {
+    for (const a of [undefined, 1, 6, 20, 999]) for (const n of [undefined, 1, 2, 7]) {
+      const e = { at: 1, k: 19, ...(a === undefined ? {} : { a }), ...(n === undefined ? {} : { n }) };
+      expect(line(e)).toBe('We made the coop extra cosy!');
+    }
+  });
+});

@@ -4,7 +4,7 @@ export interface HatDef { id: number; key: string; name: string; spot: HatSpot; 
 
 /**
  * Hats a pet can wear (v0.15.0). Starters are owned by every coop; titles pay 4 to 12 and festivals pay 13 to 20
- * (v0.16.0), which are never starters. Their pictures are art/sprites/hats.txt and hats-adult.txt, one cell per row in
+ * (v0.16.0), and seasonal titles pay 21 and 22 (v0.17.0); none of those are starters. Their pictures are art/sprites/hats.txt and hats-adult.txt, one cell per row in
  * this order. Append-only: ids, keys, names and spots are never changed or reused.
  */
 export const HATS: readonly HatDef[] = [
@@ -28,6 +28,8 @@ export const HATS: readonly HatDef[] = [
   { id: 18, key: 'locket', name: 'Heart Locket', spot: 'neck' },
   { id: 19, key: 'sun-hat', name: 'Sun Hat', spot: 'head' },
   { id: 20, key: 'moon-clip', name: 'Moon Clip', spot: 'head' },
+  { id: 21, key: 'bobble-hat', name: 'Bobble Hat', spot: 'head' },
+  { id: 22, key: 'apple-cap', name: 'Apple Cap', spot: 'head' },
 ];
 
 export const getHat = (id: number): HatDef | undefined => HATS.find((h) => h.id === id);

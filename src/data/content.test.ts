@@ -87,6 +87,14 @@ describe('content tables', () => {
     expect(getHat(0)).toBeUndefined();
   });
 
+  it('appends seasonal hats 21-22 exactly as the seasons spec table: keys, names, spots, no starter', () => {
+    expect(HATS.slice(20, 22).map((h) => [h.id, h.key, h.name, h.spot])).toEqual([
+      [21, 'bobble-hat', 'Bobble Hat', 'head'],
+      [22, 'apple-cap', 'Apple Cap', 'head'],
+    ]);
+    for (const h of HATS.slice(20, 22)) expect(Object.keys(h).sort(), h.key).toEqual(['id', 'key', 'name', 'spot']);
+  });
+
   it('appends festival hats 13-20 exactly as the festivals spec table: keys, names, spots, no starter', () => {
     expect(HATS.slice(12, 20).map((h) => [h.id, h.key, h.name, h.spot])).toEqual([
       [13, 'cherry-clip', 'Cherry Clip', 'head'],

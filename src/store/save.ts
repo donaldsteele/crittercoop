@@ -136,6 +136,7 @@ const isLife = (l: unknown): boolean =>
   (l.train === undefined || isTrain(l.train)) && (l.drift === undefined || isDrift(l.drift)) && isOptTime(l.combinedAt) &&
   isLeague(l.league) && (l.treats === undefined || isTreatsUse(l.treats)) &&
   (l.bond === undefined || isBond(l.bond)) && (l.best === undefined || isBest(l.best)) && (l.wearing === undefined || isId8(l.wearing)) &&
+  (l.hat === undefined || isId8(l.hat)) &&
   (l.gameNight === undefined || isGameNight(l.gameNight));
 const isEgg = (e: unknown): boolean =>
   isObject(e) && isHex12(e.id) && isId8(e.speciesId) && isTime(e.hatchSeed) && isOrigin(e.origin) && isBool(e.incubating) &&
@@ -165,14 +166,28 @@ function isValidCoop(c: Record<string, unknown>): boolean {
   );
 }
 
-/** A coop with any invalid pet diary removed (a bad diary is dropped, never fatal; backfill rebuilds it). Never mutates. */
-function withoutBadDiaries(coop: unknown): unknown {
+/** A hatsTried list is at most 256 unique id8 values. */
+const isHatsTried = (v: unknown): boolean => Array.isArray(v) && v.length <= 256 && v.every(isId8) && new Set(v).size === v.length;
+
+/**
+ * A coop with any invalid pet diary or hatsTried removed (a bad one is dropped from that pet only, never fatal; backfill
+ * rebuilds a diary). Never mutates.
+ */
+function withoutBadPetLists(coop: unknown): unknown {
   if (!isObject(coop) || !isObject(coop.pets)) return coop;
   const pets: Record<string, unknown> = {};
   for (const [id, e] of Object.entries(coop.pets)) {
-    if (isObject(e) && isObject(e.life) && e.life.diary !== undefined && !isDiary(e.life.diary)) {
-      const { diary: _drop, ...life } = e.life;
-      pets[id] = { ...e, life };
+    if (isObject(e) && isObject(e.life)) {
+      let life: Record<string, unknown> = e.life;
+      if (life.diary !== undefined && !isDiary(life.diary)) {
+        const { diary: _drop, ...rest } = life;
+        life = rest;
+      }
+      if (life.hatsTried !== undefined && !isHatsTried(life.hatsTried)) {
+        const { hatsTried: _drop, ...rest } = life;
+        life = rest;
+      }
+      pets[id] = life === e.life ? e : { ...e, life };
     } else pets[id] = e;
   }
   return { ...coop, pets };
@@ -183,11 +198,11 @@ export function migrate(raw: unknown): SaveFile {
   if (!isObject(raw) || typeof raw.schema !== 'number') throw new SaveError('invalid');
   if (raw.schema > SAVE_SCHEMA) throw new SaveError('newer');
   if (raw.schema !== SAVE_SCHEMA) throw new SaveError('invalid');
-  const coop = withoutBadDiaries(raw.coop);
+  const coop = withoutBadPetLists(raw.coop);
   if (!isCount(raw.revision) || !isTime(raw.savedAt) || !isObject(coop) || !isValidCoop(coop)) throw new SaveError('invalid');
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
-  const { takenCodes: rawTaken, giftsMade: rawGifts, ...c } = file.coop;
+  const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, ...c } = file.coop;
   return {
     ...file,
     coop: {
@@ -195,6 +210,8 @@ export function migrate(raw: unknown): SaveFile {
       // v0.14.0. Absent stays absent; a bad list is cut to its good items, a non-array is dropped.
       ...(Array.isArray(rawTaken) ? { takenCodes: rawTaken.filter(isCodeKey).slice(-TUNING.takenCodesMax) } : {}),
       ...(Array.isArray(rawGifts) ? { giftsMade: rawGifts.filter(isGiftMade).slice(-TUNING.giftsMadeMax) } : {}),
+      // v0.15.0. Same rule: absent stays absent, junk is cut, a non-array is dropped.
+      ...(Array.isArray(rawHats) ? { hats: [...new Set((rawHats as unknown[]).filter(isId8))].sort((a, b) => a - b) } : {}),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,

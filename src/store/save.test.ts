@@ -839,3 +839,59 @@ describe('Diary validation', () => {
     expect(Object.values(loaded.save.coop.pets)[0]!.life.diary).toEqual(diary);
   });
 });
+
+describe('hats validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m14Json)) as R;
+  const lives = (s: R): R[] => Object.values(s.coop.pets as R).map((e) => (e as R).life as R);
+
+  it('hat, hatsTried and hats round-trip; absent stays absent (m14 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    const m = migrate(fresh());
+    expect(m.coop.hats).toBeUndefined();
+    expect(Object.values(m.coop.pets).every((e) => e.life.hat === undefined && e.life.hatsTried === undefined)).toBe(true);
+    const s = fresh();
+    lives(s)[0]!.hat = 4;
+    lives(s)[0]!.hatsTried = [1, 4];
+    s.coop.hats = [4, 6];
+    const out = migrate(s);
+    expect(Object.values(out.coop.pets)[0]!.life).toMatchObject({ hat: 4, hatsTried: [1, 4] });
+    expect(out.coop.hats).toEqual([4, 6]);
+  });
+
+  it.each([['negative', -1], ['too big', 256], ['a string', 'x'], ['fractional', 1.5]])('a hat that is %s fails the save', (_n, v) => {
+    const s = fresh();
+    lives(s)[0]!.hat = v;
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it.each([['not an array', 'x'], ['duplicates', [1, 1]], ['out of range', [1, 256]], ['junk', [1, 'a']], ['too long', Array.from({ length: 257 }, (_, i) => i % 256)]])(
+    'a bad hatsTried (%s) is dropped from that pet only; the rest loads', (_n, v) => {
+      const s = fresh();
+      lives(s)[0]!.hatsTried = v;
+      lives(s)[0]!.hat = 4;
+      const first = Object.values(migrate(s).coop.pets)[0]!;
+      expect(first.life).not.toHaveProperty('hatsTried');
+      expect(first.life.hat).toBe(4);
+    });
+
+  it('a good hatsTried on another pet is kept when this pet loses its own', () => {
+    const s = fresh();
+    expect(lives(s).length).toBeGreaterThan(1);
+    lives(s)[0]!.hatsTried = [1, 1];
+    lives(s)[1]!.hatsTried = [2];
+    const out = Object.values(migrate(s).coop.pets);
+    expect(out[0]!.life.hatsTried).toBeUndefined();
+    expect(out[1]!.life.hatsTried).toEqual([2]);
+  });
+
+  it('hats with junk, duplicates or out-of-range ids keeps the good ids sorted; a non-array is dropped', () => {
+    const s = fresh();
+    s.coop.hats = [12, 4, 'x', 4, -1, 256, 1.5, null, 6];
+    expect(migrate(s).coop.hats).toEqual([4, 6, 12]);
+    s.coop.hats = 'nope';
+    expect(migrate(s).coop).not.toHaveProperty('hats');
+    s.coop.hats = {};
+    expect(migrate(s).coop).not.toHaveProperty('hats');
+  });
+});

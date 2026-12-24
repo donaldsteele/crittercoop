@@ -46,6 +46,8 @@ export interface PetLife {
   wearing?: number;
   /** Hat id (data/hats.ts) this pet wears (v0.15.0); absent when bare. An unknown id draws nothing. */
   hat?: number;
+  /** Hat ids this pet has worn (v0.15.0), unique, first-worn order; absent until it first wears one. */
+  hatsTried?: number[];
   /** Game night record (v0.12.0); absent until the first night is recorded. */
   gameNight?: GameNightRecord;
   /** The pet's story (v0.13.0), oldest first; absent until the first tick backfills it. */
@@ -163,6 +165,8 @@ export interface CoopState {
   takenCodes?: string[];
   /** Gift codes this coop made (v0.14.0), newest last. */
   giftsMade?: { code: string; at: number }[];
+  /** Unlocked non-starter hat ids (v0.15.0), ascending and unique; absent until a title pays one out. */
+  hats?: number[];
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

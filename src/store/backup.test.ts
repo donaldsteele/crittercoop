@@ -387,3 +387,15 @@ describe('pet sitter and backup schema', () => {
     expect(backupSchema(m4.coop)).toBe(1);
   });
 });
+
+describe('hats and backups', () => {
+  it('hat, hatsTried and hats alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c = m4Coop();
+    expect(backupSchema(c)).toBe(1);
+    firstEntry(c).life.hat = 4;
+    firstEntry(c).life.hatsTried = [1, 4];
+    c.hats = [4, 6];
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+});

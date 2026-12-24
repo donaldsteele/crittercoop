@@ -136,3 +136,12 @@ describe('isDiary', () => {
     expect(isDiary(Array.from({ length: 60 }, () => ok))).toBe(true);
   });
 });
+
+describe('kind 16 (hat) merging', () => {
+  it('kind 16 merges across different a on the same UTC day and keeps the first a; kind 3 still merges only on equal a', () => {
+    const l = add(baseLife, { at: D0, k: DK.hat, a: 2 }, { at: D0 + 5, k: DK.hat, a: 7 }, { at: D0 + 9, k: DK.hat, a: 3 });
+    expect(l.diary).toEqual([{ at: D0, k: 16, a: 2, n: 3 }]);
+    expect(add(baseLife, { at: D0, k: DK.hat, a: 2 }, { at: D0 + DAY, k: DK.hat, a: 3 }).diary).toHaveLength(2);
+    expect(add(baseLife, { at: D0, k: DK.trip, a: 2 }, { at: D0 + 1, k: DK.trip, a: 3 }).diary).toHaveLength(2);
+  });
+});

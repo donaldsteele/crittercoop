@@ -36,7 +36,7 @@ export function festivalBonus(coopId: string, week: number): { dishId: number } 
   return { dishId: createRng(hash32('festival-bonus', hexToBytes(coopId), week)).pick(CLASSIC_DISHES).id };
 }
 
-const homeInCoop = (e: PetEntry): boolean => e.life.place === 'coop' && e.life.away === undefined && e.life.ranAwayAt === undefined;
+export const homeInCoop = (e: PetEntry): boolean => e.life.place === 'coop' && e.life.away === undefined && e.life.ranAwayAt === undefined;
 
 /**
  * Count real events toward this week's festival, each step capped at its need. Returns `coop` itself when this week is

@@ -1136,3 +1136,51 @@ describe('seasons validation', () => {
     }
   });
 });
+
+describe('decor validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m17Json)) as R;
+
+  it('decor, yard and decorUsed round-trip; absent stays absent (m17 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    for (const k of ['decor', 'yard', 'decorUsed']) expect(migrate(fresh()).coop).not.toHaveProperty(k);
+    const s = fresh();
+    s.coop.decor = { 4: 2, 6: 1, 16: 1, 200: 3 };
+    s.coop.yard = { 0: 6, 1: 16, 2: 1, 9: 4 };
+    s.coop.decorUsed = [1, 4, 6, 16];
+    const out = migrate(s);
+    expect(out.coop.decor).toEqual({ 4: 2, 6: 1, 16: 1, 200: 3 });
+    expect(out.coop.yard).toEqual({ 0: 6, 1: 16, 2: 1, 9: 4 });
+    expect(out.coop.decorUsed).toEqual([1, 4, 6, 16]);
+    expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    const e = fresh();
+    e.coop.decor = {};
+    e.coop.yard = {};
+    e.coop.decorUsed = [];
+    expect(migrate(e).coop).toMatchObject({ decor: {}, yard: {}, decorUsed: [] });
+  });
+
+  it('decor keeps unknown ids and drops bad counts; yard drops slot 10, unknown ids and wrong-spot pieces; decorUsed is cut to id8s; a non-object or non-array drops the field; never fatal', () => {
+    const s = fresh();
+    s.coop.decor = { 1: 2, 99: 4, 0: 1, 255: 1, 256: 1, 1000: 1, '01': 1, '-1': 1, x: 1, 5: -1, 6: 1.5, 7: '2', 8: null, 9: 0 };
+    s.coop.yard = { 0: 6, 1: 1, 2: 4, 3: 99, 4: 6, 5: '4', 10: 1, '-1': 1, '01': 1, x: 1, 9: 20, 8: 1.5 };
+    s.coop.decorUsed = [6, 1, 6, 300, -1, 1.5, 'x', null, 0, 255];
+    const out = migrate(s);
+    expect(out.coop.decor).toEqual({ 0: 1, 1: 2, 9: 0, 99: 4, 255: 1 });
+    expect(out.coop.yard).toEqual({ 0: 6, 2: 4, 9: 20 });
+    expect(out.coop.decorUsed).toEqual([0, 1, 6, 255]);
+    for (const junk of [5, 'x', null, true, [1, 2]]) {
+      const t = fresh();
+      t.coop.decor = junk;
+      t.coop.yard = junk;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t)).toEqual(fresh());
+    }
+    for (const junk of [5, 'x', null, true, { 0: 1 }]) {
+      const t = fresh();
+      t.coop.decorUsed = junk;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t)).toEqual(fresh());
+    }
+  });
+});

@@ -183,6 +183,12 @@ export interface CoopState {
   festival?: { week: number; steps: number[]; done?: true };
   /** Season id (data/seasons.ts) the coop last noted (v0.17.0); absent until the first tick. */
   season?: number;
+  /** Decor copies found (v0.18.0): decor id → count. Starters are owned on top of these. */
+  decor?: Record<number, number>;
+  /** The yard layout (v0.18.0): spot index (data/decor.ts YARD_SLOTS) → decor id. An empty spot has no key. */
+  yard?: Record<number, number>;
+  /** Decor ids ever placed (v0.18.0), ascending and unique. */
+  decorUsed?: number[];
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

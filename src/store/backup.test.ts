@@ -508,3 +508,11 @@ describe('seasons and backups', () => {
     expect(backupSchema(berry)).toBe(2);
   });
 });
+
+describe('decor and backups', () => {
+  it('decor, yard and decorUsed alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c: CoopState = { ...m4Coop(), decor: { 4: 1, 16: 2 }, yard: { 0: 16, 2: 1, 3: 4 }, decorUsed: [1, 4, 16] };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+});

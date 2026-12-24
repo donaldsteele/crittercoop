@@ -96,7 +96,7 @@ export function ShareScreen({ c, id }: { c: CoopState; id: string }) {
           ) : (
             <Choices pet={entry.pet} onPick={(k) => void pick(k)} />
           )}
-          {entry.life.hat !== undefined && <p class="hint">{HATS_STAY_HOME}</p>}
+          {entry.life.hat !== undefined && entry.life.ranAwayAt === undefined && <p class="hint">{HATS_STAY_HOME}</p>}
           {error && <p role="alert">Couldn't make a link for {entry.pet.name}. Try renaming them first.</p>}
           <a href={`#/pet/${id}`}>Back to {entry.pet.name}</a>
         </>

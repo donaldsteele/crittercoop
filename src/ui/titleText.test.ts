@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getAchievement } from '../data';
 import { diaryDate } from './diaryText';
 import {
-  GROUP_NAMES, earnedText, newTitleToastText, summaryToastText, titleCountText, titleProgressText, unlocksText, yourTitleText,
+  GROUP_NAMES, earnedText, newTitleToastText, summaryToastText, titleToastFor, titleCountText, titleProgressText, unlocksText, yourTitleText,
 } from './titleText';
 
 const def = (id: number) => getAchievement(id)!;
@@ -25,5 +25,12 @@ describe('titleText', () => {
     expect(newTitleToastText([def(1), def(4)])).toBe('New title: Medal Winner! New title: Gentle Paws! You got the Big Bow too!');
     expect(summaryToastText(1)).toBe("You've earned a title! See it in the Journal.");
     expect(summaryToastText(6)).toBe("You've earned 6 titles! See them in the Journal.");
+  });
+
+  it('titleToastFor: a first settle or 3+ titles get the summary; 1-2 get a sentence per title', () => {
+    expect(titleToastFor(false, [def(1)])).toBe(newTitleToastText([def(1)]));
+    expect(titleToastFor(false, [def(1), def(4)])).toBe(newTitleToastText([def(1), def(4)]));
+    expect(titleToastFor(false, [def(1), def(2), def(4)])).toBe("You've earned 3 titles! See them in the Journal.");
+    expect(titleToastFor(true, [def(1)])).toBe(summaryToastText(1));
   });
 });

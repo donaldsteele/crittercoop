@@ -7,7 +7,7 @@ export const DK = {
   gameNight: 11, parent: 12, moved: 13, started: 14, teamTrip: 15, hat: 16,
 } as const;
 
-/** Kinds that fold into the newest same-kind entry of the same UTC day (and same `a`). */
+/** Kinds that fold into the newest same-kind entry of the same UTC day (and same `a`, except the kinds in DIARY_MERGE_ANY_A). */
 export const DIARY_MERGES: readonly number[] = [DK.trip, DK.spar, DK.moved, DK.teamTrip, DK.hat];
 /** Merging kinds that fold on kind and UTC day alone, whatever `a` is; the merged entry keeps its first `a`. */
 export const DIARY_MERGE_ANY_A: readonly number[] = [DK.hat];

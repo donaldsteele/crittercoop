@@ -193,6 +193,9 @@ function withoutBadPetLists(coop: unknown): unknown {
   return { ...coop, pets };
 }
 
+/** A tally key: a goal event name. */
+export const TALLY_KEY = /^[a-z][a-z0-9-]{0,23}$/;
+
 /** The entries of `o` whose key matches `key` and whose value passes `ok`. */
 const goodEntries = (o: Record<string, unknown>, key: RegExp, ok: (v: unknown) => v is number): Record<string, number> =>
   Object.fromEntries(Object.entries(o).filter((kv): kv is [string, number] => key.test(kv[0]) && ok(kv[1])));
@@ -219,7 +222,7 @@ export function migrate(raw: unknown): SaveFile {
       // Titles: absent stays absent, bad entries are dropped, a wrong type drops the field (the next settle re-earns).
       ...(isObject(rawEarned) ? { achievements: goodEntries(rawEarned, /^(0|[1-9]\d*)$/, isNonNeg) } : {}),
       ...(isId8(rawTitle) ? { title: rawTitle } : {}),
-      ...(isObject(rawTally) ? { tally: goodEntries(rawTally, /^[a-z][a-z-]{0,23}$/, isCount) } : {}),
+      ...(isObject(rawTally) ? { tally: goodEntries(rawTally, TALLY_KEY, isCount) } : {}),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,

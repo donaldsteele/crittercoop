@@ -966,3 +966,12 @@ describe('titles validation', () => {
     }
   });
 });
+
+describe('tally keys', () => {
+  it('every goal event and every tally metric an achievement reads is a valid tally key', async () => {
+    const { GOALS, ACHIEVEMENTS } = await import('../data');
+    const { TALLY_KEY } = await import('./save');
+    for (const g of GOALS) expect(g.event, g.key).toMatch(TALLY_KEY);
+    for (const a of ACHIEVEMENTS) if (a.metric.startsWith('tally.')) expect(a.metric.slice(6), a.key).toMatch(TALLY_KEY);
+  });
+});

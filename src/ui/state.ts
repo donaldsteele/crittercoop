@@ -10,7 +10,7 @@ import type { BondStep, CoopState, OpResult } from '../core/types';
 import { FOODS, getDish } from '../data';
 import { bondStepUpText } from './bondText';
 import { goalToastText } from './goalText';
-import { newTitleToastText, summaryToastText } from './titleText';
+import { titleToastFor } from './titleText';
 import { preloadSprites } from '../render/petRenderer';
 import { preloadSparArt } from '../render/sparArt';
 import type { SaveFile } from '../store/save';
@@ -164,7 +164,7 @@ function announceTitles<T>(before: CoopState, result: OpResult<T>): OpResult<T> 
   if (!result.ok) return result;
   const { summary, earned } = achievementsSince(before, result.coop);
   if (earned.length === 0) return result;
-  titleToast.value = { text: summary ? summaryToastText(earned.length) : newTitleToastText(earned), id: ++titleToastId };
+  titleToast.value = { text: titleToastFor(summary, earned), id: ++titleToastId };
   return result;
 }
 

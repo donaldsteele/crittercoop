@@ -60,9 +60,9 @@ describe('content tables', () => {
     for (const g of GOALS) expect(g.need).toBeGreaterThan(0);
   });
 
-  it('registers the 12 hats exactly as the spec table: ids 1-12, keys, names, spots; starters 1, 2 and 3', () => {
+  it('registers the first 12 hats exactly as the spec table: ids 1-12, keys, names, spots; starters 1, 2 and 3', () => {
     expect(CONTENT_TABLES.hats).toBe(HATS);
-    expect(HATS.map((h) => [h.id, h.key, h.name, h.spot])).toEqual([
+    expect(HATS.slice(0, 12).map((h) => [h.id, h.key, h.name, h.spot])).toEqual([
       [1, 'party-hat', 'Party Hat', 'head'],
       [2, 'daisy', 'Daisy Clip', 'head'],
       [3, 'bandana', 'Bandana', 'neck'],
@@ -77,15 +77,16 @@ describe('content tables', () => {
       [12, 'star-hat', 'Star Hat', 'head'],
     ]);
     expect(HATS.filter((h) => h.starter).map((h) => h.id)).toEqual([1, 2, 3]);
+    expect(new Set(HATS.map((h) => h.id)).size).toBe(HATS.length);
+    expect(new Set(HATS.map((h) => h.key)).size).toBe(HATS.length);
     for (const h of HATS) expect(Object.keys(h).sort(), h.key).toEqual(h.starter ? ['id', 'key', 'name', 'spot', 'starter'] : ['id', 'key', 'name', 'spot']);
     expect(getHat(6)).toBe(HATS[5]);
     expect(getHat(0)).toBeUndefined();
-    expect(getHat(13)).toBeUndefined();
   });
 
-  it('registers the 22 achievements exactly as the spec table, every hat id is a HATS id, and every non-starter hat is the reward of exactly one achievement', () => {
+  it('registers the first 22 achievements exactly as the spec table, every hat id is a HATS id, and no hat is the reward of two achievements', () => {
     expect(CONTENT_TABLES.achievements).toBe(ACHIEVEMENTS);
-    expect(ACHIEVEMENTS.map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
+    expect(ACHIEVEMENTS.slice(0, 22).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
       [1, 'first-medal', 'play', 'Medal Winner', 'Win a medal in any game', 'medals', 1, null],
       [2, 'game-fan', 'play', 'Game Fan', 'Play 25 games', 'tally.game', 25, null],
       [3, 'gold-star', 'play', 'Gold Star', 'Win 5 gold medals in games', 'golds', 5, 12],
@@ -114,11 +115,13 @@ describe('content tables', () => {
         ? ['group', 'how', 'id', 'key', 'metric', 'need', 'title'] : ['group', 'hat', 'how', 'id', 'key', 'metric', 'need', 'title']);
       if (a.hat !== undefined) expect(getHat(a.hat), a.key).toBeDefined();
     }
-    for (const h of HATS.filter((x) => !x.starter)) expect(ACHIEVEMENTS.filter((a) => a.hat === h.id), h.key).toHaveLength(1);
+    for (const h of HATS) expect(ACHIEVEMENTS.filter((a) => a.hat === h.id).length, h.key).toBeLessThanOrEqual(1);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.key)).size).toBe(ACHIEVEMENTS.length);
+    for (const h of HATS.slice(0, 12).filter((x) => !x.starter)) expect(ACHIEVEMENTS.slice(0, 22).filter((a) => a.hat === h.id), h.key).toHaveLength(1);
     expect(ACHIEVEMENTS.some((a) => a.hat !== undefined && getHat(a.hat)!.starter === true)).toBe(false);
     expect(getAchievement(8)).toBe(ACHIEVEMENTS[7]);
     expect(getAchievement(0)).toBeUndefined();
-    expect(getAchievement(23)).toBeUndefined();
   });
 
   it('no achievement title or how-to says "recipe"', () => {

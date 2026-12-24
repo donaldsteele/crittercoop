@@ -22,6 +22,13 @@ export function newTitleToastText(defs: readonly AchievementDef[]): string {
     .join(' ');
 }
 
+/** Titles at which one write gets the summary toast instead of a sentence per title. */
+export const TITLE_SUMMARY_AT = 3;
+
+/** The toast for what one write earned: the summary for a first settle or a big haul, else each new title. */
+export const titleToastFor = (summary: boolean, earned: readonly AchievementDef[]): string =>
+  summary || earned.length >= TITLE_SUMMARY_AT ? summaryToastText(earned.length) : newTitleToastText(earned);
+
 /** The one toast for an existing player's first settle. */
 export const summaryToastText = (n: number): string =>
   n === 1 ? "You've earned a title! See it in the Journal." : `You've earned ${n} titles! See them in the Journal.`;

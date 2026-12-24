@@ -92,6 +92,9 @@ export const TUNING = {
   sparRewardsPerDay: 3,
   rivalsMax: 12,
   sparSeenMax: 50,
+  // Friends, further (v0.14.0)
+  takenCodesMax: 200,
+  giftsMadeMax: 10,
   // Growth (M4)
   babyToAdultMs: 259_200_000,
   growStatBonus: 2,

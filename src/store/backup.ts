@@ -63,6 +63,10 @@ export function readableByV010(coop: CoopState): boolean {
       Object.values(coop.pets).every(({ life }) => life.gameNight === undefined) &&
       // v0.1.0 knows no diary, so a pet with one needs a v0.13.0 reader.
       Object.values(coop.pets).every(({ life }) => life.diary === undefined) &&
+      // v0.1.0 knows no team trips, so a pet away on one, or a team report, needs a v0.14.0 reader.
+      Object.values(coop.pets).every(({ life }) => life.away?.friend === undefined) &&
+      // A raw save's reports may not be a list; v0.1.0 ignores them, so only a list can hold a team report.
+      (Array.isArray(coop.reports) ? coop.reports : []).every((r) => r?.friend === undefined) &&
       // v0.1.0 knows no daily goals, so stored goals need a v0.8.0 reader.
       coop.goals === undefined &&
       // v0.1.0 would ignore the sitter and let the pets starve, so a backup with the sitter on says schema 2: readers

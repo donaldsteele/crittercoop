@@ -12,6 +12,8 @@ import { CorruptSaveBanner } from './components/SaveRescue';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useRoute } from './router';
 import type { Route } from './router';
+import { GiftLinkScreen } from './screens/GiftLinkScreen';
+import { GiftScreen } from './screens/GiftScreen';
 import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
 import { AdoptScreen } from './screens/AdoptScreen';
 import { CombineScreen } from './screens/CombineScreen';
@@ -36,6 +38,7 @@ import { QuestScreen } from './screens/QuestScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ShareScreen } from './screens/ShareScreen';
 import { SitterScreen } from './screens/SitterScreen';
+import { TeamLinkScreen } from './screens/TeamLinkScreen';
 import { SparLinkScreen } from './screens/SparLinkScreen';
 import { SparScreen } from './screens/SparScreen';
 import { TrophyLinkScreen, TrophyScreen } from './screens/TrophyScreen';
@@ -83,6 +86,8 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'gameNightTrophy') return <TrophyScreen />;
   if (route.name === 'trophyCode') return <TrophyLinkScreen key={route.code} code={route.code} />;
   if (route.name === 'joinCode') return <JoinLinkScreen />;
+  if (route.name === 'gift') return <GiftScreen c={c} />;
+  if (route.name === 'giftThanks') return <GiftScreen key={route.reportId} c={c} thanksFor={route.reportId} />;
   return <CoopScreen c={c} />;
 }
 
@@ -115,6 +120,10 @@ export function App() {
         <AdoptLinkScreen key={route.code} code={route.code} c={c} />
       ) : route.name === 'sparCode' ? (
         <SparLinkScreen key={route.code} code={route.code} c={c} />
+      ) : route.name === 'giftCode' ? (
+        <GiftLinkScreen key={route.code} code={route.code} c={c} />
+      ) : route.name === 'teamCode' ? (
+        <TeamLinkScreen key={route.code} code={route.code} c={c} />
       ) : route.name === 'moveReceive' ? (
         <MoveReceiveScreen />
       ) : onboarding.value || !c ? (

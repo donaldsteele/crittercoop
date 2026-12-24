@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { canJoin } from '../../core/gameNightOps';
 import { advance } from '../../core/needs';
-import { decodeAnyCode, encodeEntryCode, extractLink } from '../../core/sharecode';
+import { decodeAnyCode, decodeGiftOrTeam, encodeEntryCode, extractLink } from '../../core/sharecode';
 import { MAX_ENTRANTS, MIN_ENTRANTS, addEntrant, champion, newTournament, nextMatch, removeEntrant, startBracket } from '../../core/tournament';
 import type { Tournament } from '../../core/tournament';
 import type { CoopState, PetId } from '../../core/types';
@@ -12,9 +12,10 @@ import { CodeInput } from '../components/CodeInput';
 import { DuoSparView } from '../components/DuoSparView';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
-import { MessageLine } from '../components/sparParts';
+import { MessageLine, WrongScreenNotice } from '../components/sparParts';
 import type { Message } from '../components/sparParts';
 import { CANT_ENTER, NOT_A_LINK, SPAR_NOT_ENTRY, STALE_TOURNAMENT, addRefusalText } from '../gameNightText';
+import { giftOrTeamNotice } from '../giftText';
 import { navigate } from '../router';
 import { refusalText } from '../sparText';
 import { gameEnv, now } from '../state';
@@ -30,15 +31,25 @@ const isSparCode = (code: string): boolean => {
 /** Adding entrants: scan or paste a friend's entry, add your own pets, remove, Start. */
 function Setup({ c, t, onSave }: { c: CoopState; t: Tournament; onSave: (t: Tournament) => void }) {
   const [message, setMessage] = useState<Message | null>(null);
+  const [wrong, setWrong] = useState<{ kind: 'gift' | 'team'; code: string } | null>(null);
   const fail = (m: Message): void => {
     sfx.play('error');
+    setWrong(null);
     setMessage(m);
   };
   const add = (code: string, own: boolean): void => {
+    const g = decodeGiftOrTeam(code);
+    if (g.ok) {
+      sfx.play('error');
+      setMessage(null);
+      setWrong({ kind: g.kind, code });
+      return;
+    }
     const r = addEntrant(t, code, own);
     if (!r.ok) return fail(r.reason === 'not-entry' && isSparCode(code) ? { text: SPAR_NOT_ENTRY } : addRefusalText(r.reason));
     sfx.play('tap');
     setMessage(null);
+    setWrong(null);
     onSave(r.t);
   };
   const addLink = (raw: string): void => {
@@ -81,6 +92,7 @@ function Setup({ c, t, onSave }: { c: CoopState; t: Tournament; onSave: (t: Tour
         </ul>
       </section>
       <MessageLine message={message} />
+      {wrong && <WrongScreenNotice {...giftOrTeamNotice(wrong.kind, wrong.code)} />}
       <section class="panel notch stack" aria-label="Entrants">
         <h3>
           In the bracket ({t.entrants.length}/{MAX_ENTRANTS})

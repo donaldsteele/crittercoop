@@ -1,8 +1,10 @@
 import { get, update } from 'idb-keyval';
 import { isDiary } from '../core/diary';
 import { GAME_NIGHTS_KEPT } from '../core/gameNightOps';
+import { isCodeKey } from '../core/giftOps';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
 import { STAT_KEYS } from '../data';
+import { TUNING } from '../data/tuning';
 import type { StatKey } from '../data';
 import type { CoopState, StepKind } from '../core/types';
 import { saveStore } from './db';
@@ -36,6 +38,7 @@ const isRival = (v: unknown): boolean =>
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
 // Deep shape checks, so a hand-edited or damaged backup can never be restored and then crash a screen.
+const isGiftMade = (v: unknown): v is { code: string; at: number } => isObject(v) && isString(v.code) && isTime(v.at);
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isOptTime = (v: unknown): boolean => v === undefined || isTime(v);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
@@ -87,6 +90,9 @@ const isPendingEncounter = (e: unknown): boolean =>
 /** What an interactive trip snapshots from its pet at the start; required alongside `encounters`. */
 const isPetAtStart = (p: unknown): boolean =>
   isObject(p) && isPetName(p.name) && isString(p.fear) && isString(p.fearName) && isBool(p.extraFood);
+/** The friend's pet on a team trip (v0.14.0); optional, but a bad one fails the save like a bad petAtStart. */
+const isFriendOnTrip = (f: unknown): boolean =>
+  isObject(f) && isHex12(f.petId) && isPetName(f.name) && isId8(f.speciesId) && isHex8(f.coopId) && isString(f.coopName) && isStats(f.stats);
 const isExpedition = (x: unknown): boolean =>
   isObject(x) && isHex12(x.id) && (x.kind === 'explore' || x.kind === 'search') && isId8(x.placeId) &&
   isTime(x.startedAt) && isTime(x.endsAt) && x.endsAt >= x.startedAt && isTime(x.seed) && isBool(x.fearHit) &&
@@ -95,7 +101,8 @@ const isExpedition = (x: unknown): boolean =>
     STEP_KINDS.includes(st.kind as StepKind) && isString(st.text)) &&
   isLoot(x.loot) && (x.encounters === undefined || (isArrayOf(x.encounters, isPendingEncounter) && isPetAtStart(x.petAtStart))) &&
   (x.bondAtStart === undefined || (isCount(x.bondAtStart) && x.bondAtStart <= 100)) &&
-  (x.difficultyAtStart === undefined || isCount(x.difficultyAtStart));
+  (x.difficultyAtStart === undefined || isCount(x.difficultyAtStart)) &&
+  (x.friend === undefined || isFriendOnTrip(x.friend));
 const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Record<string, unknown>).petId) &&
   isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen) &&
   ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));
@@ -180,11 +187,14 @@ export function migrate(raw: unknown): SaveFile {
   if (!isCount(raw.revision) || !isTime(raw.savedAt) || !isObject(coop) || !isValidCoop(coop)) throw new SaveError('invalid');
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
-  const c = file.coop;
+  const { takenCodes: rawTaken, giftsMade: rawGifts, ...c } = file.coop;
   return {
     ...file,
     coop: {
       ...c,
+      // v0.14.0. Absent stays absent; a bad list is cut to its good items, a non-array is dropped.
+      ...(Array.isArray(rawTaken) ? { takenCodes: rawTaken.filter(isCodeKey).slice(-TUNING.takenCodesMax) } : {}),
+      ...(Array.isArray(rawGifts) ? { giftsMade: rawGifts.filter(isGiftMade).slice(-TUNING.giftsMadeMax) } : {}),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,

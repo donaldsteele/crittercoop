@@ -26,6 +26,11 @@ export function AdoptScreen() {
       setSparCode(link.code);
       return true;
     }
+    if (link.route === 'gift' || link.route === 'team') {
+      sfx.play('tap');
+      navigate(`#/${link.route}/${link.code}`);
+      return true;
+    }
     sfx.play('tap');
     // A trophy link opens the trophy; a join link stays on adopt, which says it's a Game night code.
     navigate(link.route === 'trophy' ? `#/trophy/${link.code}` : `#/adopt/${link.code}`);

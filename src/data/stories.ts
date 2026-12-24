@@ -138,7 +138,7 @@ export const NOTE_LINES = [
   'I wanted an adventure. I was a little bit scared of {fear}, but I went anyway. —{name}',
 ] as const;
 
-type StoryVar = 'name' | 'place' | 'fear' | 'food' | 'trinket' | 'species' | 'trait';
+type StoryVar = 'name' | 'place' | 'fear' | 'food' | 'trinket' | 'species' | 'trait' | 'friend';
 
 /** Replaces each {var} with its value; a placeholder with no value is removed. */
 export function fillStory(raw: string, vars: Partial<Record<StoryVar, string>>): string {

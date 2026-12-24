@@ -1,7 +1,7 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
-// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0, save.m13.json since v0.13.0 (built by hand from save.m12.json, not generated). writeFrozen only ever creates a file; it never rewrites one, and it
+// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0, save.m13.json since v0.13.0 (built by hand from save.m12.json, not generated), sharecodes.m14.json and save.m14.json since v0.14.0 (save.m14.json is built from save.m13.json, not generated). writeFrozen only ever creates a file; it never rewrites one, and it
 // logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -28,9 +28,9 @@ import type { SaveFile } from '../src/store/save';
 import { exportBackup, parseBackup, rawBackupText } from '../src/store/backup';
 import { makeFrames } from '../src/store/transfer';
 import {
-  decodeAnyCode, decodeGameNightCode, decodeShareCode, encodeEntryCode, encodeShareCode, encodeSparCode, encodeTrophyCode,
+  decodeAnyCode, decodeGameNightCode, decodeGiftOrTeam, decodeShareCode, encodeEntryCode, encodeGiftCode, encodeShareCode, encodeTeamCode, encodeSparCode, encodeTrophyCode,
 } from '../src/core/sharecode';
-import type { EntryPayload, Plan, SharePayload, SparPayload, TrophyPayload } from '../src/core/sharecode';
+import type { EntryPayload, GiftPayload, Plan, TeamPayload, SharePayload, SparPayload, TrophyPayload } from '../src/core/sharecode';
 import { simulateSpar } from '../src/core/spar';
 import type { SparResult } from '../src/core/spar';
 import type { CoopState, Egg, Expedition, OpResult, Origin, Pet, Rival } from '../src/core/types';
@@ -1078,6 +1078,35 @@ function shareCodesM12(): GameNightFixture[] {
   ];
 }
 
+// ---- M14 (v0.14.0 Friends, further): gift and team codes -----------------------------------------
+
+type FriendsFixture = { kind: 'gift'; code: string; payload: GiftPayload } | { kind: 'team'; code: string; payload: TeamPayload };
+
+/** Three gift codes (a special food, a dish, a trinket) and a team code, with fixed nonces and ids. Payloads are the decoded form. */
+function shareCodesM14(): FriendsFixture[] {
+  const home = hatchedIn('9a3e1c07', 'Lantern barn');
+  const pet: Pet = {
+    ...rollPet({ id: '7c1e9a3e1c07', speciesId: 2, seed: 1414, now: FIXED_NOW - 30 * HOUR_MS, origin: home, name: 'Mochi' }),
+    coopAgeMs: 30 * HOUR_MS, careScore: 18,
+  };
+  const base = { senderCoopId: '9a3e1c07', senderCoopName: 'Lantern barn' };
+  const gifts: GiftPayload[] = [
+    { ...base, nonce: 0x14000001, item: 'food', itemId: 3, count: 2 },
+    { ...base, nonce: 0x14000002, item: 'dish', itemId: 2, count: 1 },
+    { ...base, nonce: 0x14000003, item: 'trinket', itemId: 5, count: 1 },
+  ];
+  const out: FriendsFixture[] = [];
+  for (const g of gifts) {
+    const d = decodeGiftOrTeam(encodeGiftCode(g));
+    if (!d.ok || d.kind !== 'gift') throw new Error('M14 fixture: a gift code does not decode');
+    out.push({ kind: 'gift', code: encodeGiftCode(d.payload), payload: d.payload });
+  }
+  const t = decodeGiftOrTeam(encodeTeamCode({ pet, ...base, nonce: 0x14000004 }));
+  if (!t.ok || t.kind !== 'team') throw new Error('M14 fixture: the team code does not decode');
+  out.push({ kind: 'team', code: encodeTeamCode(t.payload), payload: t.payload });
+  return out;
+}
+
 // ---- main -----------------------------------------------------------------------------------
 
 // Every file is frozen: it is only ever created, never rewritten.
@@ -1101,6 +1130,7 @@ writeFrozen('tests/fixtures/save.m8.json', saveM8());
 writeFrozen('tests/fixtures/save.m9.json', saveM9());
 writeFrozen('tests/fixtures/save.m11.json', saveM11());
 writeFrozen('tests/fixtures/sharecodes.m12.json', shareCodesM12());
+writeFrozen('tests/fixtures/sharecodes.m14.json', shareCodesM14());
 
 // transfer.m9.txt: the QR frames of save.m9.json's backup text, one per line (sid TEST). Frozen once written.
 async function transferM9(): Promise<void> {

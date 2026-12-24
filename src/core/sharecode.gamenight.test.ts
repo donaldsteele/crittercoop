@@ -217,13 +217,13 @@ describe('who reads which kind', () => {
     const flipped = fromBase64Url(entryCode)!.slice();
     flipped[20] = flipped[20]! ^ 0xff;
     expect(decodeGameNightCode(toBase64Url(flipped))).toEqual({ ok: false, error: 'corrupt' });
-    const kind5 = resign(entryCode, (b) => {
-      b[1] = 5;
+    const kind7 = resign(entryCode, (b) => {
+      b[1] = 7;
       return b;
     });
-    expect(decodeGameNightCode(kind5)).toEqual({ ok: false, error: 'newer-version' });
-    expect(decodeShareCode(kind5)).toEqual({ ok: false, error: 'newer-version' });
-    expect(decodeAnyCode(kind5)).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeGameNightCode(kind7)).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeShareCode(kind7)).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeAnyCode(kind7)).toEqual({ ok: false, error: 'newer-version' });
   });
 
   it('adopt still treats a spar code as newer-version (unchanged)', () => {

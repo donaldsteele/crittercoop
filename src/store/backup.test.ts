@@ -18,6 +18,7 @@ import m8Json from '../../tests/fixtures/save.m8.json';
 import m9Json from '../../tests/fixtures/save.m9.json';
 import m11Json from '../../tests/fixtures/save.m11.json';
 import m12Json from '../../tests/fixtures/save.m12.json';
+import m14Json from '../../tests/fixtures/save.m14.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -36,6 +37,12 @@ describe('backup', () => {
     const [id, entry] = Object.entries(m5.coop.pets)[0]!;
     const ate: CoopState = { ...m5.coop, pets: { ...m5.coop.pets, [id]: { ...entry, life: { ...entry.life, treats: { day: 3, count: 1 } } } } };
     expect(backupSchema(ate)).toBe(2);
+  });
+
+  it('takenCodes and giftsMade alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c: CoopState = { ...save.coop, takenCodes: ['g:abcd1234:5'], giftsMade: [{ code: 'x', at: 1 }] };
+    expect(backupSchema(c)).toBe(1);
+    expect(readableByV010(c)).toBe(true);
   });
 
   it('a bond above 0 makes a backup schema 2', () => {
@@ -122,6 +129,17 @@ describe('backup schema 2', () => {
     expect(readableByV010(load(m3Json).coop)).toBe(true);
     expect(readableByV010(load(m4Json).coop)).toBe(true);
     expect(readableByV010(load(m5Json).coop)).toBe(false);
+  });
+
+  it('a pet away on a team trip, or a team report, makes a backup schema 2', () => {
+    const friend = { petId: '0123456789ab', name: 'Biscuit', speciesId: 1, coopId: 'feedbeef', coopName: 'Far Farm', stats: { brawn: 10, speed: 20, wits: 30, charm: 40 } };
+    expect(backupSchema(load(m2Json).coop)).toBe(1);
+    const away = load(m2Json).coop;
+    Object.values(away.pets).find((e) => e.life.away?.kind === 'explore')!.life.away!.friend = friend;
+    expect(backupSchema(away)).toBe(2);
+    const report = load(m2Json).coop;
+    report.reports![0]!.friend = friend;
+    expect(backupSchema(report)).toBe(2);
   });
 
   it('a pet wearing a trinket makes the coop unreadable by v0.1.0', () => {
@@ -228,6 +246,13 @@ describe('backup schema 2', () => {
     expect(readableByV010(m11.coop)).toBe(false);
     expect(JSON.parse(exportBackup(m11)).schema).toBe(2);
     expect(parseBackup(exportBackup(m11))).toEqual({ ok: true, save: m11 });
+  });
+
+  it('a backup of save.m14 says schema 2', () => {
+    const m14 = load(m14Json);
+    expect(readableByV010(m14.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m14)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m14))).toEqual({ ok: true, save: m14 });
   });
 
   it('the M12 save (v0.12.0, a Game night record) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {

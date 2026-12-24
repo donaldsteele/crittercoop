@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../tests/fixtures/content-ids.v1.json';
 import { BOND_LINES, GOALS, CONTENT_TABLES, DISHES, ENCOUNTERS, ENCOUNTER_PROMPTS, KITCHEN_GAMES, NAME_SUGGESTIONS, PALETTE, PLACE_TUNING, RECIPES, ROLE_ORDER, SPECIES, TRAITS } from './index';
+import { TEAM_LINES } from './index';
 
 describe('content tables', () => {
   it('every shipped id still exists with the same key', () => {
@@ -55,6 +56,32 @@ describe('content tables', () => {
     expect(CONTENT_TABLES.goals).toBe(GOALS);
     expect(GOALS.map((g) => g.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     for (const g of GOALS) expect(g.need).toBeGreaterThan(0);
+  });
+
+  it('registers the team lines: unique ids and keys, ≥4 asides and ≥3 homes, each with {name} and {friend}', () => {
+    expect(CONTENT_TABLES.teamLines).toBe(TEAM_LINES);
+    expect(new Set(TEAM_LINES.map((l) => l.id)).size).toBe(TEAM_LINES.length);
+    expect(new Set(TEAM_LINES.map((l) => l.key)).size).toBe(TEAM_LINES.length);
+    expect(TEAM_LINES.filter((l) => l.kind === 'aside').length).toBeGreaterThanOrEqual(4);
+    expect(TEAM_LINES.filter((l) => l.kind === 'home').length).toBeGreaterThanOrEqual(3);
+    for (const l of TEAM_LINES) {
+      expect(l.text, l.key).toContain('{name}');
+      expect(l.text, l.key).toContain('{friend}');
+      expect(['aside', 'home']).toContain(l.kind);
+    }
+  });
+
+  it('pins the team lines exactly: they freeze at v0.14.0 and only ever grow', () => {
+    expect(TEAM_LINES.map((l) => [l.id, l.key, l.kind, l.text])).toEqual([
+      [1, 'aside1', 'aside', '{name} and {friend} took turns leading the way through the {place}.'],
+      [2, 'aside2', 'aside', '{friend} showed {name} a snack spot only a good friend would share.'],
+      [3, 'aside3', 'aside', '{name} and {friend} sat side by side for a little rest in the {place}.'],
+      [4, 'aside4', 'aside', '{friend} waited for {name} at the tricky bit, then they crossed together.'],
+      [5, 'aside5', 'aside', '{name} told {friend} all about the coop, and {friend} listened.'],
+      [6, 'home1', 'home', '{name} waved goodbye to {friend} and trotted home, full of stories.'],
+      [7, 'home2', 'home', '{name} and {friend} walked back from the {place} together, then went their own ways home.'],
+      [8, 'home3', 'home', '{name} came home a little tired and very happy, still thinking of {friend}.'],
+    ]);
   });
 
   it('registers the Bond lines', () => {

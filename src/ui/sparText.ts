@@ -2,6 +2,7 @@ import type { Move } from '../core/sharecode';
 import type { EffMove, SparBeat } from '../core/spar';
 import type { FriendCodeError, SparRefusal } from '../core/sparOps';
 import { SPAR_EVENTS } from '../data';
+import { giftOrTeamNotice } from './giftText';
 import { tiredHint } from './kitchenText';
 
 // Copy for spar playback. The sim logs stable keys (src/core/spar.ts); this maps them to words.
@@ -133,6 +134,7 @@ export function friendCodeText(error: FriendCodeError): { text: string; newer: b
   if (error === 'not-spar') return { text: "That's a pet code. Open it from Adopt.", newer: false };
   if (error === 'corrupt') return { text: 'This code looks broken.', newer: false };
   if (error === 'game-night') return { text: GAME_NIGHT_CODE, newer: false };
+  if (error === 'gift' || error === 'team') return { text: giftOrTeamNotice(error, '').text, newer: false };
   if (error === 'wrong-reply') return { text: WRONG_REPLY, newer: false };
   return { text: 'Update Critter Coop to spar with this pet', newer: true };
 }

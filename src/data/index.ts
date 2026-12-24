@@ -1,4 +1,5 @@
 import { BOND_LINES } from './bondLines';
+import { TEAM_LINES } from './teamLines';
 import { ENCOUNTER_PROMPTS } from './encounterPrompts';
 import { DISHES } from './dishes';
 import { FEARS } from './fears';
@@ -35,6 +36,8 @@ export { BOND_LINES } from './bondLines';
 export { ENCOUNTER_PROMPTS, getEncounterPrompt } from './encounterPrompts';
 export type { EncounterPromptDef } from './encounterPrompts';
 export type { BondLineDef } from './bondLines';
+export { TEAM_LINES } from './teamLines';
+export type { TeamLineDef } from './teamLines';
 export { DISHES, getDish } from './dishes';
 export type { DishDef } from './dishes';
 export { KITCHEN_GAMES, KITCHEN_TUNING, GATHER_DROPS } from './kitchen';
@@ -79,6 +82,7 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   dishes: DISHES,
   kitchenGames: KITCHEN_GAMES,
   bondLines: BOND_LINES,
+  teamLines: TEAM_LINES,
   encounterPrompts: ENCOUNTER_PROMPTS,
   goals: GOALS,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),

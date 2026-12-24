@@ -1,4 +1,5 @@
 import { sfx } from '../../audio/sfx';
+import { yardPlacements } from '../../core/decor';
 import { petStatus } from '../../core/expeditionOps';
 import { endSitter } from '../../core/sitter';
 import { seasonLook } from '../../core/season';
@@ -43,7 +44,7 @@ export function SitterScreen({ c, route }: { c: CoopState; route: Route }) {
         </div>
       </header>
       <div class="panel notch scene-panel">
-        <Scene pets={home.slice(0, TUNING.coopSlots)} eggs={c.eggs.filter((e) => e.incubating)} notes={[]} awayCount={away} season={seasonLook(c.settings, now())} onPet={noop} onNote={noop} />
+        <Scene pets={home.slice(0, TUNING.coopSlots)} eggs={c.eggs.filter((e) => e.incubating)} notes={[]} awayCount={away} season={seasonLook(c.settings, now())} decor={yardPlacements(c)} onPet={noop} onNote={noop} />
       </div>
       <section class="panel notch stack">
         <h3>Your pets are safe</h3>

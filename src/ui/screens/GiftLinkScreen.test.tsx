@@ -5,6 +5,8 @@ import { crc16, fromBase64Url, toBase64Url } from '../../core/bytes';
 import { testEnv } from '../../core/env';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
+import { newCoop } from '../../core/coop';
+import { makeGift } from '../../core/giftOps';
 import { navigate } from '../router';
 import { boot, coop, createCoop, onboarding, resetState } from '../state';
 import { T0, friendGift, friendTeam } from './giftTestKit';
@@ -173,5 +175,23 @@ describe('gift and team codes on other screens', () => {
     await bootWithCoop();
     render(<App />);
     expect(screen.getByRole('link', { name: 'Send a gift' }).getAttribute('href')).toBe('#/gift');
+  });
+});
+
+describe('GiftLinkScreen decor', () => {
+  it('a taken decor gift links to "Decorate the coop"', async () => {
+    const env = testEnv(T0, 99);
+    const made = newCoop('Sunny barn', env);
+    if (!made.ok) throw new Error('newCoop failed');
+    const gift = makeGift({ ...made.coop, decor: { 6: 2 } }, { item: 'decor', itemId: 6, count: 1 }, env);
+    if (!gift.ok) throw new Error(gift.error);
+    await bootWithCoop();
+    navigate(`#/gift/${gift.code}`);
+    render(<App />);
+    expect(screen.getByText('Sunny barn sent you a Kite')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Take it' }));
+    await screen.findByText('Added to your coop!');
+    expect(coop.value!.decor?.[6]).toBe(1);
+    expect(screen.getByRole('link', { name: 'Decorate the coop' }).getAttribute('href')).toBe('#/decorate');
   });
 });

@@ -2,7 +2,7 @@ import type { ExploreRefusal } from '../core/expeditionOps';
 import { hash32 } from '../core/hash';
 import { createRng } from '../core/rng';
 import type { Loot } from '../core/types';
-import { FOODS, TRINKETS, getPlace, withArticle } from '../data';
+import { FOODS, TRINKETS, getDecor, getPlace, withArticle } from '../data';
 import type { StatKey } from '../data';
 import { tiredHint } from './kitchenText';
 
@@ -55,6 +55,10 @@ export function lootText(loot: Loot): string {
   if (loot.trinketId !== undefined) {
     const trinket = TRINKETS.find((t) => t.id === loot.trinketId);
     parts.push(trinket ? withArticle(trinket.name) : 'a keepsake');
+  }
+  if (loot.decorId !== undefined) {
+    const piece = getDecor(loot.decorId);
+    parts.push(piece ? withArticle(piece.name) : 'a decoration');
   }
   if (parts.length === 0) return 'nothing this time';
   if (parts.length === 1) return parts[0]!;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
+import { yardPlacements } from '../../core/decor';
 import { festivalNow } from '../../core/festival';
 import { seasonLook } from '../../core/season';
 import { titleOf } from '../../core/achievements';
@@ -13,7 +14,9 @@ import { Banner } from '../components/Banner';
 import { NavBar } from '../components/NavBar';
 import { ReportCard } from '../components/ReportCard';
 import { Scene } from '../components/Scene';
+import { PixelButton } from '../components/PixelButton';
 import { SoundToggle } from '../components/SoundToggle';
+import { DECORATE } from '../decorText';
 import { useEventToast } from '../eventToast';
 import { navigate } from '../router';
 import { FestivalCard } from '../components/FestivalCard';
@@ -61,6 +64,10 @@ export function CoopScreen({ c }: { c: CoopState }) {
   const open = (id: string): void => {
     sfx.play('tap');
     navigate(`#/pet/${id}`);
+  };
+  const decorate = (): void => {
+    sfx.play('tap');
+    navigate('#/decorate');
   };
   const openNote = (id: string): void => {
     sfx.play('tap');
@@ -120,10 +127,15 @@ export function CoopScreen({ c }: { c: CoopState }) {
           awayCount={awayCount}
           festival={fest.def.key}
           season={seasonLook(c.settings, t)}
+          decor={yardPlacements(c)}
           onPet={open}
           onNote={openNote}
         />
       </div>
+      {/* In the body, not the header: the header already wraps at 360 px. */}
+      <PixelButton variant="plain" class="decorate-btn" onClick={decorate}>
+        {DECORATE}
+      </PixelButton>
       {(incubating.length > 0 || waiting > 0) && (
         <div class="egg-status">
           {incubating.map((e) => (

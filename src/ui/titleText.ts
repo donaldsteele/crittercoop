@@ -1,4 +1,5 @@
 import type { AchievementDef, AchievementGroup } from '../data';
+import { getDecor } from '../data/decor';
 import { getHat } from '../data/hats';
 import { diaryDate } from './diaryText';
 
@@ -12,12 +13,14 @@ export const yourTitleText = (title?: string): string => `Your title: ${title ??
 export const unlocksText = (hat: string): string => `Unlocks the ${hat}`;
 export const earnedText = (at: number): string => `Earned ${diaryDate(at)}`;
 
-/** One "New title" sentence per title, with the hat it paid when it has one. */
+/** One "New title" sentence per title, with the hat or decoration it paid when it has one. */
 export function newTitleToastText(defs: readonly AchievementDef[]): string {
   return defs
     .map((d) => {
       const hat = d.hat === undefined ? undefined : getHat(d.hat);
-      return `New title: ${d.title}!${hat ? ` You got the ${hat.name} too!` : ''}`;
+      const decor = d.decor === undefined ? undefined : getDecor(d.decor);
+      const prize = hat ?? decor;
+      return `New title: ${d.title}!${prize ? ` You got the ${prize.name} too!` : ''}`;
     })
     .join(' ');
 }

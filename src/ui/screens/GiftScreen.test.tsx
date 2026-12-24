@@ -122,3 +122,14 @@ describe('GiftScreen', () => {
     expect(coop.value!.inventory[1]).toBe(6);
   });
 });
+
+describe('GiftScreen decor', () => {
+  it('the gift screen lists a spare found piece and not a starter or placed one', async () => {
+    // A found Mushroom Stool is spare; the only Kite stands on the hilltop; the Flower Pot is a starter.
+    await openGift({ inventory: {}, decor: { 4: 1, 6: 1 }, yard: { 0: 6, 2: 1 } });
+    expect(screen.getByLabelText('Mushroom Stool')).toBeTruthy();
+    expect(screen.queryByLabelText('Kite')).toBeNull();
+    expect(screen.queryByLabelText('Flower Pot')).toBeNull();
+    expect(screen.queryByLabelText('Little Fence')).toBeNull();
+  });
+});

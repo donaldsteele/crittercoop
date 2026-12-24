@@ -4,8 +4,9 @@ import type { SfxName } from '../audio/sfx';
 import type { CoopEvent } from '../core/coop';
 import type { CoopState, Pet } from '../core/types';
 import { shortIdOf } from '../core/generate';
-import { FOODS, getSpecies, isHybrid, seasonOfFood } from '../data';
+import { FOODS, getDecor, getSpecies, isHybrid, seasonOfFood } from '../data';
 import { hybridHatchText } from './combineText';
+import { decorSnackText } from './decorText';
 import { driftText } from './growthText';
 import { placeName } from './questText';
 import { snackText } from './seasonText';
@@ -24,7 +25,9 @@ export function eventText(e: CoopEvent, c: CoopState): string {
     const food = FOODS.find((f) => f.id === e.foodId)?.name ?? 'a snack';
     const extra = e.extra === undefined ? undefined : FOODS.find((f) => f.id === e.extra);
     const season = e.extra === undefined ? undefined : seasonOfFood(e.extra);
-    return extra && season ? snackText(food, extra.name, season) : `A snack arrived: ${food}!`;
+    const snack = extra && season ? snackText(food, extra.name, season) : `A snack arrived: ${food}!`;
+    const piece = e.decor === undefined ? undefined : getDecor(e.decor);
+    return piece ? `${snack} ${decorSnackText(piece.name)}` : snack;
   }
   const pet = c.pets[e.petId]?.pet;
   const name = pet?.name ?? 'A pet';

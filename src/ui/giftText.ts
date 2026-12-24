@@ -12,12 +12,12 @@ export function itemName(item: GiftItemType, id: number): string {
 }
 
 const plural = (name: string): string =>
-  /[^aeiou]y$/i.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x|z)$/i.test(name) ? `${name}es` : `${name}s`;
+  /man$/.test(name) ? `${name.slice(0, -3)}men` : /[^aeiou]y$/i.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x|z)$/i.test(name) ? `${name}es` : `${name}s`;
 
-/** What a gift holds, in words: "2 Glowberries", "a Moon Pebble", "3 Berry Tarts". */
+/** What a gift holds, in words: "2 Glowberries", "a Moon Pebble", "3 Berry Tarts", "a Kite", "2 Snowmen". */
 export function giftWhat(g: GiftItem): string {
   const name = itemName(g.item, g.itemId);
-  if (g.item === 'trinket' && g.count === 1) return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
+  if ((g.item === 'trinket' || g.item === 'decor') && g.count === 1) return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
   return `${g.count} ${g.count === 1 ? name : plural(name)}`;
 }
 

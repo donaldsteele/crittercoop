@@ -7,6 +7,7 @@ import { drawFestivalDeco } from '../../render/festivalArt';
 import { drawEgg, drawPet } from '../../render/petRenderer';
 import { drawClouds, drawGround, drawHills, drawSeasonHills, drawSeasonSky, drawSky, drawSun, yardLook } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
+import { EDIT_LABEL } from '../decorText';
 import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, tapBox } from '../layout';
 import type { Lane, PetScale } from '../layout';
 import { now } from '../state';
@@ -181,6 +182,6 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
   };
 
   const names = pets.map((p) => p.pet.name).join(', ');
-  const label = edit ? 'The coop yard. Pick a spot with the buttons below.' : pets.length > 0 ? `The coop, with ${names}` : 'The coop';
+  const label = edit ? EDIT_LABEL : pets.length > 0 ? `The coop, with ${names}` : 'The coop';
   return <PixelCanvas width={W} height={H} label={label} class="scene notch" draw={draw} onTap={tap} />;
 }

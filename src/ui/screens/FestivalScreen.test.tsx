@@ -58,4 +58,20 @@ describe('FestivalScreen', () => {
     expect(screen.getByText('You finished the Snuggle Festival!')).toBeTruthy();
     expect(screen.getByText('Festivals finished: 1')).toBeTruthy();
   });
+
+  it('the festival screen shows the Pennant String line with progress until Party Planner is earned, and the hat prize line unchanged', () => {
+    render(<FestivalScreen c={{ ...here(), tally: { festival: 3 } }} />);
+    expect(screen.getByText('Prize: the Flower Crown')).toBeTruthy();
+    const line = screen.getByText('Finish 5 festivals to win the Pennant String: 3 / 5');
+    const hatLine = screen.getByText('Prize: the Flower Crown');
+    expect(hatLine.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.closest('.festival-prize')?.querySelector('canvas.decor-icon')).not.toBeNull();
+    cleanup();
+    render(<FestivalScreen c={{ ...here(), tally: { festival: 7 } }} />);
+    expect(screen.getByText('Finish 5 festivals to win the Pennant String: 5 / 5')).toBeTruthy();
+    cleanup();
+    render(<FestivalScreen c={{ ...here(), tally: { festival: 5 }, achievements: { 28: WED } }} />);
+    expect(screen.queryByText(/Pennant String/)).toBeNull();
+    expect(screen.getByText('Prize: the Flower Crown')).toBeTruthy();
+  });
 });

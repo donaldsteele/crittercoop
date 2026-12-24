@@ -330,6 +330,19 @@ describe('JournalScreen', () => {
     expect(within(medal).getByRole('button', { name: 'Use this title' })).toBeTruthy();
   });
 
+  it('the titles wall shows "Unlocks the Picnic Rug" on Picnic Chef', async () => {
+    await titlesCoop();
+    await openJournal('#/journal/titles');
+    const rows = screen.getAllByRole('listitem');
+    const chef = rows.find((r) => r.textContent?.includes('Picnic Chef'))!;
+    expect(chef.textContent).toContain('Unlocks the Picnic Rug');
+    expect(chef.querySelector('canvas.decor-icon')).not.toBeNull();
+    const planner = rows.find((r) => r.textContent?.includes('Party Planner'))!;
+    expect(planner.textContent).toContain('Unlocks the Pennant String');
+    const medal = rows.find((r) => r.textContent?.includes('Medal Winner'))!;
+    expect(medal.textContent).not.toContain('Unlocks');
+  });
+
   it('Use this title sets the coop title (pressed) and No title clears it', async () => {
     await titlesCoop();
     await openJournal('#/journal/titles');

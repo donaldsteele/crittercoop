@@ -185,3 +185,21 @@ describe('PostcardScreen season', () => {
     expect(spy.mock.calls.every((a) => a[1].season === 'spring')).toBe(true);
   });
 });
+
+describe('PostcardScreen decor', () => {
+  it('a yard postcard is drawn with the layout; a spot postcard is not', async () => {
+    const stub = new Proxy({}, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t: Record<string, unknown>, k: string, v) => ((t[k] = v), true) });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(stub as unknown as CanvasRenderingContext2D);
+    const spy = vi.mocked(postcardArt.drawPostcard);
+    await open({ diary: [{ at: T0, k: 14 }, { at: T0 + 1, k: 3, a: 4 }] }, (i) => `#/pet/${i}/postcard`);
+    spy.mockClear();
+    act(() => { coop.value = { ...coop.value!, decor: { 6: 1 }, yard: { 0: 6, 6: 2 } }; });
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    const yard = [{ slot: 0, decorId: 6 }, { slot: 6, decorId: 2 }];
+    expect(spy.mock.calls.every((a) => a[1].backdrop.kind === 'yard' && JSON.stringify(a[1].decor) === JSON.stringify(yard))).toBe(true);
+    spy.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Sunken Shore' }));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(spy.mock.calls.every((a) => a[1].backdrop.kind === 'spot' && a[1].decor === undefined)).toBe(true);
+  });
+});

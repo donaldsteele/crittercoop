@@ -43,6 +43,14 @@ export const ENCOUNTERS: Record<PlaceKey, readonly EncounterDef[]> = {
     e('wave-rush', 'speed', '{name} splashed through the shallows and kept their toes dry.', '{name} got a big wave right in the face. Splutter!', 'water'),
     e('foghorn', 'brawn', '{name} marched past the booming foghorn with a straight back.', '{name} jumped a mile when the foghorn went BOOM.', 'loud-noises'),
   ],
+  'old-orchard': [
+    e('windfall', 'brawn', '{name} rolled a giant windfall apple off the path with one big push.', '{name} pushed the giant apple, and it rolled right back.'),
+    e('stuck-cart', 'brawn', '{name} heaved the wheelbarrow out of the mud. Squelch!', '{name} tugged at the wheelbarrow and sat down in the mud.'),
+    e('apple-shake', 'brawn', '{name} shook the tree, and fruit came tumbling down.', '{name} shook the tree, and only one leaf fell. On their nose.'),
+    e('scarecrow', 'charm', '{name} said hello to the old scarecrow, and a crow dropped them a gift.', '{name} waved at the scarecrow, and its hat fell off. Oops.'),
+    e('tall-ladder', 'speed', '{name} scampered up the ladder and back down before looking.', '{name} froze halfway up the ladder and came down one rung at a time.', 'heights'),
+    e('wasp-tree', 'wits', '{name} heard the buzzing early and took the long way round.', '{name} wandered under the buzzing tree and ran off, swatting.', 'bugs'),
+  ],
 };
 
 /** One line per rollable trait, plus the two drift traits (aloof, clingy), keyed by trait key. */

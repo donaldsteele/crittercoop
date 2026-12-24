@@ -3,7 +3,7 @@ import { DISHES, FOODS, GATHER_DROPS, KITCHEN_GAMES, KITCHEN_TUNING, getDish } f
 
 describe('kitchen data', () => {
   it('DISHES match the spec rows', () => {
-    expect(DISHES.map((d) => [d.id, d.key, d.ingredients, d.hearty])).toEqual([
+    expect(DISHES.slice(0, 7).map((d) => [d.id, d.key, d.ingredients, d.hearty])).toEqual([
       [1, 'berry-tart', { 1: 2, 3: 1 }, false],
       [2, 'fish-crisp', { 2: 2, 8: 1 }, false],
       [3, 'mushroom-pie', { 9: 2, 4: 1 }, false],

@@ -1,4 +1,4 @@
-import { DISHES, FOODS, GOALS, getGoal } from '../data';
+import { CLASSIC_DISHES, CLASSIC_FOODS, GOALS, getGoal } from '../data';
 import type { GoalDef, GoalEvent, GoalGroup } from '../data';
 import { dayIndex } from './day';
 import { hash32, hexToBytes } from './hash';
@@ -8,7 +8,7 @@ import type { CoopState } from './types';
 type Goals = NonNullable<CoopState['goals']>;
 
 const GROUPS: readonly GoalGroup[] = ['play', 'care', 'trip', 'kitchen', 'spar'];
-const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
+const SPECIAL_FOODS = CLASSIC_FOODS;
 
 /** Three goal ids from three different groups, the same for a coop and a day. */
 export function rollGoals(coopId: string, day: number): number[] {
@@ -42,7 +42,7 @@ export function goalReward(coopId: string, day: number, goalId: number): { foodI
 
 /** The cooked treat paid when all three goals of a day are done. */
 export function goalBonus(coopId: string, day: number): { dishId: number } {
-  return { dishId: createRng(hash32('goal-bonus', hexToBytes(coopId), day)).pick(DISHES).id };
+  return { dishId: createRng(hash32('goal-bonus', hexToBytes(coopId), day)).pick(CLASSIC_DISHES).id };
 }
 
 /**

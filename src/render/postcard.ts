@@ -26,6 +26,7 @@ export const SPOT_SCENES: Record<number, SpotScene> = {
   2: { sky: PALETTE[1]!, haze: PALETTE[14]!, hill: PALETTE[0]!, ground: PALETTE[14]!, sunny: false, dark: true }, // Crystal Caves: deep plum dark
   3: { sky: PALETTE[15]!, haze: PALETTE[2]!, hill: PALETTE[13]!, ground: PALETTE[2]!, sunny: true, dark: false }, // Cloud Peaks: lavender peaks, snow
   4: { sky: PALETTE[10]!, haze: PALETTE[15]!, hill: PALETTE[9]!, ground: PALETTE[3]!, sunny: true, dark: false }, // Sunken Shore: teal sea, sand
+  5: { sky: PALETTE[8]!, haze: PALETTE[2]!, hill: PALETTE[9]!, ground: PALETTE[11]!, sunny: true, dark: false }, // Old Orchard: placeholder (Mossy Woods' look) until Task 2
 };
 
 // The picture window inside the border, and the scene's block size: one pet layout pixel, so the backdrop matches the

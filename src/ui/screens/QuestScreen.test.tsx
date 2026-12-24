@@ -61,7 +61,7 @@ describe('QuestScreen', () => {
     const { pet } = await openQuest();
     expect(screen.getByRole('heading', { name: `Where should ${pet.name} go?` })).toBeTruthy();
     const lengths: Record<string, string> = {
-      'Mossy Woods': '15 min', 'Crystal Caves': '1 h 30 min', 'Cloud Peaks': '3 h', 'Sunken Shore': '45 min',
+      'Mossy Woods': '15 min', 'Crystal Caves': '1 h 30 min', 'Cloud Peaks': '3 h', 'Sunken Shore': '45 min', 'Old Orchard': '30 min',
     };
     for (const place of PLACES) {
       const card = within(screen.getByRole('region', { name: place.name }));

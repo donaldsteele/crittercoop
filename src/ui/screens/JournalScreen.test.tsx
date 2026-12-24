@@ -132,14 +132,14 @@ describe('JournalScreen', () => {
     await m5Coop();
     await runOp((c) => ({ ok: true, coop: { ...c, trinkets: { 1: 3 } } }));
     await openJournal('#/journal/trinkets');
-    expect(screen.getByText('Trinkets found: 1 of 16')).toBeTruthy();
+    expect(screen.getByText('Trinkets found: 1 of 20')).toBeTruthy();
     expect(screen.getByText('Acorn Cap (3)')).toBeTruthy();
     expect(screen.getAllByText('Gets hungry slower')).toHaveLength(1);
     expect(screen.queryByText('Lucky on trips')).toBeNull();
     const places = screen.getAllByRole('heading', { level: 3 });
-    expect(places.map((h) => h.textContent)).toEqual(['Mossy Woods', 'Crystal Caves', 'Cloud Peaks', 'Sunken Shore']);
+    expect(places.map((h) => h.textContent)).toEqual(['Mossy Woods', 'Crystal Caves', 'Cloud Peaks', 'Sunken Shore', 'Old Orchard']);
     const unfound = screen.getAllByText('???');
-    expect(unfound).toHaveLength(15);
+    expect(unfound).toHaveLength(19);
     for (const el of unfound) expect(el.classList.contains('unfound')).toBe(true);
   });
 

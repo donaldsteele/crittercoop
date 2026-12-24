@@ -16,7 +16,7 @@ describe('TRINKET_PERKS', () => {
     expect(TRINKET_PERKS.map((p) => p.trinketId)).toEqual(TRINKETS.map((t) => t.id));
   });
   it('carries the 16 perk texts', () => {
-    expect(TRINKET_PERKS.map((p) => p.text)).toEqual([
+    expect(TRINKET_PERKS.slice(0, 16).map((p) => p.text)).toEqual([
       'Gets hungry slower', 'Lucky on trips', 'Tires slower', 'Sharper on trips', 'Sleeps better', 'Stronger on trips',
       'Loves games', 'Spots trinkets', 'Light on its feet', 'Faster on trips', 'Stays cheerful', 'Trains more',
       'Charming on trips', 'Brings more food', 'Bonds faster', 'Spots eggs',

@@ -29,6 +29,12 @@ export const ENCOUNTER_PROMPTS: readonly EncounterPromptDef[] = [
   { id: 22, key: 'sandcastle', text: 'The tide is coming in, and {name} has a sandcastle to plan.' },
   { id: 23, key: 'wave-rush', text: 'A big wave is rushing in fast! Can {name} outrun it?' },
   { id: 24, key: 'foghorn', text: 'The foghorn is about to boom, right beside {name}! It will take a strong, steady march to get past.' },
+  { id: 25, key: 'windfall', text: 'A giant windfall apple blocks the path. It will take a good shove.' },
+  { id: 26, key: 'stuck-cart', text: 'A wheelbarrow is stuck fast in the mud!' },
+  { id: 27, key: 'apple-shake', text: 'The best fruit hangs high. Maybe a big shake of the trunk?' },
+  { id: 28, key: 'scarecrow', text: 'An old scarecrow leans over the path. {name} wonders if it is friendly.' },
+  { id: 29, key: 'tall-ladder', text: 'A tall ladder leans on a tree. Up and down quick, before looking down!' },
+  { id: 30, key: 'wasp-tree', text: 'One tree is buzzing loudly. {name} needs a clever way round.' },
 ];
 
 export const getEncounterPrompt = (key: string): string | undefined => ENCOUNTER_PROMPTS.find((r) => r.key === key)?.text;

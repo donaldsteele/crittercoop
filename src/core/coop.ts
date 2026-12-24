@@ -1,4 +1,4 @@
-import { FOODS, SPECIES, TUNING } from '../data';
+import { CLASSIC_FOODS, FOODS, SPECIES, TUNING } from '../data';
 import { feed, pat, playBall, toggleRest } from './care';
 import type { CareResult, Reaction } from './care';
 import { newCoopId, newEggId, newPetId } from './env';
@@ -28,7 +28,7 @@ export type CoopEvent =
   | { type: 'returned'; petId: PetId; reportId: string; kind: ExpeditionKind } | { type: 'ran-away'; petId: PetId }
   | { type: 'grew'; petId: PetId } | { type: 'drifted'; petId: PetId; from: number; to: number };
 
-const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
+const SPECIAL_FOODS = CLASSIC_FOODS;
 const STARTERS = SPECIES.filter((s) => s.starter);
 
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });

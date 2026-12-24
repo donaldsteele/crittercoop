@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import saveV1 from '../../tests/fixtures/save.v1.json';
-import { BASIC_FOOD_ID, FOODS, TUNING } from '../data';
+import { BASIC_FOOD_ID, CLASSIC_FOODS, FOODS, TUNING } from '../data';
 import { migrate } from '../store/save';
 import {
   adopt, carePet, coopCount, dayIndex, feedPet, makeShare, movePet, newCoop, renameCoop, renamePet, restoredCoop, tick,
@@ -69,7 +69,7 @@ describe('newCoop', () => {
     expect(egg.parents).toEqual([]);
     expect(egg.origin).toEqual({ coopId: coop.coopId, coopName: 'My Coop', how: 'hatched' });
     expect(Object.keys(coop.pets)).toHaveLength(0);
-    for (const f of SPECIALS) expect(coop.inventory[f.id]).toBe(2);
+    for (const f of CLASSIC_FOODS) expect(coop.inventory[f.id]).toBe(2);
     expect(coop.inventory[BASIC_FOOD_ID]).toBeUndefined();
     expect(coop.lastTreatDay).toBe(dayIndex(T0));
   });

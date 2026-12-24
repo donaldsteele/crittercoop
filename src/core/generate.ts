@@ -1,5 +1,5 @@
 import {
-  BASIC_FOOD_ID, FEARS, FOODS, GAMES, HABITS, NAME_SUGGESTIONS, QUIRKS, SPEECH_STYLES, TRAITS, TUNING, findRecipe, getSpecies,
+  CLASSIC_FOODS, FEARS, GAMES, HABITS, NAME_SUGGESTIONS, QUIRKS, SPEECH_STYLES, TRAITS, TUNING, findRecipe, getSpecies,
 } from '../data';
 import type { SpeciesDef } from '../data';
 import { createRng } from './rng';
@@ -17,7 +17,7 @@ export function suggestName(rng: Rng): string {
 const SIZES: readonly (readonly [Size, number])[] = [['small', 25], ['normal', 50], ['chonky', 25]];
 const ROLLABLE_TRAITS = TRAITS.filter((t) => t.rollable);
 const ROLLABLE_TRAIT_IDS = new Set(ROLLABLE_TRAITS.map((t) => t.id));
-const NON_BASIC_FOODS = FOODS.filter((f) => !f.basic && f.id !== BASIC_FOOD_ID);
+const NON_BASIC_FOODS = CLASSIC_FOODS;
 
 function speciesOrThrow(id: number): SpeciesDef {
   const sp = getSpecies(id);

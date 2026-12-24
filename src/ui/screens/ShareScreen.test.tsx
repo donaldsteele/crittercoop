@@ -43,3 +43,22 @@ describe('ShareScreen team choice', () => {
     expect(d.ok && d.kind === 'team' && d.payload.pet.id).toBe(id);
   });
 });
+
+describe('ShareScreen hats', () => {
+  it('says "Hats stay at home." only while the pet wears a hat', async () => {
+    const env = testEnv(T0, 3);
+    await boot(env);
+    await createCoop('Moon barn');
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    onboarding.value = false;
+    const id = Object.keys(coop.value!.pets)[0]!;
+    navigate(`#/share/${id}`);
+    render(<App />);
+    expect(screen.queryByText('Hats stay at home.')).toBeNull();
+    const c = coop.value!;
+    const e = c.pets[id]!;
+    coop.value = { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, hat: 1 } } } };
+    expect(await screen.findByText('Hats stay at home.')).toBeTruthy();
+  });
+});

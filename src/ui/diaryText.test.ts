@@ -101,4 +101,11 @@ describe('team trip diary line (kind 15)', () => {
     expect(visibleDiary(life)).toHaveLength(1);
     for (const k of Object.values(DK)) for (let at = 0; at < 6; at++) expect(diaryLine({ at, k, a: 1, b: 1 }, p, cp)).not.toMatch(/recipe/i);
   });
+
+  it('diary kind 16 names the hat; an unknown hat id says "my new hat"; merged says "I tried on 2 new hats today!"', () => {
+    expect(line({ at: 1, k: DK.hat, a: 2 })).toBe('I tried on my new Daisy Clip!');
+    expect(line({ at: 1, k: DK.hat, a: 99 })).toBe('I tried on my new hat!');
+    expect(line({ at: 1, k: DK.hat, a: 2, n: 2 })).toBe('I tried on 2 new hats today!');
+    expect(line({ at: 1, k: DK.hat, a: 2 })!.toLowerCase()).not.toContain('recipe');
+  });
 });

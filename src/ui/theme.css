@@ -777,3 +777,7 @@ a.family-card:active { transform: translateY(2px); }
 .gift-have { font-size: 14px; opacity: 0.8; }
 .gift-step { display: inline-flex; align-items: center; gap: 8px; }
 .gift-step output { min-width: 1.5em; text-align: center; }
+
+.hat-picker .pixel-btn { text-align: left; }
+.hat-choice { display: inline-flex; align-items: center; gap: 8px; }
+.hat-icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }

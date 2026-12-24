@@ -7,13 +7,14 @@ import { festivalNow } from '../../core/festival';
 import { seasonLook } from '../../core/season';
 import type { CoopState, OpResult } from '../../core/types';
 import { DECOR, TUNING, YARD_SLOTS, getDecor } from '../../data';
+import type { DecorSpot } from '../../data';
 import { drawDecor } from '../../render/decorArt';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { Scene } from '../components/Scene';
 import {
-  DECORATE_HEAD, DECORATE_HINT, DONE, NONE_FITS, REMOVE, STILL_TO_FIND, leftText, pickHead, slotLabel, sourceText,
+  DECORATE_HEAD, DECORATE_HINT, DONE, NONE_FITS, REMOVE, STILL_TO_FIND, leftText, pickHead, refusalText, slotLabel, sourceText,
 } from '../decorText';
 import { navigate } from '../router';
 import { now, runOp } from '../state';
@@ -31,6 +32,8 @@ const DecorIcon = ({ id }: { id: number }) => (
  */
 export function DecorateScreen({ c }: { c: CoopState }) {
   const [selected, setSelected] = useState<number | undefined>(undefined);
+  /** Why the last placement was refused; cleared by the next thing that works. */
+  const [note, setNote] = useState('');
   const inCoop = Object.values(c.pets).filter((e) => e.life.place === 'coop');
   const home = inCoop.filter((e) => petStatus(e) === 'home');
   const notes = inCoop.filter((e) => petStatus(e) === 'ran-away');
@@ -45,14 +48,20 @@ export function DecorateScreen({ c }: { c: CoopState }) {
   const choose = (slot: number): void => {
     sfx.play('tap');
     setSelected(slot);
+    setNote('');
   };
-  const run = async (op: (cur: CoopState) => OpResult): Promise<void> => {
+  const run = async (op: (cur: CoopState) => OpResult, spot?: DecorSpot): Promise<void> => {
     sfx.play('tap');
     const r = await runOp(op);
-    if (!r.ok) sfx.play('error');
+    if (r.ok) {
+      setNote('');
+      return;
+    }
+    sfx.play('error');
+    setNote(refusalText(r.error, spot));
   };
   const put = (slot: number, id: number | null): void => {
-    void run((cur) => placeDecor(cur, slot, id, now()));
+    void run((cur) => placeDecor(cur, slot, id, now()), id === null ? undefined : getDecor(id)?.spot);
   };
   const done = (): void => {
     sfx.play('tap');
@@ -114,6 +123,7 @@ export function DecorateScreen({ c }: { c: CoopState }) {
           ) : (
             <p class="hint">{NONE_FITS}</p>
           )}
+          <p role="status" class="hint">{note}</p>
           {current !== undefined && (
             <PixelButton variant="plain" onClick={() => put(selected, null)}>
               {REMOVE}

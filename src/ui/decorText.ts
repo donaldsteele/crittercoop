@@ -1,5 +1,5 @@
 import { YARD_SLOTS, getAchievement, getPlace, getSeason, withArticle } from '../data';
-import type { DecorDef } from '../data';
+import type { DecorDef, DecorSpot } from '../data';
 
 // Copy for decorating the coop (v0.18.0): the Decorate screen, the snack toast and the festival's second prize.
 
@@ -44,3 +44,11 @@ export function decorSnackText(name: string): string {
 /** "Finish 5 festivals to win the Pennant String: 3 / 5" */
 export const partyPrizeText = (n: number, need: number, piece: string): string =>
   `Finish ${need} festivals to win the ${piece}: ${Math.min(n, need)} / ${need}`;
+
+/** Why a placement was refused, in plain words. `spot` is the piece's own spot kind, for 'wrong-spot'. */
+export function refusalText(error: string, spot?: DecorSpot): string {
+  if (error === 'no-decor') return 'You have none of those left to place. Take one away first.';
+  if (error === 'wrong-spot') return `That piece goes on a ${spot === 'back' ? 'hilltop' : 'ground'} spot.`;
+  if (error === 'bad-slot') return 'Pick a spot first.';
+  return "That didn't work. Try again.";
+}

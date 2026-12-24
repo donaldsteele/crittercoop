@@ -148,6 +148,12 @@ describe('DecorateScreen', () => {
     await press(screen.getByRole('button', { name: 'Kite (1 left)' }));
     await waitFor(() => expect(play).toHaveBeenLastCalledWith('error'));
     expect(coop.value!.yard).toBeUndefined();
+    const note = await screen.findByText('You have none of those left to place. Take one away first.');
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.classList.contains('hint')).toBe(true);
+    // The next thing that works clears it.
+    await press(spot('Hilltop 2: empty'));
+    expect(screen.queryByText('You have none of those left to place. Take one away first.')).toBeNull();
   });
 
   it('Still to find lists every unowned piece with its source line', async () => {

@@ -3,7 +3,7 @@ import { DECOR, getDecor } from '../data';
 import * as text from './decorText';
 import {
   DECORATE, DECORATE_HEAD, DECORATE_HINT, DONE, EDIT_LABEL, NONE_FITS, REMOVE, STILL_TO_FIND,
-  decorSnackText, leftText, partyPrizeText, pickHead, slotLabel, slotName, sourceText,
+  decorSnackText, leftText, partyPrizeText, pickHead, refusalText, slotLabel, slotName, sourceText,
 } from './decorText';
 
 describe('decorText', () => {
@@ -38,6 +38,14 @@ describe('decorText', () => {
     expect(decorSnackText('Snowman')).toBe('A Snowman came too, for the yard!');
     expect(decorSnackText('Old Lamp')).toBe('An Old Lamp came too, for the yard!');
     expect(partyPrizeText(3, 5, 'Pennant String')).toBe('Finish 5 festivals to win the Pennant String: 3 / 5');
+  });
+
+  it('refusals say why in plain words', () => {
+    expect(refusalText('no-decor')).toBe('You have none of those left to place. Take one away first.');
+    expect(refusalText('wrong-spot', 'ground')).toBe('That piece goes on a ground spot.');
+    expect(refusalText('wrong-spot', 'back')).toBe('That piece goes on a hilltop spot.');
+    expect(refusalText('bad-slot')).toBe('Pick a spot first.');
+    expect(refusalText('outdated')).toBe("That didn't work. Try again.");
   });
 
   it('no decor text contains "recipe"', () => {

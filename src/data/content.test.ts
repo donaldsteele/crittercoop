@@ -84,6 +84,20 @@ describe('content tables', () => {
     expect(getHat(0)).toBeUndefined();
   });
 
+  it('appends festival hats 13-20 exactly as the festivals spec table: keys, names, spots, no starter', () => {
+    expect(HATS.slice(12, 20).map((h) => [h.id, h.key, h.name, h.spot])).toEqual([
+      [13, 'cherry-clip', 'Cherry Clip', 'head'],
+      [14, 'acorn-cap', 'Acorn Cap', 'head'],
+      [15, 'rosette', 'Rosette', 'neck'],
+      [16, 'propeller-cap', 'Propeller Cap', 'head'],
+      [17, 'flower-crown', 'Flower Crown', 'head'],
+      [18, 'locket', 'Heart Locket', 'neck'],
+      [19, 'sun-hat', 'Sun Hat', 'head'],
+      [20, 'moon-clip', 'Moon Clip', 'head'],
+    ]);
+    for (const h of HATS.slice(12, 20)) expect(Object.keys(h).sort(), h.key).toEqual(['id', 'key', 'name', 'spot']);
+  });
+
   it('registers the first 22 achievements exactly as the spec table, every hat id is a HATS id, and no hat is the reward of two achievements', () => {
     expect(CONTENT_TABLES.achievements).toBe(ACHIEVEMENTS);
     expect(ACHIEVEMENTS.slice(0, 22).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([

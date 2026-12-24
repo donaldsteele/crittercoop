@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
+import { titleOf } from '../../core/achievements';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
 import { timeLeft } from '../../core/expedition';
 import { openEncounter } from '../../core/expeditionPlan';
@@ -65,6 +66,7 @@ export function CoopScreen({ c }: { c: CoopState }) {
       <header class="screen-head">
         <div>
           <h2>{c.coopName}</h2>
+          {titleOf(c) && <p class="coop-title">{titleOf(c)!.title}</p>}
           <p class="sub">
             {inCoop.length}/{TUNING.coopSlots} pets
           </p>

@@ -7,6 +7,7 @@ import type { SpeciesDef } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawSilhouette, drawSpeciesEgg, drawSpeciesStill, hasAdultArt } from '../../render/petRenderer';
 import { FamilyTree, PetStill, speciesNameOf } from '../components/FamilyTree';
+import { TitlesTab } from '../components/TitlesTab';
 import { NavBar } from '../components/NavBar';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { recipeCountText } from '../combineText';
@@ -21,6 +22,7 @@ const TABS: { tab: JournalTab; label: string; hash: string }[] = [
   { tab: 'recipes', label: 'Recipes', hash: '#/journal/recipes' },
   { tab: 'trinkets', label: 'Trinkets', hash: '#/journal/trinkets' },
   { tab: 'family', label: 'Family', hash: '#/journal/family' },
+  { tab: 'titles', label: 'Titles', hash: '#/journal/titles' },
 ];
 
 /** Art is drawn at 1 canvas px per art px; CSS shows it at 3 CSS px per art px (16 → 48, 24 → 72). */
@@ -206,7 +208,7 @@ function FamilyTab({ c, focus }: { c: CoopState; focus?: string }) {
   return <FamilyTree c={c} root={root} />;
 }
 
-/** The Journal: species met, secret recipes, trinkets and family trees. Opened from the Coop header. */
+/** The Journal: species met, secret recipes, trinkets, family trees and titles. Opened from the Coop header. */
 export function JournalScreen({ c, tab, focus }: { c: CoopState; tab: JournalTab; focus?: string }) {
   return (
     <main class="screen">
@@ -223,6 +225,7 @@ export function JournalScreen({ c, tab, focus }: { c: CoopState; tab: JournalTab
         {tab === 'recipes' && <RecipesTab c={c} />}
         {tab === 'trinkets' && <TrinketsTab c={c} />}
         {tab === 'family' && <FamilyTab c={c} focus={focus} />}
+        {tab === 'titles' && <TitlesTab c={c} />}
       </div>
       <NavBar current="journal" />
     </main>

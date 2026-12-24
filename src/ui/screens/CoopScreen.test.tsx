@@ -40,6 +40,28 @@ afterEach(() => {
 });
 
 describe('CoopScreen', () => {
+  it('shows the chosen title under the coop name, and nothing for an unearned or unknown title', async () => {
+    await boot(testEnv(T0, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    render(<App />);
+    expect(document.querySelector('.coop-title')).toBeNull();
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, achievements: { 1: T0 }, title: 1 } }));
+    });
+    const line = document.querySelector('.coop-title')!;
+    expect(line.textContent).toBe('Medal Winner');
+    expect(line.previousElementSibling?.textContent).toBe('Moon barn');
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, title: 2 } })); // known but not earned
+    });
+    expect(document.querySelector('.coop-title')).toBeNull();
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, achievements: { ...c.achievements, 999: T0 }, title: 999 } }));
+    });
+    expect(document.querySelector('.coop-title')).toBeNull();
+  });
+
   it('has a Kitchen button next to Journal', async () => {
     await boot(testEnv(T0, 3));
     await createCoop('Moon barn');

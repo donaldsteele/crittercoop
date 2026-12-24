@@ -7,6 +7,7 @@ import { Banner } from './components/Banner';
 import { BondToast } from './components/BondToast';
 import { TOAST_STACK_ID } from './components/EventToast';
 import { GoalToast } from './components/GoalToast';
+import { TitleToast } from './components/TitleToast';
 import { WelcomeToast } from './components/WelcomeToast';
 import { CorruptSaveBanner } from './components/SaveRescue';
 import { UpdatePrompt } from './components/UpdatePrompt';
@@ -108,6 +109,7 @@ export function App() {
       <UpdatePrompt />
       <div class="toast-stack" id={TOAST_STACK_ID}>
         <GoalToast />
+        <TitleToast />
         <BondToast />
         <WelcomeToast />
       </div>

@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals';
 import { bondStep, bondValue } from '../core/bond';
 import { newCoop, tick } from '../core/coop';
+import { achievementsSince, settleAchievements } from '../core/achievements';
 import { goalsDoneSince } from '../core/goals';
 import type { CoopEvent } from '../core/coop';
 import { browserEnv } from '../core/env';
@@ -9,6 +10,7 @@ import type { BondStep, CoopState, OpResult } from '../core/types';
 import { FOODS, getDish } from '../data';
 import { bondStepUpText } from './bondText';
 import { goalToastText } from './goalText';
+import { newTitleToastText, summaryToastText } from './titleText';
 import { preloadSprites } from '../render/petRenderer';
 import { preloadSparArt } from '../render/sparArt';
 import type { SaveFile } from '../store/save';
@@ -33,6 +35,9 @@ let bondToastId = 0;
 /** What the last op that finished a goal paid, shown by GoalToast. */
 export const goalToast = signal<{ text: string; id: number } | null>(null);
 let goalToastId = 0;
+/** What the last op that earned titles showed, by TitleToast. */
+export const titleToast = signal<{ text: string; id: number } | null>(null);
+let titleToastId = 0;
 /** The "Welcome back" line after the pet sitter hands the pets back, shown by WelcomeToast on any screen. */
 export const welcomeToast = signal<{ text: string; id: number } | null>(null);
 let welcomeToastId = 0;
@@ -154,22 +159,44 @@ function announceGoals<T>(before: CoopState, result: OpResult<T>): OpResult<T> {
   return result;
 }
 
-const announce = <T>(before: CoopState, result: OpResult<T>): OpResult<T> => announceGoals(before, announceBond(before, result));
+/** When an op earns titles, toast them: one summary for a coop's first settle, else each new title with its hat. */
+function announceTitles<T>(before: CoopState, result: OpResult<T>): OpResult<T> {
+  if (!result.ok) return result;
+  const { summary, earned } = achievementsSince(before, result.coop);
+  if (earned.length === 0) return result;
+  titleToast.value = { text: summary ? summaryToastText(earned.length) : newTitleToastText(earned), id: ++titleToastId };
+  return result;
+}
+
+const announce = <T>(before: CoopState, result: OpResult<T>): OpResult<T> =>
+  announceTitles(before, announceGoals(before, announceBond(before, result)));
+
+/** An op's result with the titles it earned settled in, so they save in the same write. */
+function settled<T>(r: OpResult<T>, at: number): OpResult<T> {
+  return r.ok ? { ...r, coop: settleAchievements(r.coop, at) } : r;
+}
 
 export function runOp<T>(op: (c: CoopState, env: Env) => OpResult<T>): Promise<OpResult<T>> {
   return applyOp(op, () => true);
 }
 
-function applyOp<T>(op: (c: CoopState, env: Env) => OpResult<T>, shouldSave: () => boolean): Promise<OpResult<T>> {
+function applyOp<T>(op: (c: CoopState, env: Env) => OpResult<T>, shouldSave: (before: CoopState, after: CoopState) => boolean): Promise<OpResult<T>> {
   return enqueue(async () => {
     if (isOutdated()) return { ok: false, error: 'outdated' };
     const current = coop.value;
     if (!current) return { ok: false, error: 'no-coop' };
-    const result = op(current, env);
+    // The coop the op last ran on: a stale retry re-runs it on the reloaded save, and only that save's changes are announced.
+    let base = current;
+    const run = (c: CoopState, e: Env): OpResult<T> => {
+      base = c;
+      return settled(op(c, e), e.now());
+    };
+    const result = run(current, env);
     if (!result.ok) return result;
     coop.value = result.coop;
-    if (!shouldSave()) return announce(current, result);
-    return announce(current, await persist(result.coop, result, (c) => op(c, env)));
+    if (!shouldSave(current, result.coop)) return announce(current, result);
+    const saved = await persist(result.coop, result, (c) => run(c, env));
+    return announce(base, saved);
   });
 }
 
@@ -177,7 +204,9 @@ function applyOp<T>(op: (c: CoopState, env: Env) => OpResult<T>, shouldSave: () 
 export function createCoop(name: string): Promise<OpResult> {
   return enqueue(async () => {
     if (isOutdated()) return { ok: false, error: 'outdated' };
-    const result = newCoop(name, env);
+    // A new coop starts settled (no summary toast, no extra first save): it has nothing earned yet.
+    const made = newCoop(name, env);
+    const result = settled(made, env.now());
     if (!result.ok) return result;
     coop.value = result.coop;
     return persist(result.coop, result, (c) => ({ ok: true, coop: c }));
@@ -213,7 +242,7 @@ export async function runTick(): Promise<OpResult> {
         fresh = r.events;
         return { ok: true, coop: r.coop };
       },
-      () => fresh.length > 0 || env.now() - lastSavedAt >= TICK_SAVE_MS,
+      (before, after) => fresh.length > 0 || after.achievements !== before.achievements || env.now() - lastSavedAt >= TICK_SAVE_MS,
     );
   } finally {
     if (fresh.length > 0) lastEvents.value = [...lastEvents.value, ...fresh].slice(-MAX_UNSEEN_EVENTS);
@@ -289,6 +318,7 @@ export function resetState(): void {
   lastEvents.value = [];
   bondToast.value = null;
   goalToast.value = null;
+  titleToast.value = null;
   welcomeToast.value = null;
   onboarding.value = true;
   revision = 0;

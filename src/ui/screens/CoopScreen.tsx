@@ -79,6 +79,9 @@ export function CoopScreen({ c }: { c: CoopState }) {
           <a href="#/gamenight" class="pixel-btn notch plain head-btn" onClick={() => sfx.play('tap')}>
             Game night
           </a>
+          <a href="#/gift" class="pixel-btn notch plain head-btn" onClick={() => sfx.play('tap')}>
+            Send a gift
+          </a>
           <SoundToggle muted={c.settings.muted} />
         </div>
       </header>

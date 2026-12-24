@@ -131,4 +131,16 @@ describe('Game night routes', () => {
     expect(parseRoute('#/join/')).toEqual({ name: 'home' });
     expect(parseRoute('#/trophy/!')).toEqual({ name: 'home' });
   });
+
+  it('reads the gift and team routes and strips trailing punctuation from a code', () => {
+    expect(parseRoute('#/gift')).toEqual({ name: 'gift' });
+    expect(parseRoute('#/gift/thanks/abc')).toEqual({ name: 'giftThanks', reportId: 'abc' });
+    expect(parseRoute('#/gift/thanks/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/gift/CODE_x-1')).toEqual({ name: 'giftCode', code: 'CODE_x-1' });
+    expect(parseRoute('#/team/CODE_x-1')).toEqual({ name: 'teamCode', code: 'CODE_x-1' });
+    expect(parseRoute('#/gift/CODE_x-1).')).toEqual({ name: 'giftCode', code: 'CODE_x-1' });
+    expect(parseRoute('#/team/CODE).')).toEqual({ name: 'teamCode', code: 'CODE' });
+    expect(parseRoute('#/team')).toEqual({ name: 'home' });
+    expect(parseRoute('#/gift/).')).toEqual({ name: 'home' });
+  });
 });

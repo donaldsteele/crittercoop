@@ -769,3 +769,11 @@ a.family-card:active { transform: translateY(2px); }
 .postcard-preview { display: block; width: 100%; max-width: 600px; height: auto; align-self: center; }
 .postcard-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .postcard-choice { padding: 6px 10px; font-size: 16px; }
+
+/* Gifts. */
+.gift-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.gift-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; background: var(--cream); }
+.gift-row label { flex: 1 1 140px; min-height: 44px; display: flex; align-items: center; gap: 6px; }
+.gift-have { font-size: 14px; opacity: 0.8; }
+.gift-step { display: inline-flex; align-items: center; gap: 8px; }
+.gift-step output { min-width: 1.5em; text-align: center; }

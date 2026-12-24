@@ -11,6 +11,8 @@ import { freshDrift } from './drift';
 import { startExpedition } from './expeditionOps';
 import { shortIdOf } from './generate';
 import { hash32 } from './hash';
+import { seasonNow, seasonTreat } from './season';
+import { DK } from '../data/diaryKinds';
 import { decodeGiftOrTeam, decodeShareCode } from './sharecode';
 import { makeTeamCode } from './coop';
 import type { SharePayload, ShareKind } from './sharecode';
@@ -135,12 +137,57 @@ describe('tick', () => {
     if (treat.type !== 'treat') throw new Error('expected treat');
     expect(SPECIALS.map((f) => f.id)).toContain(treat.foodId);
     expect(first.coop.inventory[treat.foodId]).toBe(coop.inventory[treat.foodId]! + 1);
-    expect(Object.values(first.coop.inventory).reduce((a, b) => a + b, 0)).toBe(before + 1);
+    // v0.17.0: on a season-treat day the snack also brings one seasonal food (treat.extra).
+    expect(Object.values(first.coop.inventory).reduce((a, b) => a + b, 0)).toBe(before + 1 + (treat.extra !== undefined ? 1 : 0));
     expect(first.coop.lastTreatDay).toBe(dayIndex(env.now()));
     env.advance(DAY - 1);
     expect(tick(first.coop, env).events).toEqual([]);
     env.advance(1);
     expect(tick(first.coop, env).events.map((e) => e.type)).toEqual(['treat']);
+  });
+
+  it('the daily snack keeps the same first food as v0.16.0 and, on a seasonTreat day, adds one season food and extra on the event', () => {
+    const { coop, env } = hatchedCoop(4);
+    env.advance((dayIndex(env.now()) + 1) * DAY - env.now() + 12 * 60 * MIN);
+    const today = dayIndex(env.now());
+    // Two coop ids, one with a season treat today and one without; the same env draws give the same first food.
+    const hexes = Array.from({ length: 64 }, (_, i) => `c0ffee${i.toString(16).padStart(2, '0')}`);
+    const yes = hexes.find((h) => seasonTreat(h, today))!;
+    const no = hexes.find((h) => !seasonTreat(h, today))!;
+    const run = (coopId: string) => tick({ ...coop, coopId }, testEnv(env.now(), 77));
+    const a = run(yes);
+    const b = run(no);
+    const ta = a.events.find((e) => e.type === 'treat')!;
+    const tb = b.events.find((e) => e.type === 'treat')!;
+    if (ta.type !== 'treat' || tb.type !== 'treat') throw new Error('expected treat');
+    expect(ta.foodId).toBe(tb.foodId);
+    expect(CLASSIC_FOODS.map((f) => f.id)).toContain(ta.foodId);
+    expect(tb).toEqual({ type: 'treat', foodId: tb.foodId });
+    const extra = seasonNow(coop.settings, env.now()).food;
+    expect(ta).toEqual({ type: 'treat', foodId: ta.foodId, extra });
+    const sum = (inv: Record<number, number>): number => Object.values(inv).reduce((x, y) => x + y, 0);
+    expect(sum(a.coop.inventory)).toBe(sum(coop.inventory) + 2);
+    expect(sum(b.coop.inventory)).toBe(sum(coop.inventory) + 1);
+    expect(a.coop.inventory[extra]).toBe((coop.inventory[extra] ?? 0) + 1);
+    expect(a.coop.inventory[ta.foodId]).toBe((coop.inventory[ta.foodId] ?? 0) + 1);
+  });
+
+  it('tick notes the season: a coop marked winter ticked in spring writes "spring" (k 18, a 1) for its home pets once', () => {
+    const env = testEnv(Date.UTC(2027, 3, 15, 10), 9);
+    const start = ok(newCoop('Coop', env));
+    env.advance(TUNING.hatchMs);
+    const hatched = tick(start, env).coop;
+    expect(hatched.season).toBe(1);
+    const petId = Object.keys(hatched.pets)[0]!;
+    expect(hatched.pets[petId]!.life.diary!.filter((d) => d.k === DK.season)).toEqual([]);
+    env.advance(MIN);
+    const r = tick({ ...hatched, season: 4 }, env);
+    expect(r.coop.season).toBe(1);
+    expect(r.coop.pets[petId]!.life.diary!.filter((d) => d.k === DK.season)).toEqual([{ at: env.now(), k: DK.season, a: 1 }]);
+    expect(r.events.map((e) => e.type)).not.toContain('season');
+    env.advance(MIN);
+    const again = tick(r.coop, env).coop;
+    expect(again.pets[petId]!.life.diary!.filter((d) => d.k === DK.season)).toHaveLength(1);
   });
 });
 

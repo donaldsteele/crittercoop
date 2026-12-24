@@ -475,3 +475,14 @@ describe('comfort and backups', () => {
     expect(backupSchema(c)).toBe(1);
   });
 });
+
+describe('seasons and backups', () => {
+  it('settings.seasons and season alone keep a v0.1.0-readable backup at schema 1; a strawberry in the stash says schema 2', () => {
+    const c: CoopState = { ...save.coop, settings: { ...save.coop.settings, seasons: { south: true, off: false } }, season: 2 };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+    const berry: CoopState = { ...c, inventory: { ...c.inventory, 11: 1 } };
+    expect(readableByV010(berry)).toBe(false);
+    expect(backupSchema(berry)).toBe(2);
+  });
+});

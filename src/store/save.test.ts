@@ -1051,3 +1051,44 @@ describe('comfort validation', () => {
     }
   });
 });
+
+describe('seasons validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m16Json)) as R;
+
+  it('settings.seasons and season round-trip; absent stays absent (m16 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    expect(migrate(fresh()).coop.settings).not.toHaveProperty('seasons');
+    expect(migrate(fresh()).coop).not.toHaveProperty('season');
+    for (const [seasons, season] of [[{ south: true, off: false }, 2], [{ off: true }, 4], [{}, 1], [{ south: false, off: false }, 255]] as const) {
+      const s = fresh();
+      s.coop.settings.seasons = seasons;
+      s.coop.season = season;
+      const out = migrate(s);
+      expect(out.coop.settings.seasons).toEqual(seasons);
+      expect(out.coop.season).toBe(season);
+      expect(out.coop.settings.comfort).toEqual(fresh().coop.settings.comfort);
+      expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    }
+  });
+
+  it('settings.seasons junk keeps good boolean entries and drops a non-object; season 0, -1, 1.5 or "x" is dropped; never fatal', () => {
+    const s = fresh();
+    s.coop.settings.seasons = { south: true, off: 'yes', North: true, 'a-b': true, toolongkeyname12345: true, later: false, n: 1 };
+    expect(migrate(s).coop.settings.seasons).toEqual({ south: true, later: false });
+    for (const junk of [5, 'x', null, true, [true]]) {
+      const t = fresh();
+      t.coop.settings.seasons = junk;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t).coop.settings).not.toHaveProperty('seasons');
+      expect(migrate(t)).toEqual(fresh());
+    }
+    for (const season of [0, -1, 1.5, 'x', 256, null, '1', [1]]) {
+      const t = fresh();
+      t.coop.season = season;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t).coop, JSON.stringify(season)).not.toHaveProperty('season');
+      expect(migrate(t)).toEqual(fresh());
+    }
+  });
+});

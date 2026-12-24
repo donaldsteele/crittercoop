@@ -114,4 +114,11 @@ describe('team trip diary line (kind 15)', () => {
     expect(line({ at: 1, k: DK.festival, a: 999 })).toBe('We had a festival at the coop!');
     expect(line({ at: 1, k: DK.festival })).toBe('We had a festival at the coop!');
   });
+
+  it('diary kind 18 is the season\'s diary line; an unknown id says "The season changed!"', () => {
+    expect(line({ at: 1, k: DK.season, a: 1 })).toBe('The blossoms are out!');
+    expect(line({ at: 1, k: DK.season, a: 4 })).toBe('The first snow!');
+    expect(line({ at: 1, k: DK.season, a: 99 })).toBe('The season changed!');
+    expect(line({ at: 1, k: DK.season })).toBe('The season changed!');
+  });
 });

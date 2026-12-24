@@ -66,6 +66,7 @@ export const TUNING = {
   choiceOtherBonus: 3,
   choiceTreatBonus: 15,
   comfortBase: 0.5,
+  seasonTreatChance: 0.25,
   wellRestedFun: 10,
   // Food supply and arrivals
   starterFoodEach: 2,

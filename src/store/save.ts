@@ -205,12 +205,18 @@ const isFestival = (x: unknown): boolean =>
 const goodEntries = (o: Record<string, unknown>, key: RegExp, ok: (v: unknown) => v is number): Record<string, number> =>
   Object.fromEntries(Object.entries(o).filter((kv): kv is [string, number] => key.test(kv[0]) && ok(kv[1])));
 
-/** Settings with `comfort` cut to its boolean entries under good keys; a non-object comfort is dropped, absent stays absent. */
+/** A flags object cut to its boolean entries under good keys, or undefined (drop it) when it is not an object. */
+function cleanFlags(o: unknown): Record<string, boolean> | undefined {
+  if (!isObject(o)) return undefined;
+  return Object.fromEntries(Object.entries(o).filter((kv): kv is [string, boolean] => /^[a-z]{1,16}$/.test(kv[0]) && typeof kv[1] === 'boolean'));
+}
+
+/** Settings with `comfort` and `seasons` cut to their boolean entries under good keys; a non-object is dropped, absent stays absent. */
 function cleanSettings(settings: CoopState['settings']): CoopState['settings'] {
-  const { comfort, ...rest } = settings as CoopState['settings'] & { comfort?: unknown };
-  if (!isObject(comfort)) return rest;
-  const kept = Object.entries(comfort).filter(([k, v]) => /^[a-z]{1,16}$/.test(k) && typeof v === 'boolean');
-  return { ...rest, comfort: Object.fromEntries(kept) };
+  const { comfort: rawComfort, seasons: rawSeasons, ...rest } = settings as CoopState['settings'] & { comfort?: unknown; seasons?: unknown };
+  const comfort = cleanFlags(rawComfort);
+  const seasons = cleanFlags(rawSeasons);
+  return { ...rest, ...(comfort ? { comfort } : {}), ...(seasons ? { seasons } : {}) };
 }
 
 /** Check and upgrade a stored or restored save. Throws SaveError 'newer' or 'invalid'; never returns a malformed save. */
@@ -222,7 +228,7 @@ export function migrate(raw: unknown): SaveFile {
   if (!isCount(raw.revision) || !isTime(raw.savedAt) || !isObject(coop) || !isValidCoop(coop)) throw new SaveError('invalid');
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
-  const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, festival: rawFestival, ...c } = file.coop;
+  const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, festival: rawFestival, season: rawSeason, ...c } = file.coop;
   return {
     ...file,
     coop: {
@@ -238,7 +244,9 @@ export function migrate(raw: unknown): SaveFile {
       ...(isObject(rawTally) ? { tally: goodEntries(rawTally, TALLY_KEY, isCount) } : {}),
       // v0.16.0. Absent stays absent; anything malformed drops the field (the next counted event starts the week afresh).
       ...(isFestival(rawFestival) ? { festival: rawFestival } : {}),
-      // settings.comfort: unknown boolean keys survive; a non-object drops the field.
+      // v0.17.0. A season id: absent stays absent, anything else bad drops the field (the next tick notes it silently).
+      ...(isId8(rawSeason) && rawSeason >= 1 ? { season: rawSeason } : {}),
+      // settings.comfort and settings.seasons: unknown boolean keys survive; a non-object drops the field.
       settings: cleanSettings(c.settings),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { HABITS, SPECIES } from '../../data';
+import { HABITS, HATS, SPECIES } from '../../data';
 import type { SpeciesDef } from '../../data';
 import type { Egg, PetEntry, Size, Stage } from '../../core/types';
 import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, ADULT_SIZE, BABY_ART_SIZE, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
-import type { IndexedSprite } from '../../render/sprites';
+import type { FrameKey, IndexedSprite } from '../../render/sprites';
+import { drawHat, drawHatIcon } from '../../render/hats';
 import { paintFrame } from '../../render/recolor';
 import { ADULT_ART, ART_PENDING, drawEgg, drawPet, preloadSprites } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
@@ -15,7 +16,8 @@ import type { ArenaProp } from '../../render/sparArt';
 
 // Dev-only page (#/dev/sprites): every species × form × pattern × frame, and every
 // size × habit animated, so the art can be checked at phone scale. The Adults section puts
-// each Baby frame beside its Adult frame, for every species with adult art.
+// each Baby frame beside its Adult frame, for every species with adult art. The Hats section puts
+// a chosen hat on every species, stage and anchor frame.
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -170,6 +172,76 @@ function AdultsSection({ babies, adults }: { babies: Map<string, IndexedSprite>;
             {s.forms.map((f) => <AdultPair key={f.id} species={s} form={f} baby={babies.get(s.key)!} adult={adults.get(s.key)!} />)}
           </div>
         </div>
+      ))}
+    </section>
+  );
+}
+
+const HAT_FRAMES: readonly FrameKey[] = ['idle0', 'eat', 'sleep', 'happy', 'sad']; // one per HAT_ANCHORS frame
+const HAT_SCALE = 2;
+const HAT_PAD = 4; // layout px around each frame, so a hat that rises or pokes past the sides shows
+
+/** One species wearing the hat: Baby frames on the top row, Adult frames below, at 2×. */
+function HatRows({ species, hatId, baby, adult }: { species: SpeciesDef; hatId: number; baby: IndexedSprite; adult?: IndexedSprite }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const cell = (ADULT_SIZE + HAT_PAD * 2) * HAT_SCALE;
+  useEffect(() => {
+    const ctx = setup(ref.current, cell * HAT_FRAMES.length, cell * (adult ? 2 : 1));
+    if (!ctx) return;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    const form = species.forms[0]!;
+    const none = species.patterns[0]!;
+    const rows: [Stage, IndexedSprite, number][] = [['baby', baby, 16]];
+    if (adult) rows.push(['adult', adult, ADULT_SIZE]);
+    rows.forEach(([stage, sheet, size], row) => {
+      HAT_FRAMES.forEach((frame, col) => {
+        const w = size * HAT_SCALE;
+        const x = col * cell + (cell - w) / 2;
+        const y = row * cell + (cell - w) / 2;
+        ctx.fillStyle = '#fff4e0';
+        ctx.fillRect(x, y, w, w); // the sprite box: a hat may poke a little past it, never far
+        ctx.drawImage(paintFrame(sheet, FRAME_ORDER.indexOf(frame), form, none), x, y, w, w);
+        drawHat(ctx, hatId, species.key, stage, frame, x, y, HAT_SCALE, false);
+      });
+    });
+  }, [species, hatId, baby, adult]);
+  return (
+    <figure style={{ margin: '4px 0' }}>
+      <canvas ref={ref} />
+      <figcaption>{species.name}</figcaption>
+    </figure>
+  );
+}
+
+/** Pick a hat, then see it on every species, Baby and Adult, in each frame that can have its own anchor. */
+function HatsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
+  const [hatId, setHatId] = useState(HATS[0]!.id);
+  const icons = useRef<HTMLCanvasElement>(null);
+  const icon = 12 * 2 + 4;
+  useEffect(() => {
+    const ctx = setup(icons.current, 6 * icon, 2 * icon);
+    if (!ctx) return;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    HATS.forEach((h, i) => drawHatIcon(ctx, h.id, (i % 6) * icon + 2, Math.floor(i / 6) * icon + 2, 2));
+  }, [icon]);
+  return (
+    <section>
+      <h2>Hats</h2>
+      <figure style={SPAR_FIGURE}>
+        <canvas ref={icons} />
+        <figcaption>Hat icons (drawHatIcon) at 2×, in HATS order: {HATS.map((h) => h.name).join(', ')}.</figcaption>
+      </figure>
+      <label>
+        Hat{' '}
+        <select value={hatId} onChange={(e) => setHatId(Number((e.target as HTMLSelectElement).value))}>
+          {HATS.map((h) => <option key={h.id} value={h.id}>{h.name} ({h.spot})</option>)}
+        </select>
+      </label>
+      <p>Baby (top row) and Adult (bottom row) at 2×: {HAT_FRAMES.join(', ')}. The cream square is the sprite box.</p>
+      {SPECIES.filter((s) => babies.has(s.key)).map((s) => (
+        <HatRows key={s.key} species={s} hatId={hatId} baby={babies.get(s.key)!} adult={adults.get(s.key)} />
       ))}
     </section>
   );
@@ -334,6 +406,7 @@ export function SpriteGallery() {
       {!sheets && !error && <p>Loading sprites…</p>}
       {sheets && (
         <>
+          <HatsSection babies={sheets} adults={adults} />
           <AdultsSection babies={sheets} adults={adults} />
           <OverlayStrip />
           <SparSection />

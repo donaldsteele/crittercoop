@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fixture from '../../tests/fixtures/content-ids.v1.json';
 import { BOND_LINES, GOALS, CONTENT_TABLES, DISHES, ENCOUNTERS, ENCOUNTER_PROMPTS, KITCHEN_GAMES, NAME_SUGGESTIONS, PALETTE, PLACE_TUNING, RECIPES, ROLE_ORDER, SPECIES, TRAITS } from './index';
 import { TEAM_LINES } from './index';
+import { HATS, getHat } from './index';
 
 describe('content tables', () => {
   it('every shipped id still exists with the same key', () => {
@@ -56,6 +57,29 @@ describe('content tables', () => {
     expect(CONTENT_TABLES.goals).toBe(GOALS);
     expect(GOALS.map((g) => g.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     for (const g of GOALS) expect(g.need).toBeGreaterThan(0);
+  });
+
+  it('registers the 12 hats exactly as the spec table: ids 1-12, keys, names, spots; starters 1, 2 and 3', () => {
+    expect(CONTENT_TABLES.hats).toBe(HATS);
+    expect(HATS.map((h) => [h.id, h.key, h.name, h.spot])).toEqual([
+      [1, 'party-hat', 'Party Hat', 'head'],
+      [2, 'daisy', 'Daisy Clip', 'head'],
+      [3, 'bandana', 'Bandana', 'neck'],
+      [4, 'top-hat', 'Top Hat', 'head'],
+      [5, 'nightcap', 'Nightcap', 'head'],
+      [6, 'crown', 'Little Crown', 'head'],
+      [7, 'chef-hat', "Chef's Hat", 'head'],
+      [8, 'explorer-hat', "Explorer's Hat", 'head'],
+      [9, 'big-bow', 'Big Bow', 'head'],
+      [10, 'scarf', 'Snug Scarf', 'neck'],
+      [11, 'bow-tie', 'Bow Tie', 'neck'],
+      [12, 'star-hat', 'Star Hat', 'head'],
+    ]);
+    expect(HATS.filter((h) => h.starter).map((h) => h.id)).toEqual([1, 2, 3]);
+    for (const h of HATS) expect(Object.keys(h).sort(), h.key).toEqual(h.starter ? ['id', 'key', 'name', 'spot', 'starter'] : ['id', 'key', 'name', 'spot']);
+    expect(getHat(6)).toBe(HATS[5]);
+    expect(getHat(0)).toBeUndefined();
+    expect(getHat(13)).toBeUndefined();
   });
 
   it('registers the team lines: unique ids and keys, ≥4 asides and ≥3 homes, each with {name} and {friend}', () => {

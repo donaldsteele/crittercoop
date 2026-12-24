@@ -44,6 +44,8 @@ export interface PetLife {
   best?: Record<number, number>;
   /** Trinket id this pet wears (v0.9.0); absent when it wears nothing. */
   wearing?: number;
+  /** Hat id (data/hats.ts) this pet wears (v0.15.0); absent when bare. An unknown id draws nothing. */
+  hat?: number;
   /** Game night record (v0.12.0); absent until the first night is recorded. */
   gameNight?: GameNightRecord;
   /** The pet's story (v0.13.0), oldest first; absent until the first tick backfills it. */

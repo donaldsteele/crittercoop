@@ -433,3 +433,15 @@ describe('titles and backups', () => {
     expect(backupSchema(c)).toBe(1);
   });
 });
+
+describe('festivals and backups', () => {
+  it('festival, hats 13-20 and tally.festival alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c = m4Coop();
+    expect(backupSchema(c)).toBe(1);
+    c.festival = { week: 2973, steps: [8, 10, 2], done: true };
+    c.hats = [13, 14, 15, 16, 17, 18, 19, 20];
+    c.tally = { festival: 4, pat: 10 };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+});

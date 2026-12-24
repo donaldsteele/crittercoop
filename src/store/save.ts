@@ -196,6 +196,11 @@ function withoutBadPetLists(coop: unknown): unknown {
 /** A tally key: a goal event name. */
 export const TALLY_KEY = /^[a-z][a-z0-9-]{0,23}$/;
 
+/** This week's festival (v0.16.0): a week, exactly three step counts, and `done` absent or true. */
+const isFestival = (x: unknown): boolean =>
+  isObject(x) && isCount(x.week) && Array.isArray(x.steps) && x.steps.length === 3 && x.steps.every(isCount) &&
+  (x.done === undefined || x.done === true);
+
 /** The entries of `o` whose key matches `key` and whose value passes `ok`. */
 const goodEntries = (o: Record<string, unknown>, key: RegExp, ok: (v: unknown) => v is number): Record<string, number> =>
   Object.fromEntries(Object.entries(o).filter((kv): kv is [string, number] => key.test(kv[0]) && ok(kv[1])));
@@ -209,7 +214,7 @@ export function migrate(raw: unknown): SaveFile {
   if (!isCount(raw.revision) || !isTime(raw.savedAt) || !isObject(coop) || !isValidCoop(coop)) throw new SaveError('invalid');
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
-  const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, ...c } = file.coop;
+  const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, festival: rawFestival, ...c } = file.coop;
   return {
     ...file,
     coop: {
@@ -223,6 +228,8 @@ export function migrate(raw: unknown): SaveFile {
       ...(isObject(rawEarned) ? { achievements: goodEntries(rawEarned, /^(0|[1-9]\d*)$/, isNonNeg) } : {}),
       ...(isId8(rawTitle) ? { title: rawTitle } : {}),
       ...(isObject(rawTally) ? { tally: goodEntries(rawTally, TALLY_KEY, isCount) } : {}),
+      // v0.16.0. Absent stays absent; anything malformed drops the field (the next counted event starts the week afresh).
+      ...(isFestival(rawFestival) ? { festival: rawFestival } : {}),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,

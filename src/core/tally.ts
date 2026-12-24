@@ -1,4 +1,5 @@
 import type { GoalEvent } from '../data';
+import { noteFestival } from './festival';
 import { noteGoal } from './goals';
 import type { CoopState } from './types';
 
@@ -10,7 +11,10 @@ export function addTally(coop: CoopState, events: readonly GoalEvent[]): CoopSta
   return { ...coop, tally };
 }
 
-/** Announce real events: count them in `tally` for titles, then toward today's goals exactly as `noteGoal` does. */
+/**
+ * Announce real events: count them toward this week's festival, then in `tally` for titles, then toward today's goals
+ * exactly as `noteGoal` does.
+ */
 export function noteEvents(coop: CoopState, events: readonly GoalEvent[], now: number): CoopState {
-  return noteGoal(addTally(coop, events), events, now);
+  return noteGoal(addTally(noteFestival(coop, events, now), events), events, now);
 }

@@ -173,6 +173,8 @@ export interface CoopState {
   title?: number;
   /** Lifetime count per daily-goal event (v0.15.0), counted by `noteEvents`; absent until the first event. */
   tally?: Record<string, number>;
+  /** This week's festival progress (v0.16.0), keyed by the local week; absent until a step first moves. A new week resets it. */
+  festival?: { week: number; steps: number[]; done?: true };
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

@@ -975,3 +975,36 @@ describe('tally keys', () => {
     for (const a of ACHIEVEMENTS) if (a.metric.startsWith('tally.')) expect(a.metric.slice(6), a.key).toMatch(TALLY_KEY);
   });
 });
+
+describe('festival validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m15Json)) as R;
+
+  it('festival round-trips; absent stays absent (m15 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    expect(migrate(fresh()).coop).not.toHaveProperty('festival');
+    for (const festival of [{ week: 2973, steps: [3, 0, 1] }, { week: 2973, steps: [8, 10, 2], done: true }, { week: 0, steps: [0, 0, 0] }]) {
+      const s = fresh();
+      s.coop.festival = festival;
+      const out = migrate(s);
+      expect(out.coop.festival).toEqual(festival);
+      expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    }
+  });
+
+  it('festival with a bad week, two steps, a negative step or done: false is dropped, never fatal', () => {
+    const bad: unknown[] = [
+      { week: -1, steps: [0, 0, 0] }, { week: 1.5, steps: [0, 0, 0] }, { week: '2973', steps: [0, 0, 0] }, { steps: [0, 0, 0] },
+      { week: 2973, steps: [1, 2] }, { week: 2973, steps: [1, 2, 3, 4] }, { week: 2973, steps: [1, -1, 0] }, { week: 2973, steps: [1, 0.5, 0] },
+      { week: 2973, steps: 'x' }, { week: 2973 }, { week: 2973, steps: [0, 0, 0], done: false }, { week: 2973, steps: [0, 0, 0], done: 1 },
+      'x', 7, null, [2973, [0, 0, 0]], true,
+    ];
+    for (const festival of bad) {
+      const s = fresh();
+      s.coop.festival = festival;
+      const out = migrate(s);
+      expect(out.coop, JSON.stringify(festival)).not.toHaveProperty('festival');
+      expect(out).toEqual(fresh());
+    }
+  });
+});

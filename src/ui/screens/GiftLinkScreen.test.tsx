@@ -174,6 +174,7 @@ describe('gift and team codes on other screens', () => {
   it('the Coop screen has a Send a gift button', async () => {
     await bootWithCoop();
     render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Backpack' }));
     expect(screen.getByRole('link', { name: 'Send a gift' }).getAttribute('href')).toBe('#/gift');
   });
 });

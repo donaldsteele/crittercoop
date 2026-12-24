@@ -1,18 +1,25 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
+import { dayIndex } from '../../core/day';
+import { noteFestival } from '../../core/festival';
+import { rollGoals } from '../../core/goals';
 import type { CoopState, PetEntry } from '../../core/types';
-import { TUNING } from '../../data';
+import { TUNING, getGoal } from '../../data';
 import { drawKeeper } from '../../render/keeperArt';
+import { drawPet } from '../../render/petRenderer';
+import { decorSprites, drawWorldFrame } from '../../render/worldScene';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { chebyshev, tileAt } from '../../world/grid';
 import { roamAt } from '../../world/roam';
 import { KEEPER_START, ROAM_TILES, YARD_GRID } from '../../world/yard';
 import { walkerAt } from '../../world/walker';
 import { navigate, showTab } from '../router';
-import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
+import { App } from '../App';
+import { KitchenScreen } from '../screens/KitchenScreen';
+import { bondToast, boot, coop, createCoop, goalToast, onboarding, resetState, runOp, runTick } from '../state';
 import { keeper, panel, worldStatus } from './worldState';
 import { WorldScreen } from './WorldScreen';
 
@@ -20,6 +27,14 @@ import { WorldScreen } from './WorldScreen';
 vi.mock('../../render/keeperArt', async (orig) => {
   const m = await orig<typeof import('../../render/keeperArt')>();
   return { ...m, drawKeeper: vi.fn(m.drawKeeper) };
+});
+vi.mock('../../render/petRenderer', async (orig) => {
+  const m = await orig<typeof import('../../render/petRenderer')>();
+  return { ...m, drawPet: vi.fn(m.drawPet) };
+});
+vi.mock('../../render/worldScene', async (orig) => {
+  const m = await orig<typeof import('../../render/worldScene')>();
+  return { ...m, drawWorldFrame: vi.fn(m.drawWorldFrame), decorSprites: vi.fn(m.decorSprites) };
 });
 vi.mock('../router', async (orig) => {
   const m = await orig<typeof import('../router')>();
@@ -550,5 +565,461 @@ describe('WorldScreen: news, care and the report', () => {
       const toast = document.querySelector<HTMLElement>('p.toast[role="status"]');
       expect(toast?.textContent).toBe(`${pet.name} hatched!`);
     });
+  });
+});
+
+/** Opens the app at `hash`, waiting for its own hashchange first so a late one cannot undo a tab switch. */
+async function openAt(hash: string) {
+  if (location.hash !== hash) {
+    const changed = new Promise<void>((r) => {
+      const on = (e: HashChangeEvent): void => {
+        if (!e.newURL.endsWith(hash)) return;
+        window.removeEventListener('hashchange', on);
+        r();
+      };
+      window.addEventListener('hashchange', on);
+    });
+    location.hash = hash;
+    await changed;
+  }
+  navigate(hash);
+  return render(<App />);
+}
+
+/** A stand-in for Chrome's CloseWatcher: `back()` acts as the Android Back button. */
+class FakeWatcher {
+  static live: FakeWatcher[] = [];
+  onclose: (() => void) | null = null;
+  constructor() {
+    FakeWatcher.live.push(this);
+  }
+  destroy(): void {
+    FakeWatcher.live = FakeWatcher.live.filter((w) => w !== this);
+  }
+  static back(): void {
+    const w = FakeWatcher.live.pop();
+    w?.onclose?.();
+  }
+}
+
+const backpack = () => within(screen.getByRole('region', { name: 'Backpack' }));
+const world = () => document.querySelector('main.world');
+/** The list a disclosure button shows, by its aria-controls. */
+const controlled = (button: HTMLElement) => within(document.getElementById(button.getAttribute('aria-controls')!)!);
+const drawnIds = (): string[] => vi.mocked(drawPet).mock.calls.map((a) => (a[1] as PetEntry).pet.id);
+
+describe('WorldScreen: the backpack and the NavBar', () => {
+  beforeEach(() => {
+    FakeWatcher.live = [];
+    (window as unknown as { CloseWatcher?: unknown }).CloseWatcher = FakeWatcher;
+  });
+  afterEach(() => {
+    delete (window as unknown as { CloseWatcher?: unknown }).CloseWatcher;
+  });
+
+  test('#/backpack shows the backpack header: name, title, "1/4 pets", sound toggle; Close returns to #/ without a hashchange', async () => {
+    await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, achievements: { 1: T0 }, title: 1 } }));
+    await openAt('#/backpack');
+    const bag = backpack();
+    expect(bag.getByRole('heading', { level: 3, name: 'Backpack' })).toBeTruthy();
+    const name = document.querySelector('.backpack-name')!;
+    expect(name.textContent).toBe('Moon barn');
+    expect(name.nextElementSibling?.className).toBe('coop-title');
+    expect(name.nextElementSibling?.textContent).toBe('Medal Winner');
+    expect(bag.getByText('1/4 pets')).toBeTruthy();
+    expect(bag.getByRole('button', { name: 'Sound on' })).toBeTruthy();
+    expect(bag.getByRole('button', { name: 'Pets' })).toBeTruthy();
+    expect(bag.getByRole('button', { name: 'Places' })).toBeTruthy();
+    // The world stays under it.
+    expect(world()).not.toBeNull();
+    const changes = vi.fn();
+    window.addEventListener('hashchange', changes);
+    fireEvent.click(bag.getByRole('button', { name: 'Close' }));
+    expect(showTab).toHaveBeenCalledWith('#/');
+    expect(screen.queryByRole('region', { name: 'Backpack' })).toBeNull();
+    expect(world()).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 10));
+    window.removeEventListener('hashchange', changes);
+    expect(changes).not.toHaveBeenCalled();
+    expect(location.hash).toBe('#/backpack');
+  });
+
+  test('the backpack Pets and Places buttons open those world panels', async () => {
+    await withPets();
+    await openAt('#/backpack');
+    fireEvent.click(backpack().getByRole('button', { name: 'Pets' }));
+    expect(screen.queryByRole('region', { name: 'Backpack' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Pets' })).toBeTruthy();
+    cleanup();
+    panel.value = null;
+    await openAt('#/backpack');
+    fireEvent.click(backpack().getByRole('button', { name: 'Places' }));
+    expect(screen.getByRole('region', { name: 'Places' })).toBeTruthy();
+  });
+
+  test('every backpack link switches the screen without a hashchange, and Back returns to the yard', async () => {
+    await withPets();
+    const headings: Record<string, string> = {
+      Journal: 'Journal', Kitchen: 'Kitchen', Meadow: 'Meadow', Decorate: 'Decorate the coop', 'Game night': 'Game night',
+      'Send a gift': 'Send a gift', 'Adopt or paste a code': 'Adopt', 'Move to a new phone': 'Move to a new phone', Settings: 'Settings',
+    };
+    await openAt('#/');
+    const changes = vi.fn();
+    window.addEventListener('hashchange', changes);
+    for (const [label, heading] of Object.entries(headings)) {
+      fireEvent.click(bar().getByRole('button', { name: 'Backpack' }));
+      const link = backpack().getByRole('link', { name: label });
+      expect(link.className).toBe('pixel-btn notch plain');
+      fireEvent.click(link);
+      expect(await screen.findByRole('heading', { level: 2, name: heading })).toBeTruthy();
+      expect(world()).toBeNull();
+      act(() => FakeWatcher.back());
+      expect(world()).not.toBeNull();
+      expect(screen.queryByRole('region', { name: 'Backpack' })).toBeNull();
+      expect(FakeWatcher.live).toHaveLength(0);
+    }
+    await new Promise((r) => setTimeout(r, 10));
+    window.removeEventListener('hashchange', changes);
+    expect(changes).not.toHaveBeenCalled();
+    expect(location.hash).toBe('#/');
+  });
+
+  test("Diary and postcards lists each pet's diary; Sparring lists each pet's spar page", async () => {
+    await withPets(['Bean']);
+    const [a, b] = Object.values(coop.value!.pets).map((e) => e.pet);
+    await openAt('#/backpack');
+    const diaries = backpack().getByRole('button', { name: 'Diary and postcards' });
+    expect(diaries.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(diaries.getAttribute('aria-controls')!)).toBeNull();
+    fireEvent.click(diaries);
+    expect(diaries.getAttribute('aria-expanded')).toBe('true');
+    expect(controlled(diaries).getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      [a!.name, `#/pet/${a!.id}/diary`],
+      ['Bean', `#/pet/${b!.id}/diary`],
+    ]);
+    const spars = backpack().getByRole('button', { name: 'Sparring' });
+    expect(spars.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(spars);
+    expect(spars.getAttribute('aria-expanded')).toBe('true');
+    expect(controlled(spars).getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      [a!.name, `#/spar/pet/${a!.id}`],
+      ['Bean', `#/spar/pet/${b!.id}`],
+    ]);
+    // A tap switches in memory.
+    fireEvent.click(controlled(diaries).getByRole('link', { name: 'Bean' }));
+    expect(showTab).toHaveBeenCalledWith(`#/pet/${b!.id}/diary`);
+    expect(await screen.findByRole('heading', { level: 2, name: "Bean's diary" })).toBeTruthy();
+    expect(location.hash).toBe('#/backpack');
+  });
+
+  test('Pantry shows the Stash, Treats on hand, best scores and Cookbook exactly as the Kitchen does', async () => {
+    await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, treats: { 1: 2 } } }));
+    await openAt('#/backpack');
+    const pantry = backpack().getByRole('button', { name: 'Pantry' });
+    expect(pantry.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(pantry);
+    expect(pantry.getAttribute('aria-expanded')).toBe('true');
+    const heads = ['kitchen-stash-head', 'kitchen-treats-head', 'kitchen-bests-head', 'kitchen-book-head'];
+    const shown = heads.map((id) => document.querySelector(`section[aria-labelledby="${id}"]`)!.outerHTML);
+    // In the Pantry's order.
+    const inBag = [...document.getElementById(pantry.getAttribute('aria-controls')!)!.querySelectorAll('section')].map((s) => s.getAttribute('aria-labelledby'));
+    expect(inBag).toEqual(heads);
+    cleanup();
+    render(<KitchenScreen c={coop.value!} />);
+    expect(heads.map((id) => document.querySelector(`section[aria-labelledby="${id}"]`)!.outerHTML)).toEqual(shown);
+  });
+
+  test('the NavBar on #/journal shows Yard and Backpack, Backpack current; Yard returns to the world in memory', async () => {
+    await withPets();
+    await openAt('#/journal');
+    const nav = document.querySelector<HTMLElement>('nav.navbar')!;
+    expect([...nav.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Yard', '#/'], ['Backpack', '#/backpack']]);
+    expect(within(nav).getByRole('link', { name: 'Backpack' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'Yard' }).getAttribute('aria-current')).toBeNull();
+    const changes = vi.fn();
+    window.addEventListener('hashchange', changes);
+    fireEvent.click(within(nav).getByRole('link', { name: 'Yard' }));
+    expect(world()).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 10));
+    window.removeEventListener('hashchange', changes);
+    expect(changes).not.toHaveBeenCalled();
+    expect(location.hash).toBe('#/journal');
+  });
+});
+
+/** Wednesday 2026-12-23 12:00 UTC: week 2973, the Snuggle Festival, in every time zone. */
+const WED = Date.UTC(2026, 11, 23, 12);
+
+/** The event toast; other status lines (always mounted, often empty) share its role. */
+const findToast = (): Promise<HTMLElement> =>
+  waitFor(() => {
+    const t = document.querySelector<HTMLElement>('p.toast[role="status"]');
+    if (!t) throw new Error('no toast');
+    return t;
+  });
+
+// Ported from the retired Coop screen's tests: each case keeps its assertions; only the way to reach the element changed.
+describe('WorldScreen: ported from the Coop screen', () => {
+  test('shows the chosen title under the coop name, and nothing for an unearned or unknown title', async () => {
+    await freshCoop();
+    await openAt('#/backpack');
+    expect(document.querySelector('.coop-title')).toBeNull();
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, achievements: { 1: T0 }, title: 1 } }));
+    });
+    const line = document.querySelector('.coop-title')!;
+    expect(line.textContent).toBe('Medal Winner');
+    expect(line.previousElementSibling?.textContent).toBe('Moon barn');
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, title: 2 } })); // known but not earned
+    });
+    expect(document.querySelector('.coop-title')).toBeNull();
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, achievements: { ...c.achievements, 999: T0 }, title: 999 } }));
+    });
+    expect(document.querySelector('.coop-title')).toBeNull();
+  });
+
+  test('has a Kitchen button next to Journal', async () => {
+    await freshCoop();
+    await openAt('#/backpack');
+    const links = backpack().getAllByRole('link').map((l) => l.textContent);
+    expect(links.slice(0, 2)).toEqual(['Journal', 'Kitchen']);
+    expect(screen.getByRole('link', { name: 'Kitchen' }).getAttribute('href')).toBe('#/kitchen');
+  });
+
+  test('shows a hatching egg, then a toast and the pet, which opens its page', async () => {
+    const env = await freshCoop();
+    await openAt('#/');
+    expect(screen.getByRole('heading', { name: 'Moon barn' })).toBeTruthy();
+    expect(screen.getByText('Egg hatches in 10:00')).toBeTruthy();
+    env.advance(TUNING.hatchMs);
+    await act(async () => {
+      await runTick();
+    });
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    expect(await screen.findByText(`${pet.name} hatched!`)).toBeTruthy();
+    expect(screen.queryByText(/Egg hatches/)).toBeNull();
+    fireEvent.click(bar().getByRole('button', { name: 'Pets' }));
+    fireEvent.click(screen.getByRole('button', { name: pet.name }));
+    fireEvent.click(within(screen.getByRole('region', { name: pet.name })).getByRole('button', { name: 'More' }));
+    await waitFor(() => expect(location.hash).toBe(`#/pet/${pet.id}`));
+  });
+
+  test('keeps the event, Bond and goal toasts in the one toast stack', async () => {
+    const env = await freshCoop();
+    await openAt('#/');
+    env.advance(TUNING.hatchMs);
+    await act(async () => {
+      await runTick();
+      bondToast.value = { text: 'Bond up', id: 1 };
+      goalToast.value = { text: 'Goal done: x. +2 Honey', id: 1 };
+    });
+    const event = await findToast();
+    const stack = document.querySelector('.toast-stack')!;
+    expect(stack).toBeTruthy();
+    for (const el of [event, document.querySelector('.toast.bond')!, document.querySelector('.toast.goal')!]) {
+      expect(el.closest('.toast-stack')).toBe(stack);
+    }
+    // Goal on top, then Bond, then the event toast at the bottom.
+    const order = [...stack.querySelectorAll('.toast')].map((e) => e.className.split(' ')[1]);
+    expect(order).toEqual(['goal', 'bond', 'notch']);
+  });
+
+  test('rolls fresh goals when the day turns over on an open screen', async () => {
+    const env = await freshCoop();
+    await openAt('#/');
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Noticeboard' }));
+    const id = coop.value!.coopId;
+    const day = dayIndex(T0);
+    const texts = (d: number) => rollGoals(id, d).map((g) => getGoal(g)!.text);
+    expect(texts(day)).not.toEqual(texts(day + 1));
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, goals: undefined } }));
+    });
+    for (const t of texts(day)) expect(screen.getByText(t)).toBeTruthy();
+    env.advance(86_400_000);
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c } }));
+    });
+    for (const t of texts(day + 1)) expect(screen.getByText(t)).toBeTruthy();
+  });
+
+  test('waiting eggs show in the basket badge', async () => {
+    await freshCoop();
+    await runOp((c) => {
+      const egg = c.eggs[0]!;
+      const waiting = (n: number) => ({ ...egg, id: `${'0'.repeat(11)}${n}`, incubating: false, hatchAt: undefined });
+      return { ok: true, coop: { ...c, eggs: [egg, waiting(1), waiting(2)] } };
+    });
+    await openAt('#/');
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nest' }));
+    expect(screen.getByText('Basket: 2 eggs')).toBeTruthy();
+  });
+
+  test('the sound toggle flips settings.muted', async () => {
+    await freshCoop();
+    await openAt('#/backpack');
+    fireEvent.click(screen.getByRole('button', { name: 'Sound on' }));
+    await waitFor(() => expect(coop.value!.settings.muted).toBe(true));
+    expect(screen.getByRole('button', { name: 'Sound off' })).toBeTruthy();
+  });
+
+  test('an away pet leaves the scene, its chip counts down, and its return brings a toast and the report', async () => {
+    const env = await withPets();
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    await openAt('#/');
+    vi.mocked(drawPet).mockClear();
+    await frames(50);
+    expect(drawnIds()).toContain(pet.id); // in the yard
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, pet.id, 1, e));
+    });
+    vi.mocked(drawPet).mockClear();
+    await frames(100);
+    expect(drawnIds()).not.toContain(pet.id); // left the yard
+    fireEvent.click(bar().getByRole('button', { name: 'Pets' }));
+    expect(screen.getByRole('button', { name: new RegExp(`^${pet.name} · back in \\d+:\\d\\d$`) })).toBeTruthy();
+
+    env.advance(coop.value!.pets[pet.id]!.life.away!.endsAt - env.now());
+    await act(async () => {
+      await runTick();
+    });
+    expect(await screen.findByText(`${pet.name} is back from Mossy Woods!`)).toBeTruthy();
+    fireEvent.click(within(document.querySelector<HTMLElement>('.news-strip')!).getByRole('button', { name: `${pet.name} is back! See the report` }));
+    expect(screen.getByRole('heading', { name: `${pet.name} is back!` })).toBeTruthy();
+    vi.mocked(drawPet).mockClear();
+    await frames(100);
+    expect(drawnIds()).toContain(pet.id); // back in the yard
+  });
+
+  test('a pet that ran away leaves a note chip', async () => {
+    const env = await withPets();
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    env.advance(TUNING.runawayAfterMs + 1000);
+    await runTick();
+    await openAt('#/');
+    expect(coop.value!.pets[pet.id]!.life.ranAwayAt).toBeDefined();
+    vi.mocked(drawPet).mockClear();
+    await frames(100);
+    expect(drawnIds()).not.toContain(pet.id); // not in the yard
+    expect(within(document.querySelector<HTMLElement>('.news-strip')!).getByRole('link', { name: `${pet.name} left a note` }).getAttribute('href')).toBe(`#/note/${pet.id}`);
+    fireEvent.click(bar().getByRole('button', { name: 'Pets' }));
+    expect(screen.getByRole('link', { name: `${pet.name}'s note` }).getAttribute('href')).toBe(`#/note/${pet.id}`);
+  });
+
+  test('needs-you: shows only while an encounter is open, and links to the Quest screen', async () => {
+    const env = await withPets();
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    await runOp((c, e) => startExpedition(c, pet.id, 1, e));
+    const away = coop.value!.pets[pet.id]!.life.away!;
+    await openAt('#/');
+    expect(screen.queryByText(`${pet.name} needs you!`)).toBeNull();
+    // The world's own status line comes first; the news strip's needs-you line is the second.
+    const live = document.querySelectorAll('main.world > .visually-hidden[role="status"]')[1]!;
+    expect(live.textContent).toBe('');
+    await act(async () => {
+      env.advance(away.startedAt + away.encounters![0]!.at - env.now() + 1000);
+      await runTick();
+    });
+    await waitFor(() => expect(screen.getByText(`${pet.name} needs you!`)).toBeTruthy());
+    expect(screen.getByRole('link', { name: `${pet.name} needs you!` }).getAttribute('href')).toBe(`#/quest/${pet.id}`);
+    // Announced once, by a region that was already mounted; the banner itself is not a live region.
+    expect(screen.getByRole('link', { name: `${pet.name} needs you!` }).closest('[role="status"]')).toBeNull();
+    expect(screen.getByText(`${pet.name} needs you`).getAttribute('aria-live')).toBe('polite');
+    expect(screen.getByText(`${pet.name} needs you`)).toBe(live);
+    await act(async () => {
+      env.advance(away.endsAt - env.now());
+      await runTick();
+    });
+    expect(screen.queryByText(`${pet.name} needs you!`)).toBeNull();
+    expect(live.isConnected).toBe(true);
+  });
+
+  async function fairCoop(): Promise<void> {
+    await boot(testEnv(WED, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+  }
+  const noticeboard = (): void => {
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Noticeboard' }));
+  };
+
+  test('shows "This week: Snuggle Festival · 0/3" on a fixed Wednesday of week 2973 and the link opens #/festival', async () => {
+    await fairCoop();
+    await openAt('#/');
+    noticeboard();
+    const heading = screen.getByRole('heading', { name: 'This week: Snuggle Festival · 0/3' });
+    const card = heading.closest('section')!;
+    expect(card.textContent).toContain('A slow, cozy week of cuddles, snacks and early nights.');
+    // Just before the goals card.
+    expect(card.nextElementSibling?.className).toContain('goals-card');
+    const link = screen.getByRole('link', { name: 'See the festival' });
+    expect(link.getAttribute('href')).toBe('#/festival');
+    fireEvent.click(link);
+    location.hash = '#/festival';
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Snuggle Festival', level: 2 })).toBeTruthy());
+  });
+
+  test('Coop card shows the step count from stored progress and "Done!" when done', async () => {
+    await fairCoop();
+    await runOp((c) => ({ ok: true, coop: noteFestival(c, Array.from({ length: 8 }, () => 'feed' as const), WED) }));
+    await openAt('#/');
+    noticeboard();
+    expect(screen.getByRole('heading', { name: 'This week: Snuggle Festival · 1/3' })).toBeTruthy();
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: noteFestival(c, [...Array.from({ length: 10 }, () => 'pat' as const), 'tuck', 'tuck'], WED) }));
+    });
+    expect(screen.getByRole('heading', { name: 'This week: Snuggle Festival · Done!' })).toBeTruthy();
+  });
+
+  // Retired: "passes the week's festival key to Scene". The world has no Scene; Scene.test.tsx covers the festival key, plus Call 10.
+  // Retired: "Coop passes seasonLook to Scene, and nothing when seasons are off". Replaced by the next case.
+  test('the world draws tiles with seasonLook, and nothing when seasons are off', async () => {
+    await fairCoop();
+    const spy = vi.mocked(drawWorldFrame);
+    spy.mockClear();
+    await openAt('#/');
+    await frames(50);
+    expect(spy).toHaveBeenCalled();
+    expect(spy.mock.calls.every((a) => a[3] === 'winter')).toBe(true);
+    cleanup();
+    await runOp((c) => ({ ok: true, coop: { ...c, settings: { ...c.settings, seasons: { south: false, off: true } } } }));
+    spy.mockClear();
+    render(<App />);
+    await frames(50);
+    expect(spy).toHaveBeenCalled();
+    expect(spy.mock.calls.every((a) => a[3] === undefined)).toBe(true);
+  });
+
+  test('the Decorate button is in the page body, not in the header, and opens #/decorate', async () => {
+    await freshCoop();
+    await openAt('#/backpack');
+    // The backpack's Decorate link; it switches in memory, so the address stays.
+    const button = backpack().getByRole('link', { name: 'Decorate' });
+    expect(button.closest('header')).toBeNull();
+    expect(button.closest('main')).toBeTruthy();
+    expect(button.getAttribute('href')).toBe('#/decorate');
+    fireEvent.click(button);
+    expect(showTab).toHaveBeenCalledWith('#/decorate');
+    expect(await screen.findByRole('heading', { name: 'Decorate the coop' })).toBeTruthy();
+  });
+
+  // Retired: "Coop passes yardPlacements to Scene". Replaced by the next case.
+  test('the world draws decorSprites(yardPlacements(c))', async () => {
+    await freshCoop();
+    // Slot 1 holds a ground piece, so yardPlacements drops it.
+    await runOp((c) => ({ ok: true, coop: { ...c, decor: { 6: 1 }, yard: { 0: 6, 1: 2, 2: 1 } } }));
+    const spy = vi.mocked(decorSprites);
+    spy.mockClear();
+    await openAt('#/');
+    await frames(50);
+    expect(spy).toHaveBeenCalled();
+    expect(spy.mock.calls.every((a) => JSON.stringify(a[0]) === JSON.stringify([{ slot: 0, decorId: 6 }, { slot: 2, decorId: 1 }]))).toBe(true);
   });
 });

@@ -25,6 +25,7 @@ import { navigate } from '../router';
 import { now } from '../state';
 import { useClock } from '../useClock';
 import { TRIP_REPORT, WHERE, worldLabel } from '../worldText';
+import { Backpack } from './Backpack';
 import { NewsStrip } from './NewsStrip';
 import { PetPanel } from './PetPanel';
 import { useViewSize } from './useViewSize';
@@ -106,9 +107,9 @@ const walk = (path: readonly { tx: number; ty: number }[]): void => {
 
 /**
  * The walkable Yard: one full-screen canvas with the keeper, the roaming pets, the nest and the noticeboard, and DOM
- * over it: the status line, the open panel and the world bar.
+ * over it: the status line, the open panel and the world bar. At `#/backpack` the backpack is the open panel.
  */
-export function WorldScreen({ c }: { c: CoopState; backpack: boolean }) {
+export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }) {
   const view: View = useViewSize();
   const latest = useRef(c);
   latest.current = c;
@@ -252,7 +253,8 @@ export function WorldScreen({ c }: { c: CoopState; backpack: boolean }) {
       <p class={status ? 'hint world-status' : 'visually-hidden'} role="status" aria-live="polite">
         {status}
       </p>
-      <NewsStrip c={c} t={t} />
+      {/* now(), not just the clock: with nothing due the clock stands still, yet a tick can bring news (the backup nudge). */}
+      <NewsStrip c={c} t={Math.max(t, now())} />
       <PixelCanvas
         width={view.w}
         height={view.h}
@@ -264,12 +266,13 @@ export function WorldScreen({ c }: { c: CoopState; backpack: boolean }) {
         onTap={tap}
         onKeyDown={key}
       />
-      {open?.kind === 'pets' && <PetsList c={c} />}
-      {open?.kind === 'places' && <PlacesList />}
-      {open?.kind === 'nest' && <NestPanel c={c} />}
-      {open?.kind === 'board' && <BoardPanel c={c} />}
-      {open?.kind === 'pet' && <PetPanel key={open.id} c={c} id={open.id} />}
-      {report && (
+      {backpack && <Backpack c={c} />}
+      {!backpack && open?.kind === 'pets' && <PetsList c={c} />}
+      {!backpack && open?.kind === 'places' && <PlacesList />}
+      {!backpack && open?.kind === 'nest' && <NestPanel c={c} />}
+      {!backpack && open?.kind === 'board' && <BoardPanel c={c} />}
+      {!backpack && open?.kind === 'pet' && <PetPanel key={open.id} c={c} id={open.id} />}
+      {!backpack && report && (
         <WorldPanelFrame key={report.id} title={TRIP_REPORT}>
           <ReportCard report={report} onSeen={() => (panel.value = null)} />
         </WorldPanelFrame>

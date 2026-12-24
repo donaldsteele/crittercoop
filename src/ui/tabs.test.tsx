@@ -45,10 +45,10 @@ describe('bottom-nav tabs', () => {
   it('switch the screen without a navigation: the address and history stay put', () => {
     const before = history.length;
     render(<><Shown /><NavBar current="home" /></>);
-    fireEvent.click(screen.getByRole('link', { name: 'Meadow' }));
-    expect(screen.getByTestId('shown').textContent).toBe('meadow');
-    fireEvent.click(screen.getByRole('link', { name: 'Adopt' }));
-    expect(screen.getByTestId('shown').textContent).toBe('adopt');
+    fireEvent.click(screen.getByRole('link', { name: 'Backpack' }));
+    expect(screen.getByTestId('shown').textContent).toBe('backpack');
+    fireEvent.click(screen.getByRole('link', { name: 'Backpack' }));
+    expect(screen.getByTestId('shown').textContent).toBe('backpack');
     expect(location.hash).toBe('#/');
     expect(history.length).toBe(before);
   });
@@ -89,7 +89,7 @@ describe('bottom-nav tabs', () => {
 
   it('a modified click keeps the link behavior', () => {
     render(<><Shown /><NavBar current="home" /></>);
-    const link = screen.getByRole('link', { name: 'Meadow' });
+    const link = screen.getByRole('link', { name: 'Backpack' });
     const e = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
     link.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(false);

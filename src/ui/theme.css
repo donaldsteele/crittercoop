@@ -110,7 +110,7 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   bottom: 0;
   margin-top: auto;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   padding: 8px 0 4px;
   background: var(--bg); /* content scrolling under the sticky bar must not show through its gaps */
@@ -833,7 +833,7 @@ a.family-card:active { transform: translateY(2px); }
   margin: 0 auto;
 }
 .news-strip { top: calc(8px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; font-size: calc(16px * var(--text-scale)); }
-.world-bar.navbar { bottom: calc(16px + env(safe-area-inset-bottom)); }
+.world-bar.navbar { bottom: calc(16px + env(safe-area-inset-bottom)); grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .world-bar .pixel-btn { min-height: 44px; padding: 4px 2px; font-size: calc(15px * var(--text-scale)); line-height: 1.1; overflow-wrap: anywhere; }
 /* 16 px under the bar, 56 px of bar, 8 px of air. */
 .world-panel, .world-status { bottom: calc(80px + env(safe-area-inset-bottom)); }
@@ -853,15 +853,25 @@ a.family-card:active { transform: translateY(2px); }
 /* The pet panel's care buttons: three to a row, so "Pat <name>" fits at 360 px. */
 .actions.world-care { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .actions.world-care .pixel-btn { overflow-wrap: anywhere; }
+/* The backpack: its name and sound toggle, then rows of buttons and links that wrap two to a row at 360 px. */
+.backpack-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
+.backpack-head > div { min-width: 0; }
+.backpack-name { font-size: calc(20px * var(--text-scale)); font-weight: 700; overflow-wrap: anywhere; }
+.backpack-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.backpack-links .pixel-btn { flex: 1 1 130px; min-width: 0; text-align: center; overflow-wrap: anywhere; font-size: calc(15px * var(--text-scale)); }
+.backpack-part > .pixel-btn { width: 100%; }
+.backpack-open { margin-top: 8px; }
 
 /* Comfort: Big text scales every font size; High contrast is AA for all text. */
 html.big-text { --text-scale: 1.25; }
-/* Four tabs of 77 px cannot hold "Settings" at 22 px, so the bar holds its normal 18px (14.4px x 1.25) and never shrinks. */
-html.big-text .navbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Two tabs (Yard and Backpack); the bar holds its normal 18px (14.4px x 1.25) and never shrinks. */
+html.big-text .navbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.big-text .navbar a { font-size: calc(14.4px * var(--text-scale)); padding: 0; min-height: 48px; }
 html.big-text .journal-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 html.big-text .journal-tabs a { text-align: center; overflow-wrap: anywhere; }
 /* The world bar holds its normal 15px, as the nav bar does, and grows to 48 px; panels and the status line move up with it. */
+html.big-text .world-bar.navbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html.big-text .backpack-links .pixel-btn { flex-basis: 100%; }
 html.big-text .world-bar .pixel-btn { font-size: calc(12px * var(--text-scale)); min-height: 48px; }
 html.big-text .world-panel, html.big-text .world-status { bottom: calc(84px + env(safe-area-inset-bottom)); }
 html.big-text .world-panel { max-height: 55dvh; }

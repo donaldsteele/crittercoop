@@ -21,7 +21,6 @@ import { AdoptScreen } from './screens/AdoptScreen';
 import { CombineScreen } from './screens/CombineScreen';
 import { FestivalScreen } from './screens/FestivalScreen';
 import { DecorateScreen } from './screens/DecorateScreen';
-import { CoopScreen } from './screens/CoopScreen';
 import { CookScreen, GatherScreen, KitchenScreen } from './screens/KitchenScreen';
 import { DuoGameScreen } from './screens/DuoGameScreen';
 import { GameNightScreen } from './screens/GameNightScreen';
@@ -49,6 +48,7 @@ import { TrophyLinkScreen, TrophyScreen } from './screens/TrophyScreen';
 import { clearPendingAdopt, clearPendingSpar } from './sharing';
 import { useComfort } from './comfort';
 import { coop, onboarding, storage } from './state';
+import { WorldScreen } from './world/WorldScreen';
 
 const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
 
@@ -95,7 +95,8 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'decorate') return <DecorateScreen c={c} />;
   if (route.name === 'gift') return <GiftScreen c={c} />;
   if (route.name === 'giftThanks') return <GiftScreen key={route.reportId} c={c} thanksFor={route.reportId} />;
-  return <CoopScreen c={c} />;
+  // Home and the backpack share this one place, so the world (and its keeper) is kept when the backpack opens or closes.
+  return <WorldScreen c={c} backpack={route.name === 'backpack'} />;
 }
 
 export function App() {

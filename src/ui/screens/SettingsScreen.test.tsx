@@ -202,6 +202,8 @@ describe('backup nudge', () => {
     await act(async () => {
       await runTick();
     });
+    // The news strip shows one item at a time, most urgent first: Next news until the nudge shows.
+    for (let i = 0; i < 5 && !screen.queryByText(/back up/i); i++) fireEvent.click(screen.getByRole('button', { name: 'Next news' }));
     expect(screen.getByText(/back up/i)).toBeTruthy();
 
     URL.createObjectURL = vi.fn(() => 'blob:x');
@@ -312,6 +314,8 @@ describe('backup nudge', () => {
       await runTick();
     });
     expect(coop.value!.settings.lastBackupAt).toBeUndefined();
+    // The news strip shows one item at a time, most urgent first: Next news until the nudge shows.
+    for (let i = 0; i < 5 && !screen.queryByText(/back up/i); i++) fireEvent.click(screen.getByRole('button', { name: 'Next news' }));
     expect(screen.getByText(/back up/i)).toBeTruthy();
   });
 });

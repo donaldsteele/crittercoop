@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { parseRoute } from './router';
 
 describe('parseRoute', () => {
@@ -159,4 +159,10 @@ describe('Game night routes', () => {
     expect(parseRoute('#/team')).toEqual({ name: 'home' });
     expect(parseRoute('#/gift/).')).toEqual({ name: 'home' });
   });
+});
+
+test('#/backpack parses to backpack; #/backpack/x is home', () => {
+  expect(parseRoute('#/backpack')).toEqual({ name: 'backpack' });
+  expect(parseRoute('#/backpack/x')).toEqual({ name: 'home' });
+  expect(parseRoute('#/backpack/')).toEqual({ name: 'home' });
 });

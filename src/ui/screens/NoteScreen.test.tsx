@@ -43,6 +43,7 @@ describe('NoteScreen', () => {
     env.advance(TUNING.runawayAfterMs + 60_000);
     await runTick();
     render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pets' }));
     fireEvent.click(await screen.findByRole('link', { name: `${name}'s note` }));
 
     const note = await screen.findByLabelText(`${name}'s note`);

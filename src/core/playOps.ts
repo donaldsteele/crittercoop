@@ -7,7 +7,7 @@ import { withEntry } from './coop';
 import { withDiary } from './diary';
 import type { Env } from './env';
 import { gameTier, playEffects } from './games/common';
-import { noteGoal } from './goals';
+import { noteEvents } from './tally';
 import type { GameResult } from './games/common';
 import { noteBest, petBest, petMedal } from './medals';
 import type { BestReport } from './medals';
@@ -96,5 +96,5 @@ export function finishGame(coop: CoopState, petId: PetId, result: GameResult, en
     trainingLeft: Math.max(0, trainLimit(r.entry) - train.points), best: noted.report,
   };
   const events: GoalEvent[] = tier >= 1 ? ['game', 'game-medal'] : ['game'];
-  return { ok: true, coop: noteGoal(withEntry(coop, next), events, now), outcome };
+  return { ok: true, coop: noteEvents(withEntry(coop, next), events, now), outcome };
 }

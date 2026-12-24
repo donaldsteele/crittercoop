@@ -8,7 +8,7 @@ import type { Env } from './env';
 import type { Tier } from './games/common';
 import { noteBest } from './medals';
 import type { BestReport } from './medals';
-import { noteGoal } from './goals';
+import { noteEvents } from './tally';
 import { hash32 } from './hash';
 import { advance } from './needs';
 import { createRng } from './rng';
@@ -51,7 +51,7 @@ export function finishGather(
   for (const [id, n] of Object.entries(found)) inventory[Number(id)] = (inventory[Number(id)] ?? 0) + n;
   const noted = noteBest(coop.kitchenBest?.[result.game] ?? 0, result.score, (s) => kitchenTier(result.game as GatherKey, s));
   const next: CoopState = { ...coop, inventory, ...withKitchenBest(coop, result.game, noted.best) };
-  return { ok: true, coop: noteGoal(next, ['gather'], now), found, best: noted.report };
+  return { ok: true, coop: noteEvents(next, ['gather'], now), found, best: noted.report };
 }
 
 /** Food id → how many more of it the dish needs. Empty means it can be cooked. */
@@ -75,7 +75,7 @@ export function finishCook(coop: CoopState, dishId: number, result: KitchenResul
   const treats = { ...coop.treats, [dishId]: (coop.treats?.[dishId] ?? 0) + made };
   const noted = noteBest(coop.kitchenBest?.stir ?? 0, result.score, (s) => kitchenTier('stir', s));
   const next: CoopState = { ...coop, inventory, treats, ...withKitchenBest(coop, 'stir', noted.best) };
-  return { ok: true, coop: noteGoal(next, ['cook'], now), made, best: noted.report };
+  return { ok: true, coop: noteEvents(next, ['cook'], now), made, best: noted.report };
 }
 
 /** Treats this pet has eaten today: 0 on a new day. */
@@ -121,7 +121,7 @@ export function feedTreat(
   const bond = addBond(cared.entry, TUNING.bondCare, now);
   return {
     ok: true,
-    coop: noteGoal({ ...withEntry(coop, bond.entry), treats: { ...coop.treats, [dishId]: stock - 1 } }, ['treat'], now),
+    coop: noteEvents({ ...withEntry(coop, bond.entry), treats: { ...coop.treats, [dishId]: stock - 1 } }, ['treat'], now),
     reaction: 'perky',
     gain: r.gain,
     ...(bond.stepUp ? { bondStepUp: bond.stepUp } : {}),

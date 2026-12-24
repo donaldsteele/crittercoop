@@ -1,3 +1,4 @@
+import { ACHIEVEMENTS } from './achievements';
 import { BOND_LINES } from './bondLines';
 import { TEAM_LINES } from './teamLines';
 import { ENCOUNTER_PROMPTS } from './encounterPrompts';
@@ -48,6 +49,8 @@ export { QUIRKS } from './quirks';
 export { HABITS } from './habits';
 export { HATS, getHat } from './hats';
 export type { HatDef, HatSpot } from './hats';
+export { ACHIEVEMENTS, getAchievement } from './achievements';
+export type { AchievementDef, AchievementGroup, AchievementMetric } from './achievements';
 export type { HabitDef, HabitKey } from './habits';
 export { SPEECH_STYLES } from './speech';
 export type { SpeechKey, SpeechStyleDef } from './speech';
@@ -89,6 +92,7 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   encounterPrompts: ENCOUNTER_PROMPTS,
   goals: GOALS,
   hats: HATS,
+  achievements: ACHIEVEMENTS,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };

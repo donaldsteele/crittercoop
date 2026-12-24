@@ -193,6 +193,10 @@ function withoutBadPetLists(coop: unknown): unknown {
   return { ...coop, pets };
 }
 
+/** The entries of `o` whose key matches `key` and whose value passes `ok`. */
+const goodEntries = (o: Record<string, unknown>, key: RegExp, ok: (v: unknown) => v is number): Record<string, number> =>
+  Object.fromEntries(Object.entries(o).filter((kv): kv is [string, number] => key.test(kv[0]) && ok(kv[1])));
+
 /** Check and upgrade a stored or restored save. Throws SaveError 'newer' or 'invalid'; never returns a malformed save. */
 export function migrate(raw: unknown): SaveFile {
   if (!isObject(raw) || typeof raw.schema !== 'number') throw new SaveError('invalid');
@@ -202,7 +206,7 @@ export function migrate(raw: unknown): SaveFile {
   if (!isCount(raw.revision) || !isTime(raw.savedAt) || !isObject(coop) || !isValidCoop(coop)) throw new SaveError('invalid');
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
-  const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, ...c } = file.coop;
+  const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, ...c } = file.coop;
   return {
     ...file,
     coop: {
@@ -212,6 +216,10 @@ export function migrate(raw: unknown): SaveFile {
       ...(Array.isArray(rawGifts) ? { giftsMade: rawGifts.filter(isGiftMade).slice(-TUNING.giftsMadeMax) } : {}),
       // v0.15.0. Same rule: absent stays absent, junk is cut, a non-array is dropped.
       ...(Array.isArray(rawHats) ? { hats: [...new Set((rawHats as unknown[]).filter(isId8))].sort((a, b) => a - b) } : {}),
+      // Titles: absent stays absent, bad entries are dropped, a wrong type drops the field (the next settle re-earns).
+      ...(isObject(rawEarned) ? { achievements: goodEntries(rawEarned, /^(0|[1-9]\d*)$/, isNonNeg) } : {}),
+      ...(isId8(rawTitle) ? { title: rawTitle } : {}),
+      ...(isObject(rawTally) ? { tally: goodEntries(rawTally, /^[a-z][a-z-]{0,23}$/, isCount) } : {}),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,

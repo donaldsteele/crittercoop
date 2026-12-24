@@ -10,7 +10,7 @@ import { dayIndex } from './day';
 import { DK } from '../data/diaryKinds';
 import { arrivedHow, backfillDiary, withDiary } from './diary';
 import { addBond } from './bond';
-import { noteGoal } from './goals';
+import { noteEvents } from './tally';
 import { checkRunaways, settleReturns } from './expeditionOps';
 import { settleDrift } from './drift';
 import { growUp } from './growth';
@@ -298,7 +298,7 @@ export function feedPet(
   if (!basic && (r.reaction === 'love' || r.reaction === 'yum')) {
     next = { ...next, inventory: { ...next.inventory, [foodId]: have - 1 } };
   }
-  if (r.reaction === 'yum' || r.reaction === 'love') next = noteGoal(next, ['feed'], env.now());
+  if (r.reaction === 'yum' || r.reaction === 'love') next = noteEvents(next, ['feed'], env.now());
   return { ok: true, coop: next, reaction: r.reaction, ...('bondStepUp' in bond ? { bondStepUp: bond.bondStepUp } : {}) };
 }
 
@@ -313,13 +313,13 @@ export function carePet(
     const r = pat(entry, now);
     const trained = r.counted ? trainCharm(r.entry, now).entry : r.entry;
     const bond = r.changed ? withBond(trained, now) : { entry: trained };
-    const next = r.counted ? noteGoal(withEntry(coop, bond.entry), ['pat'], now) : withEntry(coop, bond.entry);
+    const next = r.counted ? noteEvents(withEntry(coop, bond.entry), ['pat'], now) : withEntry(coop, bond.entry);
     return { ok: true, coop: next, reaction: r.reaction, ...('bondStepUp' in bond ? { bondStepUp: bond.bondStepUp } : {}) };
   }
   const r: CareResult = action === 'ball' ? playBall(entry, now) : toggleRest(entry, now);
   const bond = action === 'ball' && r.changed ? withBond(r.entry, now) : { entry: r.entry };
   const placed = withEntry(coop, bond.entry);
-  return { ok: true, coop: action === 'ball' && r.changed ? noteGoal(placed, ['ball'], now) : placed, reaction: r.reaction, ...('bondStepUp' in bond ? { bondStepUp: bond.bondStepUp } : {}) };
+  return { ok: true, coop: action === 'ball' && r.changed ? noteEvents(placed, ['ball'], now) : placed, reaction: r.reaction, ...('bondStepUp' in bond ? { bondStepUp: bond.bondStepUp } : {}) };
 }
 
 export function renamePet(coop: CoopState, petId: PetId, name: string): OpResult {

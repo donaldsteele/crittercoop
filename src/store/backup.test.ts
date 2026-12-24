@@ -399,3 +399,15 @@ describe('hats and backups', () => {
     expect(backupSchema(c)).toBe(1);
   });
 });
+
+describe('titles and backups', () => {
+  it('achievements, title and tally alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c = m4Coop();
+    expect(backupSchema(c)).toBe(1);
+    c.achievements = { 1: 1000, 8: 2000 };
+    c.title = 8;
+    c.tally = { pat: 50, game: 3 };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+});

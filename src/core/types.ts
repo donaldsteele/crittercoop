@@ -167,6 +167,12 @@ export interface CoopState {
   giftsMade?: { code: string; at: number }[];
   /** Unlocked non-starter hat ids (v0.15.0), ascending and unique; absent until a title pays one out. */
   hats?: number[];
+  /** Titles earned (v0.15.0): achievement id → time earned. Absent until the first settle, which writes it even as {}. */
+  achievements?: Record<number, number>;
+  /** The achievement id shown as the coop's title (v0.15.0); absent for none. Shown only while known and earned. */
+  title?: number;
+  /** Lifetime count per daily-goal event (v0.15.0), counted by `noteEvents`; absent until the first event. */
+  tally?: Record<string, number>;
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

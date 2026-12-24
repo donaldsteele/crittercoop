@@ -3,6 +3,7 @@ import fixture from '../../tests/fixtures/content-ids.v1.json';
 import { BOND_LINES, GOALS, CONTENT_TABLES, DISHES, ENCOUNTERS, ENCOUNTER_PROMPTS, KITCHEN_GAMES, NAME_SUGGESTIONS, PALETTE, PLACE_TUNING, RECIPES, ROLE_ORDER, SPECIES, TRAITS } from './index';
 import { TEAM_LINES } from './index';
 import { HATS, getHat } from './index';
+import { ACHIEVEMENTS, getAchievement } from './index';
 
 describe('content tables', () => {
   it('every shipped id still exists with the same key', () => {
@@ -80,6 +81,51 @@ describe('content tables', () => {
     expect(getHat(6)).toBe(HATS[5]);
     expect(getHat(0)).toBeUndefined();
     expect(getHat(13)).toBeUndefined();
+  });
+
+  it('registers the 22 achievements exactly as the spec table, every hat id is a HATS id, and every non-starter hat is the reward of exactly one achievement', () => {
+    expect(CONTENT_TABLES.achievements).toBe(ACHIEVEMENTS);
+    expect(ACHIEVEMENTS.map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
+      [1, 'first-medal', 'play', 'Medal Winner', 'Win a medal in any game', 'medals', 1, null],
+      [2, 'game-fan', 'play', 'Game Fan', 'Play 25 games', 'tally.game', 25, null],
+      [3, 'gold-star', 'play', 'Gold Star', 'Win 5 gold medals in games', 'golds', 5, 12],
+      [4, 'gentle-paws', 'care', 'Gentle Paws', 'Pat your pets 50 times', 'tally.pat', 50, 9],
+      [5, 'sandman', 'care', 'Sandman', 'Tuck in a sleeping pet 10 times', 'tally.tuck', 10, 5],
+      [6, 'best-friend', 'care', 'Best Friend', 'Become Best Friends with a pet', 'bondBest', 1, 10],
+      [7, 'proud-keeper', 'care', 'Proud Keeper', 'Raise 3 pets to adults', 'adults', 3, null],
+      [8, 'explorer', 'trip', 'Explorer', 'Send pets exploring 10 times', 'tally.trip', 10, 8],
+      [9, 'trusty-guide', 'trip', 'Trusty Guide', 'Help your pets 25 times on trips', 'tally.choice', 25, null],
+      [10, 'collector', 'trip', 'Collector', 'Find 6 different trinkets', 'trinkets', 6, null],
+      [11, 'team-player', 'trip', 'Team Player', "Go on a team trip with a friend's pet", 'teamTrips', 1, null],
+      [12, 'head-chef', 'kitchen', 'Head Chef', 'Cook 10 dishes', 'tally.cook', 10, 7],
+      [13, 'treat-fairy', 'kitchen', 'Treat Fairy', 'Give your pets 15 treats', 'tally.treat', 15, null],
+      [14, 'kitchen-star', 'kitchen', 'Kitchen Star', 'Win a gold medal in a Kitchen game', 'kitchenGolds', 1, null],
+      [15, 'scrapper', 'spar', 'Scrapper', 'Win 10 spars', 'sparWins', 10, null],
+      [16, 'climber', 'spar', 'Climber', 'Reach the Acorn tier of the Spar League', 'leagueTier', 4, null],
+      [17, 'league-champion', 'spar', 'League Champion', 'Become a Spar League champion', 'champions', 1, 6],
+      [18, 'game-night-hero', 'spar', 'Game Night Hero', 'Win a Game night', 'trophies', 1, null],
+      [19, 'social-butterfly', 'friends', 'Social Butterfly', "Spar 5 different friends' pets", 'rivals', 5, 11],
+      [20, 'generous-heart', 'friends', 'Generous Heart', 'Send 3 gifts', 'giftsMade', 3, null],
+      [21, 'naturalist', 'friends', 'Naturalist', 'Meet 12 different species', 'species', 12, 4],
+      [22, 'matchmaker', 'friends', 'Matchmaker', 'Find 3 secret hybrids', 'secrets', 3, null],
+    ]);
+    for (const a of ACHIEVEMENTS) {
+      expect(Object.keys(a).sort(), a.key).toEqual(a.hat === undefined
+        ? ['group', 'how', 'id', 'key', 'metric', 'need', 'title'] : ['group', 'hat', 'how', 'id', 'key', 'metric', 'need', 'title']);
+      if (a.hat !== undefined) expect(getHat(a.hat), a.key).toBeDefined();
+    }
+    for (const h of HATS.filter((x) => !x.starter)) expect(ACHIEVEMENTS.filter((a) => a.hat === h.id), h.key).toHaveLength(1);
+    expect(ACHIEVEMENTS.some((a) => a.hat !== undefined && getHat(a.hat)!.starter === true)).toBe(false);
+    expect(getAchievement(8)).toBe(ACHIEVEMENTS[7]);
+    expect(getAchievement(0)).toBeUndefined();
+    expect(getAchievement(23)).toBeUndefined();
+  });
+
+  it('no achievement title or how-to says "recipe"', () => {
+    for (const a of ACHIEVEMENTS) {
+      expect(a.title.toLowerCase(), a.key).not.toContain('recipe');
+      expect(a.how.toLowerCase(), a.key).not.toContain('recipe');
+    }
   });
 
   it('registers the team lines: unique ids and keys, ≥4 asides and ≥3 homes, each with {name} and {friend}', () => {

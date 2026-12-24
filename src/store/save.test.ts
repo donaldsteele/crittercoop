@@ -895,3 +895,53 @@ describe('hats validation', () => {
     expect(migrate(s).coop).not.toHaveProperty('hats');
   });
 });
+
+describe('titles validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m14Json)) as R;
+
+  it('achievements, title and tally round-trip; absent stays absent (m14 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    const m = migrate(fresh());
+    expect(m.coop).not.toHaveProperty('achievements');
+    expect(m.coop).not.toHaveProperty('title');
+    expect(m.coop).not.toHaveProperty('tally');
+    const s = fresh();
+    s.coop.achievements = { 1: 1000, 8: 0, 99: 5 };
+    s.coop.title = 8;
+    s.coop.tally = { pat: 50, 'spar-win': 0, later: 3 };
+    const out = migrate(s);
+    expect(out.coop.achievements).toEqual({ 1: 1000, 8: 0, 99: 5 });
+    expect(out.coop.title).toBe(8);
+    expect(out.coop.tally).toEqual({ pat: 50, 'spar-win': 0, later: 3 });
+    expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    const empty = fresh();
+    empty.coop.achievements = {};
+    empty.coop.tally = {};
+    expect(migrate(empty).coop).toMatchObject({ achievements: {}, tally: {} });
+  });
+
+  it('achievements, title and tally with junk keep the good entries; a wrong type is dropped; never fatal', () => {
+    const s = fresh();
+    s.coop.achievements = { 1: 1000, '01': 5, '-1': 5, x: 5, 2: -1, 3: 'x', 4: Infinity, 5: null, 6: 1.5 };
+    s.coop.title = 256;
+    s.coop.tally = { pat: 3, Pat: 1, '1x': 1, 'a-very-long-event-name-xyz': 1, 'spar-win': -1, cook: 1.5, treat: '2', tuck: 2 };
+    const out = migrate(s);
+    expect(out.coop.achievements).toEqual({ 1: 1000, 6: 1.5 });
+    expect(out.coop).not.toHaveProperty('title');
+    expect(out.coop.tally).toEqual({ pat: 3, tuck: 2 });
+    for (const bad of ['x', 1, null, [1, 2], true]) {
+      const t = fresh();
+      t.coop.achievements = bad;
+      t.coop.tally = bad;
+      const o = migrate(t);
+      expect(o.coop).not.toHaveProperty('achievements');
+      expect(o.coop).not.toHaveProperty('tally');
+    }
+    for (const bad of [-1, 1.5, '8', null, {}, [8]]) {
+      const t = fresh();
+      t.coop.title = bad;
+      expect(migrate(t).coop).not.toHaveProperty('title');
+    }
+  });
+});

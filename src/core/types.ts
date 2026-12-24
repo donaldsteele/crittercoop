@@ -141,7 +141,7 @@ export interface Egg {
 }
 /** A comfort choice (v0.16.0). */
 export type ComfortKey = 'big' | 'contrast' | 'slow';
-export interface RegistryEntry{ shortId: string; name: string; speciesId: number; parents: string[] }
+export interface RegistryEntry { shortId: string; name: string; speciesId: number; parents: string[] }
 /** A friend's pet you have sparred; `code` is the last spar code received, kept for its pet snapshot. */
 export interface Rival { code: string; petId: PetId; name: string; speciesId: number; coopName: string; lastAt: number; w: number; l: number }
 export interface CoopState {

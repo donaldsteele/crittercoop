@@ -52,7 +52,7 @@ test('the journal fits a 320 px screen', async ({ browser }) => {
   await page.goto('/#/');
   await expect(page.getByRole('heading', { name: 'Oak barn' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  for (const hash of ['#/journal', '#/journal/recipes', '#/journal/trinkets', '#/journal/family', '#/journal/family/504e24fe']) {
+  for (const hash of ['#/journal', '#/journal/recipes', '#/journal/trinkets', '#/journal/family', '#/journal/titles', '#/journal/family/504e24fe']) {
     await page.goto(`/${hash}`);
     await expect(page.getByRole('heading', { name: 'Journal' })).toBeVisible();
     for (const link of await page.getByRole('navigation', { name: 'Journal sections' }).getByRole('link').all()) {

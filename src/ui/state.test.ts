@@ -6,7 +6,7 @@ import type { CoopState } from '../core/types';
 import { TUNING } from '../data';
 import { resetSaveStore, saveStore } from '../store/db';
 import { loadSave, writeSave } from '../store/save';
-import { boot, coop, replaceCoop, createCoop, freezeForUpdate, resetState, runOp, runTick, storage } from './state';
+import { boot, coop, titleToast, replaceCoop, createCoop, freezeForUpdate, resetState, runOp, runTick, storage } from './state';
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -222,5 +222,44 @@ describe('state', () => {
     freezeForUpdate();
     expect(storage.value).toBe('corrupt');
     expect(await get('save', saveStore())).toEqual({ schema: 1, junk: true });
+  });
+
+  it('an op that crosses a threshold saves the unlock and the hat in the same write and toasts it', async () => {
+    await boot(testEnv(T0, 1));
+    await createCoop('Moon barn');
+    await runOp((c) => ({ ok: true, coop: { ...c, tally: { pat: 50 } } }));
+    expect(titleToast.value?.text).toBe('New title: Gentle Paws! You got the Big Bow too!');
+    const saved = await loadSave();
+    if (saved.status !== 'ok') throw new Error(saved.status);
+    expect(saved.save.coop.achievements?.[4]).toBe(T0);
+    expect(saved.save.coop.hats).toEqual([9]);
+  });
+
+  it('the first op on a coop without achievements toasts one summary, and no single toasts', async () => {
+    await boot(testEnv(T0, 1));
+    await createCoop('Moon barn');
+    const { achievements: _a, ...old } = coop.value!; // a coop saved before titles existed
+    coop.value = old;
+    const first = titleToast.value;
+    await runOp((c) => ({ ok: true, coop: { ...c, tally: { pat: 50, game: 25 } } }));
+    expect(first).toBeNull();
+    expect(titleToast.value?.text).toBe("You've earned 2 titles! See them in the Journal.");
+    const id = titleToast.value!.id;
+    await runOp((c) => ({ ok: true, coop: c }));
+    expect(titleToast.value?.id).toBe(id); // a reload or later op never re-announces
+  });
+
+  it('a tick that only earns a title is saved', async () => {
+    const env = testEnv(T0, 1);
+    await boot(env);
+    await createCoop('Moon barn');
+    coop.value = { ...coop.value!, tally: { pat: 50 } };
+    const before = await loadSave();
+    if (before.status !== 'ok') throw new Error(before.status);
+    await runTick(); // no events, well under the 60 s rule
+    const saved = await loadSave();
+    if (saved.status !== 'ok') throw new Error(saved.status);
+    expect(saved.save.revision).toBeGreaterThan(before.save.revision);
+    expect(saved.save.coop.achievements?.[4]).toBe(T0);
   });
 });

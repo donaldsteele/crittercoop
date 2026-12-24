@@ -1,5 +1,5 @@
 import { TUNING } from '../data';
-import { ARRIVED_COPY, ARRIVED_EGG, ARRIVED_HATCHED, DIARY_KEEP, DIARY_MERGES, DK } from '../data/diaryKinds';
+import { ARRIVED_COPY, ARRIVED_EGG, ARRIVED_HATCHED, DIARY_KEEP, DIARY_MERGES, DIARY_MERGE_ANY_A, DK } from '../data/diaryKinds';
 import { dayIndex } from './day';
 import type { DiaryEntry, Origin, PetEntry, PetLife } from './types';
 
@@ -30,8 +30,9 @@ export function addDiary(life: PetLife, e: DiaryEntry): PetLife {
   const list = life.diary ?? [];
   if (DIARY_MERGES.includes(e.k)) {
     const day = dayIndex(e.at);
+    const anyA = DIARY_MERGE_ANY_A.includes(e.k);
     let i = list.length - 1;
-    while (i >= 0 && !(list[i]!.k === e.k && list[i]!.a === e.a && dayIndex(list[i]!.at) === day)) i--;
+    while (i >= 0 && !(list[i]!.k === e.k && (anyA || list[i]!.a === e.a) && dayIndex(list[i]!.at) === day)) i--;
     const found = list[i];
     if (found) {
       const b = (found.b ?? 0) | (e.b ?? 0);

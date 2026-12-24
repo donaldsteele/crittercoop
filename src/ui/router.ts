@@ -3,8 +3,8 @@ import { record, screenName } from '../platform/diagnostics';
 import { KITCHEN_GAMES } from '../data';
 import type { GatherKey } from '../data';
 
-export type JournalTab = 'species' | 'recipes' | 'trinkets' | 'family';
-const JOURNAL_TABS: readonly string[] = ['recipes', 'trinkets', 'family'] satisfies JournalTab[];
+export type JournalTab = 'species' | 'recipes' | 'trinkets' | 'family' | 'titles';
+const JOURNAL_TABS: readonly string[] = ['recipes', 'trinkets', 'family', 'titles'] satisfies JournalTab[];
 
 const GATHER_KEYS: readonly string[] = KITCHEN_GAMES.filter((g) => g.key !== 'stir').map((g) => g.key);
 
@@ -29,7 +29,7 @@ export type Route =
 /**
  * Hash routes: `#/pet/<id>`, `#/meadow`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`,
  * `#/spar/pet/<petId>`, `#/spar/<code>`, `#/quest/<id>`, `#/note/<id>`, `#/play/<id>`, `#/combine/<id>`,
- * `#/journal` (Species), `#/journal/recipes`, `#/journal/trinkets`, `#/journal/family`, `#/journal/family/<shortId>`,
+ * `#/journal` (Species), `#/journal/recipes`, `#/journal/trinkets`, `#/journal/family`, `#/journal/family/<shortId>`, `#/journal/titles`,
  * `#/pet/<id>/diary`, `#/pet/<id>/postcard` and `#/pet/<id>/postcard/<index>`.
  * `#/kitchen`, `#/kitchen/<berry-patch|pond|forage>` and `#/kitchen/cook/<dishId>`.
  * `#/move/send` and `#/move/receive` (moving a coop to a new phone).

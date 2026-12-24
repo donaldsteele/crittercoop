@@ -2,10 +2,14 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { PALETTE, SNACK_FACES, SPECIES } from '../data';
+import { HATS, PALETTE, SNACK_FACES, SPECIES, getHat } from '../data';
+import { HAT_ANCHORS } from '../data/hatAnchors';
+import type { Stage } from '../core/types';
 import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, BABY_ART_SIZE, EGG_ART_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, SHEET_FRAME_ORDER, indexFromRgba } from './sprites';
 import { GAME_SPRITES, faceSprite } from './gameArt';
 import { ADULT_ART, ART_PENDING, EGG_ART } from './petRenderer';
+import { HAT_CELL, HAT_RISE, HAT_SIDE, hatAnchor } from './hats';
+import type { FrameKey } from './sprites';
 
 const root = new URL('../../public/', import.meta.url);
 
@@ -276,5 +280,146 @@ describe('adult sprite sheets', () => {
       expect(eyes.includes(v) || eyes.includes(shut[i]!), `${key} (${i % ADULT_ART_SIZE}, ${Math.floor(i / ADULT_ART_SIZE)})`).toBe(true);
     });
     expect(changed, key).toBeGreaterThan(0);
+  });
+});
+
+describe('hats', () => {
+  type Cells = { size: number; pixels: [number, number][][] }; // per HATS cell, its opaque [x, y]s
+  const HAT_SHEETS = [['sprites/hats.png', 16], ['sprites/hats-adult.png', 24]] as const;
+  const cells = (path: string, size: number): Cells => {
+    const png = readPng(path);
+    return {
+      size,
+      pixels: HATS.map((_, c) => {
+        const out: [number, number][] = [];
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (png.data[(y * png.width + c * size + x) * 4 + 3] !== 0) out.push([x, y]);
+        return out;
+      }),
+    };
+  };
+  const STAGES: readonly Stage[] = ['baby', 'adult'];
+  const SIZE: Record<Stage, number> = { baby: BABY_ART_SIZE, adult: ADULT_ART_SIZE };
+  const petFrames = (key: string, stage: Stage): Uint8Array[] => {
+    const png = readPng(stage === 'baby' ? `sprites/${key}.png` : `sprites/${key}-adult.png`);
+    return FRAME_ORDER.map((_, i) => frameIndices(png, i, SIZE[stage]));
+  };
+  /** Opaque hat pixels of `hatId` placed in frame art px (flipped when `flip`), as drawHat places them. */
+  const placed = (hatId: number, key: string, stage: Stage, frame: FrameKey, flip: boolean): [number, number][] => {
+    const hat = getHat(hatId)!;
+    const [ax, ay] = hatAnchor(key, stage, frame, hat.spot)!;
+    const c = HAT_CELL[stage];
+    const F = SIZE[stage];
+    const sheet = cells(stage === 'baby' ? 'sprites/hats.png' : 'sprites/hats-adult.png', c);
+    const left = (flip ? F - ax : ax) - c / 2;
+    return sheet.pixels[HATS.indexOf(hat)]!.map(([x, y]) => [left + (flip ? c - 1 - x : x), ay + 1 - c + y]);
+  };
+  const rowsOf = (px: Uint8Array, F: number, role: number): number[] => {
+    const rows: number[] = [];
+    px.forEach((v, i) => { if (v === role) rows.push(Math.floor(i / F)); });
+    return rows;
+  };
+
+  it('hats.png is 16×HATS.length by 16 and hats-adult.png 24×HATS.length by 24, in fixed hat colours only', async () => {
+    const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
+    const { HAT_COLORS } = (await import(/* @vite-ignore */ script)) as { HAT_COLORS: Record<number, number> };
+    expect(HAT_COLORS).toEqual({ 1: 0, 2: 5, 3: 7, 4: 9, 5: 2, 6: 13, 7: 14, 8: 3 });
+    const allowed = new Set(Object.values(HAT_COLORS).map((i) => PALETTE[i]!.slice(1)));
+    for (const [path, size] of HAT_SHEETS) {
+      const png = readPng(path);
+      expect([path, png.width, png.height]).toEqual([path, size * HATS.length, size]);
+      for (let i = 0; i < png.width * png.height; i++) {
+        if (png.data[i * 4 + 3] === 0) continue;
+        const hex = Array.from(png.data.subarray(i * 4, i * 4 + 3), (v) => v.toString(16).padStart(2, '0')).join('');
+        const where = `${path}: #${hex} at ${i % png.width},${Math.floor(i / png.width)}`;
+        expect(png.data[i * 4 + 3], where).toBe(255);
+        expect(allowed.has(hex), where).toBe(true);
+      }
+    }
+  });
+
+  it('the pipeline writes the hat frames in HATS order', async () => {
+    const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
+    const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Record<string, { frames: string[]; size: number }> };
+    expect(SPECIAL.hats).toEqual({ frames: HATS.map((h) => h.key), size: 16 });
+    expect(SPECIAL['hats-adult']).toEqual({ frames: HATS.map((h) => h.key), size: 24 });
+  });
+
+  it('every hat cell, at both sizes, has an opaque pixel in its bottom row and is centred within 1 px', () => {
+    for (const [path, size] of HAT_SHEETS) {
+      cells(path, size).pixels.forEach((px, c) => {
+        const at = `${path} ${HATS[c]!.key}`;
+        expect(px.length, at).toBeGreaterThan(0);
+        expect(px.some(([, y]) => y === size - 1), `${at} bottom row`).toBe(true);
+        const xs = px.map(([x]) => x);
+        const mid = (Math.min(...xs) + Math.max(...xs) + 1) / 2;
+        expect(Math.abs(mid - size / 2), `${at} centre ${mid}`).toBeLessThanOrEqual(1);
+      });
+    }
+  });
+
+  it('HAT_ANCHORS has exactly one entry per species key, with baby and adult head and neck idle points', () => {
+    expect(Object.keys(HAT_ANCHORS).sort()).toEqual(SPECIES.map((s) => s.key).sort());
+    for (const [key, a] of Object.entries(HAT_ANCHORS)) {
+      for (const stage of STAGES) {
+        for (const spot of ['head', 'neck'] as const) {
+          const idle = a[stage][spot].idle;
+          expect(idle, `${key} ${stage} ${spot}`).toHaveLength(2);
+          for (const v of idle) expect(Number.isInteger(v) && v >= 0 && v <= SIZE[stage], `${key} ${stage} ${spot}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it.each(SPECIES.map((s) => s.key))('%s: every anchor lands on an opaque pet pixel in every frame, both stages, both spots', (key) => {
+    // x is a column boundary: the pixel on either side of it is the anchor pixel.
+    for (const stage of STAGES) {
+      const F = SIZE[stage];
+      const frames = petFrames(key, stage);
+      FRAME_ORDER.forEach((frame, fi) => {
+        for (const spot of ['head', 'neck'] as const) {
+          const [x, y] = hatAnchor(key, stage, frame, spot)!;
+          const px = frames[fi]!;
+          const on = (col: number) => col >= 0 && col < F && px[y * F + col] !== 0;
+          expect(on(x - 1) || on(x), `${key} ${stage} ${frame} ${spot} at (${x}, ${y})`).toBe(true);
+        }
+      });
+    }
+  });
+
+  it.each(SPECIES.map((s) => s.key))('%s: head hats end above the first eye row, neck items start below the last eye row', (key) => {
+    for (const stage of STAGES) {
+      const F = SIZE[stage];
+      const frames = petFrames(key, stage);
+      FRAME_ORDER.forEach((frame, fi) => {
+        const eyes = rowsOf(frames[fi]!, F, EYE);
+        if (eyes.length === 0) return; // eyes shut: nothing to cover
+        for (const hat of HATS) {
+          for (const flip of [false, true]) {
+            const ys = placed(hat.id, key, stage, frame, flip).map(([, y]) => y);
+            const at = `${key} ${stage} ${frame} ${hat.key}${flip ? ' flipped' : ''}`;
+            if (hat.spot === 'head') expect(Math.max(...ys), at).toBeLessThan(Math.min(...eyes));
+            else expect(Math.min(...ys), at).toBeGreaterThan(Math.max(...eyes));
+          }
+        }
+      });
+    }
+  });
+
+  it.each(SPECIES.map((s) => s.key))('%s: no hat rises more than 2 art px above the frame or reaches 4 art px past its sides', (key) => {
+    const rise = HAT_RISE * 2, sideMax = HAT_SIDE * 2; // layout px → art px (ART_SCALE 2)
+    for (const stage of STAGES) {
+      const F = SIZE[stage];
+      for (const frame of FRAME_ORDER) {
+        for (const hat of HATS) {
+          for (const flip of [false, true]) {
+            const px = placed(hat.id, key, stage, frame, flip);
+            const at = `${key} ${stage} ${frame} ${hat.key}${flip ? ' flipped' : ''}`;
+            expect(Math.min(...px.map(([, y]) => y)), at).toBeGreaterThanOrEqual(-rise);
+            expect(Math.min(...px.map(([x]) => x)), at).toBeGreaterThanOrEqual(-sideMax);
+            expect(Math.max(...px.map(([x]) => x)), at).toBeLessThan(F + sideMax);
+          }
+        }
+      }
+    }
   });
 });

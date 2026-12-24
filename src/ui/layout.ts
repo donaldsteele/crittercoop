@@ -1,6 +1,7 @@
 import type { Pet } from '../core/types';
 import { TUNING } from '../data';
 import { HOP_RISE, OVERLAY_HOME, PEEK_DIP, SPARKLE_SPOTS, SWAY } from '../render/habits';
+import { HAT_RISE } from '../render/hats';
 import { ADULT_SIZE } from '../render/sprites';
 import { ADULT_OVERLAY_SCALE, drawsAdultArt, sizeScale, spriteSize } from '../render/petRenderer';
 import type { PetBounds } from '../render/petRenderer';
@@ -75,7 +76,8 @@ export function reach(pet: Pet, b: number): Reach {
   const spots = [[OVERLAY_HOME.dx, OVERLAY_HOME.dy], ...SPARKLE_SPOTS].map(([dx, dy]) => [Math.round(dx! * k), Math.round(dy! * k)]);
   const s = sizeScale(pet.genes.size, b);
   return {
-    up: s * Math.max(HOP_RISE, ...spots.map(([, oy]) => -oy!)),
+    // a hop lifts the sprite and the hat it wears rises HAT_RISE above it: 3 + 1 = 4, inside the overlay reach anyway
+    up: s * Math.max(HOP_RISE + HAT_RISE, ...spots.map(([, oy]) => -oy!)),
     down: s * Math.max(PEEK_DIP, ...spots.map(([, oy]) => oy! + 8 - side)),
     left: s * Math.max(SWAY, ...spots.map(([ox]) => -ox!)),
     right: s * Math.max(SWAY, ...spots.map(([ox]) => ox! + 8 - side)),

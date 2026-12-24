@@ -8,6 +8,7 @@ import { TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
+import { diaryDate } from '../diaryText';
 import { boot, coop, createCoop, onboarding, replaceCoop, resetState, runOp, runTick } from '../state';
 
 const m5 = JSON.parse(JSON.stringify(m5Json)) as { savedAt: number; coop: CoopState };
@@ -278,12 +279,12 @@ describe('JournalScreen', () => {
     await m5Coop();
     await openJournal();
     const tabs = screen.getByRole('navigation', { name: 'Journal sections' });
-    const names = ['Species', 'Recipes', 'Trinkets', 'Family'];
+    const names = ['Species', 'Recipes', 'Trinkets', 'Family', 'Titles'];
     expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(names);
-    for (const [i, hash] of ['#/journal', '#/journal/recipes', '#/journal/trinkets', '#/journal/family', '#/journal/family/5ea15ea1'].entries()) {
+    for (const [i, hash] of ['#/journal', '#/journal/recipes', '#/journal/trinkets', '#/journal/family', '#/journal/family/5ea15ea1', '#/journal/titles'].entries()) {
       await act(async () => navigate(hash));
       const current = within(tabs).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');
-      expect(current.map((a) => a.textContent)).toEqual([names[Math.min(i, 3)]]);
+      expect(current.map((a) => a.textContent)).toEqual([names[i === 4 ? 3 : Math.min(i, 4)]]);
       const nav = document.querySelector('.navbar')!;
       expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Coop', 'Meadow', 'Adopt', 'Settings']);
       expect(within(nav as HTMLElement).getByRole('link', { name: 'Coop' }).getAttribute('aria-current')).toBe('page');
@@ -298,5 +299,50 @@ describe('JournalScreen', () => {
     expect(link.getAttribute('href')).toBe('#/journal');
     fireEvent.click(link);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Journal' })).toBeTruthy());
+  });
+
+  /** The M5 coop with two titles earned (Medal Winner, Game Fan) and 20 pats toward Gentle Paws. */
+  async function titlesCoop() {
+    await m5Coop();
+    const at = Date.UTC(2026, 11, 20, 12);
+    await replaceCoop({ ...JSON.parse(JSON.stringify(m5.coop)), achievements: { 1: at, 2: at }, tally: { pat: 20 } } as CoopState);
+    return at;
+  }
+
+  it('Journal shows five tabs; Titles lists 22 rows in six groups with progress, earned dates and hat rewards', async () => {
+    const at = await titlesCoop();
+    await openJournal('#/journal/titles');
+    const tabs = screen.getByRole('navigation', { name: 'Journal sections' });
+    expect(within(tabs).getAllByRole('link')).toHaveLength(5);
+    expect(screen.getByText('2 of 22 titles earned')).toBeTruthy();
+    expect(screen.getByText('Your title: none')).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Play', 'Care', 'Trips', 'Kitchen', 'Spars', 'Friends']);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(22);
+    const paws = rows.find((r) => r.textContent?.includes('Gentle Paws'))!;
+    expect(paws.textContent).toContain('Pat your pets 50 times');
+    expect(paws.textContent).toContain('20 / 50');
+    expect(paws.textContent).toContain('Unlocks the Big Bow');
+    expect(paws.querySelector('canvas')).not.toBeNull();
+    expect(within(paws).queryByRole('button')).toBeNull();
+    const medal = rows.find((r) => r.textContent?.includes('Medal Winner'))!;
+    expect(medal.textContent).toContain(`Earned ${diaryDate(at)}`);
+    expect(within(medal).getByRole('button', { name: 'Use this title' })).toBeTruthy();
+  });
+
+  it('Use this title sets the coop title (pressed) and No title clears it', async () => {
+    await titlesCoop();
+    await openJournal('#/journal/titles');
+    const rows = screen.getAllByRole('listitem');
+    const medal = rows.find((r) => r.textContent?.includes('Medal Winner'))!;
+    const use = within(medal).getByRole('button', { name: 'Use this title' });
+    expect(use.getAttribute('aria-pressed')).toBe('false');
+    await act(async () => { fireEvent.click(use); });
+    await waitFor(() => expect(coop.value!.title).toBe(1));
+    expect(within(medal).getByRole('button', { name: 'Use this title' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Your title: Medal Winner')).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "No title" })); });
+    await waitFor(() => expect(coop.value!.title).toBeUndefined());
+    expect(screen.getByText('Your title: none')).toBeTruthy();
   });
 });

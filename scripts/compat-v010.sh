@@ -9,6 +9,7 @@
 # coop v0.1.0 can't read says schema 2, which v0.1.0 refuses as newer; one it can read restores.
 # M12: Game night entry (kind 3) and trophy (kind 4) codes come back as 'newer-version'.
 # M14: gift (kind 5) and team (kind 6) codes come back as 'newer-version'.
+# M15: a backup holding hats, a title and a tally (schema 1, no diary) restores and keeps every pet's stats.
 # An old tab left open across an update keeps every newer field (a v0.13.0 pet diary included) when it ticks and saves.
 # Runs every tests/compat/*.compat.ts.
 # Needs the v0.1.0 tag (CI checks out with fetch-depth: 0).
@@ -25,7 +26,7 @@ cp "$root"/tests/fixtures/sharecodes.m2.json "$root"/tests/fixtures/spar.m2.json
   "$root"/tests/fixtures/sharecodes.m4.json "$root"/tests/fixtures/spar.m4.json "$root"/tests/fixtures/save.m4.json \
   "$root"/tests/fixtures/sharecodes.m5.json "$root"/tests/fixtures/spar.m5.json "$root"/tests/fixtures/save.m5.json \
   "$root"/tests/fixtures/backups.m6.json "$root"/tests/fixtures/backups-more.m6.json "$root"/src/store/v010-content.json \
-  "$root"/tests/fixtures/sharecodes.m12.json "$root"/tests/fixtures/sharecodes.m14.json \
+  "$root"/tests/fixtures/sharecodes.m12.json "$root"/tests/fixtures/sharecodes.m14.json "$root"/tests/fixtures/backup.m15.json \
   "$tmp/tests/fixtures/"
 # The compat files live in tests/compat/ (typechecked there); here each becomes src/compat-<name>.test.ts, so
 # its relative imports are rewritten to match. v010-content.json is copied into tests/fixtures/ (v0.1.0 has no such

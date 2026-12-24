@@ -547,7 +547,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 16px;
 
 /* Journal: the tab row, species tiles and details, recipe rows and trinket lists. */
 .head-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.journal-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.journal-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .journal-tabs a {
   min-height: 44px;
   display: flex;
@@ -599,7 +599,18 @@ button.journal-tile[aria-expanded='true'] { background: var(--butter); }
 .journal-trinkets { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin: 0; padding: 0 0 0 40px; list-style: none; font-size: 16px; }
 .journal-trinkets .unfound { color: var(--dusk); }
 /* "Trinkets" fills a 320 px screen's tab at 15px; a size down leaves it room. */
-@media (max-width: 359px) { .journal-tabs a { font-size: 14px; } }
+@media (max-width: 400px) { .journal-tabs a { font-size: 14px; } }
+@media (max-width: 359px) { .journal-tabs { gap: 4px; } .journal-tabs a { font-size: 12px; padding: 0; } }
+
+/* Titles: the wall of rows, your title, the coop title and its toast. */
+.title-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.title-current { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.title-rows { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.title-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.title-row.unfound { opacity: 0.85; }
+.title-hat { display: inline-flex; align-items: center; gap: 6px; }
+.coop-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--plum); overflow-wrap: anywhere; }
+.toast.title { background: var(--gold); }
 
 /* Journal family: the pet list, and a tree of cards two to a line. */
 .pixel-canvas.family-art { flex: none; width: 48px; height: 48px; }
@@ -777,3 +788,7 @@ a.family-card:active { transform: translateY(2px); }
 .gift-have { font-size: 14px; opacity: 0.8; }
 .gift-step { display: inline-flex; align-items: center; gap: 8px; }
 .gift-step output { min-width: 1.5em; text-align: center; }
+
+.hat-picker .pixel-btn { text-align: left; }
+.hat-choice { display: inline-flex; align-items: center; gap: 8px; }
+.hat-icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }

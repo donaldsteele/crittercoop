@@ -25,7 +25,7 @@ vi.mock('../store/save', async (importOriginal) => {
 
 // The other tab writes with the real functions, so its writes don't trigger the hook.
 const { loadSave, writeSave } = await vi.importActual<typeof import('../store/save')>('../store/save');
-const { boot, coop, resetState, runOp, runTick, storage } = await import('./state');
+const { boot, coop, resetState, runOp, runTick, storage, titleToast } = await import('./state');
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -180,5 +180,23 @@ describe('runOp stale retries', () => {
     expect(r.ok).toBe(true);
     expect(otherWrites).toBe(3);
     expect(coop.value!.coopName).toBe('Sun barn');
+  });
+
+  it('a stale write re-runs the op with settling and announces only what was saved', async () => {
+    await boot(testEnv(T0, 1));
+    coop.value = { ...starterCoop(), achievements: {} }; // this tab holds revision 0
+    let otherWrites = 0;
+    hooks.beforeWrite = async () => {
+      if (otherWrites >= 1) return;
+      otherWrites++;
+      // The other tab already earned Gentle Paws (id 4).
+      const r = await writeSave({ ...starterCoop(), achievements: { 4: T0 }, hats: [9] }, 0, T0);
+      if (!r.ok) throw new Error('other tab failed to write');
+    };
+    await runOp((c) => ({ ok: true, coop: { ...c, tally: { pat: 50, game: 25 } } }));
+    const saved = await loadSave();
+    if (saved.status !== 'ok') throw new Error(saved.status);
+    expect(Object.keys(saved.save.coop.achievements ?? {}).sort()).toEqual(['2', '4']);
+    expect(titleToast.value?.text).toBe('New title: Game Fan!'); // Gentle Paws was the other tab's
   });
 });

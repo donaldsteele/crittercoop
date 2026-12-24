@@ -20,7 +20,7 @@ function drawPetFitted(ctx: CanvasRenderingContext2D, entry: PetEntry): void {
   const base = fitBase(entry.pet, BASE, ART);
   if (base === 0) return;
   const size = spriteSize(entry.pet, base);
-  drawPetStill(ctx, entry, Math.round((ART - size) / 2), ART - size, base);
+  drawPetStill(ctx, entry, Math.round((ART - size) / 2), ART - size, base, { hat: false }); // the canvas is sprite-sized: no room for a hat
 }
 
 /** A pet's still sprite. Decorative: the name beside it says who it is. */

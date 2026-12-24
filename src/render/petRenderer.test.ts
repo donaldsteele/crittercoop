@@ -43,8 +43,15 @@ const drawOverlay = vi.fn();
 vi.mock('./overlays', () => ({ preloadOverlays: async () => {}, drawOverlay }));
 vi.mock('./expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
 vi.mock('./gameArt', () => ({ preloadGameArt: async () => {} }));
+// Hats keep their real placement maths; drawHat is spied on (it draws nothing, as no hat sheet is loaded).
+const drawHat = vi.fn();
+let hatPreloads = 0; // counted by hand, like loads
+const preloadHats = async () => { hatPreloads++; };
+vi.mock('./hats', async (importOriginal) => ({ ...(await importOriginal<typeof import('./hats')>()), drawHat, preloadHats }));
 
 const { ADULT_ART, ADULT_OVERLAY_SCALE, ART_PENDING, EGG_ART, SILHOUETTE_COLOR, drawEgg, drawPet, drawPetStill, drawSilhouette, drawSpeciesEgg, drawSpeciesStill, hasAdultArt, preloadSprites, spriteSize } = await import('./petRenderer');
+
+const { hatBox } = await import('./hats');
 
 const species = (key: string) => SPECIES.find((s) => s.key === key)!;
 
@@ -74,7 +81,7 @@ function fakeCtx() {
 }
 
 beforeAll(async () => { await preloadSprites(); });
-beforeEach(() => { paintFrame.mockClear(); paintSilhouette.mockClear(); drawOverlay.mockClear(); });
+beforeEach(() => { paintFrame.mockClear(); paintSilhouette.mockClear(); drawOverlay.mockClear(); drawHat.mockClear(); });
 
 describe('adult art loading', () => {
   it('preloads /sprites/<key>-adult.png at 48×48 for every species in ADULT_ART, and no other', () => {
@@ -316,5 +323,85 @@ describe('Journal still art and silhouettes', () => {
     drawSilhouette(ctx, species('owl').id, 8, 8, 4);
     expect(paintSilhouette).toHaveBeenCalledTimes(1);
     expect(drawn[1]!.img).toBe(drawn[0]!.img);
+  });
+});
+
+describe('hats', () => {
+  /** A fake context that also records the order of drawImage calls against drawHat and drawOverlay. */
+  function orderCtx() {
+    const order: string[] = [];
+    const ctx = {
+      imageSmoothingEnabled: true,
+      drawImage: () => { order.push('sprite'); },
+      save() {}, restore() {}, translate() {}, scale() {},
+    } as unknown as CanvasRenderingContext2D;
+    drawHat.mockImplementation(() => { order.push('hat'); });
+    drawOverlay.mockImplementation(() => { order.push('overlay'); });
+    return { ctx, order };
+  }
+  const wearing = (e: PetEntry, hat: number): PetEntry => ({ ...e, life: { ...e.life, hat } });
+
+  it('preloadSprites loads the hat sheets', () => {
+    expect(hatPreloads).toBe(1);
+  });
+
+  it('drawPet draws the worn hat after the sprite and before the overlay, at hatBox for the pose frame', () => {
+    const { ctx, order } = orderCtx();
+    const e = wearing(entry('owl', 'adult', 'normal', 0, { sleeping: true }), 4);
+    drawPet(ctx, e, 10, 100, 2, 0, true);
+    expect(order).toEqual(['sprite', 'hat', 'overlay']);
+    expect(drawHat).toHaveBeenCalledWith(ctx, 4, 'owl', 'adult', 'sleep', 10, 100, 2, false);
+    // and the args are the ones hatBox places from
+    expect(hatBox(4, 'owl', 'adult', 'sleep', 10, 100, 2, false)).toBeDefined();
+    // a chonky baby: s = base + 1
+    drawHat.mockClear();
+    drawPet(ctx, wearing(entry('fox', 'baby', 'chonky'), 1), 0, 0, 2, 0, true);
+    expect(drawHat).toHaveBeenCalledWith(ctx, 1, 'fox', 'baby', expect.stringMatching(/^idle[01]$/), 0, 0, 3, false);
+  });
+
+  it('drawPet with a flipped pose draws the hat mirrored', () => {
+    const { ctx } = orderCtx();
+    const e = wearing(entry('fox', 'adult'), 6);
+    e.pet.genes.habit = 6; // spin: flipped for the first 400 ms of every 4 s
+    drawPet(ctx, e, 20, 30, 2, 0, false);
+    expect(drawHat).toHaveBeenLastCalledWith(ctx, 6, 'fox', 'adult', expect.any(String), 20, 30, 2, true);
+    drawPet(ctx, e, 20, 30, 2, 1000, false);
+    expect(drawHat).toHaveBeenLastCalledWith(ctx, 6, 'fox', 'adult', expect.any(String), 20, 30, 2, false);
+  });
+
+  it('a pet with no hat, or an unknown hat id, makes exactly the same draw calls as before', async () => {
+    const { drawHat: realDrawHat } = await vi.importActual<typeof import('./hats')>('./hats');
+    drawHat.mockImplementation(realDrawHat);
+    const run = (e: PetEntry) => {
+      const { ctx, drawn } = fakeCtx();
+      drawPet(ctx, e, 5, 6, 2, 0, true);
+      drawPetStill(ctx, e, 5, 6, 2);
+      return drawn;
+    };
+    const bare = entry('owl', 'adult', 'normal', 0, { sleeping: true });
+    expect(run(wearing(bare, 99))).toEqual(run(bare));
+    expect(run(bare)).toHaveLength(2);
+    drawHat.mockClear();
+    run(bare);
+    expect(drawHat).not.toHaveBeenCalled();
+  });
+
+  it('drawPetStill draws the hat on idle0, and not with { hat: false }', () => {
+    const { ctx, order } = orderCtx();
+    const e = wearing(entry('fox', 'baby', 'small'), 2);
+    drawPetStill(ctx, e, 4, 8, 3);
+    expect(order).toEqual(['sprite', 'hat']);
+    expect(drawHat).toHaveBeenCalledWith(ctx, 2, 'fox', 'baby', 'idle0', 4, 8, 2, false);
+    drawHat.mockClear();
+    drawPetStill(ctx, e, 4, 8, 3, { hat: false });
+    drawPetStill(ctx, e, 4, 8, 3, {});
+    expect(drawHat).toHaveBeenCalledTimes(1);
+  });
+
+  it('an adult drawn with its baby art (no adult sheet) gets the baby cell and baby anchors', () => {
+    const { ctx } = orderCtx();
+    drawPetStill(ctx, wearing(entry('dragon', 'adult'), 5), 0, 0, 2);
+    expect(drawHat).toHaveBeenCalledWith(ctx, 5, 'dragon', 'baby', 'idle0', 0, 0, 2, false);
+    expect(hatBox(5, 'dragon', 'baby', 'idle0', 0, 0, 2, false)!.cell).toBe(16);
   });
 });

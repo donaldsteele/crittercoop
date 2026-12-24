@@ -33,6 +33,7 @@ import { ReportCard } from '../components/ReportCard';
 import { drawBackdrop } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
+import { HatRow } from '../components/HatPicker';
 import { WearingRow } from '../components/TrinketPicker';
 import { TraitCard } from '../components/TraitCard';
 import { REACTION_SOUNDS } from '../careSounds';
@@ -248,6 +249,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
         )}
         <NeedsBars needs={life.needs} />
         {!ranAway && <WearingRow c={c} entry={entry} away={!!life.away} />}
+        {!ranAway && <HatRow c={c} entry={entry} />}
         <BondHearts value={bondValue(entry)} />
         <GiftRow entry={entry} show={atHome} />
         <TrickRow show={atHome && !asleep && known.length > 0} line={tricks.line} presses={tricks.presses} onPlay={tricks.play} />

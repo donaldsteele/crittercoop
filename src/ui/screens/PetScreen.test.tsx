@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { sfx } from '../../audio/sfx';
@@ -829,5 +829,51 @@ describe('PetScreen Game night line', () => {
     expect(screen.getByText('Played Game night ×3 · best: semi-final')).toBeTruthy();
     await setGameNight(id, { played: 4, trophies: 2, best: 1, nights: [1, 2, 3, 4] });
     expect(screen.getByText('Game night champion ×2')).toBeTruthy();
+  });
+});
+
+describe('Hat row', () => {
+  it('pet page shows "Hat: none" and Choose a hat lists the three starter hats with pictures', async () => {
+    await openPet(0);
+    expect(screen.getByText('Hat: none')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a hat' }));
+    const group = screen.getByRole('group', { name: 'Choose a hat' });
+    for (const n of ['Party Hat', 'Daisy Clip', 'Bandana']) expect(within(group).getByRole('button', { name: n })).toBeTruthy();
+    expect(group.querySelectorAll('canvas')).toHaveLength(3);
+    expect(within(group).queryByRole('button', { name: 'Take it off' })).toBeNull();
+    expect(screen.getByText('Earn titles for more hats.')).toBeTruthy();
+  });
+
+  it('picking Daisy Clip shows "Hat: Daisy Clip", the button is pressed, and Take it off clears it', async () => {
+    const { id } = await openPet(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a hat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Daisy Clip' }));
+    await waitFor(() => expect(coop.value!.pets[id]!.life.hat).toBe(2));
+    expect(await screen.findByText('Hat: Daisy Clip')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change hat' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Change hat' }));
+    expect(screen.getByRole('button', { name: 'Daisy Clip' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Take it off' }));
+    await waitFor(() => expect(coop.value!.pets[id]!.life.hat).toBeUndefined());
+    expect(await screen.findByText('Hat: none')).toBeTruthy();
+  });
+
+  it('a pet away on a trip shows "Hats wait until the trip is over." when a hat is picked', async () => {
+    const { id } = await openPet(0);
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, id, 1, e));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a hat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Party Hat' }));
+    expect(await screen.findByText('Hats wait until the trip is over.')).toBeTruthy();
+    expect(screen.getByText('Hats wait until the trip is over.').getAttribute('role')).toBe('status');
+  });
+
+  it('Escape closes the hat picker and focus returns to the toggle', async () => {
+    await openPet(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a hat' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Party Hat' }), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Choose a hat' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose a hat' })));
   });
 });

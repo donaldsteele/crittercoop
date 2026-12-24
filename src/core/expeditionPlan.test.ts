@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { BOND_LINES, ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, TUNING, fillStory, getTrinketPerk } from '../data';
+import { BOND_LINES, ENCOUNTERS, FEARS, FEAR_LINES, HOME_LINES, PLACES, PLACE_TUNING, SEASON_FIND_LINE, TUNING, fillStory, getSeason, getTrinketPerk } from '../data';
 import { TEAM_LINES } from '../data';
 import { testEnv } from './env';
 import { resolveExpedition, revealedSteps, timeLeft } from './expedition';
 import type { ExpeditionInput } from './expedition';
-import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
+import { decideDue, decideEncounter, finishExpedition, foodTable, openEncounter, planExpedition, seasonFind, trinketPool } from './expeditionPlan';
+import { createRng } from './rng';
 import type { PlanInput } from './expeditionPlan';
 import { settleReturns } from './expeditionOps';
 import { migrate } from '../store/save';
 import { rollPet } from './generate';
-import type { CoopState, Expedition, Pet, Stats } from './types';
+import { hash32 } from './hash';
+import type { Choice, CoopState, Expedition, Pet, Stats } from './types';
 
 const WOODS = 1;
 const PEAKS = 3;
@@ -670,5 +672,204 @@ describe('team trips', () => {
       expect(finishExpedition(decideDue(e, e.endsAt + 3 * DAY))).toEqual(end);
       expect(end.friend).toEqual(e.friend);
     }
+  });
+});
+
+describe('places 1-4 unchanged by Seasons (v0.17.0)', () => {
+  /**
+   * Every plan, decision and settlement for places 1-4 over 50 seeds, as hash32 of its JSON. The value was captured
+   * from the v0.16.0 code before the Old Orchard trip changes, so trips to places 1-4 stay draw-for-draw the same.
+   */
+  const V0160_DIGEST = 1772007523;
+  function friendPet(): Pet {
+    const base = rollPet({
+      id: '0123456789ab', speciesId: 2, seed: 9, now: 0, name: 'Biscuit',
+      origin: { coopId: 'feedbeef', coopName: 'Far Farm', how: 'hatched' },
+    });
+    return { ...base, stats: flat(30), genes: { ...base.genes, traits: NEUTRAL, fear: FEAR_WATER } };
+  }
+  function allTrips(season?: number): unknown[] {
+    const out: unknown[] = [];
+    const pets = [pet({ fear: FEAR_BUGS }), pet({ fear: FEAR_WATER, traits: [GREEDY, ENERGETIC] }), pet({ stats: flat(5), fear: 2 })];
+    for (const placeId of [1, 2, 3, 4]) {
+      for (const s of seeds(50)) {
+        for (const [pi, p] of pets.entries()) {
+          for (const bond of [0, 60]) {
+            for (const withFriend of [false, true]) {
+              const inp: PlanInput = {
+                ...input(p, placeId, s, bond), perk: pi === 2 ? { trinketChance: 0.5 } : {},
+                ...(withFriend ? { friend: { pet: friendPet(), coopId: 'feedbeef', coopName: 'Far Farm' } } : {}),
+                ...(season !== undefined ? { season } : {}),
+              };
+              const plan = planExpedition(inp);
+              const { seasonAtStart: _drop, ...rest } = plan;
+              const strip = (e: Expedition): Expedition => { const { seasonAtStart: _s, ...r } = e; return r; };
+              out.push(rest);
+              out.push(strip(finishExpedition(decideDue(plan, plan.endsAt))));
+              let picked = plan;
+              encs(plan).forEach((e, i) => {
+                const choice: Choice = e.fear ? { kind: 'comfort' } : i % 2 ? { kind: 'treat', dishId: 1 } : { kind: 'stat', stat: e.options[0] };
+                picked = decideEncounter(picked, i, choice);
+              });
+              out.push(strip(finishExpedition(decideDue(picked, picked.endsAt))));
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  it('plans, decides and settles trips to places 1-4 exactly as v0.16.0 did', () => {
+    expect(hash32(JSON.stringify(allTrips()))).toBe(V0160_DIGEST);
+  });
+});
+
+describe('Old Orchard and seasonal finds (v0.17.0)', () => {
+  const ORCHARD = 5;
+  const strip = (e: Expedition): Expedition => { const { seasonAtStart: _s, ...r } = e; return r; };
+  const seasonal = (p: Pet, placeId: number, seed: number, season: number, bond = 0): PlanInput => ({ ...input(p, placeId, seed, bond), season });
+  const orchardLine = (season: number): string => fillStory(getSeason(season)!.orchard, name);
+  const findHits = (seed: number): boolean => createRng(hash32('season', seed)).chance(TUNING.seasonFindChance);
+
+  it('for places 1-4, planExpedition with season 1..4 equals the plan without season apart from seasonAtStart, for 50 seeds', () => {
+    for (const placeId of [1, 2, 3, 4]) {
+      for (const s of seeds(50)) {
+        for (const bond of [0, 60]) {
+          const plain = planExpedition(input(pet({ fear: FEAR_BUGS }), placeId, s, bond));
+          expect('seasonAtStart' in plain).toBe(false);
+          for (const season of [1, 2, 3, 4]) {
+            expect(planExpedition(seasonal(pet({ fear: FEAR_BUGS }), placeId, s, season, bond))).toEqual({ ...plain, seasonAtStart: season });
+          }
+        }
+      }
+    }
+  });
+
+  it('for places 1-4, decideEncounter and decideDue give identical trips with and without seasonAtStart', () => {
+    for (const placeId of [1, 2, 3, 4]) {
+      for (const s of seeds(50)) {
+        const p = pet({ fear: FEAR_BUGS, traits: [GREEDY, SHY] });
+        const plain = planExpedition(input(p, placeId, s, 40));
+        for (const season of [1, 4]) {
+          const withSeason = planExpedition(seasonal(p, placeId, s, season, 40));
+          expect(strip(decideDue(withSeason, Infinity))).toEqual(decideDue(plain, Infinity));
+          encs(plain).forEach((e, i) => {
+            const choice: Choice = e.fear ? { kind: 'comfort' } : { kind: 'stat', stat: e.options[1] };
+            expect(strip(decideEncounter(withSeason, i, choice))).toEqual(decideEncounter(plain, i, choice));
+          });
+        }
+      }
+    }
+  });
+
+  it('foodTable and trinketPool return the place tables themselves for places 1-4', () => {
+    for (const place of PLACES.filter((pl) => pl.id <= 4)) {
+      for (const season of [undefined, 1, 2, 3, 4, 9]) {
+        expect(foodTable(place.key, season)).toBe(PLACE_TUNING[place.key].foods);
+        expect(trinketPool(place, season)).toBe(place.trinkets);
+      }
+    }
+  });
+
+  it('an Old Orchard trip opens with the season orchard line as its first step, and its encounters still point at their steps', () => {
+    for (const season of [1, 2, 3, 4]) {
+      for (const s of seeds(50)) {
+        const e = planExpedition(seasonal(pet({ fear: FEAR_BUGS }), ORCHARD, s, season));
+        expect(e.seasonAtStart).toBe(season);
+        expect(e.steps[0]).toEqual({ at: e.steps[0]!.at, kind: 'aside', text: orchardLine(season) });
+        for (const enc of encs(e)) expect(e.steps.find((st) => st.at === enc.at)!.kind).toBe('encounter');
+        // With a Bond line, which may land in front of it, the season line still comes before every encounter.
+        const b = planExpedition(seasonal(pet({ fear: FEAR_BUGS }), ORCHARD, s, season, 60));
+        const at = b.steps.findIndex((st) => st.text === orchardLine(season));
+        expect(at).toBeGreaterThanOrEqual(0);
+        expect(at).toBeLessThan(b.steps.findIndex((st) => st.kind === 'encounter'));
+        for (const enc of encs(b)) expect(b.steps.find((st) => st.at === enc.at)!.kind).toBe('encounter');
+      }
+    }
+    // No season (a plan from before v0.17.0): no opening line.
+    const none = planExpedition(input(pet(), ORCHARD, 1));
+    expect(none.steps.some((st) => st.text === orchardLine(1))).toBe(false);
+    expect('seasonAtStart' in none).toBe(false);
+  });
+
+  it('an Old Orchard win draws from the table with the season food at weight 4; over 200 seeds the winter food appears and no other season food does', () => {
+    expect(foodTable('old-orchard', 4)).toEqual([...PLACE_TUNING['old-orchard'].foods, [14, 4]]);
+    expect(foodTable('old-orchard', 1)).toEqual([...PLACE_TUNING['old-orchard'].foods, [11, 4]]);
+    expect(foodTable('old-orchard', undefined)).toBe(PLACE_TUNING['old-orchard'].foods);
+    expect(foodTable('old-orchard', 9)).toBe(PLACE_TUNING['old-orchard'].foods);
+    const strong = pet({ stats: flat(100) });
+    const got = new Set<number>();
+    for (const s of seeds(200)) {
+      const e = decideDue(planExpedition(seasonal(strong, ORCHARD, s, 4)), Infinity);
+      for (const id of Object.keys(e.loot.foods)) got.add(Number(id));
+    }
+    expect(got.has(14)).toBe(true);
+    for (const other of [11, 12, 13]) expect(got.has(other)).toBe(false);
+  });
+
+  it('an Old Orchard trinket is always the season trinket (17 in spring, 20 in winter)', () => {
+    const orchard = PLACES.find((pl) => pl.id === ORCHARD)!;
+    expect(trinketPool(orchard, 1)).toEqual([17]);
+    expect(trinketPool(orchard, 4)).toEqual([20]);
+    expect(trinketPool(orchard, 9)).toEqual([]);
+    for (const [season, want] of [[1, 17], [4, 20]] as const) {
+      for (const s of seeds(200)) {
+        const e = planExpedition({ ...seasonal(pet(), ORCHARD, s, season), perk: { trinketChance: 1 } });
+        expect(e.loot.trinketId).toBe(want);
+      }
+    }
+    // An unknown season has an empty pool: the hit finds nothing and adds no find step.
+    for (const s of seeds(50)) {
+      const e = planExpedition({ ...seasonal(pet(), ORCHARD, s, 9), perk: { trinketChance: 1 } });
+      expect(e.loot.trinketId).toBeUndefined();
+      expect(e.steps.filter((st) => st.kind === 'find')).toHaveLength(e.loot.eggSpeciesId === undefined ? 0 : 1);
+    }
+  });
+
+  it('seasonFind uses its own stream: the consolation result is unchanged, and the find adds 1 season food and one find step just before home', () => {
+    const line = fillStory(SEASON_FIND_LINE, { name: 'Pip', food: 'Chestnut', season: 'winter' });
+    expect(line).toBe('Pip found Chestnut, fresh for winter!');
+    let hits = 0;
+    for (const s of seeds(500)) {
+      const decided = decideDue(planExpedition(seasonal(pet({ stats: flat(s % 2 ? 0 : 100) }), WOODS, s, 4)), Infinity);
+      const cons = finishExpedition(strip(decided));
+      const done = finishExpedition(decided);
+      if (!findHits(s)) {
+        expect(seasonFind(decided)).toBe(decided);
+        expect(done).toEqual({ ...cons, seasonAtStart: 4 });
+        continue;
+      }
+      hits++;
+      const home = cons.steps.at(-1)!;
+      expect(done).toEqual({
+        ...cons, seasonAtStart: 4,
+        loot: { ...cons.loot, foods: { ...cons.loot.foods, 14: (cons.loot.foods[14] ?? 0) + 1 } },
+        steps: [...cons.steps.slice(0, -1), { at: home.at, kind: 'find', text: line }, home],
+      });
+    }
+    expect(hits).toBeGreaterThan(20);
+    expect(hits).toBeLessThan(90);
+  });
+
+  it('seasonFind does nothing for a scared trip, a trip with no seasonAtStart, an unknown season, or a v0.6.0 trip', () => {
+    const s = seeds(500).find(findHits)!;
+    const hit = decideDue(planExpedition(seasonal(pet(), WOODS, s, 4)), Infinity);
+    expect(seasonFind(hit)).not.toBe(hit);
+    const scared = { ...hit, fearHit: true };
+    expect(seasonFind(scared)).toBe(scared);
+    const noSeason = strip(hit);
+    expect(seasonFind(noSeason)).toBe(noSeason);
+    const unknown = { ...hit, seasonAtStart: 9 };
+    expect(seasonFind(unknown)).toBe(unknown);
+    const old = { ...resolveExpedition(oldInput(pet(), WOODS, s)), seasonAtStart: 4 };
+    expect(old.encounters).toBeUndefined();
+    expect(seasonFind(old)).toBe(old);
+    // A really scared trip, with a season snapshot, at a seed whose season draw would hit.
+    const p = pet({ fear: FEAR_BUGS, stats: flat(0) });
+    const real = seeds(5000).map((x) => decideDue(planExpedition(seasonal(p, WOODS, x, 4)), Infinity))
+      .find((e) => e.fearHit && findHits(e.seed))!;
+    expect(real).toBeDefined();
+    expect(finishExpedition(real)).toBe(real);
   });
 });

@@ -123,7 +123,7 @@ describe('trinkets', () => {
     const coop = { ...emptyCoop(), trinkets: { 1: 3, 6: 1, 99: 2 } };
     const groups = trinketGroups(coop);
     expect(groups.map((g) => g.place.id)).toEqual(PLACES.map((p) => p.id));
-    expect(groups).toHaveLength(4);
+    expect(groups).toHaveLength(5);
     expect(groups[0]!.place.name).toBe('Mossy Woods');
     expect(groups[0]!.rows.map((r) => r.trinket.id)).toEqual([1, 2, 3, 4]);
     expect(groups[0]!.rows[0]!.count).toBe(3);

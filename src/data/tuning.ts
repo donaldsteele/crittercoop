@@ -66,6 +66,8 @@ export const TUNING = {
   choiceOtherBonus: 3,
   choiceTreatBonus: 15,
   comfortBase: 0.5,
+  seasonTreatChance: 0.25,
+  seasonFindChance: 0.1,
   wellRestedFun: 10,
   // Food supply and arrivals
   starterFoodEach: 2,
@@ -124,6 +126,11 @@ export interface PlaceTuning {
   eggs: readonly (readonly [number, number])[];
   /** [food id, weight] */
   foods: readonly (readonly [number, number])[];
+  /**
+   * Marks a seasonal place (v0.17.0): its food table adds the trip's season food at this weight, its trinket pool is
+   * the season's trinket only, and its trips open with the season's line. Absent for every other place.
+   */
+  seasonWeight?: number;
 }
 
 export const PLACE_TUNING: Record<PlaceKey, PlaceTuning> = {
@@ -131,6 +138,7 @@ export const PLACE_TUNING: Record<PlaceKey, PlaceTuning> = {
   'crystal-caves': { durationMs: 5_400_000, encounters: 3, difficulty: 50, eggChance: 0.22, trinketChance: 0.35, eggs: [[4, 1], [5, 1], [3, 1], [10, 1]], foods: [[1, 2], [4, 2], [6, 3], [9, 2], [10, 1]] },
   'cloud-peaks': { durationMs: 10_800_000, encounters: 4, difficulty: 55, eggChance: 0.3, trinketChance: 0.4, eggs: [[2, 1], [12, 1], [11, 1]], foods: [[7, 3], [3, 2], [10, 2], [6, 1]] },
   'sunken-shore': { durationMs: 2_700_000, encounters: 3, difficulty: 45, eggChance: 0.18, trinketChance: 0.3, eggs: [[9, 1], [3, 1], [5, 1]], foods: [[2, 3], [8, 3], [7, 1], [10, 1]] },
+  'old-orchard': { durationMs: 1_800_000, encounters: 2, difficulty: 40, eggChance: 0.15, trinketChance: 0.3, eggs: [[8, 1], [7, 1], [11, 1]], foods: [[1, 2], [3, 2], [9, 1], [5, 1]], seasonWeight: 4 },
 };
 
 export interface ExpTraitEffect {

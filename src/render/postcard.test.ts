@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PALETTE, PLACES, TRINKETS } from '../data';
 import { entry } from '../core/trinketFixtures';
 import type { Backdrop } from '../core/postcard';
+import type { SeasonKey } from '../data/seasons';
 
 const drawPetStill = vi.fn();
 vi.mock('./petRenderer', () => ({ drawPetStill, drawsAdultArt: () => false, spriteSize: () => 48 }));
@@ -69,5 +70,37 @@ describe('drawPostcard', () => {
     expect(SPOT_SCENES[2]!.dark).toBe(true);
     expect(fills({ kind: 'spot', placeId: 2 })).toContain(lavender);
     expect(fills({ kind: 'yard' })).not.toContain(lavender);
+  });
+
+  it('a yard postcard with season winter paints the winter ground colour; with no season it paints exactly as before', () => {
+    const fills = (season?: SeasonKey): string[] => {
+      const { ctx, raw } = fakeCtx();
+      const seen: string[] = [];
+      const fill = raw.fillRect;
+      raw.fillRect = (...r: number[]) => { seen.push(`${raw.fillStyle} ${r.join(',')}`); fill(...r); };
+      drawPostcard(ctx, { entry: entry(), coopName: 'M', backdrop: { kind: 'yard' }, caption: 'Hi', date: 0, ...(season ? { season } : {}) });
+      return seen;
+    };
+    const snow = PALETTE[2]!; // winter's cream ground
+    const colours = (s: string[]): Set<string> => new Set(s.map((x) => x.split(' ')[0]!));
+    expect(colours(fills('winter'))).toContain(snow);
+    expect(fills('winter')).not.toEqual(fills());
+    expect(fills('summer')).toEqual(fills());
+    expect(fills(undefined)).toEqual(fills());
+  });
+
+  it('SPOT_SCENES has a scene for every place, and a spot postcard ignores the season', () => {
+    for (const p of PLACES) expect(SPOT_SCENES[p.id], p.key).toBeDefined();
+    expect(SPOT_SCENES[5]).toEqual({ sky: PALETTE[10], haze: PALETTE[15], hill: PALETTE[11], ground: PALETTE[12], sunny: true, dark: false });
+    const fills = (season?: SeasonKey): string[] => {
+      const { ctx, raw } = fakeCtx();
+      const seen: string[] = [];
+      const fill = raw.fillRect;
+      raw.fillRect = (...r: number[]) => { seen.push(`${raw.fillStyle} ${r.join(',')}`); fill(...r); };
+      drawPostcard(ctx, { entry: entry(), coopName: 'M', backdrop: { kind: 'spot', placeId: 5 }, caption: 'Hi', date: 0, ...(season ? { season } : {}) });
+      return seen;
+    };
+    expect(fills('winter')).toEqual(fills());
+    expect(fills('spring')).toEqual(fills());
   });
 });

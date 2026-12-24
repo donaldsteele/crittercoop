@@ -23,3 +23,8 @@ export function festivalWeek(now: number, offsetMin = tzOffset(now)): number {
 export function weekday(now: number, offsetMin = tzOffset(now)): number {
   return (((localDay(now, offsetMin) + 3) % 7) + 7) % 7;
 }
+
+/** The local month of `now` (v0.17.0): 0 is January, 11 December, in the phone's time zone. */
+export function localMonth(now: number, offsetMin = tzOffset(now)): number {
+  return new Date(now - offsetMin * MIN_MS).getUTCMonth();
+}

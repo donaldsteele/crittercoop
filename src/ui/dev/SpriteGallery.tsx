@@ -14,6 +14,8 @@ import { GAME_SPRITES, drawGameSprite, faceSprite, preloadGameArt } from '../../
 import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
 import type { ArenaProp } from '../../render/sparArt';
 import { FESTIVAL_LOOKS } from '../../render/festivalArt';
+import { SEASON_LOOKS } from '../../render/scenery';
+import type { SeasonKey } from '../../data/seasons';
 import { drawBackdrop } from '../components/Scene';
 import { PET_CANVASES } from '../layout';
 
@@ -21,7 +23,7 @@ import { PET_CANVASES } from '../layout';
 // size × habit animated, so the art can be checked at phone scale. The Adults section puts
 // each Baby frame beside its Adult frame, for every species with adult art. The Hats section puts
 // a chosen hat on every species, stage and anchor frame. Festival decorations hangs each festival's yard look over
-// the Coop backdrop.
+// the Coop backdrop. Seasons shows each season's yard, and one with a festival's bunting on top.
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -329,7 +331,7 @@ function SparSection() {
 }
 
 /** One festival's yard decoration over the Coop backdrop, at the Coop's own size, animated. */
-function FestivalView({ festival }: { festival: string }) {
+function FestivalView({ festival, season }: { festival?: string; season?: SeasonKey }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { w, h, ground, base } = PET_CANVASES.scene;
   useEffect(() => {
@@ -337,17 +339,29 @@ function FestivalView({ festival }: { festival: string }) {
     if (!ctx) return;
     let raf = 0;
     const frame = (t: number) => {
-      drawBackdrop(ctx, w, h, ground, base, t, false, festival);
+      drawBackdrop(ctx, w, h, ground, base, t, false, festival, season);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [festival, w, h, ground, base]);
+  }, [festival, season, w, h, ground, base]);
   return (
     <figure style={SPAR_FIGURE}>
       <canvas ref={ref} style={{ width: `${w}px`, maxWidth: '100%', imageRendering: 'pixelated' }} />
-      <figcaption>{festival}: {FESTIVAL_LOOKS[festival]!.deco}.</figcaption>
+      <figcaption>{season ?? 'no season'}{festival ? `, with the ${festival} ${FESTIVAL_LOOKS[festival]!.deco}` : ''}.</figcaption>
     </figure>
+  );
+}
+
+/** Each season's yard, then one with a festival's decoration drawn on top, to check they stack. */
+function SeasonSection() {
+  const seasons = Object.keys(SEASON_LOOKS) as SeasonKey[];
+  return (
+    <section>
+      <h2>Seasons</h2>
+      {seasons.map((key) => <FestivalView key={key} season={key} />)}
+      <FestivalView festival="kitchen-fair" season="winter" />
+    </section>
   );
 }
 
@@ -447,6 +461,7 @@ export function SpriteGallery() {
           <OverlayStrip />
           <SparSection />
           <FestivalSection />
+          <SeasonSection />
           <ExpeditionSection />
           <GamesSection />
           {SPECIES.map((s) => (

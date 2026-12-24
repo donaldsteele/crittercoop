@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import saveV1 from '../../tests/fixtures/save.v1.json';
-import { BASIC_FOOD_ID, DISHES, TUNING } from '../data';
+import { BASIC_FOOD_ID, DISHES, TEAM_LINES, TUNING, fillStory, getSeason } from '../data';
+import { createRng } from './rng';
+import { seasonNow } from './season';
 import { migrate } from '../store/save';
 import { carePet, coopCount, feedPet, makeShare, movePet, newCoop, renamePet, restoredCoop, tick } from './coop';
 import type { CoopEvent } from './coop';
@@ -124,6 +126,7 @@ describe('startExpedition', () => {
     expect(away.startedAt).toBe(env.now());
     expect(away).toEqual(planExpedition({
       id: r.expeditionId, placeId: WOODS, pet: r.coop.pets[petId]!.pet, startedAt: env.now(), seed: away.seed, canFindEgg: true, bond: 0,
+      season: seasonNow(r.coop.settings, env.now()).id,
     }));
     expect(life.lastCareAt).toBe(env.now());
     expect(life.updatedAt).toBe(env.now());
@@ -318,7 +321,8 @@ describe('returns', () => {
       const full = { ...s.coop, eggs: Array.from({ length: TUNING.expEggCap }, (_, i) => basketEgg(i + 1)) };
       const { exp, coop } = go(full, s.env, s.petId, PEAKS);
       const pet = coop.pets[s.petId]!.pet;
-      const args = { id: exp.id, placeId: PEAKS, pet, startedAt: exp.startedAt, seed: exp.seed, bond: 0 };
+      const args = { id: exp.id, placeId: PEAKS, pet, startedAt: exp.startedAt, seed: exp.seed, bond: 0,
+        season: seasonNow(coop.settings, exp.startedAt).id };
       expect(exp).toEqual(planExpedition({ ...args, canFindEgg: false }));
       expect(exp.loot.eggSpeciesId).toBeUndefined();
       if (planExpedition({ ...args, canFindEgg: true }).loot.eggSpeciesId !== undefined) eggsWithRoom++;
@@ -760,6 +764,7 @@ describe('startExpedition perks', () => {
     const away = lifeOf(r.coop, petId).away!;
     expect(away).toEqual(planExpedition({
       id: r.expeditionId, placeId: WOODS, pet: r.coop.pets[petId]!.pet, startedAt: env.now(), seed: away.seed, canFindEgg: true, bond: 0,
+      season: seasonNow(r.coop.settings, env.now()).id,
       perk: { tripStat: { stat: 'all', amount: 4 } },
     }));
   });
@@ -838,6 +843,7 @@ describe('team trips', () => {
     expect(away.id).toBe(r.expeditionId);
     expect(away).toEqual(planExpedition({
       id: r.expeditionId, placeId: WOODS, pet: r.coop.pets[petId]!.pet, startedAt: env.now(), seed: away.seed, canFindEgg: true, bond: 0,
+      season: seasonNow(r.coop.settings, env.now()).id,
       friend: friendOf(t),
     }));
     expect(away.friend).toEqual({
@@ -916,5 +922,67 @@ describe('team trips', () => {
     expect(reports[0]).toEqual({ ...exp, petId, petName: coop.pets[petId]!.pet.name, seen: false });
     expect(reports[0]!.friend).toEqual(planned.friend);
     expect(reports[0]!.friend).toBeDefined();
+  });
+});
+
+describe('seasons on trips (v0.17.0)', () => {
+  const ORCHARD = 5;
+  const findHits = (seed: number): boolean => createRng(hash32('season', seed)).chance(TUNING.seasonFindChance);
+  const withSeasons = (coop: CoopState, seasons: CoopState['settings']['seasons']): CoopState => ({ ...coop, settings: { ...coop.settings, seasons } });
+
+  it('startExpedition snapshots seasonAtStart from settings (south shifts it); a winter trip settled in spring still pays a Chestnut when its find hits', () => {
+    // T0 is 2 December: winter in the north, summer in the south.
+    const north = setup();
+    north.env.advance(MIN);
+    expect(go(north.coop, north.env, north.petId, WOODS).exp.seasonAtStart).toBe(4);
+    const south = setup();
+    south.env.advance(MIN);
+    expect(go(withSeasons(south.coop, { south: true }), south.env, south.petId, WOODS).exp.seasonAtStart).toBe(2);
+    const off = setup();
+    off.env.advance(MIN);
+    expect(go(withSeasons(off.coop, { off: true }), off.env, off.petId, WOODS).exp.seasonAtStart).toBe(4);
+
+    let checked = false;
+    for (let seed = 1; seed <= 300 && !checked; seed++) {
+      const s = setup(seed);
+      s.env.advance(MIN);
+      const { coop, exp } = go(s.coop, s.env, s.petId, WOODS);
+      if (!findHits(exp.seed)) continue;
+      to(s.env, Date.UTC(2027, 3, 1, 12)); // 1 April: spring
+      const settled = settleReturns(coop, s.env.now(), s.env).coop;
+      const report = settled.reports!.find((r) => r.id === exp.id)!;
+      expect(report.seasonAtStart).toBe(4);
+      expect(report.loot.foods[14]).toBe(1);
+      expect(report.loot.foods[11]).toBeUndefined();
+      const name = coop.pets[s.petId]!.pet.name;
+      expect(report.steps.at(-2)).toEqual({ at: report.steps.at(-1)!.at, kind: 'find', text: `${name} found Chestnut, fresh for winter!` });
+      expect(settled.inventory[14] ?? 0).toBe((coop.inventory[14] ?? 0) + 1);
+      checked = true;
+    }
+    expect(checked).toBe(true);
+  });
+
+  it('a team trip to the Old Orchard opens with the season line and keeps the team asides', () => {
+    const other = setup(7);
+    const team: TeamPayload = { pet: { ...other.coop.pets[other.petId]!.pet, name: 'Biscuit' }, senderCoopId: 'feedbeef', senderCoopName: 'Far Farm', nonce: 42 };
+    const { coop, env, petId } = setup();
+    env.advance(MIN);
+    const r = ok(startTeamTrip(coop, petId, ORCHARD, team, env));
+    const exp = lifeOf(r.coop, petId).away!;
+    const name = coop.pets[petId]!.pet.name;
+    const vars = { name, friend: 'Biscuit', place: 'Old Orchard' };
+    const seasonLine = fillStory(getSeason(4)!.orchard, vars);
+    const lines = exp.steps.map((st) => st.text);
+    expect(exp.seasonAtStart).toBe(4);
+    expect(lines.filter((t) => t === seasonLine)).toHaveLength(1);
+    // The season line comes first, unless the team aside was placed in front of it.
+    const teamAsides = TEAM_LINES.filter((l) => l.kind === 'aside').map((l) => fillStory(l.text, vars));
+    const first = lines.findIndex((t) => !teamAsides.includes(t));
+    expect(lines[first]).toBe(seasonLine);
+    expect(lines.filter((t) => teamAsides.includes(t))).toHaveLength(1);
+    expect(lines.indexOf(seasonLine)).toBeLessThan(exp.steps.findIndex((st) => st.kind === 'encounter'));
+    const teamHomes = TEAM_LINES.filter((l) => l.kind === 'home').map((l) => fillStory(l.text, vars));
+    expect(teamHomes).toContain(exp.steps.at(-1)!.text);
+    expect(exp.friend?.name).toBe('Biscuit');
   });
 });

@@ -1,5 +1,5 @@
 // Weekly festivals (v0.16.0). Imported by tally.ts, which coop.ts imports, so this file must not import coop or hatOps.
-import { DISHES, FESTIVAL_CYCLE, FESTIVAL_EPOCH_WEEK, getFestival, getHat } from '../data';
+import { CLASSIC_DISHES, FESTIVAL_CYCLE, FESTIVAL_EPOCH_WEEK, getFestival, getHat } from '../data';
 import type { FestivalDef, GoalEvent, HatDef } from '../data';
 import { DK } from '../data/diaryKinds';
 import { festivalWeek, weekday } from './day';
@@ -33,7 +33,7 @@ export function stepsDone(steps: readonly number[], def: FestivalDef): number {
 
 /** The cooked treat a finished festival pays when its hat is already owned, the same for a coop and week. */
 export function festivalBonus(coopId: string, week: number): { dishId: number } {
-  return { dishId: createRng(hash32('festival-bonus', hexToBytes(coopId), week)).pick(DISHES).id };
+  return { dishId: createRng(hash32('festival-bonus', hexToBytes(coopId), week)).pick(CLASSIC_DISHES).id };
 }
 
 const homeInCoop = (e: PetEntry): boolean => e.life.place === 'coop' && e.life.away === undefined && e.life.ranAwayAt === undefined;

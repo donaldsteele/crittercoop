@@ -1,13 +1,14 @@
 import { sfx } from '../../audio/sfx';
 import { petStatus } from '../../core/expeditionOps';
 import { endSitter } from '../../core/sitter';
+import { seasonLook } from '../../core/season';
 import type { CoopState } from '../../core/types';
 import { TUNING } from '../../data';
 import { Scene } from '../components/Scene';
 import { navigate } from '../router';
 import type { Route } from '../router';
 import { PixelButton } from '../components/PixelButton';
-import { runOp, showWelcome } from '../state';
+import { now, runOp, showWelcome } from '../state';
 
 /** "today" under a day, else "1 day" or "N days". */
 export const awayText = (days: number): string => (days <= 0 ? 'today' : days === 1 ? 'for 1 day' : `for ${days} days`);
@@ -42,7 +43,7 @@ export function SitterScreen({ c, route }: { c: CoopState; route: Route }) {
         </div>
       </header>
       <div class="panel notch scene-panel">
-        <Scene pets={home.slice(0, TUNING.coopSlots)} eggs={c.eggs.filter((e) => e.incubating)} notes={[]} awayCount={away} onPet={noop} onNote={noop} />
+        <Scene pets={home.slice(0, TUNING.coopSlots)} eggs={c.eggs.filter((e) => e.incubating)} notes={[]} awayCount={away} season={seasonLook(c.settings, now())} onPet={noop} onNote={noop} />
       </div>
       <section class="panel notch stack">
         <h3>Your pets are safe</h3>

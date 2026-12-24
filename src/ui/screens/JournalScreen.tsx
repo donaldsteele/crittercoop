@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { discoveredSpeciesIds, familyTree, metCount, recipeRows, trinketGroups, trinketsFound } from '../../core/journal';
 import { shortIdOf } from '../../core/generate';
 import type { CoopState, PetEntry } from '../../core/types';
-import { RECIPES, SPECIES, TRINKETS, getSpecies, getTrinketPerk } from '../../data';
+import { RECIPES, SPECIES, TRINKETS, getSpecies, getTrinketPerk, seasonOfTrinket } from '../../data';
 import type { SpeciesDef } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawSilhouette, drawSpeciesEgg, drawSpeciesStill, hasAdultArt } from '../../render/petRenderer';
@@ -15,6 +15,7 @@ import {
   ALL_TREES, NOT_IN_JOURNAL, NO_PETS, YOUR_PETS, foundOnText, kindText, recipeRowText, speciesCountText, trinketCountText, trinketText,
 } from '../journalText';
 import { navigate } from '../router';
+import { foundInText } from '../seasonText';
 import type { JournalTab } from '../router';
 
 const TABS: { tab: JournalTab; label: string; hash: string }[] = [
@@ -152,6 +153,7 @@ function TrinketsTab({ c }: { c: CoopState }) {
             {rows.map((row) => (
               <li key={row.trinket.id} class={row.count > 0 ? undefined : 'unfound'}>
                 {trinketText(row)}
+                {row.count < 1 && seasonOfTrinket(row.trinket.id) && <span class="hint"> {foundInText(seasonOfTrinket(row.trinket.id)!)}</span>}
                 {row.count > 0 && getTrinketPerk(row.trinket.id) && <span class="hint"> {getTrinketPerk(row.trinket.id)!.text}</span>}
               </li>
             ))}

@@ -14,4 +14,15 @@ export const FOODS: readonly FoodDef[] = [
   { id: 8, key: 'sea-kelp', name: 'Sea Kelp', basic: false, hunger: 52, fun: 6 },
   { id: 9, key: 'mushroom', name: 'Mushroom', basic: false, hunger: 54, fun: 9 },
   { id: 10, key: 'starfruit', name: 'Starfruit', basic: false, hunger: 60, fun: 15 },
+  { id: 11, key: 'strawberry', name: 'Strawberry', basic: false, hunger: 48, fun: 14 },
+  { id: 12, key: 'watermelon', name: 'Watermelon', basic: false, hunger: 52, fun: 13 },
+  { id: 13, key: 'apple', name: 'Apple', basic: false, hunger: 50, fun: 12 },
+  { id: 14, key: 'chestnut', name: 'Chestnut', basic: false, hunger: 58, fun: 9 },
 ];
+
+/**
+ * The pools pets, starter stashes, daily snacks, goals, spars and Best-pet gifts draw from. Frozen, so appended foods
+ * never shift a draw.
+ */
+export const CLASSIC_FOOD_IDS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export const CLASSIC_FOODS: readonly FoodDef[] = CLASSIC_FOOD_IDS.map((id) => FOODS.find((f) => f.id === id)!);

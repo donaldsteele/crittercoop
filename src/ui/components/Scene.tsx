@@ -3,7 +3,8 @@ import { PALETTE } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawFestivalDeco } from '../../render/festivalArt';
 import { drawEgg, drawPet } from '../../render/petRenderer';
-import { drawClouds, drawGround, drawHills, drawSky, drawSun } from '../../render/scenery';
+import { drawClouds, drawGround, drawHills, drawSeasonHills, drawSeasonSky, drawSky, drawSun, yardLook } from '../../render/scenery';
+import type { SeasonKey } from '../../data/seasons';
 import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, tapBox } from '../layout';
 import type { Lane, PetScale } from '../layout';
 import { now } from '../state';
@@ -22,17 +23,22 @@ const TUFTS: readonly (readonly [number, number])[] = [[0.04, -1], [0.33, -1], [
  * Sky with a horizon haze, sun, drifting clouds, far hills, and the meadow with grass, tufts and flowers. Laid out
  * in `p`-pixel blocks so the backdrop matches sprites drawn at scale `p`, with half-block detail like the 2× art.
  * Given a `festival` key, the week's bunting or lanterns hang in the sky, in front of the clouds and behind the hills.
+ * Given a `season`, the yard wears that season's look: its drifting bits come before the festival decoration (so
+ * the decoration is on top) and its hill touches come right after the hills. No season is today's summer yard.
  */
 export function drawBackdrop(
   ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, tMs: number, reducedMotion: boolean,
-  festival?: string,
+  festival?: string, season?: SeasonKey,
 ): void {
-  drawSky(ctx, w, h, groundY, p);
+  const look = yardLook(season);
+  drawSky(ctx, w, h, groundY, p, look);
   drawSun(ctx, Math.ceil(w / p) - 9, 1, p);
   drawClouds(ctx, w, p, CLOUDS, tMs, reducedMotion);
+  drawSeasonSky(ctx, season, w, groundY, p, tMs, reducedMotion);
   drawFestivalDeco(ctx, festival, w, groundY, p, tMs, reducedMotion);
-  drawHills(ctx, w, groundY, p);
-  drawGround(ctx, w, h, groundY, p, TUFTS);
+  drawHills(ctx, w, groundY, p, look);
+  drawSeasonHills(ctx, season, w, groundY, p);
+  drawGround(ctx, w, h, groundY, p, TUFTS, look);
 }
 
 const { w: W, h: H, ground: GROUND_Y, base: BASE } = PET_CANVASES.scene;
@@ -104,14 +110,16 @@ interface Props {
   onNote: (id: string) => void;
   /** This week's festival key: the yard puts up its decoration. Absent or unknown draws none. */
   festival?: string;
+  /** The yard's season look. Absent is summer, as before v0.17.0. */
+  season?: SeasonKey;
 }
 
 /** The Coop: a little meadow where up to 4 pets wander and eggs incubate. */
-export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival }: Props) {
+export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, season }: Props) {
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const t = now();
     const reduced = prefersReducedMotion();
-    drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced, festival);
+    drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced, festival, season);
     eggs.forEach((egg, i) => {
       const x = W - EGG_STEP - i * EGG_STEP;
       drawEgg(ctx, egg, x, NEST_Y - SPRITE * BASE, BASE, t);

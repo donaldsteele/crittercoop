@@ -1,4 +1,4 @@
-import { FOODS, SPECIES, TUNING } from '../data';
+import { CLASSIC_FOODS, FOODS, SPECIES, TUNING } from '../data';
 import { feed, pat, playBall, toggleRest } from './care';
 import type { CareResult, Reaction } from './care';
 import { newCoopId, newEggId, newPetId } from './env';
@@ -16,6 +16,7 @@ import { settleDrift } from './drift';
 import { growUp } from './growth';
 import { advance, isEggReady } from './needs';
 import { sitterOn } from './sitter';
+import { noteSeason, seasonNow, seasonTreat } from './season';
 import { encodeShareCode, encodeTeamCode } from './sharecode';
 import type { SharePayload, ShareKind } from './sharecode';
 import { trainCharm } from './training';
@@ -24,11 +25,11 @@ import type {
 } from './types';
 
 export type CoopEvent =
-  | { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number }
+  | { type: 'hatched'; petId: PetId; place: Place } | { type: 'treat'; foodId: number; extra?: number }
   | { type: 'returned'; petId: PetId; reportId: string; kind: ExpeditionKind } | { type: 'ran-away'; petId: PetId }
   | { type: 'grew'; petId: PetId } | { type: 'drifted'; petId: PetId; from: number; to: number };
 
-const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
+const SPECIAL_FOODS = CLASSIC_FOODS;
 const STARTERS = SPECIES.filter((s) => s.starter);
 
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
@@ -156,13 +157,14 @@ export function tick(coopIn: CoopState, env: Env): { coop: CoopState; events: Co
   const today = dayIndex(now);
   if (today > coop.lastTreatDay && SPECIAL_FOODS.length > 0) {
     const foodId = SPECIAL_FOODS[pickIndex(env, SPECIAL_FOODS.length)]!.id;
-    next = {
-      ...next,
-      inventory: { ...next.inventory, [foodId]: (next.inventory[foodId] ?? 0) + 1 },
-      lastTreatDay: today,
-    };
-    events.push({ type: 'treat', foodId });
+    // v0.17.0: on a season-treat day the snack brings one of this season's food too. It draws nothing from env.
+    const extra = seasonTreat(coop.coopId, today) ? seasonNow(coop.settings, now).food : undefined;
+    const inventory = { ...next.inventory, [foodId]: (next.inventory[foodId] ?? 0) + 1 };
+    if (extra !== undefined) inventory[extra] = (inventory[extra] ?? 0) + 1;
+    next = { ...next, inventory, lastTreatDay: today };
+    events.push({ type: 'treat', foodId, ...(extra !== undefined ? { extra } : {}) });
   }
+  next = noteSeason(next, now);
   return { coop: next, events };
 }
 

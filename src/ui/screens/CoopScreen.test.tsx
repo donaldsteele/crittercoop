@@ -9,6 +9,7 @@ import { DRIFT_TRAITS, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import * as festivalArt from '../../render/festivalArt';
+import * as scenery from '../../render/scenery';
 import { noteFestival } from '../../core/festival';
 import { eventSound, eventText } from '../eventToast';
 import { dayIndex } from '../../core/day';
@@ -20,6 +21,11 @@ import { bondToast, boot, coop, createCoop, goalToast, lastEvents, onboarding, r
 vi.mock('../../render/festivalArt', async (orig) => {
   const m = await orig<typeof import('../../render/festivalArt')>();
   return { ...m, drawFestivalDeco: vi.fn(m.drawFestivalDeco) };
+});
+
+vi.mock('../../render/scenery', async (orig) => {
+  const m = await orig<typeof import('../../render/scenery')>();
+  return { ...m, drawSeasonSky: vi.fn(m.drawSeasonSky) };
 });
 
 const T0 = Date.UTC(2026, 2, 14);
@@ -426,5 +432,33 @@ describe('CoopScreen festival', () => {
     render(<App />);
     expect(spy).toHaveBeenCalled();
     expect(spy.mock.calls.every((a) => a[1] === 'snuggle-festival')).toBe(true);
+  });
+});
+
+describe('CoopScreen seasons', () => {
+  const stub = (): CanvasRenderingContext2D =>
+    new Proxy({}, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t: Record<string, unknown>, k: string, v) => ((t[k] = v), true) }) as unknown as CanvasRenderingContext2D;
+
+  it('the snack toast names the extra: "A snack arrived: Glowberry, and a Chestnut for winter!"', () => {
+    expect(eventText({ type: 'treat', foodId: 1, extra: 14 }, {} as never)).toBe('A snack arrived: Glowberry, and a Chestnut for winter!');
+    expect(eventText({ type: 'treat', foodId: 1 }, {} as never)).toBe('A snack arrived: Glowberry!');
+  });
+
+  it('Coop passes seasonLook to Scene, and nothing when seasons are off', async () => {
+    await boot(testEnv(WED, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(stub());
+    const spy = vi.mocked(scenery.drawSeasonSky);
+    spy.mockClear();
+    render(<App />);
+    expect(spy).toHaveBeenCalled();
+    expect(spy.mock.calls.every((a) => a[1] === 'winter')).toBe(true);
+    cleanup();
+    await runOp((c) => ({ ok: true, coop: { ...c, settings: { ...c.settings, seasons: { south: false, off: true } } } }));
+    spy.mockClear();
+    render(<App />);
+    expect(spy).toHaveBeenCalled();
+    expect(spy.mock.calls.every((a) => a[1] === undefined)).toBe(true);
   });
 });

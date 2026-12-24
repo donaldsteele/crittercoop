@@ -3,10 +3,10 @@
 
 import { ART_SCALE } from './sprites';
 
-export type ExpeditionIcon = 'mossy-woods' | 'crystal-caves' | 'cloud-peaks' | 'sunken-shore' | 'note' | 'signpost';
+export type ExpeditionIcon = 'mossy-woods' | 'crystal-caves' | 'cloud-peaks' | 'sunken-shore' | 'note' | 'signpost' | 'old-orchard';
 
 /** Cell order of expedition.png (192×32, each cell drawn 16 layout px square). */
-export const EXPEDITION_ICONS: readonly ExpeditionIcon[] = ['mossy-woods', 'crystal-caves', 'cloud-peaks', 'sunken-shore', 'note', 'signpost'];
+export const EXPEDITION_ICONS: readonly ExpeditionIcon[] = ['mossy-woods', 'crystal-caves', 'cloud-peaks', 'sunken-shore', 'note', 'signpost', 'old-orchard'];
 
 let sheet: HTMLImageElement | null = null;
 

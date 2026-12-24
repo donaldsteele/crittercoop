@@ -6,6 +6,7 @@ import { HATS, PALETTE, SNACK_FACES, SPECIES, getHat } from '../data';
 import { HAT_ANCHORS } from '../data/hatAnchors';
 import type { Stage } from '../core/types';
 import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, BABY_ART_SIZE, EGG_ART_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, SHEET_FRAME_ORDER, indexFromRgba } from './sprites';
+import { EXPEDITION_ICONS } from './expeditionArt';
 import { GAME_SPRITES, faceSprite } from './gameArt';
 import { ADULT_ART, ART_PENDING, EGG_ART } from './petRenderer';
 import { HAT_CELL, HAT_RISE, HAT_SIDE, hatAnchor } from './hats';
@@ -149,7 +150,7 @@ describe('overlays and icons', () => {
   it.each([
     ['sprites/spar.png', 16, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
     ['sprites/arena.png', 32, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
-    ['sprites/expedition.png', 32, 6], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost
+    ['sprites/expedition.png', 32, 7], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost, old-orchard
     ['sprites/games.png', 32, GAME_SPRITES.length], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor, mole, bee, hole, bush, berryGreen, bobber, tuft, mushroom, thorn, stirPot, stirArrow
   ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
     const png = readPng(path);
@@ -337,6 +338,28 @@ describe('hats', () => {
     }
   });
 
+  it('expedition.png has 7 cells in EXPEDITION_ICONS order, old-orchard last, in fixed expedition colours', async () => {
+    const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
+    const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Record<string, { frames: string[]; size: number }> };
+    expect(SPECIAL.expedition).toEqual({ frames: [...EXPEDITION_ICONS], size: 32 });
+    expect(EXPEDITION_ICONS[EXPEDITION_ICONS.length - 1]).toBe('old-orchard');
+    const png = readPng('sprites/expedition.png');
+    expect([png.width, png.height]).toEqual([32 * 7, 32]);
+    // The cell is drawn in the same eight colours as the others: leaf, sprout, lavender, teal, cream, gold, dusk and plum.
+    const allowed = new Set([0, 11, 12, 13, 9, 2, 7, 14].map((i) => PALETTE[i]!.slice(1)));
+    const seen = new Set<string>();
+    for (let y = 0; y < 32; y++) for (let x = 6 * 32; x < 7 * 32; x++) {
+      const i = (y * png.width + x) * 4;
+      if (png.data[i + 3] === 0) continue;
+      expect(png.data[i + 3]).toBe(255);
+      const hex = Array.from(png.data.subarray(i, i + 3), (v) => v.toString(16).padStart(2, '0')).join('');
+      expect(allowed.has(hex), hex).toBe(true);
+      seen.add(hex);
+    }
+    // Plum outline, leaf and gold fruit at least.
+    for (const c of [0, 11, 7]) expect(seen.has(PALETTE[c]!.slice(1))).toBe(true);
+  });
+
   it('the pipeline writes the hat frames in HATS order', async () => {
     const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
     const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Record<string, { frames: string[]; size: number }> };
@@ -438,6 +461,37 @@ describe('hats', () => {
             expect(Math.max(...xs), at).toBeLessThan(F);
           }
         }
+      }
+    }
+  });
+
+  it.each(SPECIES.map((s) => s.key))('%s: seasonal hats 21-22 stay inside the frame columns in every frame, stage and flip', (key) => {
+    const seasonal = HATS.filter((h) => h.id >= 21 && h.id <= 22);
+    expect(seasonal.map((h) => h.id)).toEqual([21, 22]);
+    for (const stage of STAGES) {
+      const F = SIZE[stage];
+      for (const frame of FRAME_ORDER) {
+        for (const hat of seasonal) {
+          for (const flip of [false, true]) {
+            const xs = placed(hat.id, key, stage, frame, flip).map(([x]) => x);
+            const at = `${key} ${stage} ${frame} ${hat.key}${flip ? ' flipped' : ''}`;
+            expect(xs.length, at).toBeGreaterThan(0);
+            expect(Math.min(...xs), at).toBeGreaterThanOrEqual(0);
+            expect(Math.max(...xs), at).toBeLessThan(F);
+          }
+        }
+      }
+    }
+  });
+
+  it('seasonal head hats are at most 12 px wide at baby size and 18 at adult, and 8 and 11 rows tall', () => {
+    for (const [path, size, maxW, maxH] of [['sprites/hats.png', 16, 12, 8], ['sprites/hats-adult.png', 24, 18, 11]] as const) {
+      const sheet = cells(path, size);
+      for (const id of [21, 22]) {
+        const px = sheet.pixels[id - 1]!;
+        const xs = px.map(([x]) => x), ys = px.map(([, y]) => y);
+        expect(Math.max(...xs) - Math.min(...xs) + 1, `${path} ${id} width`).toBeLessThanOrEqual(maxW);
+        expect(Math.max(...ys) - Math.min(...ys) + 1, `${path} ${id} rows`).toBeLessThanOrEqual(maxH);
       }
     }
   });

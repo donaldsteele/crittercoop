@@ -132,14 +132,14 @@ describe('JournalScreen', () => {
     await m5Coop();
     await runOp((c) => ({ ok: true, coop: { ...c, trinkets: { 1: 3 } } }));
     await openJournal('#/journal/trinkets');
-    expect(screen.getByText('Trinkets found: 1 of 16')).toBeTruthy();
+    expect(screen.getByText('Trinkets found: 1 of 20')).toBeTruthy();
     expect(screen.getByText('Acorn Cap (3)')).toBeTruthy();
     expect(screen.getAllByText('Gets hungry slower')).toHaveLength(1);
     expect(screen.queryByText('Lucky on trips')).toBeNull();
     const places = screen.getAllByRole('heading', { level: 3 });
-    expect(places.map((h) => h.textContent)).toEqual(['Mossy Woods', 'Crystal Caves', 'Cloud Peaks', 'Sunken Shore']);
+    expect(places.map((h) => h.textContent)).toEqual(['Mossy Woods', 'Crystal Caves', 'Cloud Peaks', 'Sunken Shore', 'Old Orchard']);
     const unfound = screen.getAllByText('???');
-    expect(unfound).toHaveLength(15);
+    expect(unfound).toHaveLength(19);
     for (const el of unfound) expect(el.classList.contains('unfound')).toBe(true);
   });
 
@@ -309,16 +309,16 @@ describe('JournalScreen', () => {
     return at;
   }
 
-  it('Journal shows five tabs; Titles lists 23 rows in six groups with progress, earned dates and hat rewards', async () => {
+  it('Journal shows five tabs; Titles lists 25 rows in six groups with progress, earned dates and hat rewards', async () => {
     const at = await titlesCoop();
     await openJournal('#/journal/titles');
     const tabs = screen.getByRole('navigation', { name: 'Journal sections' });
     expect(within(tabs).getAllByRole('link')).toHaveLength(5);
-    expect(screen.getByText('2 of 23 titles earned')).toBeTruthy();
+    expect(screen.getByText('2 of 25 titles earned')).toBeTruthy();
     expect(screen.getByText('Your title: none')).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Play', 'Care', 'Trips', 'Kitchen', 'Spars', 'Friends']);
     const rows = screen.getAllByRole('listitem');
-    expect(rows).toHaveLength(23);
+    expect(rows).toHaveLength(25);
     const paws = rows.find((r) => r.textContent?.includes('Gentle Paws'))!;
     expect(paws.textContent).toContain('Pat your pets 50 times');
     expect(paws.textContent).toContain('20 / 50');
@@ -344,5 +344,21 @@ describe('JournalScreen', () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "No title" })); });
     await waitFor(() => expect(coop.value!.title).toBeUndefined());
     expect(screen.getByText('Your title: none')).toBeTruthy();
+  });
+});
+
+describe('JournalScreen seasons', () => {
+  it('Trinkets tab lists the Old Orchard group; an unfound Tiny Mitten row says "Found in winter"', async () => {
+    await freshCoop();
+    await runOp((c) => ({ ok: true, coop: { ...c, trinkets: { 17: 1 } } }));
+    await openJournal('#/journal/trinkets');
+    expect(screen.getByRole('heading', { name: 'Old Orchard' })).toBeTruthy();
+    expect(screen.getByText('Trinkets found: 1 of 20')).toBeTruthy();
+    const rows = within(document.querySelector<HTMLElement>('.journal-place:last-of-type')!).getAllByRole('listitem');
+    expect(rows).toHaveLength(4);
+    expect(rows[0]!.textContent).not.toContain('Found in');
+    expect(rows[3]!.textContent).toContain('Found in winter');
+    expect(rows[1]!.textContent).toContain('Found in summer');
+    expect(rows[1]!.classList.contains('unfound')).toBe(true);
   });
 });

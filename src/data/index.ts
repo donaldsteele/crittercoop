@@ -19,6 +19,7 @@ import { SPAR_EVENTS } from './spar';
 import { SPEECH_STYLES } from './speech';
 import { TRAITS } from './traits';
 import { TRINKETS } from './trinkets';
+import { SEASONS } from './seasons';
 
 export { PALETTE } from './palette';
 export { ROLE_ORDER, ROLE_KEY_RGB } from './roles';
@@ -29,7 +30,7 @@ export { RECIPES, findRecipe, isHybrid } from './recipes';
 export type { RecipeDef } from './recipes';
 export { TRAITS } from './traits';
 export type { NeedKey, TraitDef } from './traits';
-export { FOODS, BASIC_FOOD_ID } from './foods';
+export { FOODS, BASIC_FOOD_ID, CLASSIC_FOOD_IDS, CLASSIC_FOODS } from './foods';
 export type { FoodDef } from './foods';
 export { GAMES, EXTRA_GAMES, PLAY_GAMES, GAME_INFO, gameKeyOf, SNACK_FACES } from './games';
 export type { SimpleDef, GameKey, GameInfo } from './games';
@@ -41,7 +42,7 @@ export type { EncounterPromptDef } from './encounterPrompts';
 export type { BondLineDef } from './bondLines';
 export { TEAM_LINES } from './teamLines';
 export type { TeamLineDef } from './teamLines';
-export { DISHES, getDish } from './dishes';
+export { DISHES, getDish, CLASSIC_DISH_IDS, CLASSIC_DISHES } from './dishes';
 export type { DishDef } from './dishes';
 export { KITCHEN_GAMES, KITCHEN_TUNING, GATHER_DROPS } from './kitchen';
 export type { KitchenGameKey, GatherKey } from './kitchen';
@@ -54,6 +55,8 @@ export { ACHIEVEMENTS, getAchievement } from './achievements';
 export type { AchievementDef, AchievementGroup, AchievementMetric } from './achievements';
 export { FESTIVALS, FESTIVAL_CYCLE, FESTIVAL_EPOCH_WEEK, getFestival } from './festivals';
 export type { FestivalDef, FestivalStep } from './festivals';
+export { SEASONS, getSeason, seasonOfFood, seasonOfTrinket } from './seasons';
+export type { SeasonDef, SeasonKey } from './seasons';
 export type { HabitDef, HabitKey } from './habits';
 export { SPEECH_STYLES } from './speech';
 export type { SpeechKey, SpeechStyleDef } from './speech';
@@ -66,7 +69,7 @@ export { TRINKETS } from './trinkets';
 export { TRINKET_PERKS, getTrinketPerk } from './trinketPerks';
 export type { TrinketEffect, TrinketPerkDef } from './trinketPerks';
 export type { TrinketDef } from './trinkets';
-export { ENCOUNTERS, ASIDES, FEAR_LINES, FIND_LINES, HOME_LINES, SEARCH_LINES, FOUND_LINES, NOTE_LINES, STAT_KEYS, fillStory } from './stories';
+export { ENCOUNTERS, ASIDES, FEAR_LINES, FIND_LINES, HOME_LINES, SEARCH_LINES, FOUND_LINES, NOTE_LINES, SEASON_FIND_LINE, STAT_KEYS, fillStory } from './stories';
 export type { EncounterDef, StatKey } from './stories';
 export { LEAGUE } from './league';
 export { LEAGUE_TIER_NAMES, BASE_SPECIES } from './leagueTiers';
@@ -97,6 +100,7 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   hats: HATS,
   achievements: ACHIEVEMENTS,
   festivals: FESTIVALS,
+  seasons: SEASONS,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };

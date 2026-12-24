@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { festivalWeek, localDay, tzOffset, weekday } from './day';
+import { festivalWeek, localDay, localMonth, tzOffset, weekday } from './day';
 
 const MIN = 60_000;
 /** The instant that is `y-m-d h:mi` local time at a `getTimezoneOffset`-style offset (minutes, UTC minus local). */
@@ -39,4 +39,13 @@ test('weekday is 0 on Monday and 6 on Sunday; festivalWeek uses the offset of th
   expect(festivalWeek(now)).toBe(festivalWeek(now, tzOffset(now)));
   expect(weekday(now)).toBe(weekday(now, tzOffset(now)));
   expect(localDay(now)).toBe(localDay(now, tzOffset(now)));
+});
+
+test('localMonth: 2026-02-28 23:59 and 2026-03-01 00:00 local are months 1 and 2 at offsets -840, 0 and 600', () => {
+  const at = (m: number, d: number, h: number, mi: number, off: number): number => Date.UTC(2026, m, d, h, mi) + off * MIN;
+  for (const off of [-840, 0, 600]) {
+    expect(localMonth(at(1, 28, 23, 59, off), off), `${off}`).toBe(1);
+    expect(localMonth(at(2, 1, 0, 0, off), off), `${off}`).toBe(2);
+  }
+  expect(localMonth(Date.UTC(2026, 11, 15, 12))).toBe(11);
 });

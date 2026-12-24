@@ -1,4 +1,4 @@
-import { FOODS, TUNING } from '../data';
+import { CLASSIC_FOODS, TUNING } from '../data';
 import { addBond, bondValue } from './bond';
 import { carable, withEntry } from './coop';
 import { dayIndex } from './day';
@@ -73,8 +73,7 @@ export function collectGift(coop: CoopState, petId: PetId, env: Env): OpResult<{
   const now = env.now();
   if (!giftReady(found, now)) return fail('collected');
   const day = dayIndex(now);
-  const foods = FOODS.filter((f) => !f.basic);
-  const foodId = createRng(hash32('gift', hexToBytes(found.pet.id), day)).pick(foods).id;
+  const foodId = createRng(hash32('gift', hexToBytes(found.pet.id), day)).pick(CLASSIC_FOODS).id;
   const bond = { ...found.life.bond!, giftDay: day };
   const given = withEntry(coop, { ...found, life: { ...found.life, bond } });
   return { ok: true, coop: { ...given, inventory: { ...given.inventory, [foodId]: (given.inventory[foodId] ?? 0) + 1 } }, foodId };

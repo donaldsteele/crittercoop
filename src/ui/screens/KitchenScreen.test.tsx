@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { testEnv } from '../../core/env';
+import { SEASONS, getDish } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
@@ -92,5 +93,37 @@ describe('KitchenScreen', () => {
     expect(list.getByText(/Best 999$/)).toBeTruthy();
     expect(list.getByRole('img', { name: 'Gold medal' })).toBeTruthy();
     expect(screen.getByText('Medals 1 of 4')).toBeTruthy();
+  });
+});
+
+describe('KitchenScreen seasons', () => {
+  const DEC = Date.UTC(2026, 11, 23, 12);
+  async function openDec(inventory: Record<number, number>): Promise<void> {
+    await boot(testEnv(DEC, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    await runOp((c) => ({ ok: true, coop: { ...c, inventory, treats: {} } }));
+    navigate('#/kitchen');
+    render(<App />);
+  }
+
+  it('Kitchen shows "In season: Chestnut" in December, lists Chestnut in the Stash, and hides Strawberry until one is held', async () => {
+    await openDec({ 1: 2 });
+    expect(screen.getByText('In season: Chestnut')).toBeTruthy();
+    const stash = screen.getByRole('list', { name: 'Stash' });
+    expect(within(stash).getByText('Chestnut 0')).toBeTruthy();
+    expect(within(stash).queryByText(/Strawberry/)).toBeNull();
+    expect(within(stash).queryByText(/Watermelon/)).toBeNull();
+    cleanup();
+    await openDec({ 1: 2, 11: 3 });
+    expect(within(screen.getByRole('list', { name: 'Stash' })).getByText('Strawberry 3')).toBeTruthy();
+  });
+
+  it('the Cookbook lists the seasonal dishes and never says "recipe"', async () => {
+    await openDec({});
+    const book = within(document.querySelector<HTMLElement>('.kitchen-book')!);
+    expect(book.getAllByRole('listitem')).toHaveLength(11);
+    for (const s of SEASONS) expect(book.getByText(getDish(s.dish)!.name)).toBeTruthy();
+    expect(document.body.textContent!.toLowerCase()).not.toContain('recipe');
   });
 });

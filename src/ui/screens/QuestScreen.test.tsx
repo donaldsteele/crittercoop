@@ -61,7 +61,7 @@ describe('QuestScreen', () => {
     const { pet } = await openQuest();
     expect(screen.getByRole('heading', { name: `Where should ${pet.name} go?` })).toBeTruthy();
     const lengths: Record<string, string> = {
-      'Mossy Woods': '15 min', 'Crystal Caves': '1 h 30 min', 'Cloud Peaks': '3 h', 'Sunken Shore': '45 min',
+      'Mossy Woods': '15 min', 'Crystal Caves': '1 h 30 min', 'Cloud Peaks': '3 h', 'Sunken Shore': '45 min', 'Old Orchard': '30 min',
     };
     for (const place of PLACES) {
       const card = within(screen.getByRole('region', { name: place.name }));
@@ -188,5 +188,15 @@ describe('QuestScreen: encounter choices', () => {
     expect(screen.queryByRole('button', { name: 'Toss a treat' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Dash for it' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Think it through' })).toBeNull();
+  });
+});
+
+describe('QuestScreen seasons', () => {
+  it('the Old Orchard card shows "In season: Strawberry" in April and the other cards show no season line', async () => {
+    await openQuest(); // March 14: spring
+    expect(screen.getByText('In season: Strawberry')).toBeTruthy();
+    expect(screen.getAllByText(/^In season:/)).toHaveLength(1);
+    const card = screen.getByRole('heading', { name: 'Old Orchard' }).closest('section')!;
+    expect(within(card).getByText('In season: Strawberry')).toBeTruthy();
   });
 });

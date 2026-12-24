@@ -5,6 +5,8 @@ import { TEAM_LINES } from './index';
 import { HATS, getHat } from './index';
 import { ACHIEVEMENTS, getAchievement } from './index';
 import { FESTIVALS, FESTIVAL_CYCLE, FESTIVAL_EPOCH_WEEK, getFestival } from './index';
+import { CLASSIC_DISHES, CLASSIC_DISH_IDS, CLASSIC_FOODS, CLASSIC_FOOD_IDS, FOODS, HIDEOUT_PLACE_IDS, PLACES, SEASONS, TRINKETS, TRINKET_PERKS, getSeason, seasonOfFood, seasonOfTrinket } from './index';
+import { EXPEDITION_ICONS } from '../render/expeditionArt';
 
 describe('content tables', () => {
   it('every shipped id still exists with the same key', () => {
@@ -50,7 +52,7 @@ describe('content tables', () => {
   it('registers the encounter prompts, one per encounter', () => {
     expect(CONTENT_TABLES.encounterPrompts).toBe(ENCOUNTER_PROMPTS);
     const keys = Object.values(ENCOUNTERS).flat().map((d) => d.key);
-    expect(keys).toHaveLength(24);
+    expect(keys).toHaveLength(30);
     expect(ENCOUNTER_PROMPTS.map((r) => r.key).sort()).toEqual([...keys].sort());
     for (const r of ENCOUNTER_PROMPTS) expect(r.text.length).toBeGreaterThan(0);
   });
@@ -83,6 +85,14 @@ describe('content tables', () => {
     for (const h of HATS) expect(Object.keys(h).sort(), h.key).toEqual(h.starter ? ['id', 'key', 'name', 'spot', 'starter'] : ['id', 'key', 'name', 'spot']);
     expect(getHat(6)).toBe(HATS[5]);
     expect(getHat(0)).toBeUndefined();
+  });
+
+  it('appends seasonal hats 21-22 exactly as the seasons spec table: keys, names, spots, no starter', () => {
+    expect(HATS.slice(20, 22).map((h) => [h.id, h.key, h.name, h.spot])).toEqual([
+      [21, 'bobble-hat', 'Bobble Hat', 'head'],
+      [22, 'apple-cap', 'Apple Cap', 'head'],
+    ]);
+    for (const h of HATS.slice(20, 22)) expect(Object.keys(h).sort(), h.key).toEqual(['id', 'key', 'name', 'spot']);
   });
 
   it('appends festival hats 13-20 exactly as the festivals spec table: keys, names, spots, no starter', () => {
@@ -198,7 +208,7 @@ describe('content tables', () => {
   });
 
   it('appends achievement 23 festival-fan exactly as the spec table', () => {
-    expect(ACHIEVEMENTS.slice(22).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
+    expect(ACHIEVEMENTS.slice(22, 23).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
       [23, 'festival-fan', 'play', 'Festival Fan', 'Finish 4 festivals', 'festivals', 4, null],
     ]);
     expect(Object.keys(getAchievement(23)!).sort()).toEqual(['group', 'how', 'id', 'key', 'metric', 'need', 'title']);
@@ -288,5 +298,128 @@ describe('content tables', () => {
       for (const m of v) expect(m).toBeGreaterThanOrEqual(0.7);
       for (const m of v) expect(m).toBeLessThanOrEqual(1.3);
     }
+  });
+
+  it('registers the 4 seasons exactly as the spec table: ids, keys, names, food, dish, trinket, diary and orchard lines', () => {
+    expect(CONTENT_TABLES.seasons).toBe(SEASONS);
+    expect(SEASONS.map((s) => [s.id, s.key, s.name, s.food, s.dish, s.trinket, s.diary, s.orchard])).toEqual([
+      [1, 'spring', 'Spring', 11, 8, 17, 'The blossoms are out!', '{name} danced under the apple blossom.'],
+      [2, 'summer', 'Summer', 12, 9, 18, 'Summer is here!', '{name} napped in the shade of the apple trees.'],
+      [3, 'autumn', 'Autumn', 13, 10, 19, 'The leaves are turning!', '{name} crunched through a pile of red leaves.'],
+      [4, 'winter', 'Winter', 14, 11, 20, 'The first snow!', '{name} left tiny tracks in the snow between the bare trees.'],
+    ]);
+    expect(getSeason(4)?.key).toBe('winter');
+    expect(getSeason(0)).toBeUndefined();
+    expect(seasonOfTrinket(19)?.key).toBe('autumn');
+    expect(seasonOfTrinket(16)).toBeUndefined();
+    expect(seasonOfFood(11)?.key).toBe('spring');
+    expect(seasonOfFood(10)).toBeUndefined();
+  });
+
+  it('each season food, dish and trinket exists, appears in one season only, and each seasonal dish uses its season food', () => {
+    for (const col of ['food', 'dish', 'trinket'] as const) {
+      expect(new Set(SEASONS.map((s) => s[col])).size, col).toBe(SEASONS.length);
+    }
+    for (const s of SEASONS) {
+      expect(FOODS.some((f) => f.id === s.food), s.key).toBe(true);
+      expect(TRINKETS.some((t) => t.id === s.trinket), s.key).toBe(true);
+      const dish = DISHES.find((d) => d.id === s.dish);
+      expect(dish, s.key).toBeDefined();
+      expect(dish!.ingredients[s.food] ?? 0, s.key).toBeGreaterThan(0);
+    }
+  });
+
+  it('appends foods 11-14 and dishes 8-11 exactly as the spec tables; CLASSIC_FOOD_IDS is 1-10 and CLASSIC_DISH_IDS 1-7', () => {
+    expect(FOODS.slice(11).map((f) => [f.id, f.key, f.name, f.basic, f.hunger, f.fun])).toEqual([
+      [11, 'strawberry', 'Strawberry', false, 48, 14],
+      [12, 'watermelon', 'Watermelon', false, 52, 13],
+      [13, 'apple', 'Apple', false, 50, 12],
+      [14, 'chestnut', 'Chestnut', false, 58, 9],
+    ]);
+    expect(DISHES.slice(7).map((d) => [d.id, d.key, d.name, d.ingredients, d.hearty])).toEqual([
+      [8, 'strawberry-jam', 'Strawberry Jam', { 11: 2, 1: 1 }, false],
+      [9, 'melon-cooler', 'Melon Cooler', { 12: 2, 10: 1 }, false],
+      [10, 'apple-crumble', 'Apple Crumble', { 13: 2, 4: 1 }, false],
+      [11, 'honey-chestnuts', 'Honey Chestnuts', { 14: 2, 3: 1 }, false],
+    ]);
+    expect(CLASSIC_FOOD_IDS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(CLASSIC_FOODS.map((f) => f.id)).toEqual([...CLASSIC_FOOD_IDS]);
+    expect(CLASSIC_FOODS.every((f) => FOODS.includes(f))).toBe(true);
+    expect(CLASSIC_DISH_IDS).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(CLASSIC_DISHES.map((d) => d.id)).toEqual([...CLASSIC_DISH_IDS]);
+    expect(CLASSIC_DISHES.every((d) => DISHES.includes(d))).toBe(true);
+  });
+
+  it('appends place 5 old-orchard, its 6 encounters, prompts 25-30 and trinkets 17-20 with perks exactly as the spec tables; HIDEOUT_PLACE_IDS is still [1, 2, 3, 4]', () => {
+    expect(PLACES.slice(4)).toEqual([
+      { id: 5, key: 'old-orchard', name: 'Old Orchard', hazards: ['heights', 'bugs'], trinkets: [17, 18, 19, 20] },
+    ]);
+    expect(HIDEOUT_PLACE_IDS).toEqual([1, 2, 3, 4]);
+    expect(ENCOUNTERS['old-orchard'].map((d) => [d.key, d.stat, d.fearKey ?? null, d.win, d.lose])).toEqual([
+      ['windfall', 'brawn', null, '{name} rolled a giant windfall apple off the path with one big push.', '{name} pushed the giant apple, and it rolled right back.'],
+      ['stuck-cart', 'brawn', null, '{name} heaved the wheelbarrow out of the mud. Squelch!', '{name} tugged at the wheelbarrow and sat down in the mud.'],
+      ['apple-shake', 'brawn', null, '{name} shook the tree, and fruit came tumbling down.', '{name} shook the tree, and only one leaf fell. On their nose.'],
+      ['scarecrow', 'charm', null, '{name} said hello to the old scarecrow, and a crow dropped them a gift.', '{name} waved at the scarecrow, and its hat fell off. Oops.'],
+      ['tall-ladder', 'speed', 'heights', '{name} scampered up the ladder and back down before looking.', '{name} froze halfway up the ladder and came down one rung at a time.'],
+      ['wasp-tree', 'wits', 'bugs', '{name} heard the buzzing early and took the long way round.', '{name} wandered under the buzzing tree and ran off, swatting.'],
+    ]);
+    expect(ENCOUNTER_PROMPTS.slice(24).map((r) => [r.id, r.key, r.text])).toEqual([
+      [25, 'windfall', 'A giant windfall apple blocks the path. It will take a good shove.'],
+      [26, 'stuck-cart', 'A wheelbarrow is stuck fast in the mud!'],
+      [27, 'apple-shake', 'The best fruit hangs high. Maybe a big shake of the trunk?'],
+      [28, 'scarecrow', 'An old scarecrow leans over the path. {name} wonders if it is friendly.'],
+      [29, 'tall-ladder', 'A tall ladder leans on a tree. Up and down quick, before looking down!'],
+      [30, 'wasp-tree', 'One tree is buzzing loudly. {name} needs a clever way round.'],
+    ]);
+    expect(TRINKETS.slice(16).map((t) => [t.id, t.key, t.name, t.placeId])).toEqual([
+      [17, 'blossom-sprig', 'Blossom Sprig', 5],
+      [18, 'firefly-jar', 'Firefly Jar', 5],
+      [19, 'golden-leaf', 'Golden Leaf', 5],
+      [20, 'tiny-mitten', 'Tiny Mitten', 5],
+    ]);
+    expect(TRINKET_PERKS.slice(16)).toEqual([
+      { trinketId: 17, text: 'Spots eggs', effect: { eggChance: 0.05 } },
+      { trinketId: 18, text: 'Sleeps better', effect: { sleepMul: 1.25 } },
+      { trinketId: 19, text: 'Brings more food', effect: { extraFood: true } },
+      { trinketId: 20, text: 'Tires slower', effect: { needsMul: { energy: 0.8 } } },
+    ]);
+    expect(EXPEDITION_ICONS).toContain('old-orchard');
+  });
+
+  it('only old-orchard has seasonWeight, and every season food is non-basic and in no PLACE_TUNING foods table', () => {
+    for (const [key, t] of Object.entries(PLACE_TUNING)) {
+      expect(t.seasonWeight !== undefined, key).toBe(key === 'old-orchard');
+    }
+    expect(PLACE_TUNING['old-orchard']).toEqual({
+      durationMs: 1_800_000, encounters: 2, difficulty: 40, eggChance: 0.15, trinketChance: 0.3,
+      eggs: [[8, 1], [7, 1], [11, 1]], foods: [[1, 2], [3, 2], [9, 1], [5, 1]], seasonWeight: 4,
+    });
+    const tableFoods = new Set(Object.values(PLACE_TUNING).flatMap((t) => t.foods.map(([id]) => id)));
+    for (const s of SEASONS) {
+      expect(FOODS.find((f) => f.id === s.food)!.basic, s.key).toBe(false);
+      expect(tableFoods.has(s.food), s.key).toBe(false);
+    }
+  });
+
+  it('no season, food, dish, place, encounter or prompt text says "recipe"', () => {
+    const texts = [
+      ...SEASONS.flatMap((s) => [s.name, s.diary, s.orchard]),
+      ...FOODS.map((f) => f.name),
+      ...DISHES.map((d) => d.name),
+      ...PLACES.map((p) => p.name),
+      ...Object.values(ENCOUNTERS).flat().flatMap((d) => [d.win, d.lose]),
+      ...ENCOUNTER_PROMPTS.map((r) => r.text),
+    ];
+    for (const t of texts) expect(t.toLowerCase(), t).not.toContain('recipe');
+  });
+});
+
+describe('seasonal achievements', () => {
+  it('appends achievements 24 four-seasons and 25 orchard-keeper exactly as the seasons spec table; hats 21 and 22 are each the prize of one achievement', () => {
+    expect(ACHIEVEMENTS.slice(23, 25).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
+      [24, 'four-seasons', 'kitchen', 'Four Seasons', 'Have all four seasonal foods at once', 'seasonFoods', 4, 21],
+      [25, 'orchard-keeper', 'trip', 'Orchard Keeper', 'Find all four Old Orchard trinkets', 'seasonTrinkets', 4, 22],
+    ]);
+    for (const h of [21, 22]) expect(ACHIEVEMENTS.filter((a) => a.hat === h)).toHaveLength(1);
   });
 });

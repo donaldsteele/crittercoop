@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clear } from 'idb-keyval';
 import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
-import { dayIndex } from '../../core/day';
+import { dayIndex, localDay } from '../../core/day';
+import { DEFAULT_KEEPER } from '../../core/keeper';
 import { noteFestival } from '../../core/festival';
 import { rollGoals } from '../../core/goals';
 import type { CoopState, PetEntry } from '../../core/types';
@@ -307,6 +308,7 @@ describe('WorldScreen', () => {
 
   test('arrow keys on the focused canvas step the keeper; a closed tile only turns it; keys do nothing while a panel is open', async () => {
     await freshCoop();
+    await runOp((c) => ({ ok: true, coop: { ...c, keeper: DEFAULT_KEEPER } }));
     show();
     await frames(50);
     canvas().focus();
@@ -1021,5 +1023,102 @@ describe('WorldScreen: ported from the Coop screen', () => {
     await frames(50);
     expect(spy).toHaveBeenCalled();
     expect(spy.mock.calls.every((a) => JSON.stringify(a[0]) === JSON.stringify([{ slot: 0, decorId: 6 }, { slot: 2, decorId: 1 }]))).toBe(true);
+  });
+});
+
+describe('WorldScreen: the keeper creator', () => {
+  const DAY = 86_400_000;
+  const creator = () => screen.queryByRole('heading', { level: 3, name: 'Make your keeper' });
+
+  test('an existing coop with no keeper sees the creator on opening the world; the default keeper is drawn meanwhile', async () => {
+    await withPets();
+    show();
+    expect(panel.value).toEqual({ kind: 'keeper' });
+    expect(creator()).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Your keeper' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Later' })).toBeTruthy();
+    await frames(50);
+    expect(lastKeeper()[1]).toEqual(DEFAULT_KEEPER);
+    fireEvent.click(screen.getByRole('radio', { name: 'Golden' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Teal' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    });
+    await vi.waitFor(() => expect(worldStatus.value).toBe('Your keeper is ready.'));
+    expect(coop.value!.keeper).toEqual({ ...DEFAULT_KEEPER, hairColor: 3, shirt: 1 });
+    expect(panel.value).toBeNull();
+    expect(creator()).toBeNull();
+    expect(coop.value!.keeperAsked).toBeUndefined();
+  });
+
+  test('Later closes it and it does not return on remount the same day; it returns the next day', async () => {
+    const env = await withPets();
+    show();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    });
+    await vi.waitFor(() => expect(coop.value!.keeperAsked).toBe(localDay(env.now())));
+    expect(creator()).toBeNull();
+    expect(coop.value!.keeper).toBeUndefined();
+    cleanup();
+    show();
+    expect(creator()).toBeNull();
+    cleanup();
+    env.advance(DAY);
+    show();
+    expect(creator()).toBeTruthy();
+    // Close counts as Later too.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    });
+    await vi.waitFor(() => expect(coop.value!.keeperAsked).toBe(localDay(env.now())));
+    expect(creator()).toBeNull();
+  });
+
+  test('opening Pets while the creator shows counts as Later; Feed all works while it shows', async () => {
+    const env = await withPets(['Bean'], (e) => ({ ...e, life: { ...e.life, needs: { ...e.life.needs, hunger: 70 } } }));
+    show();
+    expect(creator()).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(bar().getByRole('button', { name: 'Feed all' }));
+    });
+    await vi.waitFor(() => expect(worldStatus.value).toBe('Fed 2 pets some Chow.'));
+    expect(creator()).toBeTruthy();
+    expect(coop.value!.keeperAsked).toBeUndefined();
+    await act(async () => {
+      fireEvent.click(bar().getByRole('button', { name: 'Pets' }));
+    });
+    expect(screen.getByRole('region', { name: 'Pets' })).toBeTruthy();
+    expect(creator()).toBeNull();
+    await vi.waitFor(() => expect(coop.value!.keeperAsked).toBe(localDay(env.now())));
+    expect(coop.value!.keeper).toBeUndefined();
+  });
+
+  test('a coop with a keeper never sees the creator', async () => {
+    await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, keeper: { skin: 0, hair: 3, hairColor: 5, shirt: 2 } } }));
+    show();
+    await frames(50);
+    expect(panel.value).toBeNull();
+    expect(creator()).toBeNull();
+    expect(lastKeeper()[1]).toEqual({ skin: 0, hair: 3, hairColor: 5, shirt: 2 });
+  });
+
+  test('#/gift/<code>, #/team/<code>, #/join/<code>, #/trophy/<code> and #/adopt/<code> render their own screens for a keeperless coop, with no creator', async () => {
+    await withPets();
+    for (const link of ['#/gift/AAAA', '#/team/AAAA', '#/join/AAAA', '#/trophy/AAAA', '#/adopt/AAAA']) {
+      navigate(link);
+      render(<App />);
+      await frames(50);
+      expect(document.querySelector('main')).not.toBeNull();
+      expect(canvas()).toBeNull();
+      expect(creator()).toBeNull();
+      expect(panel.value).toBeNull();
+      cleanup();
+    }
+    expect(coop.value!.keeperAsked).toBeUndefined();
+    navigate('#/');
+    render(<App />);
+    expect(creator()).toBeTruthy();
   });
 });

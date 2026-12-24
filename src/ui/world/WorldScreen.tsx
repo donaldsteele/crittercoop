@@ -1,8 +1,8 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { yardPlacements } from '../../core/decor';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
-import { keeperOf } from '../../core/keeper';
+import { keeperDue, keeperOf, setKeeper, snoozeKeeper } from '../../core/keeper';
 import { seasonLook } from '../../core/season';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING } from '../../data';
@@ -18,11 +18,13 @@ import type { RoamPose } from '../../world/roam';
 import { startWalk, stepKey, stepWalker, walkFrame, type Walker } from '../../world/walker';
 import { NOTE_TILES, YARD_GRID, YARD_PX, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
 import { EventToast } from '../components/EventToast';
+import { KeeperCreator } from '../components/KeeperCreator';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { ReportCard } from '../components/ReportCard';
 import { useEventToast } from '../eventToast';
 import { navigate } from '../router';
-import { now } from '../state';
+import { SAVED, SETTINGS_HEAD } from '../keeperText';
+import { now, runOp } from '../state';
 import { useClock } from '../useClock';
 import { TRIP_REPORT, WHERE, worldLabel } from '../worldText';
 import { Backpack } from './Backpack';
@@ -122,6 +124,29 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
   const nextHatch = Math.min(...c.eggs.filter((e) => e.incubating).map((e) => e.hatchAt ?? Infinity));
   const nextReturn = Math.min(...Object.values(c.pets).map((e) => (e.life.place === 'coop' ? e.life.away?.endsAt ?? Infinity : Infinity)));
   const t = useClock(Math.min(nextHatch, nextReturn));
+
+  // Once per mount: an existing coop with no keeper is asked to make one, unless the player chose Later today.
+  useEffect(() => {
+    if (!backpack && panel.peek() === null && keeperDue(latest.current, now())) panel.value = { kind: 'keeper' };
+  }, []);
+  // The creator leaving any way but Done (Later, Close, another panel, the backpack, a tap on the yard) counts as Later.
+  const creatorShows = !backpack && panel.value?.kind === 'keeper';
+  const shown = useRef(false);
+  const made = useRef(false);
+  useEffect(() => {
+    if (shown.current && !creatorShows) {
+      if (panel.peek()?.kind === 'keeper') panel.value = null; // the backpack opened over it: it does not come back
+      if (!made.current) void runOp((s, env) => (s.keeper ? { ok: true, coop: s } : snoozeKeeper(s, env.now())));
+    }
+    shown.current = creatorShows;
+  }, [creatorShows]);
+  const keeperDone = async (look: Parameters<typeof setKeeper>[1]): Promise<void> => {
+    const r = await runOp((s) => setKeeper(s, look));
+    if (!r.ok) return;
+    made.current = true;
+    worldStatus.value = SAVED;
+    if (panel.peek()?.kind === 'keeper') panel.value = null;
+  };
 
   const camNow = (): Pt => cam.current ?? cameraGoal(keeper.peek().pos, view, YARD_PX);
 
@@ -277,7 +302,11 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
           <ReportCard report={report} onSeen={() => (panel.value = null)} />
         </WorldPanelFrame>
       )}
-      {/* The keeper panel goes here. */}
+      {creatorShows && (
+        <WorldPanelFrame title={SETTINGS_HEAD}>
+          <KeeperCreator start={keeperOf(c)} onDone={(look) => void keeperDone(look)} onLater={() => (panel.value = null)} />
+        </WorldPanelFrame>
+      )}
       {toast && <EventToast role="status">{toast}</EventToast>}
       <WorldBar />
     </main>

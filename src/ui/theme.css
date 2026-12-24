@@ -878,6 +878,19 @@ html.big-text .world-panel { max-height: 55dvh; }
 html.big-text .news-strip { gap: 8px; }
 html.big-text .world-canvas:focus-visible { outline-width: 4px; }
 
+/* The keeper creator (v0.19.0): a walking preview over four option rows, each a radio group of 44 px buttons. */
+.keeper-creator h3 { font-size: calc(18px * var(--text-scale)); }
+.keeper-creator h3:focus { outline: none; }
+.pixel-canvas.keeper-preview { width: 144px; height: auto; align-self: center; } /* 2 CSS px per canvas px */
+.keeper-choice { gap: 4px; }
+.keeper-choice-label { font-weight: 700; }
+.keeper-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.keeper-options .pixel-btn { padding: 8px 4px; font-size: calc(15px * var(--text-scale)); overflow-wrap: anywhere; }
+.keeper-options .pixel-btn[aria-checked='true'] { color: var(--cream); background: var(--plum); }
+.keeper-options .pixel-btn:focus-visible { outline: 3px solid var(--plum); outline-offset: 2px; }
+.keeper-creator .actions { grid-template-columns: 1fr 1fr; }
+html.big-text .keeper-options { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+
 html.high-contrast {
   --bg: var(--frost);
   --ink: var(--deep-plum);
@@ -929,3 +942,5 @@ html.high-contrast .news-line { color: var(--ink); background: var(--panel); bor
 html.high-contrast .world-bar.navbar { background: var(--bg); }
 html.high-contrast .world { background: var(--bg); }
 html.high-contrast .pixel-canvas.world-canvas:focus-visible { outline-color: var(--deep-plum); }
+html.high-contrast .keeper-options .pixel-btn[aria-checked='true'] { color: var(--cream); background: var(--deep-plum); }
+html.high-contrast .keeper-options .pixel-btn:focus-visible { outline-color: var(--deep-plum); }

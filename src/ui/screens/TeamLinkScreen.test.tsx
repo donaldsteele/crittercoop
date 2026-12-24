@@ -50,6 +50,14 @@ describe('TeamLinkScreen', () => {
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: new RegExp(`${name} is asleep`) }).disabled).toBe(true));
   });
 
+  it('with no pet at home it says a pet is needed', async () => {
+    await bootHatched();
+    await runOp((c) => ({ ok: true, coop: { ...c, pets: {} } }));
+    navigate(`#/team/${friendTeam()}`);
+    render(<App />);
+    expect(screen.getByText('You need a pet at home to go on a team trip.')).toBeTruthy();
+  });
+
   it('picking a pet and a place starts the trip and navigates to the pet page', async () => {
     const { id } = await bootHatched();
     navigate(`#/team/${friendTeam()}`);

@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { giftable, makeGift } from '../../core/giftOps';
 import type { GiftItem } from '../../core/giftOps';
@@ -9,7 +9,10 @@ import { PixelButton } from '../components/PixelButton';
 import { QrCode } from '../components/QrCode';
 import { giftWhat } from '../giftText';
 import { giftLink, useCopyLink } from '../sharing';
-import { runOp } from '../state';
+import { runOp, storage } from '../state';
+
+/** A function, not an inline comparison, so TypeScript doesn't narrow `storage` across an await. */
+const saveOk = (): boolean => storage.value === 'ok';
 
 const keyOf = (g: { item: string; itemId: number }): string => `${g.item}:${g.itemId}`;
 
@@ -47,6 +50,8 @@ export function GiftScreen({ c, thanksFor }: { c: CoopState; thanksFor?: string 
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [shown, setShown] = useState<{ code: string; what: string } | null>(null);
   const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
 
   const row = rows.find((r) => keyOf(r) === picked) ?? null;
   const maxOf = (spare: number): number => Math.min(GIFT_COUNT_MAX, spare);
@@ -58,11 +63,20 @@ export function GiftScreen({ c, thanksFor }: { c: CoopState; thanksFor?: string 
   };
 
   const make = async (): Promise<void> => {
-    if (!row) return;
+    if (!row || inFlight.current) return;
+    if (!saveOk()) {
+      sfx.play('error');
+      setError(true);
+      return;
+    }
     const g: GiftItem = { item: row.item, itemId: row.itemId, count: countOf(row) };
     sfx.play('tap');
+    inFlight.current = true;
+    setBusy(true);
     const r = await runOp((s, env) => makeGift(s, g, env));
-    if (!r.ok) {
+    inFlight.current = false;
+    setBusy(false);
+    if (!r.ok || !saveOk()) {
       sfx.play('error');
       setError(true);
       return;
@@ -97,6 +111,7 @@ export function GiftScreen({ c, thanksFor }: { c: CoopState; thanksFor?: string 
                     {r.name}
                   </label>
                   <span class="gift-have">You have {r.spare}</span>
+                  {picked === keyOf(r) && (
                   <span class="gift-step">
                     <button type="button" class="pixel-btn notch plain head-btn" aria-label={`Fewer ${r.name}`} disabled={countOf(r) <= 1} onClick={() => step(r, -1)}>
                       −
@@ -106,12 +121,13 @@ export function GiftScreen({ c, thanksFor }: { c: CoopState; thanksFor?: string 
                       +
                     </button>
                   </span>
+                  )}
                 </li>
               );
             })}
           </ul>
           <p>It leaves your coop as soon as you make the code.</p>
-          <PixelButton disabled={!row} onClick={() => void make()}>
+          <PixelButton disabled={!row || busy} onClick={() => void make()}>
             Make gift code
           </PixelButton>
           {error && <p role="alert">Couldn't make a gift code. Try again.</p>}

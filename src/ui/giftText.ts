@@ -11,7 +11,8 @@ export function itemName(item: GiftItemType, id: number): string {
   return (DEFS[item] as readonly { id: number; name: string }[]).find((d) => d.id === id)?.name ?? 'something';
 }
 
-const plural = (name: string): string => (/[^aeiou]y$/i.test(name) ? `${name.slice(0, -1)}ies` : `${name}s`);
+const plural = (name: string): string =>
+  /[^aeiou]y$/i.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x|z)$/i.test(name) ? `${name}es` : `${name}s`;
 
 /** What a gift holds, in words: "2 Glowberries", "a Moon Pebble", "3 Berry Tarts". */
 export function giftWhat(g: GiftItem): string {

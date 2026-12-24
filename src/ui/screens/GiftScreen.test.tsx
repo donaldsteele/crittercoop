@@ -6,7 +6,7 @@ import { decodeGiftOrTeam } from '../../core/sharecode';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import { navigate } from '../router';
-import { boot, coop, createCoop, onboarding, resetState, runOp } from '../state';
+import { boot, storage, coop, createCoop, onboarding, resetState, runOp } from '../state';
 import { T0 } from './giftTestKit';
 
 beforeEach(async () => {
@@ -35,10 +35,12 @@ describe('GiftScreen', () => {
   it('lists giftable items, caps the count at min(5, spare), and shows the leave-now line before the button', async () => {
     await openGift({ inventory: { 1: 9, 2: 2 } });
     expect(screen.getByRole('heading', { name: 'Send a gift' })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Glowberry'));
     const more = screen.getByRole<HTMLButtonElement>('button', { name: 'More Glowberry' });
     for (let i = 0; i < 8; i++) fireEvent.click(more);
     expect(screen.getByLabelText('Glowberry to give').textContent).toBe('5');
     expect(more.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('Sunfish'));
     const sunMore = screen.getByRole<HTMLButtonElement>('button', { name: 'More Sunfish' });
     fireEvent.click(sunMore);
     fireEvent.click(sunMore);
@@ -87,5 +89,36 @@ describe('GiftScreen', () => {
     navigate('#/gift/thanks/nope');
     render(<App />);
     expect(screen.getByRole('heading', { name: 'Send a gift' })).toBeTruthy();
+  });
+
+  it('shows the stepper only on the picked row', async () => {
+    await openGift({ inventory: { 1: 4, 2: 4 } });
+    expect(screen.queryByRole('button', { name: 'More Glowberry' })).toBeNull();
+    fireEvent.click(screen.getByLabelText('Glowberry'));
+    expect(screen.getByRole('button', { name: 'More Glowberry' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'More Sunfish' })).toBeNull();
+    expect(screen.getAllByText(/You have 4/).length).toBe(2);
+  });
+
+  it('two quick clicks on Make gift code make one gift and remove the items once', async () => {
+    await openGift({ inventory: { 1: 6 } });
+    fireEvent.click(screen.getByLabelText('Glowberry'));
+    fireEvent.click(screen.getByRole('button', { name: 'More Glowberry' }));
+    const btn = screen.getByRole('button', { name: 'Make gift code' });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    await screen.findByTestId('gift-link');
+    expect(coop.value!.inventory[1]).toBe(4);
+    expect(coop.value!.giftsMade!.length).toBe(1);
+  });
+
+  it('refuses to make a code when saving is not working', async () => {
+    await openGift({ inventory: { 1: 6 } });
+    fireEvent.click(screen.getByLabelText('Glowberry'));
+    storage.value = 'unavailable';
+    fireEvent.click(screen.getByRole('button', { name: 'Make gift code' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByTestId('gift-link')).toBeNull();
+    expect(coop.value!.inventory[1]).toBe(6);
   });
 });

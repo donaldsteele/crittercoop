@@ -51,6 +51,7 @@ function StartTeam({ payload, c }: { payload: TeamPayload; c: CoopState }) {
     <div class="stack">
       <PetPreviewCard pet={payload.pet} kind="team" fromCoop={payload.senderCoopName} />
       <h3>Who goes with {friend}?</h3>
+      {Object.keys(c.pets).length === 0 && <p>You need a pet at home to go on a team trip.</p>}
       <div class="stack">
         {Object.values(c.pets).map(({ pet }) => {
           const check = canExplore(c, pet.id, now());

@@ -92,6 +92,7 @@ describe('team trip diary line (kind 15)', () => {
     }
     expect(diaryLine({ at: 500, k: DK.teamTrip, a: 2, n: 3 }, p, cp)).toBe('I went on 3 team trips to the Crystal Caves today!');
     expect(diaryLine({ at: 500, k: DK.teamTrip, a: 2, b: TRIP_TRINKET | TRIP_EGG }, p, cp)).toMatch(/something shiny and an egg/);
+    expect(diaryLine({ at: 500, k: DK.teamTrip, a: 2, n: 3, b: TRIP_TRINKET | TRIP_EGG | TRIP_SCARED }, p, cp)).toBe("I went on 3 team trips to the Crystal Caves today! We found something shiny and an egg! Something there scared me a little, but I'm okay.");
     expect(diaryLine({ at: 500, k: DK.teamTrip, a: 2, b: TRIP_SCARED }, p, cp)).toMatch(/scared/);
   });
 

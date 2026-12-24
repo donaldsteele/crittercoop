@@ -14,6 +14,11 @@ describe('giftText', () => {
     expect(giftWhat({ item: 'dish', itemId: 1, count: 3 })).toBe('3 Berry Tarts');
   });
 
+  it('giftWhat adds es after s, sh, ch, x and z', () => {
+    const glass = TRINKETS.find((t) => t.name === 'Sea Glass')!;
+    expect(giftWhat({ item: 'trinket', itemId: glass.id, count: 2 })).toBe('2 Sea Glasses');
+  });
+
   it('giftWhat never says recipe for any dish, food or trinket', () => {
     for (const d of DISHES) expect(giftWhat({ item: 'dish', itemId: d.id, count: 2 })).not.toMatch(/recipe/i);
     for (const f of FOODS) expect(giftWhat({ item: 'food', itemId: f.id, count: 2 })).not.toMatch(/recipe/i);

@@ -32,13 +32,14 @@ function tripLine(e: DiaryEntry): string {
 function teamTripLine(e: DiaryEntry, pet: Pet, coop: CoopState): string {
   const place = getPlace(e.a ?? 0)?.name ?? 'somewhere new';
   const n = e.n ?? 1;
-  if (n > 1) return `I went on ${n} team trips to the ${place} today!`;
   const friend = coop.reports?.find((r) => r.petId === pet.id && r.friend && r.endsAt === e.at)?.friend?.name ?? 'a friend';
   const flags = e.b ?? 0;
   const egg = (flags & TRIP_EGG) !== 0, shiny = (flags & TRIP_TRINKET) !== 0;
   const found = egg && shiny ? ' We found something shiny and an egg!' : egg ? ' We found an egg!' : shiny ? ' We found something shiny!' : '';
+  const tail = found + (flags & TRIP_SCARED ? " Something there scared me a little, but I'm okay." : '');
+  if (n > 1) return `I went on ${n} team trips to the ${place} today!${tail}`;
   const base = pick(e, [`I went on a team trip to the ${place} with ${friend}!`, `I went on a team trip to the ${place} with ${friend}! What a day.`]);
-  return base + found + (flags & TRIP_SCARED ? " Something there scared me a little, but I'm okay." : '');
+  return base + tail;
 }
 
 function sparLine(e: DiaryEntry): string {

@@ -4,7 +4,7 @@
  */
 export const DK = {
   arrived: 1, grew: 2, trip: 3, ranAway: 4, cameBack: 5, trait: 6, bond: 7, medal: 8, spar: 9, league: 10,
-  gameNight: 11, parent: 12, moved: 13, started: 14, teamTrip: 15, hat: 16,
+  gameNight: 11, parent: 12, moved: 13, started: 14, teamTrip: 15, hat: 16, festival: 17,
 } as const;
 
 /** Kinds that fold into the newest same-kind entry of the same UTC day (and same `a`, except the kinds in DIARY_MERGE_ANY_A). */

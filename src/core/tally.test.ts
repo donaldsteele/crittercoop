@@ -54,7 +54,7 @@ test('noteEvents adds one per event to tally (spar and spar-win both count) and 
     for (const ev of events) {
       viaEvents = noteEvents(viaEvents, ev, T0);
       viaGoal = noteGoal(viaGoal, ev, T0);
-      const { tally, ...rest } = viaEvents;
+      const { tally, festival: _f, ...rest } = viaEvents;
       expect(rest).toEqual(viaGoal);
       expect(tally).toBeDefined();
     }
@@ -115,4 +115,42 @@ test('feeding, patting, a trip, a choice, cooking, a treat, a finished game and 
     const played = ok(finishGame(coop, petId, { sessionId: '000000000001', gameId: MATCH, score: 0, gaveUp: false }, env)).coop;
     expect(played.tally).toEqual({ game: 1 });
   }
+});
+
+/** Wednesday 2026-12-23 12:00 UTC: week 2973, the Snuggle Festival (feed 8, pat 10, tuck 2), in every time zone. */
+const SNUGGLE_WED = Date.UTC(2026, 11, 23, 12);
+
+test('noteEvents also counts toward the festival and still pays goals and tally exactly as noteGoal(addTally(...)) on a coop whose festival does not match', () => {
+  const { coop } = hatched();
+  const events: GoalEvent[][] = [['spar', 'spar-win'], ['spar'], ['game', 'game-medal'], ['cook'], ['trip', 'choice']];
+  for (const ids of [[11, 12, 1], [2, 9, 6]]) {
+    let viaEvents = withGoals(coop, ids, SNUGGLE_WED);
+    let viaParts = viaEvents;
+    for (const ev of events) {
+      viaEvents = noteEvents(viaEvents, ev, SNUGGLE_WED);
+      viaParts = noteGoal(addTally(viaParts, ev), ev, SNUGGLE_WED);
+      expect(viaEvents).toEqual(viaParts);
+    }
+    expect(viaEvents.festival).toBeUndefined();
+  }
+  // A matching event moves the festival as well as the tally and goals.
+  const patted = noteEvents(withGoals(coop, [4, 1, 6], SNUGGLE_WED), ['pat', 'pat'], SNUGGLE_WED);
+  expect(patted.festival).toEqual({ week: 2973, steps: [0, 2, 0] });
+  expect(patted.tally).toEqual({ pat: 2 });
+  expect(patted.goals!.items[0]).toEqual({ id: 4, n: 2, done: true });
+  // Finishing counts in tally.festival next to the events.
+  const almost = noteEvents(coop, [...Array(8).fill('feed'), ...Array(10).fill('pat'), 'tuck'] as GoalEvent[], SNUGGLE_WED);
+  expect(noteEvents(almost, ['tuck'], SNUGGLE_WED).tally).toEqual({ feed: 8, pat: 10, tuck: 2, festival: 1 });
+});
+
+test('patting through petAction during the Snuggle Festival week moves its pat step', () => {
+  const env = testEnv(Date.UTC(2026, 11, 22, 12), 1);
+  const start = ok(newCoop('Moon barn', env)).coop;
+  env.advance(TUNING.hatchMs);
+  const c = tick(start, env).coop;
+  const petId = Object.keys(c.pets)[0]!;
+  const awake = patchLife(c, petId, { needs: { hunger: 50, fun: 40, energy: 80 }, updatedAt: env.now(), lastCareAt: env.now() - H, sleeping: false });
+  const patted = ok(carePet(awake, petId, 'pat', env)).coop;
+  expect(patted.festival).toEqual({ week: 2973, steps: [0, 1, 0] });
+  expect(patted.tally).toEqual({ pat: 1 });
 });

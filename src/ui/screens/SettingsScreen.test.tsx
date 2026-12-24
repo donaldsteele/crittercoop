@@ -343,3 +343,38 @@ describe('offline status', () => {
   });
 });
 
+
+describe('SettingsScreen comfort', () => {
+  const toggle = (name: RegExp): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name });
+
+  it('Comfort shows three toggles, off by default with no media; pressing Big text saves comfort.big true and shows "Big text: on"', async () => {
+    await setup();
+    navigate('#/settings');
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'Comfort' })).toBeTruthy();
+    for (const label of ['Big text: off', 'High contrast: off', 'Slower games: off']) {
+      expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('false');
+    }
+    expect(screen.getByText('Slower games gives you more time in games and spars. Medals need the same scores.')).toBeTruthy();
+    fireEvent.click(toggle(/^Big text/));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Big text: on' }).getAttribute('aria-pressed')).toBe('true'));
+    expect(coop.value!.settings.comfort).toEqual({ big: true });
+    await waitFor(() => expect(document.documentElement.classList.contains('big-text')).toBe(true));
+    const saved = await loadSave();
+    expect(saved.status === 'ok' && saved.save.coop.settings.comfort).toEqual({ big: true });
+  });
+
+  it('with prefers-contrast: more stubbed, High contrast shows on before any press', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-contrast: more)', addEventListener() {}, removeEventListener() {} }));
+    try {
+      await setup();
+      navigate('#/settings');
+      render(<App />);
+      expect(screen.getByRole('button', { name: 'High contrast: on' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: 'Slower games: off' })).toBeTruthy();
+      expect(coop.value!.settings.comfort).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

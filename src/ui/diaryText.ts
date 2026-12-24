@@ -1,6 +1,6 @@
 import { hash32 } from '../core/hash';
 import type { CoopState, DiaryEntry, Pet, PetLife } from '../core/types';
-import { LEAGUE_TIER_NAMES, PLAY_GAMES, TRAITS, getPlace, getSpecies } from '../data';
+import { LEAGUE_TIER_NAMES, PLAY_GAMES, TRAITS, getFestival, getPlace, getSpecies } from '../data';
 import { ARRIVED_COPY, ARRIVED_EGG, DK, TRIP_EGG, TRIP_SCARED, TRIP_TRINKET } from '../data/diaryKinds';
 import { getHat } from '../data/hats';
 import { PLACE_NAMES } from './gameNightText';
@@ -104,6 +104,7 @@ export function diaryLine(e: DiaryEntry, pet: Pet, coop: CoopState): string | nu
     }
     case DK.moved: return pick(e, ['We moved to a new phone. Same coop, new view.', 'We moved to a new phone. Everything came with us!']);
     case DK.started: return 'I started a diary today!';
+    case DK.festival: { const f = getFestival(e.a ?? 0); return f ? `We had the ${f.name} at the coop!` : 'We had a festival at the coop!'; }
     default: return null;
   }
 }

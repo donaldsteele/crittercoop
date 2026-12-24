@@ -333,7 +333,7 @@ describe('GameShell (with Match)', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
     startMatch();
     expect(document.querySelector('.match-grid.still')).not.toBeNull();
-    frames(1_100);
+    frames(1_600); // matches-all stub puts Slower games on: game time is 0.7x
     vi.useRealTimers();
     expect(await screen.findByRole('heading', { name: 'Match over!' }, { timeout: 500 })).toBeTruthy();
     const lines = await within(screen.getByRole('list', { name: 'Match results' })).findAllByRole('listitem');
@@ -595,7 +595,7 @@ describe('Snack Catch and Hop', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play Hop' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     play.mockClear();
-    frames(1_100);
+    frames(1_600); // Slower games follows reduced motion: game time is 0.7x
     vi.useRealTimers();
     await within(await screen.findByRole('list', { name: 'Hop results' })).findByText('No training this time.');
     const names = play.mock.calls.map(([name]) => name);

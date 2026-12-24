@@ -32,6 +32,7 @@ export function metricValue(coop: CoopState, m: AchievementMetric): number {
     case 'giftsMade': return (coop.giftsMade ?? []).length;
     case 'species': return discoveredSpeciesIds(coop).length;
     case 'secrets': return RECIPES.filter((r) => coop.recipes?.[r.id] !== undefined).length;
+    case 'festivals': return coop.tally?.festival ?? 0;
     default: return 0;
   }
 }

@@ -1,6 +1,7 @@
 import type { Egg, PetEntry } from '../../core/types';
 import { PALETTE } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
+import { drawFestivalDeco } from '../../render/festivalArt';
 import { drawEgg, drawPet } from '../../render/petRenderer';
 import { drawClouds, drawGround, drawHills, drawSky, drawSun } from '../../render/scenery';
 import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, tapBox } from '../layout';
@@ -20,13 +21,16 @@ const TUFTS: readonly (readonly [number, number])[] = [[0.04, -1], [0.33, -1], [
 /**
  * Sky with a horizon haze, sun, drifting clouds, far hills, and the meadow with grass, tufts and flowers. Laid out
  * in `p`-pixel blocks so the backdrop matches sprites drawn at scale `p`, with half-block detail like the 2× art.
+ * Given a `festival` key, the week's bunting or lanterns hang in the sky, in front of the clouds and behind the hills.
  */
 export function drawBackdrop(
   ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, tMs: number, reducedMotion: boolean,
+  festival?: string,
 ): void {
   drawSky(ctx, w, h, groundY, p);
   drawSun(ctx, Math.ceil(w / p) - 9, 1, p);
   drawClouds(ctx, w, p, CLOUDS, tMs, reducedMotion);
+  drawFestivalDeco(ctx, festival, w, groundY, p, tMs, reducedMotion);
   drawHills(ctx, w, groundY, p);
   drawGround(ctx, w, h, groundY, p, TUFTS);
 }
@@ -98,14 +102,16 @@ interface Props {
   awayCount: number;
   onPet: (id: string) => void;
   onNote: (id: string) => void;
+  /** This week's festival key: the yard puts up its decoration. Absent or unknown draws none. */
+  festival?: string;
 }
 
 /** The Coop: a little meadow where up to 4 pets wander and eggs incubate. */
-export function Scene({ pets, eggs, notes, awayCount, onPet, onNote }: Props) {
+export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival }: Props) {
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const t = now();
     const reduced = prefersReducedMotion();
-    drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced);
+    drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced, festival);
     eggs.forEach((egg, i) => {
       const x = W - EGG_STEP - i * EGG_STEP;
       drawEgg(ctx, egg, x, NEST_Y - SPRITE * BASE, BASE, t);

@@ -8,13 +8,23 @@ import type { PetEntry } from '../../core/types';
 import { DRIFT_TRAITS, TUNING } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
+import * as festivalArt from '../../render/festivalArt';
+import { noteFestival } from '../../core/festival';
 import { eventSound, eventText } from '../eventToast';
 import { dayIndex } from '../../core/day';
 import { rollGoals } from '../../core/goals';
 import { getGoal } from '../../data';
 import { bondToast, boot, coop, createCoop, goalToast, lastEvents, onboarding, resetState, runOp, runTick } from '../state';
 
+// Pass through to the real drawing, but let a test see which festival key the Scene asked for.
+vi.mock('../../render/festivalArt', async (orig) => {
+  const m = await orig<typeof import('../../render/festivalArt')>();
+  return { ...m, drawFestivalDeco: vi.fn(m.drawFestivalDeco) };
+});
+
 const T0 = Date.UTC(2026, 2, 14);
+/** Wednesday 2026-12-23 12:00 UTC: week 2973, the Snuggle Festival, in every time zone. */
+const WED = Date.UTC(2026, 11, 23, 12);
 
 /** The event toast; other status lines (always mounted, often empty) share its role. */
 const findToast = (): Promise<HTMLElement> =>
@@ -371,5 +381,50 @@ describe('CoopScreen: needs-you banner', () => {
     });
     expect(screen.queryByText(`${pet.name} needs you!`)).toBeNull();
     expect(live.isConnected).toBe(true);
+  });
+});
+
+describe('CoopScreen festival', () => {
+  async function fairCoop(): Promise<void> {
+    await boot(testEnv(WED, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+  }
+
+  it('shows "This week: Snuggle Festival · 0/3" on a fixed Wednesday of week 2973 and the link opens #/festival', async () => {
+    await fairCoop();
+    render(<App />);
+    const heading = screen.getByRole('heading', { name: 'This week: Snuggle Festival · 0/3' });
+    const card = heading.closest('section')!;
+    expect(card.textContent).toContain('A slow, cozy week of cuddles, snacks and early nights.');
+    // Just before the goals card.
+    expect(card.nextElementSibling?.className).toContain('goals-card');
+    const link = screen.getByRole('link', { name: 'See the festival' });
+    expect(link.getAttribute('href')).toBe('#/festival');
+    fireEvent.click(link);
+    location.hash = '#/festival';
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Snuggle Festival', level: 2 })).toBeTruthy());
+  });
+
+  it('Coop card shows the step count from stored progress and "Done!" when done', async () => {
+    await fairCoop();
+    await runOp((c) => ({ ok: true, coop: noteFestival(c, Array.from({ length: 8 }, () => 'feed' as const), WED) }));
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'This week: Snuggle Festival · 1/3' })).toBeTruthy();
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: noteFestival(c, [...Array.from({ length: 10 }, () => 'pat' as const), 'tuck', 'tuck'], WED) }));
+    });
+    expect(screen.getByRole('heading', { name: 'This week: Snuggle Festival · Done!' })).toBeTruthy();
+  });
+
+  it("passes the week's festival key to Scene", async () => {
+    await fairCoop();
+    const stub = new Proxy({}, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t: Record<string, unknown>, k: string, v) => ((t[k] = v), true) });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(stub as unknown as CanvasRenderingContext2D);
+    const spy = vi.mocked(festivalArt.drawFestivalDeco);
+    spy.mockClear();
+    render(<App />);
+    expect(spy).toHaveBeenCalled();
+    expect(spy.mock.calls.every((a) => a[1] === 'snuggle-festival')).toBe(true);
   });
 });

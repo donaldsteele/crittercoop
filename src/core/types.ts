@@ -139,6 +139,8 @@ export interface Egg {
   /** Place id; expedition eggs only (M2). */
   foundIn?: number;
 }
+/** A comfort choice (v0.16.0). */
+export type ComfortKey = 'big' | 'contrast' | 'slow';
 export interface RegistryEntry { shortId: string; name: string; speciesId: number; parents: string[] }
 /** A friend's pet you have sparred; `code` is the last spar code received, kept for its pet snapshot. */
 export interface Rival { code: string; petId: PetId; name: string; speciesId: number; coopName: string; lastAt: number; w: number; l: number }
@@ -146,7 +148,7 @@ export interface CoopState {
   coopId: CoopId; coopName: string; createdAt: number;
   pets: Record<PetId, PetEntry>; eggs: Egg[]; adoptedEggIds: EggId[];
   registry: Record<string, RegistryEntry>; inventory: Record<number, number>;
-  lastTreatDay: number; settings: { muted: boolean; lastBackupAt?: number };
+  lastTreatDay: number; settings: { muted: boolean; lastBackupAt?: number; comfort?: Partial<Record<ComfortKey, boolean>> };
   /** Spar fields: optional in the type, always filled in by `migrate`. */
   rivals?: Rival[]; sparSeen?: string[]; sparDay?: number; sparRewardsToday?: number;
   /** Expedition fields (M2): optional in the type. */
@@ -173,6 +175,8 @@ export interface CoopState {
   title?: number;
   /** Lifetime count per daily-goal event (v0.15.0), counted by `noteEvents`; absent until the first event. */
   tally?: Record<string, number>;
+  /** This week's festival progress (v0.16.0), keyed by the local week; absent until a step first moves. A new week resets it. */
+  festival?: { week: number; steps: number[]; done?: true };
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

@@ -422,4 +422,23 @@ describe('hats', () => {
       }
     }
   });
+
+  it.each(SPECIES.map((s) => s.key))('%s: festival hats 13-20 stay inside the frame columns in every frame, stage and flip', (key) => {
+    const festival = HATS.filter((h) => h.id >= 13 && h.id <= 20);
+    expect(festival.map((h) => h.id)).toEqual([13, 14, 15, 16, 17, 18, 19, 20]);
+    for (const stage of STAGES) {
+      const F = SIZE[stage];
+      for (const frame of FRAME_ORDER) {
+        for (const hat of festival) {
+          for (const flip of [false, true]) {
+            const xs = placed(hat.id, key, stage, frame, flip).map(([x]) => x);
+            const at = `${key} ${stage} ${frame} ${hat.key}${flip ? ' flipped' : ''}`;
+            expect(xs.length, at).toBeGreaterThan(0);
+            expect(Math.min(...xs), at).toBeGreaterThanOrEqual(0);
+            expect(Math.max(...xs), at).toBeLessThan(F);
+          }
+        }
+      }
+    }
+  });
 });

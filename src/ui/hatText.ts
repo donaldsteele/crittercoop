@@ -2,7 +2,7 @@
 
 export const CHOOSE_HAT = 'Choose a hat';
 export const CHANGE_HAT = 'Change hat';
-export const MORE_HATS = 'Earn titles for more hats.';
+export const MORE_HATS = 'Earn titles and finish festivals for more hats.';
 export const HATS_STAY_HOME = 'Hats stay at home.';
 
 /** "Hat: <name>"; a hat from a later version reads "a hat", and nothing worn reads "none". */

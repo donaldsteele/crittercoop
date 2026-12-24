@@ -8,6 +8,7 @@ import { BondToast } from './components/BondToast';
 import { TOAST_STACK_ID } from './components/EventToast';
 import { GoalToast } from './components/GoalToast';
 import { TitleToast } from './components/TitleToast';
+import { FestivalToast } from './components/FestivalToast';
 import { WelcomeToast } from './components/WelcomeToast';
 import { CorruptSaveBanner } from './components/SaveRescue';
 import { UpdatePrompt } from './components/UpdatePrompt';
@@ -18,6 +19,7 @@ import { GiftScreen } from './screens/GiftScreen';
 import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
 import { AdoptScreen } from './screens/AdoptScreen';
 import { CombineScreen } from './screens/CombineScreen';
+import { FestivalScreen } from './screens/FestivalScreen';
 import { CoopScreen } from './screens/CoopScreen';
 import { CookScreen, GatherScreen, KitchenScreen } from './screens/KitchenScreen';
 import { DuoGameScreen } from './screens/DuoGameScreen';
@@ -44,6 +46,7 @@ import { SparLinkScreen } from './screens/SparLinkScreen';
 import { SparScreen } from './screens/SparScreen';
 import { TrophyLinkScreen, TrophyScreen } from './screens/TrophyScreen';
 import { clearPendingAdopt, clearPendingSpar } from './sharing';
+import { useComfort } from './comfort';
 import { coop, onboarding, storage } from './state';
 
 const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
@@ -87,6 +90,7 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'gameNightTrophy') return <TrophyScreen />;
   if (route.name === 'trophyCode') return <TrophyLinkScreen key={route.code} code={route.code} />;
   if (route.name === 'joinCode') return <JoinLinkScreen />;
+  if (route.name === 'festival') return <FestivalScreen c={c} />;
   if (route.name === 'gift') return <GiftScreen c={c} />;
   if (route.name === 'giftThanks') return <GiftScreen key={route.reportId} c={c} thanksFor={route.reportId} />;
   return <CoopScreen c={c} />;
@@ -97,6 +101,7 @@ export function App() {
   const c = coop.value;
   const muted = c?.settings.muted ?? false;
   useEffect(() => sfx.setMuted(muted), [muted]);
+  useComfort(c);
   // A code stashed for after onboarding only counts while its adopt or spar link is open.
   useEffect(() => {
     if (route.name !== 'adoptCode') clearPendingAdopt();
@@ -110,6 +115,7 @@ export function App() {
       <div class="toast-stack" id={TOAST_STACK_ID}>
         <GoalToast />
         <TitleToast />
+        <FestivalToast />
         <BondToast />
         <WelcomeToast />
       </div>

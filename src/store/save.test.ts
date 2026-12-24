@@ -13,6 +13,7 @@ import m12Json from '../../tests/fixtures/save.m12.json';
 import m13Json from '../../tests/fixtures/save.m13.json';
 import m14Json from '../../tests/fixtures/save.m14.json';
 import m15Json from '../../tests/fixtures/save.m15.json';
+import m16Json from '../../tests/fixtures/save.m16.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -322,13 +323,30 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m15, revision: m15.revision + 1, savedAt: m15.savedAt + 1 } });
   });
 
+  it('save.m16.json loads, keeps festival, hats, tally.festival, the k 17 diary entry and settings.comfort, and survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m16Json)) as SaveFile;
+    const m16 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m16).toEqual(raw);
+    expect(m16.coop.festival).toEqual({ week: 2933, steps: [8, 10, 2], done: true });
+    expect(m16.coop.hats).toEqual([9, 17]);
+    expect(m16.coop.tally!.festival).toBe(1);
+    const rowan = Object.values(m16.coop.pets).find((e) => e.pet.name === 'Rowan')!;
+    expect(rowan.life.diary!.at(-1)).toEqual({ at: m16.savedAt - 3600000, k: 17, a: 5 });
+    expect(m16.coop.settings).toEqual({ muted: false, comfort: { big: true, slow: false } });
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m16 });
+    expect(await writeSave(m16.coop, m16.revision, m16.savedAt + 1)).toEqual({ ok: true, revision: m16.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m16, revision: m16.revision + 1, savedAt: m16.savedAt + 1 } });
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
-    for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json]) {
+    for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json, m15Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
     }
-    for (const j of [m11Json, m12Json, m13Json]) {
+    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json]) {
       const raw = JSON.parse(JSON.stringify(j)) as SaveFile;
       expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
     }
@@ -973,5 +991,63 @@ describe('tally keys', () => {
     const { TALLY_KEY } = await import('./save');
     for (const g of GOALS) expect(g.event, g.key).toMatch(TALLY_KEY);
     for (const a of ACHIEVEMENTS) if (a.metric.startsWith('tally.')) expect(a.metric.slice(6), a.key).toMatch(TALLY_KEY);
+  });
+});
+
+describe('festival validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m15Json)) as R;
+
+  it('festival round-trips; absent stays absent (m15 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    expect(migrate(fresh()).coop).not.toHaveProperty('festival');
+    for (const festival of [{ week: 2973, steps: [3, 0, 1] }, { week: 2973, steps: [8, 10, 2], done: true }, { week: 0, steps: [0, 0, 0] }]) {
+      const s = fresh();
+      s.coop.festival = festival;
+      const out = migrate(s);
+      expect(out.coop.festival).toEqual(festival);
+      expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    }
+  });
+
+  it('festival with a bad week, two steps, a negative step or done: false is dropped, never fatal', () => {
+    const bad: unknown[] = [
+      { week: -1, steps: [0, 0, 0] }, { week: 1.5, steps: [0, 0, 0] }, { week: '2973', steps: [0, 0, 0] }, { steps: [0, 0, 0] },
+      { week: 2973, steps: [1, 2] }, { week: 2973, steps: [1, 2, 3, 4] }, { week: 2973, steps: [1, -1, 0] }, { week: 2973, steps: [1, 0.5, 0] },
+      { week: 2973, steps: 'x' }, { week: 2973 }, { week: 2973, steps: [0, 0, 0], done: false }, { week: 2973, steps: [0, 0, 0], done: 1 },
+      'x', 7, null, [2973, [0, 0, 0]], true,
+    ];
+    for (const festival of bad) {
+      const s = fresh();
+      s.coop.festival = festival;
+      const out = migrate(s);
+      expect(out.coop, JSON.stringify(festival)).not.toHaveProperty('festival');
+      expect(out).toEqual(fresh());
+    }
+  });
+});
+
+describe('comfort validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m15Json)) as R;
+
+  it('settings.comfort round-trips; absent stays absent (m15 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    expect(migrate(fresh()).coop.settings).not.toHaveProperty('comfort');
+    const s = fresh();
+    s.coop.settings.comfort = { big: true, contrast: false, slow: true };
+    expect(migrate(s).coop.settings.comfort).toEqual({ big: true, contrast: false, slow: true });
+  });
+
+  it('settings.comfort with junk keeps boolean entries with good keys, keeps an unknown boolean key, drops a non-object; never fatal', () => {
+    const s = fresh();
+    s.coop.settings.comfort = { big: true, slow: 'yes', Contrast: true, 'a-b': true, toolongkeyname12345: true, later: false, n: 1 };
+    expect(migrate(s).coop.settings.comfort).toEqual({ big: true, later: false });
+    for (const junk of [5, 'x', null, true, [true]]) {
+      const t = fresh();
+      t.coop.settings.comfort = junk;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t).coop.settings).not.toHaveProperty('comfort');
+    }
   });
 });

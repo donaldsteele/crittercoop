@@ -120,6 +120,8 @@ export interface Expedition {
   petAtStart?: { name: string; fear: string; fearName: string; extraFood: boolean };
   /** Team trips (v0.14.0) only: the friend's pet that went along, as it was when the trip started. */
   friend?: FriendOnTrip;
+  /** Season id when the trip was planned (v0.17.0); seasonal draws read it, never the clock. */
+  seasonAtStart?: number;
 }
 /**
  * The friend's pet on a team trip (v0.14.0), snapshotted from the team code at the start. Only planning reads

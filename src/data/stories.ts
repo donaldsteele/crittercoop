@@ -146,7 +146,10 @@ export const NOTE_LINES = [
   'I wanted an adventure. I was a little bit scared of {fear}, but I went anyway. —{name}',
 ] as const;
 
-type StoryVar = 'name' | 'place' | 'fear' | 'food' | 'trinket' | 'species' | 'trait' | 'friend';
+/** A seasonal find on a trip (v0.17.0). */
+export const SEASON_FIND_LINE = '{name} found {food}, fresh for {season}!';
+
+type StoryVar = 'name' | 'place' | 'fear' | 'food' | 'trinket' | 'species' | 'trait' | 'friend' | 'season';
 
 /** Replaces each {var} with its value; a placeholder with no value is removed. */
 export function fillStory(raw: string, vars: Partial<Record<StoryVar, string>>): string {

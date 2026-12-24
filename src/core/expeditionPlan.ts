@@ -8,10 +8,17 @@
 //   planning), the comfort draw, the win food and the early home line;
 // - createRng(hash32('bondline', seed)): from Close up, one Bond aside and where it goes, so no other draw changes;
 // - createRng(hash32('team', seed)): on a team trip (v0.14.0), the team aside, where it goes, and the team home line;
-// - createRng(hash32('consolation', seed)) for the consolation food at settlement.
+// - createRng(hash32('consolation', seed)) for the consolation food at settlement;
+// - createRng(hash32('season', seed)) for the seasonal find at settlement (v0.17.0), read from seasonAtStart.
+//
+// A seasonal place (v0.17.0, PLACE_TUNING seasonWeight) adds the season food to its food table and draws its trinket
+// from the season trinket only; every other place uses its tables as they are, so its trips are draw for draw as before.
 
-import { ASIDES, BOND_LINES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, STAT_KEYS, TEAM_LINES, TUNING, fillStory } from '../data';
-import type { PlaceTuning, StatKey, TrinketEffect } from '../data';
+import {
+  ASIDES, BOND_LINES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, SEASON_FIND_LINE, STAT_KEYS, TEAM_LINES, TUNING, fillStory,
+  getSeason, seasonOfTrinket,
+} from '../data';
+import type { PlaceDef, PlaceKey, StatKey, TrinketEffect } from '../data';
 import { bondRollBonus, bondStep } from './bond';
 import {
   fearOf, foodName, mergeEffects, need, placeOrThrow, schedule, speciesName, traitOf, trinketName,
@@ -23,9 +30,12 @@ import type { Choice, CoopId, Expedition, ExpeditionStep, PendingEncounter, Pet 
 
 /**
  * `bond` is the pet's Bond value at the start; it is kept on the trip as `bondAtStart`. `friend` (v0.14.0) is the
- * friend's pet on a team trip, from its team code; it is snapshotted as `Expedition.friend`.
+ * friend's pet on a team trip, from its team code; it is snapshotted as `Expedition.friend`. `season` (v0.17.0) is the
+ * season id at the start; it is kept on the trip as `seasonAtStart`.
  */
-export interface PlanInput extends ExpeditionInput { bond: number; perk?: TrinketEffect; friend?: { pet: Pet; coopId: CoopId; coopName: string } }
+export interface PlanInput extends ExpeditionInput {
+  bond: number; perk?: TrinketEffect; friend?: { pet: Pet; coopId: CoopId; coopName: string }; season?: number;
+}
 
 const TEAM_ASIDES = TEAM_LINES.filter((l) => l.kind === 'aside');
 const TEAM_HOMES = TEAM_LINES.filter((l) => l.kind === 'home');
@@ -40,11 +50,32 @@ const STAT_PREFIX: Record<StatKey, string> = {
 const choicePrefix = (choice: Choice): string =>
   choice.kind === 'stat' ? STAT_PREFIX[choice.stat] : choice.kind === 'treat' ? 'You tossed a treat: ' : 'You comforted {name}: ';
 
-function encounterDraws(seed: number, i: number, tuning: PlaceTuning): { roll: number; comfort: number; foodId: number; earlyHome: string } {
+type FoodTable = readonly (readonly [number, number])[];
+
+/**
+ * The food table a trip draws from: at a seasonal place with a known season, the place's foods plus the season food at
+ * `seasonWeight`; otherwise the place's own table, the same array.
+ */
+export function foodTable(placeKey: PlaceKey, season: number | undefined): FoodTable {
+  const { foods, seasonWeight } = PLACE_TUNING[placeKey];
+  const s = season === undefined ? undefined : getSeason(season);
+  return seasonWeight !== undefined && s ? [...foods, [s.food, seasonWeight]] : foods;
+}
+
+/**
+ * The trinkets a trip can find: at a seasonal place only the season's (none for an unknown season); otherwise the
+ * place's own list, the same array.
+ */
+export function trinketPool(place: PlaceDef, season: number | undefined): readonly number[] {
+  if (PLACE_TUNING[place.key].seasonWeight === undefined) return place.trinkets;
+  return place.trinkets.filter((id) => seasonOfTrinket(id)?.id === season);
+}
+
+function encounterDraws(seed: number, i: number, foods: FoodTable): { roll: number; comfort: number; foodId: number; earlyHome: string } {
   const rng = createRng(hash32('enc', seed, i));
   const roll = rng.range(0, TUNING.expStatRoll);
   const comfort = rng.next();
-  const foodId = rng.weighted(tuning.foods);
+  const foodId = rng.weighted(foods);
   const earlyHome = rng.pick(HOME_LINES.early);
   return { roll, comfort, foodId, earlyHome };
 }
@@ -56,9 +87,11 @@ const scaredEnd = (at: number, dur: number): number => at + Math.round(TUNING.ex
 
 /** Plans a new trip: every encounter, with no truncation at a fear, and `endsAt` at the full length. */
 export function planExpedition(input: PlanInput): Expedition {
-  const { id, placeId, pet, startedAt, seed, canFindEgg, bond, perk = {}, friend } = input;
+  const { id, placeId, pet, startedAt, seed, canFindEgg, bond, perk = {}, friend, season } = input;
   const place = placeOrThrow(placeId);
   const tuning = PLACE_TUNING[place.key];
+  const foods = foodTable(place.key, season);
+  const seasonDef = tuning.seasonWeight !== undefined && season !== undefined ? getSeason(season) : undefined;
   const rng = createRng(seed);
   const fear = fearOf(pet);
   const { effects, bonus } = mergeEffects(pet);
@@ -73,14 +106,15 @@ export function planExpedition(input: PlanInput): Expedition {
   const n = Math.max(1, tuning.encounters + (effects.some((e) => e.extraEncounter) ? 1 : 0) - (effects.some((e) => e.fewerEncounters) ? 1 : 0));
 
   const base = { name: pet.name, place: place.name, fear: fear.name };
-  const raw: RawStep[] = [];
+  // A seasonal place opens with its season line, before any encounter.
+  const raw: RawStep[] = seasonDef ? [{ kind: 'aside', text: fillStory(seasonDef.orchard, base) }] : [];
   const planned: (Omit<PendingEncounter, 'at' | 'closesAt'> & { step: number })[] = [];
   // Scoring reads these snapshots, never the live pet (see Expedition.petAtStart).
   for (let i = 0; i < n; i++) {
     const enc = rng.pick(ENCOUNTERS[place.key]);
     const other = rng.pick(STAT_KEYS.filter((k) => k !== enc.stat));
     planned.push({
-      encId: enc.key, stat: enc.stat, statScore: scoreOf(enc.stat), roll: encounterDraws(seed, i, tuning).roll, options: [enc.stat, other],
+      encId: enc.key, stat: enc.stat, statScore: scoreOf(enc.stat), roll: encounterDraws(seed, i, foods).roll, options: [enc.stat, other],
       fear: enc.fearKey === fear.key && !fearImmune, step: raw.length,
     });
     raw.push({ kind: 'encounter', text: fillStory(PENDING_LINE, base) });
@@ -98,9 +132,12 @@ export function planExpedition(input: PlanInput): Expedition {
     raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.egg), { ...base, species: speciesName(speciesId) }) });
   }
   if (rng.chance(tuning.trinketChance + (perk.trinketChance ?? 0))) {
-    const trinketId = rng.pick(place.trinkets);
-    loot.trinketId = trinketId;
-    raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.trinket), { ...base, trinket: trinketName(trinketId) }) });
+    const pool = trinketPool(place, season);
+    if (pool.length > 0) {
+      const trinketId = rng.pick(pool);
+      loot.trinketId = trinketId;
+      raw.push({ kind: 'find', text: fillStory(rng.pick(FIND_LINES.trinket), { ...base, trinket: trinketName(trinketId) }) });
+    }
   }
 
   if (bondStep(bond) !== 'friendly') {
@@ -144,6 +181,7 @@ export function planExpedition(input: PlanInput): Expedition {
         stats: { ...friend.pet.stats },
       },
     } : {}),
+    ...(season !== undefined ? { seasonAtStart: season } : {}),
   };
 }
 
@@ -168,7 +206,7 @@ export function decideEncounter(exp: Expedition, i: number, choice: Choice | und
   const def = need(ENCOUNTERS[place.key].find((d) => d.key === enc.encId), 'encounter', enc.encId);
   const who = need(exp.petAtStart, 'pet snapshot on trip', exp.id);
   const base = { name: who.name, place: place.name, fear: who.fearName };
-  const draws = encounterDraws(exp.seed, i, tuning);
+  const draws = encounterDraws(exp.seed, i, foodTable(place.key, exp.seasonAtStart));
   const bond = exp.bondAtStart ?? 0;
   const prefix = choice ? fillStory(choicePrefix(choice), base) : '';
   const found = exp.steps.findIndex((s) => s.at === enc.at);
@@ -227,20 +265,45 @@ export function decideDue(exp: Expedition, now: number): Expedition {
 
 /**
  * At settlement: a trip that won no encounter, and wasn't cut short by a scare, finds a consolation food on the way
- * home. Call once, after every encounter is decided; trips without `encounters` are returned as they are.
+ * home; then comes the seasonal find (v0.17.0). Call once, after every encounter is decided; trips without
+ * `encounters` are returned as they are.
  */
 export function finishExpedition(exp: Expedition): Expedition {
+  return seasonFind(consolation(exp));
+}
+
+function consolation(exp: Expedition): Expedition {
   const all = exp.encounters;
   if (!all || exp.fearHit || all.some((e) => e.result === 'win')) return exp;
   const who = need(exp.petAtStart, 'pet snapshot on trip', exp.id);
   const place = placeOrThrow(exp.placeId);
   const rng = createRng(hash32('consolation', exp.seed));
-  const foodId = rng.weighted(PLACE_TUNING[place.key].foods);
+  const foodId = rng.weighted(foodTable(place.key, exp.seasonAtStart));
   const text = fillStory(rng.pick(FIND_LINES.consolation), { name: who.name, place: place.name, fear: who.fearName, food: foodName(foodId) });
   const home = exp.steps.at(-1)!;
   return {
     ...exp,
     loot: { ...exp.loot, foods: { ...exp.loot.foods, [foodId]: (exp.loot.foods[foodId] ?? 0) + 1 } },
+    steps: [...exp.steps.slice(0, -1), { at: home.at, kind: 'find', text }, home],
+  };
+}
+
+/**
+ * At settlement, at every place (v0.17.0): a trip with `encounters`, not cut short by a scare, and with a known
+ * `seasonAtStart` may find 1 of that season's food on the way home, from its own stream. It reads the snapshot, never
+ * the clock. Otherwise, or when the draw misses, `exp` itself is returned.
+ */
+export function seasonFind(exp: Expedition): Expedition {
+  const s = exp.seasonAtStart === undefined ? undefined : getSeason(exp.seasonAtStart);
+  if (!exp.encounters || exp.fearHit || !s) return exp;
+  const rng = createRng(hash32('season', exp.seed));
+  if (!rng.chance(TUNING.seasonFindChance)) return exp;
+  const who = need(exp.petAtStart, 'pet snapshot on trip', exp.id);
+  const text = fillStory(SEASON_FIND_LINE, { name: who.name, food: foodName(s.food), season: s.name.toLowerCase() });
+  const home = exp.steps.at(-1)!;
+  return {
+    ...exp,
+    loot: { ...exp.loot, foods: { ...exp.loot.foods, [s.food]: (exp.loot.foods[s.food] ?? 0) + 1 } },
     steps: [...exp.steps.slice(0, -1), { at: home.at, kind: 'find', text }, home],
   };
 }

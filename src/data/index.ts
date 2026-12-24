@@ -69,7 +69,7 @@ export { TRINKETS } from './trinkets';
 export { TRINKET_PERKS, getTrinketPerk } from './trinketPerks';
 export type { TrinketEffect, TrinketPerkDef } from './trinketPerks';
 export type { TrinketDef } from './trinkets';
-export { ENCOUNTERS, ASIDES, FEAR_LINES, FIND_LINES, HOME_LINES, SEARCH_LINES, FOUND_LINES, NOTE_LINES, STAT_KEYS, fillStory } from './stories';
+export { ENCOUNTERS, ASIDES, FEAR_LINES, FIND_LINES, HOME_LINES, SEARCH_LINES, FOUND_LINES, NOTE_LINES, SEASON_FIND_LINE, STAT_KEYS, fillStory } from './stories';
 export type { EncounterDef, StatKey } from './stories';
 export { LEAGUE } from './league';
 export { LEAGUE_TIER_NAMES, BASE_SPECIES } from './leagueTiers';

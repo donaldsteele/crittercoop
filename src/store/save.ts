@@ -102,7 +102,7 @@ const isExpedition = (x: unknown): boolean =>
   isLoot(x.loot) && (x.encounters === undefined || (isArrayOf(x.encounters, isPendingEncounter) && isPetAtStart(x.petAtStart))) &&
   (x.bondAtStart === undefined || (isCount(x.bondAtStart) && x.bondAtStart <= 100)) &&
   (x.difficultyAtStart === undefined || isCount(x.difficultyAtStart)) &&
-  (x.friend === undefined || isFriendOnTrip(x.friend));
+  (x.friend === undefined || isFriendOnTrip(x.friend)) && (x.seasonAtStart === undefined || isId8(x.seasonAtStart));
 const isReport = (r: unknown): boolean => isExpedition(r) && isHex12((r as Record<string, unknown>).petId) &&
   isPetName((r as Record<string, unknown>).petName) && isBool((r as Record<string, unknown>).seen) &&
   ((r as Record<string, unknown>).eggSkipped === undefined || isBool((r as Record<string, unknown>).eggSkipped));

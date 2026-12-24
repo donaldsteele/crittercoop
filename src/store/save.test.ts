@@ -640,6 +640,26 @@ describe('migrate validates every field', () => {
     expect(() => migrate(bad((fr) => { fr.stats.wits = 101; }))).toThrowError(invalid);
     expect(() => migrate(bad((fr) => { delete fr.stats; }))).toThrowError(invalid);
   });
+  it('seasonAtStart on an away trip and a report round-trips; absent stays absent; 1.5 fails the save like a bad difficultyAtStart', () => {
+    const plain = migrate(interactive());
+    expect('seasonAtStart' in Object.values(plain.coop.pets).find((e) => e.life.away?.encounters)!.life.away!).toBe(false);
+    expect('seasonAtStart' in plain.coop.reports![0]!).toBe(false);
+    const s = interactive((x) => { x.seasonAtStart = 4; });
+    s.coop.reports[0].seasonAtStart = 1;
+    const loaded = migrate(JSON.parse(JSON.stringify(s)));
+    expect(Object.values(loaded.coop.pets).find((e) => e.life.away?.encounters)!.life.away!.seasonAtStart).toBe(4);
+    expect(loaded.coop.reports![0]!.seasonAtStart).toBe(1);
+    expect(migrate(JSON.parse(JSON.stringify(loaded)))).toEqual(loaded);
+    const invalid = expect.objectContaining({ code: 'invalid' });
+    expect(() => migrate(interactive((x) => { x.seasonAtStart = 1.5; }))).toThrowError(invalid);
+    expect(() => migrate(interactive((x) => { x.seasonAtStart = 'winter'; }))).toThrowError(invalid);
+    expect(() => migrate(interactive((x) => { x.seasonAtStart = 256; }))).toThrowError(invalid);
+    const badReport = JSON.parse(JSON.stringify(s)) as Raw;
+    badReport.coop.reports[0].seasonAtStart = 1.5;
+    expect(() => migrate(badReport)).toThrowError(invalid);
+    // Like a bad difficultyAtStart, which fails the same way.
+    expect(() => migrate(interactive((x) => { x.difficultyAtStart = 1.5; }))).toThrowError(invalid);
+  });
   it.each(encounterCases)('Bond: a trip with %s is invalid', (_n, change) => {
     expect(() => migrate(interactive(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
   });

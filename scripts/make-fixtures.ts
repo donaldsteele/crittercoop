@@ -1,7 +1,7 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
-// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0, save.m13.json since v0.13.0 (built by hand from save.m12.json, not generated), sharecodes.m14.json and save.m14.json since v0.14.0 (save.m14.json is built from save.m13.json, not generated). writeFrozen only ever creates a file; it never rewrites one, and it
+// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0, save.m13.json since v0.13.0 (built by hand from save.m12.json, not generated), sharecodes.m14.json and save.m14.json since v0.14.0 (save.m14.json is built from save.m13.json, not generated), save.m15.json (built from save.m14.json, not generated) and backup.m15.json since v0.15.0. writeFrozen only ever creates a file; it never rewrites one, and it
 // logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -1167,3 +1167,29 @@ async function transferNM9(): Promise<void> {
   console.log(`wrote ${rel} (${frames.length} frames)`);
 }
 await transferNM9();
+
+// ---- M15 (v0.15.0 Dress up): a backup with a hat, a title and a tally ---------------------------
+// backup.m15.json: the frozen save.v1.json migrated, plus one unlocked hat, one earned title and a tally, and a worn hat
+// on its first pet. No diary, so it still says schema 1 and v0.1.0 can restore it. Frozen once written.
+function backupM15(): unknown {
+  const base = migrate(JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/save.v1.json'), 'utf8')));
+  const [firstId] = Object.keys(base.coop.pets);
+  if (!firstId) throw new Error('M15 backup fixture: save.v1.json has no pets');
+  const first = base.coop.pets[firstId]!;
+  const save: SaveFile = {
+    ...base,
+    coop: {
+      ...base.coop,
+      hats: [9],
+      achievements: { 4: FIXED_NOW },
+      title: 4,
+      tally: { pat: 50 },
+      pets: { ...base.coop.pets, [firstId]: { ...first, life: { ...first.life, hat: 1, hatsTried: [1] } } },
+    },
+  };
+  const text = exportBackup(save);
+  if (JSON.parse(text).schema !== 1) throw new Error('M15 backup fixture: expected schema 1');
+  if (!parseBackup(text).ok) throw new Error('M15 backup fixture does not parse back');
+  return JSON.parse(text);
+}
+writeFrozen('tests/fixtures/backup.m15.json', backupM15());

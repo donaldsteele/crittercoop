@@ -19,6 +19,8 @@ import m9Json from '../../tests/fixtures/save.m9.json';
 import m11Json from '../../tests/fixtures/save.m11.json';
 import m12Json from '../../tests/fixtures/save.m12.json';
 import m14Json from '../../tests/fixtures/save.m14.json';
+import m15Json from '../../tests/fixtures/save.m15.json';
+import backupM15 from '../../tests/fixtures/backup.m15.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -253,6 +255,26 @@ describe('backup schema 2', () => {
     expect(readableByV010(m14.coop)).toBe(false);
     expect(JSON.parse(exportBackup(m14)).schema).toBe(2);
     expect(parseBackup(exportBackup(m14))).toEqual({ ok: true, save: m14 });
+  });
+
+  it('backup.m15.json says schema 1 and restores to the same save', () => {
+    const text = JSON.stringify(backupM15);
+    expect(JSON.parse(text).schema).toBe(1);
+    const r = parseBackup(text);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.save.coop.hats).toEqual([9]);
+    expect(r.save.coop.title).toBe(4);
+    expect(r.save.coop.tally).toEqual({ pat: 50 });
+    expect(Object.values(r.save.coop.pets).filter((e) => e.life.hat === 1)).toHaveLength(1);
+    expect(exportBackup(r.save)).toBe(text);
+  });
+
+  it('a backup of save.m15 says schema 2 (it holds diaries)', () => {
+    const m15 = load(m15Json);
+    expect(readableByV010(m15.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m15)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m15))).toEqual({ ok: true, save: m15 });
   });
 
   it('the M12 save (v0.12.0, a Game night record) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {

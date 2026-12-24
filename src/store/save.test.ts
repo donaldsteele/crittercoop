@@ -12,6 +12,7 @@ import m11Json from '../../tests/fixtures/save.m11.json';
 import m12Json from '../../tests/fixtures/save.m12.json';
 import m13Json from '../../tests/fixtures/save.m13.json';
 import m14Json from '../../tests/fixtures/save.m14.json';
+import m15Json from '../../tests/fixtures/save.m15.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -301,8 +302,28 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m14, revision: m14.revision + 1, savedAt: m14.savedAt + 1 } });
   });
 
+  it('save.m15.json loads, keeps hat, hatsTried, hats, achievements, title and tally, and survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m15Json)) as SaveFile;
+    const m15 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m15).toEqual(raw);
+    const wearer = Object.values(m15.coop.pets).find((e) => e.life.hat !== undefined);
+    expect(wearer?.life.hat).toBe(2);
+    expect(wearer?.life.hatsTried).toEqual([2, 9]);
+    expect(wearer?.life.diary).toEqual([{ at: expect.any(Number), k: 16, a: 2, n: 2 }]);
+    expect(m15.coop.hats).toEqual([9]);
+    expect(Object.keys(m15.coop.achievements!)).toHaveLength(2);
+    expect(m15.coop.achievements![4]).toBeDefined();
+    expect(m15.coop.title).toBe(4);
+    expect(m15.coop.tally).toEqual({ pat: 50, game: 3, trip: 2 });
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m15 });
+    expect(await writeSave(m15.coop, m15.revision, m15.savedAt + 1)).toEqual({ ok: true, revision: m15.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m15, revision: m15.revision + 1, savedAt: m15.savedAt + 1 } });
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
-    for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json]) {
+    for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);

@@ -1,0 +1,85 @@
+[
+  {
+    "kind": "gift",
+    "code": "AQUUAAABmj4cBwwtqe16uf5tqucAAwIAAAzM",
+    "payload": {
+      "nonce": 335544321,
+      "senderCoopId": "9a3e1c07",
+      "senderCoopName": "Lantern barn",
+      "item": "food",
+      "itemId": 3,
+      "count": 2
+    }
+  },
+  {
+    "kind": "gift",
+    "code": "AQUUAAACmj4cBwwtqe16uf5tqucBAgEAANes",
+    "payload": {
+      "nonce": 335544322,
+      "senderCoopId": "9a3e1c07",
+      "senderCoopName": "Lantern barn",
+      "item": "dish",
+      "itemId": 2,
+      "count": 1
+    }
+  },
+  {
+    "kind": "gift",
+    "code": "AQUUAAADmj4cBwwtqe16uf5tqucCBQEAAF3g",
+    "payload": {
+      "nonce": 335544323,
+      "senderCoopId": "9a3e1c07",
+      "senderCoopName": "Lantern barn",
+      "item": "trinket",
+      "itemId": 5,
+      "count": 1
+    }
+  },
+  {
+    "kind": "team",
+    "code": "AQZ8Hpo-HAeaPhwHAAIDAwAAAAWGBxQEBwEDCAEIIxwkHQASAAGRhQAABwgFMochiAwtqe16uf5tqucUAAAEAAAIHw",
+    "payload": {
+      "pet": {
+        "id": "7c1e9a3e1c07",
+        "name": "Mochi",
+        "seed": 1414,
+        "genes": {
+          "speciesId": 2,
+          "formId": 3,
+          "patternId": 3,
+          "size": "small",
+          "traits": [
+            7,
+            20
+          ],
+          "favFood": 4,
+          "hatedFood": 7,
+          "favGame": 1,
+          "fear": 3,
+          "habit": 8,
+          "speech": 1,
+          "quirk": 8
+        },
+        "stats": {
+          "brawn": 35,
+          "speed": 28,
+          "wits": 36,
+          "charm": 29
+        },
+        "stage": "baby",
+        "bornAt": 1773392940000,
+        "coopAgeMs": 108000000,
+        "careScore": 18,
+        "origin": {
+          "coopId": "9a3e1c07",
+          "coopName": "Lantern barn",
+          "how": "copy"
+        },
+        "lineage": []
+      },
+      "senderCoopId": "9a3e1c07",
+      "senderCoopName": "Lantern barn",
+      "nonce": 335544324
+    }
+  }
+]

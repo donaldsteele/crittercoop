@@ -71,6 +71,19 @@ describe('content tables', () => {
     }
   });
 
+  it('pins the team lines exactly: they freeze at v0.14.0 and only ever grow', () => {
+    expect(TEAM_LINES.map((l) => [l.id, l.key, l.kind, l.text])).toEqual([
+      [1, 'aside1', 'aside', '{name} and {friend} took turns leading the way through the {place}.'],
+      [2, 'aside2', 'aside', '{friend} showed {name} a snack spot only a good friend would share.'],
+      [3, 'aside3', 'aside', '{name} and {friend} sat side by side for a little rest in the {place}.'],
+      [4, 'aside4', 'aside', '{friend} waited for {name} at the tricky bit, then they crossed together.'],
+      [5, 'aside5', 'aside', '{name} told {friend} all about the coop, and {friend} listened.'],
+      [6, 'home1', 'home', '{name} waved goodbye to {friend} and trotted home, full of stories.'],
+      [7, 'home2', 'home', '{name} and {friend} walked back from the {place} together, then went their own ways home.'],
+      [8, 'home3', 'home', '{name} came home a little tired and very happy, still thinking of {friend}.'],
+    ]);
+  });
+
   it('registers the Bond lines', () => {
     expect(CONTENT_TABLES.bondLines).toBe(BOND_LINES);
   });

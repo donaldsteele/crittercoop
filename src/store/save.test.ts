@@ -11,6 +11,7 @@ import m9Json from '../../tests/fixtures/save.m9.json';
 import m11Json from '../../tests/fixtures/save.m11.json';
 import m12Json from '../../tests/fixtures/save.m12.json';
 import m13Json from '../../tests/fixtures/save.m13.json';
+import m14Json from '../../tests/fixtures/save.m14.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -277,6 +278,39 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: m13 });
     expect(await writeSave(m13.coop, m13.revision, m13.savedAt + 1)).toEqual({ ok: true, revision: m13.revision + 1 });
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m13, revision: m13.revision + 1, savedAt: m13.savedAt + 1 } });
+  });
+
+  it('save.m14.json loads, keeps takenCodes, giftsMade and the friend on the trip and report, and survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m14Json)) as SaveFile;
+    const m14 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m14).toEqual(raw);
+    expect(m14.coop.takenCodes!.some((k) => k.startsWith('g:'))).toBe(true);
+    expect(m14.coop.takenCodes!.some((k) => k.startsWith('t:'))).toBe(true);
+    expect(m14.coop.giftsMade).toHaveLength(1);
+    const away = Object.values(m14.coop.pets).map((e) => e.life.away).find((a) => a?.friend);
+    expect(away?.friend?.name).toBe('Mochi');
+    expect(away?.encounters?.length).toBeGreaterThan(0);
+    expect(away?.petAtStart).toBeDefined();
+    expect(m14.coop.reports!.filter((x) => x.friend)).toHaveLength(1);
+    const diaries = Object.values(m14.coop.pets).flatMap((e) => e.life.diary ?? []);
+    expect(diaries.find((d) => d.k === 15)).toMatchObject({ k: 15, a: expect.any(Number), b: expect.any(Number) });
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m14 });
+    expect(await writeSave(m14.coop, m14.revision, m14.savedAt + 1)).toEqual({ ok: true, revision: m14.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m14, revision: m14.revision + 1, savedAt: m14.savedAt + 1 } });
+  });
+
+  it('every earlier save fixture still migrates to itself', () => {
+    for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json]) {
+      const raw = JSON.parse(JSON.stringify(j));
+      const once = migrate(JSON.parse(JSON.stringify(raw)));
+      expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
+    }
+    for (const j of [m11Json, m12Json, m13Json]) {
+      const raw = JSON.parse(JSON.stringify(j)) as SaveFile;
+      expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
+    }
   });
 
   it('takenCodes and giftsMade round-trip; absent stays absent (m13 still migrates to itself)', () => {

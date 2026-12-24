@@ -6,6 +6,7 @@ import {
   extractCode, extractLink, giftUrl, teamUrl,
 } from './sharecode';
 import type { GiftPayload, TeamPayload } from './sharecode';
+import sharecodesM14 from '../../tests/fixtures/sharecodes.m14.json';
 import type { Pet } from './types';
 
 const EPOCH = Date.UTC(2026, 0, 1);
@@ -166,5 +167,20 @@ describe('links', () => {
     expect(extractLink(`https://crittercoop.com/%23/team/${teamCode}`)).toEqual({ route: 'team', code: teamCode });
     expect(extractCode(giftUrl(giftCode))).toBeNull();
     expect(extractCode(teamUrl(teamCode))).toBeNull();
+  });
+});
+
+describe('fixtures', () => {
+  type M14 = { kind: 'gift'; code: string; payload: GiftPayload } | { kind: 'team'; code: string; payload: TeamPayload };
+
+  it('frozen m14 fixtures still decode and re-encode byte for byte', () => {
+    const list = sharecodesM14 as unknown as M14[];
+    expect(list.map((f) => f.kind)).toEqual(['gift', 'gift', 'gift', 'team']);
+    expect(list.slice(0, 3).map((f) => (f.payload as GiftPayload).item)).toEqual(['food', 'dish', 'trinket']);
+    for (const f of list) {
+      expect(decodeGiftOrTeam(f.code), f.code).toEqual({ ok: true, kind: f.kind, payload: f.payload });
+      expect(decodeShareCode(f.code)).toEqual({ ok: false, error: f.kind });
+      expect(f.kind === 'gift' ? encodeGiftCode(f.payload as GiftPayload) : encodeTeamCode(f.payload as TeamPayload)).toBe(f.code);
+    }
   });
 });

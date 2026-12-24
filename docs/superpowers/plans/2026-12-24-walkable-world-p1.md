@@ -29,7 +29,7 @@
 11. **Decor never blocks walking.** Placed pieces are drawn at `YARD_DECOR_TILES[slot]` and depth-sorted with everything else.
 12. **Postcards keep their existing look.** `drawPostcard` paints its own side-view picture and is not edited.
 13. **World scale:** 1 canvas px = 1 CSS px. A tile is 32 px (16 blocks at `WORLD_P = 2`). Pets draw at base 2 (babies 32 px, adults 48 px) and the keeper is 48 px.
-14. **Skin tones come from the existing palette**, which has no natural deep brown. See the note at the end of the plan.
+14. **Skin tones are natural human tones (controller ruling)**, light to deep brown, kept in their own hex table `SKIN_HEX` in `keeperArt.ts`. `PALETTE` stays 16 entries (an existing test pins it, and genes index it).
 
 ## Global Constraints
 
@@ -248,7 +248,7 @@ test('a transfer round-trip keeps keeper and keeperAsked', () => {});
   - `export function drawThing(ctx: CanvasRenderingContext2D, art: ThingArt, x: number, y: number): void` (64 × 64 at top-left)
 - `src/render/keeperArt.ts`:
   - `export const KEEPER_BLOCKS = 24`
-  - `export const SKIN_COLORS: readonly number[] = [3, 6, 4, 14]` (sand, pink, orange, dusk)
+  - `export const SKIN_HEX: readonly string[] = ['#f6d3b8', '#dfa77e', '#a8683f', '#5e3a24']` (light, warm, tan, deep: natural tones, not PALETTE entries). The skin role is painted with these hex colours; every other keeper role uses PALETTE indexes. Each skin also needs a shade one step darker for its shading pixels, derived in code or listed beside it. `PALETTE` is not edited.
   - `export const HAIR_COLORS: readonly (readonly [number, number])[] = [[1, 14], [14, 3], [4, 7], [7, 8], [15, 2], [13, 6]]` (main, light)
   - `export const SHIRT_COLORS: readonly number[] = [5, 9, 7, 11, 13, 4]`
   - `export const KEEPER_HEAD_DY: readonly number[] = [0, 1, 1]` (art px the head drops per walk frame; the hair layer follows)
@@ -741,4 +741,4 @@ test('Your keeper: Change how you look opens the creator; Done saves; Cancel cha
 - **Consistency:** the names used across tasks are `TILE`, `WORLD_P`, `Tile`, `Pt`, `View`, `Box`, `Facing`, `WalkGrid`, `findPath`, `findPathNear`, `cameraGoal`, `easeCamera`, `toWorld`, `Walker`, `walkerAt`, `startWalk`, `stepWalker`, `walkFrame`, `stepKey`, `KeeperLook`, `DEFAULT_KEEPER`, `isKeeperLook`, `keeperOf`, `keeperDue`, `setKeeper`, `snoozeKeeper`, `feedAll`, `feedAllIds`, `drawTile`, `drawThing`, `drawKeeper`, `YARD_GRID`, `YARD_THINGS`, `YARD_DECOR_TILES`, `NOTE_TILES`, `KEEPER_START`, `ROAM_TILES`, `useTileOf`, `roamAt`, `roamSpot`, `hitAt`, `tapBox`, `drawWorldFrame`, `thingSprites`, `decorSprites`, `panel`, `keeper`, `jumpBeside`, `newsItems`, `runCare`, `runTuck` and `tabTap`.
 - **Known risk:** `useSpeech` and the care handlers move out of `PetScreen.tsx`. `PetScreen.test.tsx` must pass unedited. If it doesn't, stop and report.
 - **Known risk:** e2e specs that open the world on a restored save meet the creator panel. It is non-modal and leaves the news strip and bar usable, so only canvas taps are blocked. The listed helpers never tap the canvas.
-- **Note for the owner (Call 14):** `PALETTE` has no natural deep brown. `SKIN_COLORS` uses sand, pink, orange and dusk, which is stylised. The stored index is frozen but the colour is art data. Appending palette colours would be a separate decision, since PALETTE order is permanent.
+- **Call 14 (ruling):** skin tones use `SKIN_HEX`, natural tones from light to deep brown, outside `PALETTE`, which stays 16 entries.

@@ -29,3 +29,24 @@ describe('beatDurations', () => {
     expect(total).toBeGreaterThan(7900);
   });
 });
+
+describe('beatDurations with a speed', () => {
+  it('with speed 0.7 gives each beat ms / 0.7 (floored) and fits rounds in ROUND_MAX_MS / 0.7', () => {
+    const log: SparBeat[] = [
+      { kind: 'reveal', round: 1, key: 'reveal', moves: ['pounce', 'trick'] },
+      { kind: 'score', round: 1, key: 'score.none', points: [0, 0] },
+    ];
+    const normal = beatDurations(log);
+    const slow = beatDurations(log, 0.7);
+    expect(beatDurations(log, 1)).toEqual(normal);
+    slow.forEach((ms, i) => expect(ms).toBe(Math.floor(normal[i]! / 0.7)));
+    for (const fight of golden as { result: { log: SparBeat[] } }[]) {
+      const ms = beatDurations(fight.result.log, 0.7);
+      for (const round of [1, 2, 3]) {
+        const total = fight.result.log.reduce((n, b, i) => n + (b.round === round ? ms[i]! : 0), 0);
+        expect(total).toBeLessThanOrEqual(Math.floor(8000 / 0.7));
+        expect(total).toBeGreaterThan(6000);
+      }
+    }
+  });
+});

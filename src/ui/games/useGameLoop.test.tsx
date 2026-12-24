@@ -65,3 +65,34 @@ describe('Snack Catch announcements', () => {
     expect(shouldSayScore(last, 9_000, 2)).toBe(false);
   });
 });
+
+describe('useGameLoop speed', () => {
+  it('passes dt × 0.7 while Slower games is on, and dt unchanged while off', async () => {
+    const { vi } = await import('vitest');
+    const { useGameLoop } = await import('./useGameLoop');
+    const { coop, resetState } = await import('../state');
+    const { newCoop } = await import('../../core/coop');
+    const { testEnv } = await import('../../core/env');
+    const made = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
+    if (!made.ok) throw new Error(made.error);
+    let cb: FrameRequestCallback | null = null;
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => ((cb = f), 1));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const run = (slow: boolean): number[] => {
+      coop.value = { ...made.coop, settings: { ...made.coop.settings, comfort: { slow } } };
+      const dts: number[] = [];
+      const Probe = () => {
+        useGameLoop((dt) => void dts.push(dt), true);
+        return null;
+      };
+      const { unmount } = render(<Probe />);
+      for (const ts of [1000, 1100, 1200]) cb!(ts);
+      unmount();
+      return dts;
+    };
+    expect(run(false)).toEqual([0, 100, 100]);
+    expect(run(true)).toEqual([0, 100 * 0.7, 100 * 0.7]);
+    vi.unstubAllGlobals();
+    resetState();
+  });
+});

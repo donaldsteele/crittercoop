@@ -1008,3 +1008,28 @@ describe('festival validation', () => {
     }
   });
 });
+
+describe('comfort validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m15Json)) as R;
+
+  it('settings.comfort round-trips; absent stays absent (m15 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    expect(migrate(fresh()).coop.settings).not.toHaveProperty('comfort');
+    const s = fresh();
+    s.coop.settings.comfort = { big: true, contrast: false, slow: true };
+    expect(migrate(s).coop.settings.comfort).toEqual({ big: true, contrast: false, slow: true });
+  });
+
+  it('settings.comfort with junk keeps boolean entries with good keys, keeps an unknown boolean key, drops a non-object; never fatal', () => {
+    const s = fresh();
+    s.coop.settings.comfort = { big: true, slow: 'yes', Contrast: true, 'a-b': true, toolongkeyname12345: true, later: false, n: 1 };
+    expect(migrate(s).coop.settings.comfort).toEqual({ big: true, later: false });
+    for (const junk of [5, 'x', null, true, [true]]) {
+      const t = fresh();
+      t.coop.settings.comfort = junk;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t).coop.settings).not.toHaveProperty('comfort');
+    }
+  });
+});

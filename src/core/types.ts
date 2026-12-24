@@ -139,14 +139,16 @@ export interface Egg {
   /** Place id; expedition eggs only (M2). */
   foundIn?: number;
 }
-export interface RegistryEntry { shortId: string; name: string; speciesId: number; parents: string[] }
+/** A comfort choice (v0.16.0). */
+export type ComfortKey = 'big' | 'contrast' | 'slow';
+export interface RegistryEntry{ shortId: string; name: string; speciesId: number; parents: string[] }
 /** A friend's pet you have sparred; `code` is the last spar code received, kept for its pet snapshot. */
 export interface Rival { code: string; petId: PetId; name: string; speciesId: number; coopName: string; lastAt: number; w: number; l: number }
 export interface CoopState {
   coopId: CoopId; coopName: string; createdAt: number;
   pets: Record<PetId, PetEntry>; eggs: Egg[]; adoptedEggIds: EggId[];
   registry: Record<string, RegistryEntry>; inventory: Record<number, number>;
-  lastTreatDay: number; settings: { muted: boolean; lastBackupAt?: number };
+  lastTreatDay: number; settings: { muted: boolean; lastBackupAt?: number; comfort?: Partial<Record<ComfortKey, boolean>> };
   /** Spar fields: optional in the type, always filled in by `migrate`. */
   rivals?: Rival[]; sparSeen?: string[]; sparDay?: number; sparRewardsToday?: number;
   /** Expedition fields (M2): optional in the type. */

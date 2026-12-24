@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { clampDt } from '../../core/games/common';
+import { gameSpeed } from '../comfort';
 import { GAME_KEYS, fromControl } from './keys';
 
 /**
  * Calls `step(dtMs)` every animation frame while `running`. dt comes from the rAF timestamp and is clamped, so a
- * backgrounded tab or a long frame never jumps the game ahead. The first frame after (re)starting has dt 0.
+ * backgrounded tab or a long frame never jumps the game ahead. The first frame after (re)starting has dt 0. While Slower games is on the game gets dt x 0.7.
  */
 export function useGameLoop(step: (dtMs: number) => void, running: boolean): void {
   const stepRef = useRef(step);
@@ -17,7 +18,7 @@ export function useGameLoop(step: (dtMs: number) => void, running: boolean): voi
     const loop = (ts: number): void => {
       const dt = last === null ? 0 : clampDt(ts - last);
       last = ts;
-      stepRef.current(dt);
+      stepRef.current(dt * gameSpeed());
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);

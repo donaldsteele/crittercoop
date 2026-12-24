@@ -46,6 +46,7 @@ import { SparLinkScreen } from './screens/SparLinkScreen';
 import { SparScreen } from './screens/SparScreen';
 import { TrophyLinkScreen, TrophyScreen } from './screens/TrophyScreen';
 import { clearPendingAdopt, clearPendingSpar } from './sharing';
+import { useComfort } from './comfort';
 import { coop, onboarding, storage } from './state';
 
 const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
@@ -100,6 +101,7 @@ export function App() {
   const c = coop.value;
   const muted = c?.settings.muted ?? false;
   useEffect(() => sfx.setMuted(muted), [muted]);
+  useComfort(c);
   // A code stashed for after onboarding only counts while its adopt or spar link is open.
   useEffect(() => {
     if (route.name !== 'adoptCode') clearPendingAdopt();

@@ -445,3 +445,11 @@ describe('festivals and backups', () => {
     expect(backupSchema(c)).toBe(1);
   });
 });
+
+describe('comfort and backups', () => {
+  it('settings.comfort alone keeps a v0.1.0-readable backup at schema 1', () => {
+    const c: CoopState = { ...save.coop, settings: { ...save.coop.settings, comfort: { big: true, contrast: false, slow: true, later: true } as CoopState['settings']['comfort'] } };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+});

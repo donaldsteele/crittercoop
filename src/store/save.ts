@@ -205,6 +205,14 @@ const isFestival = (x: unknown): boolean =>
 const goodEntries = (o: Record<string, unknown>, key: RegExp, ok: (v: unknown) => v is number): Record<string, number> =>
   Object.fromEntries(Object.entries(o).filter((kv): kv is [string, number] => key.test(kv[0]) && ok(kv[1])));
 
+/** Settings with `comfort` cut to its boolean entries under good keys; a non-object comfort is dropped, absent stays absent. */
+function cleanSettings(settings: CoopState['settings']): CoopState['settings'] {
+  const { comfort, ...rest } = settings as CoopState['settings'] & { comfort?: unknown };
+  if (!isObject(comfort)) return rest;
+  const kept = Object.entries(comfort).filter(([k, v]) => /^[a-z]{1,16}$/.test(k) && typeof v === 'boolean');
+  return { ...rest, comfort: Object.fromEntries(kept) };
+}
+
 /** Check and upgrade a stored or restored save. Throws SaveError 'newer' or 'invalid'; never returns a malformed save. */
 export function migrate(raw: unknown): SaveFile {
   if (!isObject(raw) || typeof raw.schema !== 'number') throw new SaveError('invalid');
@@ -230,6 +238,8 @@ export function migrate(raw: unknown): SaveFile {
       ...(isObject(rawTally) ? { tally: goodEntries(rawTally, TALLY_KEY, isCount) } : {}),
       // v0.16.0. Absent stays absent; anything malformed drops the field (the next counted event starts the week afresh).
       ...(isFestival(rawFestival) ? { festival: rawFestival } : {}),
+      // settings.comfort: unknown boolean keys survive; a non-object drops the field.
+      settings: cleanSettings(c.settings),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],
       sparSeen: Array.isArray(c.sparSeen) ? c.sparSeen.filter(isString) : [],
       sparDay: isCount(c.sparDay) ? c.sparDay : 0,

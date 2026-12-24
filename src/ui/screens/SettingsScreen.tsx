@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { renameCoop } from '../../core/coop';
+import { COMFORT_KEYS, setComfort } from '../../core/comfort';
 import { sitterOn, startSitter } from '../../core/sitter';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
-import type { CoopState } from '../../core/types';
+import type { ComfortKey, CoopState } from '../../core/types';
+import { comfortOf, readMedia } from '../comfort';
 import { RestoreBackup } from '../components/RestoreBackup';
 import { InstallCard } from '../components/InstallCard';
 import { offlineReady } from '../../platform/offline';
@@ -229,6 +231,31 @@ function OfflineStatus() {
   return <p class="hint">{ready ? 'Ready for offline play' : 'Connect once to finish setting up offline play.'}</p>;
 }
 
+const COMFORT_LABELS: Record<ComfortKey, string> = { big: 'Big text', contrast: 'High contrast', slow: 'Slower games' };
+
+function Comfort({ c }: { c: CoopState }) {
+  const on = comfortOf(c.settings, readMedia());
+  return (
+    <section class="panel notch stack">
+      <h3>Comfort</h3>
+      {COMFORT_KEYS.map((key) => (
+        <PixelButton
+          key={key}
+          variant="plain"
+          aria-pressed={on[key]}
+          onClick={() => {
+            void runOp((cur) => setComfort(cur, key, !comfortOf(cur.settings, readMedia())[key]));
+            sfx.play('tap');
+          }}
+        >
+          {COMFORT_LABELS[key]}: {on[key] ? 'on' : 'off'}
+        </PixelButton>
+      ))}
+      <p class="hint">Slower games gives you more time in games and spars. Medals need the same scores.</p>
+    </section>
+  );
+}
+
 export function SettingsScreen({ c }: { c: CoopState }) {
   return (
     <main class="screen">
@@ -240,6 +267,7 @@ export function SettingsScreen({ c }: { c: CoopState }) {
         <CoopName key={c.coopName} name={c.coopName} />
         <SoundToggle muted={c.settings.muted} />
       </section>
+      <Comfort c={c} />
       <GoingAway c={c} />
       <Backup c={c} />
       <RestoreBackup />

@@ -11,6 +11,7 @@ import { drawPetStill, spriteSize } from '../../render/petRenderer';
 import { drawArena, drawSparIcon } from '../../render/sparArt';
 import type { ArenaProp, SparIcon } from '../../render/sparArt';
 import { PET_CANVASES, SPAR_EDGE, petBase } from '../layout';
+import { gameSpeed } from '../comfort';
 import { beatText, bubbleLines } from '../sparText';
 import { PixelButton } from './PixelButton';
 import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
@@ -30,12 +31,13 @@ const BEAT_MS: Record<SparBeat['kind'], number> = {
 const ROUND_MAX_MS = 8000;
 
 /** Each beat's time on screen: rounds with an event or moments are squeezed to fit ROUND_MAX_MS. */
-export function beatDurations(log: readonly SparBeat[]): number[] {
-  const ms = log.map((b) => BEAT_MS[b.kind]);
+export function beatDurations(log: readonly SparBeat[], speed = 1): number[] {
+  const ms = log.map((b) => Math.floor(BEAT_MS[b.kind] / speed));
+  const max = Math.floor(ROUND_MAX_MS / speed);
   for (const round of [1, 2, 3]) {
     const idx = log.flatMap((b, i) => (b.round === round ? [i] : []));
     const total = idx.reduce((n, i) => n + ms[i]!, 0);
-    if (total > ROUND_MAX_MS) for (const i of idx) ms[i] = Math.floor((ms[i]! * ROUND_MAX_MS) / total);
+    if (total > max) for (const i of idx) ms[i] = Math.floor((ms[i]! * max) / total);
   }
   return ms;
 }
@@ -111,7 +113,7 @@ export function SparFight({ result, mySide, onDone, from = 0, announce = true }:
   const names = { a: result.a.pet.name, b: result.b.pet.name };
   const entries = useMemo(() => ({ a: displayEntry(result.a.pet), b: displayEntry(result.b.pet) }), [result]);
   const plan = useMemo(() => frames(result), [result]);
-  const durations = useMemo(() => beatDurations(result.log), [result]);
+  const durations = useMemo(() => beatDurations(result.log, gameSpeed()), [result]);
   const rng = useMemo(() => createRng(hash32('spar-voice', result.key)), [result]);
   const [i, setI] = useState(from);
   const [bubbles, setBubbles] = useState<Partial<Record<Side, string>>>({});

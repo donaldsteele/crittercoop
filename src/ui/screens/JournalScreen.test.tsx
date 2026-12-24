@@ -309,16 +309,16 @@ describe('JournalScreen', () => {
     return at;
   }
 
-  it('Journal shows five tabs; Titles lists 22 rows in six groups with progress, earned dates and hat rewards', async () => {
+  it('Journal shows five tabs; Titles lists 23 rows in six groups with progress, earned dates and hat rewards', async () => {
     const at = await titlesCoop();
     await openJournal('#/journal/titles');
     const tabs = screen.getByRole('navigation', { name: 'Journal sections' });
     expect(within(tabs).getAllByRole('link')).toHaveLength(5);
-    expect(screen.getByText('2 of 22 titles earned')).toBeTruthy();
+    expect(screen.getByText('2 of 23 titles earned')).toBeTruthy();
     expect(screen.getByText('Your title: none')).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Play', 'Care', 'Trips', 'Kitchen', 'Spars', 'Friends']);
     const rows = screen.getAllByRole('listitem');
-    expect(rows).toHaveLength(22);
+    expect(rows).toHaveLength(23);
     const paws = rows.find((r) => r.textContent?.includes('Gentle Paws'))!;
     expect(paws.textContent).toContain('Pat your pets 50 times');
     expect(paws.textContent).toContain('20 / 50');

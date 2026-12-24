@@ -13,11 +13,15 @@ import { EXPEDITION_ICONS, drawExpeditionIcon, preloadExpeditionArt } from '../.
 import { GAME_SPRITES, drawGameSprite, faceSprite, preloadGameArt } from '../../render/gameArt';
 import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
 import type { ArenaProp } from '../../render/sparArt';
+import { FESTIVAL_LOOKS } from '../../render/festivalArt';
+import { drawBackdrop } from '../components/Scene';
+import { PET_CANVASES } from '../layout';
 
 // Dev-only page (#/dev/sprites): every species × form × pattern × frame, and every
 // size × habit animated, so the art can be checked at phone scale. The Adults section puts
 // each Baby frame beside its Adult frame, for every species with adult art. The Hats section puts
-// a chosen hat on every species, stage and anchor frame.
+// a chosen hat on every species, stage and anchor frame. Festival decorations hangs each festival's yard look over
+// the Coop backdrop.
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -220,7 +224,7 @@ function HatsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; a
   const icons = useRef<HTMLCanvasElement>(null);
   const icon = 12 * 2 + 4;
   useEffect(() => {
-    const ctx = setup(icons.current, 6 * icon, 2 * icon);
+    const ctx = setup(icons.current, 6 * icon, Math.ceil(HATS.length / 6) * icon);
     if (!ctx) return;
     ctx.fillStyle = BG;
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -324,6 +328,38 @@ function SparSection() {
   );
 }
 
+/** One festival's yard decoration over the Coop backdrop, at the Coop's own size, animated. */
+function FestivalView({ festival }: { festival: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const { w, h, ground, base } = PET_CANVASES.scene;
+  useEffect(() => {
+    const ctx = setup(ref.current, w, h);
+    if (!ctx) return;
+    let raf = 0;
+    const frame = (t: number) => {
+      drawBackdrop(ctx, w, h, ground, base, t, false, festival);
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [festival, w, h, ground, base]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas ref={ref} style={{ width: `${w}px`, maxWidth: '100%', imageRendering: 'pixelated' }} />
+      <figcaption>{festival}: {FESTIVAL_LOOKS[festival]!.deco}.</figcaption>
+    </figure>
+  );
+}
+
+function FestivalSection() {
+  return (
+    <section>
+      <h2>Festival decorations</h2>
+      {Object.keys(FESTIVAL_LOOKS).map((key) => <FestivalView key={key} festival={key} />)}
+    </section>
+  );
+}
+
 /** Expedition icons: 4× in two rows of three, then 3× in one row of six (fits a 390 px phone). */
 function ExpeditionSection() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -410,6 +446,7 @@ export function SpriteGallery() {
           <AdultsSection babies={sheets} adults={adults} />
           <OverlayStrip />
           <SparSection />
+          <FestivalSection />
           <ExpeditionSection />
           <GamesSection />
           {SPECIES.map((s) => (

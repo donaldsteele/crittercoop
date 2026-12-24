@@ -4,6 +4,7 @@ import type { AchievementMetric } from '../data';
 import { achievementRows, achievementsSince, chooseTitle, metricValue, settleAchievements, titleOf } from './achievements';
 import { newCoop, withEntry } from './coop';
 import { testEnv } from './env';
+import { festivalFor, noteFestival } from './festival';
 import type { CoopState, Genes, Pet, PetEntry, PetLife, Rival } from './types';
 
 const T0 = Date.UTC(2026, 11, 24, 10, 0, 0);
@@ -192,5 +193,26 @@ describe('achievementRows', () => {
     expect(row(4)).toEqual({ def: getAchievement(4), n: 7 });
     expect(row(16).n).toBe(4); // tier 5, capped at 4
     expect(row(1).earnedAt).toBeUndefined();
+  });
+});
+
+describe('festivals', () => {
+  test('metricValue festivals is tally.festival, 0 when absent; four finished festivals earn Festival Fan on settle', () => {
+    expect(metricValue(empty(), 'festivals')).toBe(0);
+    expect(metricValue({ ...empty(), tally: { pat: 9 } }, 'festivals')).toBe(0);
+    expect(metricValue({ ...empty(), tally: { festival: 3 } }, 'festivals')).toBe(3);
+    const WED = Date.UTC(2026, 11, 23, 12); // week 2973
+    let c = withPets(empty(), entry(1));
+    for (let i = 0; i < 4; i++) {
+      const now = WED + i * 7 * 86_400_000;
+      const def = festivalFor(2973 + i);
+      c = noteFestival(c, def.steps.flatMap((s) => Array.from({ length: s.need }, () => s.event)), now);
+      expect(c.festival).toMatchObject({ week: 2973 + i, done: true });
+      c = settleAchievements(c, now);
+      expect(c.achievements?.[23] !== undefined, `after ${i + 1}`).toBe(i === 3);
+    }
+    expect(metricValue(c, 'festivals')).toBe(4);
+    expect(c.achievements![23]).toBe(WED + 3 * 7 * 86_400_000);
+    expect(achievementRows(c).find((r) => r.def.id === 23)).toMatchObject({ n: 4 });
   });
 });

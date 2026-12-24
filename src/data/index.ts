@@ -4,6 +4,7 @@ import { TEAM_LINES } from './teamLines';
 import { ENCOUNTER_PROMPTS } from './encounterPrompts';
 import { DISHES } from './dishes';
 import { FEARS } from './fears';
+import { FESTIVALS } from './festivals';
 import { FOODS } from './foods';
 import { GAMES } from './games';
 import { GOALS } from './goals';
@@ -51,6 +52,8 @@ export { HATS, getHat } from './hats';
 export type { HatDef, HatSpot } from './hats';
 export { ACHIEVEMENTS, getAchievement } from './achievements';
 export type { AchievementDef, AchievementGroup, AchievementMetric } from './achievements';
+export { FESTIVALS, FESTIVAL_CYCLE, FESTIVAL_EPOCH_WEEK, getFestival } from './festivals';
+export type { FestivalDef, FestivalStep } from './festivals';
 export type { HabitDef, HabitKey } from './habits';
 export { SPEECH_STYLES } from './speech';
 export type { SpeechKey, SpeechStyleDef } from './speech';
@@ -93,6 +96,7 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   goals: GOALS,
   hats: HATS,
   achievements: ACHIEVEMENTS,
+  festivals: FESTIVALS,
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };

@@ -1,7 +1,7 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
-// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0, save.m13.json since v0.13.0 (built by hand from save.m12.json, not generated), sharecodes.m14.json and save.m14.json since v0.14.0 (save.m14.json is built from save.m13.json, not generated), save.m15.json (built from save.m14.json, not generated) and backup.m15.json since v0.15.0. writeFrozen only ever creates a file; it never rewrites one, and it
+// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0, save.m13.json since v0.13.0 (built by hand from save.m12.json, not generated), sharecodes.m14.json and save.m14.json since v0.14.0 (save.m14.json is built from save.m13.json, not generated), save.m15.json (built from save.m14.json, not generated) and backup.m15.json since v0.15.0, and save.m16.json (built from save.m15.json, not generated) and backup.m16.json since v0.16.0. writeFrozen only ever creates a file; it never rewrites one, and it
 // logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -1193,3 +1193,25 @@ function backupM15(): unknown {
   return JSON.parse(text);
 }
 writeFrozen('tests/fixtures/backup.m15.json', backupM15());
+
+// ---- M16 (v0.16.0 Festivals): a backup with a festival, a festival hat and a comfort setting ------
+// backup.m16.json: the frozen save.v1.json migrated, plus a festival in progress, one festival hat, a festival tally
+// and a comfort setting. No diary, so it still says schema 1 and v0.1.0 can restore it. Frozen once written.
+function backupM16(): unknown {
+  const base = migrate(JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/save.v1.json'), 'utf8')));
+  const save: SaveFile = {
+    ...base,
+    coop: {
+      ...base.coop,
+      hats: [17],
+      tally: { festival: 1 },
+      festival: { week: 2973, steps: [1, 0, 0] },
+      settings: { ...base.coop.settings, comfort: { contrast: true } },
+    },
+  };
+  const text = exportBackup(save);
+  if (JSON.parse(text).schema !== 1) throw new Error('M16 backup fixture: expected schema 1');
+  if (!parseBackup(text).ok) throw new Error('M16 backup fixture does not parse back');
+  return JSON.parse(text);
+}
+writeFrozen('tests/fixtures/backup.m16.json', backupM16());

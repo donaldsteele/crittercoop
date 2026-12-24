@@ -4,6 +4,7 @@ import { BOND_LINES, GOALS, CONTENT_TABLES, DISHES, ENCOUNTERS, ENCOUNTER_PROMPT
 import { TEAM_LINES } from './index';
 import { HATS, getHat } from './index';
 import { ACHIEVEMENTS, getAchievement } from './index';
+import { FESTIVALS, FESTIVAL_CYCLE, FESTIVAL_EPOCH_WEEK, getFestival } from './index';
 
 describe('content tables', () => {
   it('every shipped id still exists with the same key', () => {
@@ -84,6 +85,20 @@ describe('content tables', () => {
     expect(getHat(0)).toBeUndefined();
   });
 
+  it('appends festival hats 13-20 exactly as the festivals spec table: keys, names, spots, no starter', () => {
+    expect(HATS.slice(12, 20).map((h) => [h.id, h.key, h.name, h.spot])).toEqual([
+      [13, 'cherry-clip', 'Cherry Clip', 'head'],
+      [14, 'acorn-cap', 'Acorn Cap', 'head'],
+      [15, 'rosette', 'Rosette', 'neck'],
+      [16, 'propeller-cap', 'Propeller Cap', 'head'],
+      [17, 'flower-crown', 'Flower Crown', 'head'],
+      [18, 'locket', 'Heart Locket', 'neck'],
+      [19, 'sun-hat', 'Sun Hat', 'head'],
+      [20, 'moon-clip', 'Moon Clip', 'head'],
+    ]);
+    for (const h of HATS.slice(12, 20)) expect(Object.keys(h).sort(), h.key).toEqual(['id', 'key', 'name', 'spot']);
+  });
+
   it('registers the first 22 achievements exactly as the spec table, every hat id is a HATS id, and no hat is the reward of two achievements', () => {
     expect(CONTENT_TABLES.achievements).toBe(ACHIEVEMENTS);
     expect(ACHIEVEMENTS.slice(0, 22).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
@@ -122,6 +137,77 @@ describe('content tables', () => {
     expect(ACHIEVEMENTS.some((a) => a.hat !== undefined && getHat(a.hat)!.starter === true)).toBe(false);
     expect(getAchievement(8)).toBe(ACHIEVEMENTS[7]);
     expect(getAchievement(0)).toBeUndefined();
+  });
+
+  it('registers the 8 festivals exactly as the spec table: ids, keys, names, blurbs, steps (event, need, text) and hats', () => {
+    expect(CONTENT_TABLES.festivals).toBe(FESTIVALS);
+    expect(FESTIVALS.map((f) => [f.id, f.key, f.name, f.blurb, f.steps.map((s) => [s.event, s.need, s.text]), f.hat])).toEqual([
+      [1, 'kitchen-fair', 'Kitchen Fair', 'Aprons on! The coop is cooking up a storm this week.',
+        [['gather', 4, 'Gather in the Kitchen 4 times'], ['cook', 2, 'Cook 2 dishes'], ['treat', 3, 'Give your pets 3 treats']], 13],
+      [2, 'trail-parade', 'Trail Parade', "Maps out and boots on: it's a week for exploring.",
+        [['trip', 3, 'Send pets exploring 3 times'], ['choice', 3, 'Help your pets 3 times on trips'], ['feed', 5, 'Feed your pets 5 times']], 14],
+      [3, 'spar-cup', 'Spar Cup', 'Friendly spars all week, with a rosette for the keenest.',
+        [['spar', 4, 'Finish 4 spars'], ['spar-win', 2, 'Win 2 spars'], ['pat', 5, 'Pat your pets 5 times']], 15],
+      [4, 'games-gala', 'Games Gala', 'Games on every table. Who will take home a medal?',
+        [['game', 6, 'Play 6 games'], ['game-medal', 2, 'Get a medal score 2 times'], ['ball', 3, 'Play ball 3 times']], 16],
+      [5, 'snuggle-festival', 'Snuggle Festival', 'A slow, cozy week of cuddles, snacks and early nights.',
+        [['feed', 8, 'Feed your pets 8 times'], ['pat', 10, 'Pat your pets 10 times'], ['tuck', 2, 'Tuck in a sleeping pet 2 times']], 17],
+      [6, 'friendship-feast', 'Friendship Feast', 'Share a treat, spar a friend and give out pats.',
+        [['treat', 2, 'Give your pets 2 treats'], ['spar', 3, 'Finish 3 spars'], ['pat', 6, 'Pat your pets 6 times']], 18],
+      [7, 'meadow-picnic', 'Meadow Picnic', 'Blankets on the grass, snacks in the basket and a ball to chase.',
+        [['feed', 5, 'Feed your pets 5 times'], ['gather', 3, 'Gather in the Kitchen 3 times'], ['ball', 4, 'Play ball 4 times']], 19],
+      [8, 'starry-night', 'Starry Night', 'Lanterns up! Late games under the stars, then off to bed.',
+        [['game', 4, 'Play 4 games'], ['choice', 2, 'Help your pets 2 times on trips'], ['tuck', 3, 'Tuck in a sleeping pet 3 times']], 20],
+    ]);
+    for (const f of FESTIVALS) {
+      expect(Object.keys(f).sort(), f.key).toEqual(['blurb', 'hat', 'id', 'key', 'name', 'steps']);
+      for (const s of f.steps) expect(Object.keys(s).sort(), f.key).toEqual(['event', 'need', 'text']);
+    }
+    expect(getFestival(5)).toBe(FESTIVALS[4]);
+    expect(getFestival(0)).toBeUndefined();
+    expect(getFestival(9)).toBeUndefined();
+  });
+
+  it('every festival step event is a GoalEvent used by GOALS, the three events of a festival differ, and needs are 1 to 20', () => {
+    const events = new Set(GOALS.map((g) => g.event));
+    for (const f of FESTIVALS) {
+      expect(f.steps, f.key).toHaveLength(3);
+      expect(new Set(f.steps.map((s) => s.event)).size, f.key).toBe(3);
+      for (const s of f.steps) {
+        expect(events.has(s.event), `${f.key} ${s.event}`).toBe(true);
+        expect(Number.isInteger(s.need) && s.need >= 1 && s.need <= 20, `${f.key} ${s.event}`).toBe(true);
+      }
+    }
+    // 'festival' is the tally key of finished festivals, so no goal event may take that name.
+    expect(events.has('festival' as never)).toBe(false);
+  });
+
+  it('FESTIVAL_CYCLE is a permutation of the festival ids and FESTIVAL_EPOCH_WEEK is 2973', () => {
+    expect(FESTIVAL_CYCLE).toEqual([5, 1, 4, 2, 7, 3, 6, 8]);
+    expect([...FESTIVAL_CYCLE].sort((a, b) => a - b)).toEqual(FESTIVALS.map((f) => f.id).sort((a, b) => a - b));
+    expect(FESTIVAL_EPOCH_WEEK).toBe(2973);
+  });
+
+  it('festival hats are HATS 13-20, each the prize of exactly one festival and of no achievement', () => {
+    expect(FESTIVALS.map((f) => f.hat).sort((a, b) => a - b)).toEqual([13, 14, 15, 16, 17, 18, 19, 20]);
+    for (const h of HATS.slice(12, 20)) {
+      expect(FESTIVALS.filter((f) => f.hat === h.id), h.key).toHaveLength(1);
+      expect(ACHIEVEMENTS.filter((a) => a.hat === h.id), h.key).toHaveLength(0);
+      expect(h.starter, h.key).toBeUndefined();
+    }
+  });
+
+  it('appends achievement 23 festival-fan exactly as the spec table', () => {
+    expect(ACHIEVEMENTS.slice(22).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.hat ?? null])).toEqual([
+      [23, 'festival-fan', 'play', 'Festival Fan', 'Finish 4 festivals', 'festivals', 4, null],
+    ]);
+    expect(Object.keys(getAchievement(23)!).sort()).toEqual(['group', 'how', 'id', 'key', 'metric', 'need', 'title']);
+  });
+
+  it('no festival name, blurb or step text says "recipe"', () => {
+    for (const f of FESTIVALS) {
+      for (const t of [f.name, f.blurb, ...f.steps.map((s) => s.text)]) expect(t.toLowerCase(), f.key).not.toContain('recipe');
+    }
   });
 
   it('no achievement title or how-to says "recipe"', () => {

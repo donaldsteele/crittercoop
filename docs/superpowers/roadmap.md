@@ -8,8 +8,8 @@ Agreed with the owner on 2026-12-05. There are 15 features, released in 8 weekly
 | 2 | v0.12.0 | Game night | #1 Pass-and-play tournament: up to 8 pet codes, live spars on one phone. #4 Same-phone two-player mini-games. | Live 2026-12-06. Launch kit in `marketing/v0.12.0/`. |
 | 3 | v0.13.0 | Your pet's story | #14 Postcards (save a picture of your pet). #13 Pet diary. (#9 Family tree dropped: the Journal already has it.) | Live 2026-12-08. Launch kit in `marketing/v0.13.0/`. |
 | 4 | v0.14.0 | Friends, further | #2 One-time gift codes (food, dish, trinket). #3 Team trips with a friend's pet. | Live 2026-12-24. Launch kit in `marketing/v0.14.0/`. |
-| 5 | v0.15.0 | Dress up | #10 Hats and accessories. #8 Achievements wall (titles). | Built, awaiting release. |
-| 6 | v0.16.0 | Festivals | #11 Weekly themed festivals (date-seeded, offline). #15 Comfort settings (big text, high contrast, slower games). | |
+| 5 | v0.15.0 | Dress up | #10 Hats and accessories. #8 Achievements wall (titles). | Live 2026-12-24. Launch kit in `marketing/v0.15.0/`. |
+| 6 | v0.16.0 | Festivals | #11 Weekly themed festivals (date-seeded, offline). #15 Comfort settings (big text, high contrast, slower games). | Built, awaiting release. |
 | 7 | v0.17.0 | Seasons | #12 The Meadow follows the real season, with seasonal foods and a seasonal trip spot. | |
 | 8 | v0.18.0 | Home sweet coop | #7 Coop decorating (the largest feature). | |
 

@@ -3,9 +3,9 @@ export type HatSpot = 'head' | 'neck';
 export interface HatDef { id: number; key: string; name: string; spot: HatSpot; starter?: true }
 
 /**
- * Hats a pet can wear (v0.15.0). Starters are owned by every coop; the rest are paid out by titles. Their pictures are
- * art/sprites/hats.txt and hats-adult.txt, one cell per row in this order. Append-only: ids, keys, names and spots are
- * never changed or reused.
+ * Hats a pet can wear (v0.15.0). Starters are owned by every coop; titles pay 4 to 12 and festivals pay 13 to 20
+ * (v0.16.0), which are never starters. Their pictures are art/sprites/hats.txt and hats-adult.txt, one cell per row in
+ * this order. Append-only: ids, keys, names and spots are never changed or reused.
  */
 export const HATS: readonly HatDef[] = [
   { id: 1, key: 'party-hat', name: 'Party Hat', spot: 'head', starter: true },
@@ -20,6 +20,14 @@ export const HATS: readonly HatDef[] = [
   { id: 10, key: 'scarf', name: 'Snug Scarf', spot: 'neck' },
   { id: 11, key: 'bow-tie', name: 'Bow Tie', spot: 'neck' },
   { id: 12, key: 'star-hat', name: 'Star Hat', spot: 'head' },
+  { id: 13, key: 'cherry-clip', name: 'Cherry Clip', spot: 'head' },
+  { id: 14, key: 'acorn-cap', name: 'Acorn Cap', spot: 'head' },
+  { id: 15, key: 'rosette', name: 'Rosette', spot: 'neck' },
+  { id: 16, key: 'propeller-cap', name: 'Propeller Cap', spot: 'head' },
+  { id: 17, key: 'flower-crown', name: 'Flower Crown', spot: 'head' },
+  { id: 18, key: 'locket', name: 'Heart Locket', spot: 'neck' },
+  { id: 19, key: 'sun-hat', name: 'Sun Hat', spot: 'head' },
+  { id: 20, key: 'moon-clip', name: 'Moon Clip', spot: 'head' },
 ];
 
 export const getHat = (id: number): HatDef | undefined => HATS.find((h) => h.id === id);

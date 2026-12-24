@@ -162,3 +162,26 @@ describe('LiveSpar', () => {
     await waitFor(() => expect(document.querySelector('[aria-live="polite"]')!.textContent).toMatch(new RegExp(`^Round 1 done\\. The other ${mine.pet.name} played `)));
   });
 });
+
+describe('LiveSpar with Slower games', () => {
+  it('with Slower games on, the same three picks give the same finalMine and spar result as with it off', async () => {
+    const { mine, theirs } = await payloads();
+    const base = coop.value!;
+    const play = async (slow: boolean): Promise<SparPayload> => {
+      cleanup();
+      coop.value = { ...base, settings: { ...base.settings, comfort: { slow } } };
+      let done: SparPayload | null = null;
+      render(<LiveSpar live={startLive(mine, theirs)} onComplete={(m) => (done = m)} onLeave={() => {}} />);
+      for (const name of ['Pounce', 'Guard', 'Trick']) {
+        fireEvent.click(moveBtn(name));
+        fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+        if (name !== 'Trick') await screen.findByRole('heading', { name: /Round \d of 3/ });
+      }
+      await waitFor(() => expect(done).not.toBeNull());
+      return done!;
+    };
+    const off = await play(false);
+    const on = await play(true);
+    expect(on).toEqual(off);
+  });
+});

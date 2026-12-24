@@ -21,6 +21,8 @@ import m12Json from '../../tests/fixtures/save.m12.json';
 import m14Json from '../../tests/fixtures/save.m14.json';
 import m15Json from '../../tests/fixtures/save.m15.json';
 import backupM15 from '../../tests/fixtures/backup.m15.json';
+import m16Json from '../../tests/fixtures/save.m16.json';
+import backupM16 from '../../tests/fixtures/backup.m16.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -277,6 +279,26 @@ describe('backup schema 2', () => {
     expect(parseBackup(exportBackup(m15))).toEqual({ ok: true, save: m15 });
   });
 
+  it('backup.m16.json says schema 1 and restores to the same save', () => {
+    const text = JSON.stringify(backupM16);
+    expect(JSON.parse(text).schema).toBe(1);
+    const r = parseBackup(text);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.save.coop.festival).toEqual({ week: 2973, steps: [1, 0, 0] });
+    expect(r.save.coop.hats).toEqual([17]);
+    expect(r.save.coop.tally).toEqual({ festival: 1 });
+    expect(r.save.coop.settings.comfort).toEqual({ contrast: true });
+    expect(exportBackup(r.save)).toBe(text);
+  });
+
+  it('a backup of save.m16 says schema 2 (it holds diaries)', () => {
+    const m16 = load(m16Json);
+    expect(readableByV010(m16.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m16)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m16))).toEqual({ ok: true, save: m16 });
+  });
+
   it('the M12 save (v0.12.0, a Game night record) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
     const m12 = load(m12Json);
     expect(Object.values(m12.coop.pets).some((e) => e.life.gameNight !== undefined)).toBe(true);
@@ -429,6 +451,26 @@ describe('titles and backups', () => {
     c.achievements = { 1: 1000, 8: 2000 };
     c.title = 8;
     c.tally = { pat: 50, game: 3 };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+});
+
+describe('festivals and backups', () => {
+  it('festival, hats 13-20 and tally.festival alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c = m4Coop();
+    expect(backupSchema(c)).toBe(1);
+    c.festival = { week: 2973, steps: [8, 10, 2], done: true };
+    c.hats = [13, 14, 15, 16, 17, 18, 19, 20];
+    c.tally = { festival: 4, pat: 10 };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+});
+
+describe('comfort and backups', () => {
+  it('settings.comfort alone keeps a v0.1.0-readable backup at schema 1', () => {
+    const c: CoopState = { ...save.coop, settings: { ...save.coop.settings, comfort: { big: true, contrast: false, slow: true, later: true } as CoopState['settings']['comfort'] } };
     expect(readableByV010(c)).toBe(true);
     expect(backupSchema(c)).toBe(1);
   });

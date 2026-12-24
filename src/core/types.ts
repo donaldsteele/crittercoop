@@ -44,6 +44,10 @@ export interface PetLife {
   best?: Record<number, number>;
   /** Trinket id this pet wears (v0.9.0); absent when it wears nothing. */
   wearing?: number;
+  /** Hat id (data/hats.ts) this pet wears (v0.15.0); absent when bare. An unknown id draws nothing. */
+  hat?: number;
+  /** Hat ids this pet has worn (v0.15.0), unique, first-worn order; absent until it first wears one. */
+  hatsTried?: number[];
   /** Game night record (v0.12.0); absent until the first night is recorded. */
   gameNight?: GameNightRecord;
   /** The pet's story (v0.13.0), oldest first; absent until the first tick backfills it. */
@@ -161,6 +165,14 @@ export interface CoopState {
   takenCodes?: string[];
   /** Gift codes this coop made (v0.14.0), newest last. */
   giftsMade?: { code: string; at: number }[];
+  /** Unlocked non-starter hat ids (v0.15.0), ascending and unique; absent until a title pays one out. */
+  hats?: number[];
+  /** Titles earned (v0.15.0): achievement id → time earned. Absent until the first settle, which writes it even as {}. */
+  achievements?: Record<number, number>;
+  /** The achievement id shown as the coop's title (v0.15.0); absent for none. Shown only while known and earned. */
+  title?: number;
+  /** Lifetime count per daily-goal event (v0.15.0), counted by `noteEvents`; absent until the first event. */
+  tally?: Record<string, number>;
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

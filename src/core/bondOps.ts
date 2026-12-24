@@ -2,7 +2,7 @@ import { FOODS, TUNING } from '../data';
 import { addBond, bondValue } from './bond';
 import { carable, withEntry } from './coop';
 import { dayIndex } from './day';
-import { noteGoal } from './goals';
+import { noteEvents } from './tally';
 import type { Env } from './env';
 import { hash32, hexToBytes } from './hash';
 import { createRng } from './rng';
@@ -37,7 +37,7 @@ export function tuckIn(coop: CoopState, petId: PetId, env: Env): OpResult<{ bond
   const bonded = addBond(e, TUNING.bondTuck, now);
   const life = { ...bonded.entry.life, bond: { ...bonded.entry.life.bond!, tucked: true } };
   const tucked = result(coop, { ...bonded, entry: { ...bonded.entry, life } });
-  return tucked.ok ? { ...tucked, coop: noteGoal(tucked.coop, ['tuck'], now) } : tucked;
+  return tucked.ok ? { ...tucked, coop: noteEvents(tucked.coop, ['tuck'], now) } : tucked;
 }
 
 /**
@@ -56,7 +56,7 @@ export function meadowVisit(coop: CoopState, petId: PetId, action: VisitAction, 
   const life = { ...bonded.entry.life, bond: { ...bonded.entry.life.bond!, visits: seen | bit } };
   const visited = result(coop, { ...bonded, entry: { ...bonded.entry, life } });
   const event = action === 'pat' ? 'pat' : action === 'ball' ? 'ball' : undefined;
-  return visited.ok && event ? { ...visited, coop: noteGoal(visited.coop, [event], now) } : visited;
+  return visited.ok && event ? { ...visited, coop: noteEvents(visited.coop, [event], now) } : visited;
 }
 
 /** A Best pet has a gift to give when none was collected today. A giftDay after today (clock moved back) counts as collected. */

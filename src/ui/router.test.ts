@@ -52,6 +52,11 @@ describe('parseRoute', () => {
     expect(parseRoute('#/journal/family/ab12cd34')).toEqual({ name: 'journal', tab: 'family', focus: 'ab12cd34' });
   });
 
+  it('#/journal/titles is the titles tab; #/journal/title is home', () => {
+    expect(parseRoute('#/journal/titles')).toEqual({ name: 'journal', tab: 'titles' });
+    expect(parseRoute('#/journal/title')).toEqual({ name: 'home' });
+  });
+
   it('sends other journal hashes home', () => {
     expect(parseRoute('#/journal/nope')).toEqual({ name: 'home' });
     expect(parseRoute('#/journal/species')).toEqual({ name: 'home' });

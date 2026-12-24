@@ -6,7 +6,7 @@ import { newEggId } from './env';
 import type { Env } from './env';
 import { withDiary } from './diary';
 import { hideoutOf, resolveSearch } from './expedition';
-import { noteGoal } from './goals';
+import { noteEvents } from './tally';
 import { decideDue, decideEncounter, finishExpedition, openEncounter, planExpedition } from './expeditionPlan';
 import type { PlanInput } from './expeditionPlan';
 import { codeKey, rememberCode } from './giftOps';
@@ -93,7 +93,7 @@ function sendOnTrip(coop: CoopState, petId: PetId, placeId: number, env: Env, fr
   );
   if (!away) return fail('unknown-content');
   const life: PetLife = { ...entry.life, away, lastCareAt: now, sleeping: false };
-  return { ok: true, coop: noteGoal(withEntry(coop, { pet: entry.pet, life }), ['trip'], now), expeditionId: id };
+  return { ok: true, coop: noteEvents(withEntry(coop, { pet: entry.pet, life }), ['trip'], now), expeditionId: id };
 }
 
 /** Go looking for a pet that ran away, at the hideout its note names. */
@@ -141,7 +141,7 @@ export function chooseEncounter(
   if (!decided) return fail('unknown-content');
   const amount = choice.kind === 'treat' ? TUNING.bondTreatChoice : choice.kind === 'comfort' ? TUNING.bondComfort : TUNING.bondChoice;
   const bonded = addBond({ pet: entry.pet, life: { ...entry.life, away: decided } }, amount, now);
-  const next = noteGoal(withEntry(treats ? { ...coop, treats } : coop, bonded.entry), ['choice'], now);
+  const next = noteEvents(withEntry(treats ? { ...coop, treats } : coop, bonded.entry), ['choice'], now);
   const result = decided.encounters?.[index]?.result;
   return { ok: true, coop: next, result, ...(bonded.stepUp ? { bondStepUp: bonded.stepUp } : {}) };
 }

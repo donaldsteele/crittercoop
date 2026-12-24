@@ -7,9 +7,11 @@
 // - Pet sheets (every grid not listed in SPECIAL): 32×32 frames, the six pet frames then pattern1..pattern3, one
 //   mask per pattern (only "." and "7"), like the adult sheets. They and egg.txt are written in role key colours; the
 //   app recolours them per form at runtime and turns each mask into that pattern's pixels.
-// - overlays.txt, spar.txt, arena.txt, expedition.txt and games.txt are written in fixed palette colours
-//   (OVERLAY_COLORS, SPAR_COLORS, ARENA_COLORS, EXPEDITION_COLORS, GAME_COLORS), because the app draws them straight
-//   from the PNG without recolouring.
+// - overlays.txt, spar.txt, arena.txt, expedition.txt, games.txt, hats.txt and hats-adult.txt are written in fixed
+//   palette colours (OVERLAY_COLORS, SPAR_COLORS, ARENA_COLORS, EXPEDITION_COLORS, GAME_COLORS, HAT_COLORS), because
+//   the app draws them straight from the PNG without recolouring.
+// - hats.txt (16×16 cells, over baby art) and hats-adult.txt (24×24, over adult art) hold one frame per HATS key, in
+//   id order (read from src/data/hats.ts). Each hat sits at the bottom centre of its cell.
 // - art/sprites/adult/<key>.txt holds a species' adult sheet: 48×48 frames, the six pet frames then
 //   pattern1..pattern3, one mask per pattern (only "." and "7"). Written to public/sprites/<key>-adult.png
 //   in role key colours; the app turns each mask into that pattern's pixels.
@@ -23,6 +25,7 @@ import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import { PALETTE } from '../src/data/palette.ts';
 import { ROLE_KEY_RGB, ROLE_ORDER } from '../src/data/roles.ts';
+import { HATS } from '../src/data/hats.ts';
 
 const ART = new URL('../art/sprites/', import.meta.url);
 const ADULT_ART = new URL('adult/', ART);
@@ -35,13 +38,15 @@ export const ADULT_FRAMES = [...PET_FRAMES, 'pattern1', 'pattern2', 'pattern3'];
 export const BABY_FRAMES = ADULT_FRAMES; // baby sheets carry the same pattern masks (SHEET_FRAME_ORDER)
 const BABY_SIZE = 32; // BABY_ART_SIZE (src/render/sprites.ts)
 const ADULT_SIZE = 48; // ADULT_ART_SIZE
-const SPECIAL = {
+export const SPECIAL = {
   egg: { frames: ['egg0', 'egg1', 'crack'], size: 32 }, // EggFrameKey order
   overlays: { frames: ['heart', 'zzz', 'sparkle', 'note'], size: 16 }, // order in src/render/overlays.ts
   spar: { frames: ['pounce', 'guard', 'trick', 'flinch', 'hit', 'crit', 'ribbon', 'shield'], size: 16 }, // SparIcon order (src/render/sparArt.ts)
   arena: { frames: ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'], size: 32 }, // ArenaProp order
   expedition: { frames: ['mossy-woods', 'crystal-caves', 'cloud-peaks', 'sunken-shore', 'note', 'signpost'], size: 32 }, // ExpeditionIcon order (src/render/expeditionArt.ts)
   games: { frames: ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole', 'bush', 'berryGreen', 'bobber', 'tuft', 'mushroom', 'thorn', 'stirPot', 'stirArrow'], size: 32 }, // GameSprite order (src/render/gameArt.ts)
+  hats: { frames: HATS.map((h) => h.key), size: 16 }, // HATS order (src/data/hats.ts): drawn over 32 px baby art
+  'hats-adult': { frames: HATS.map((h) => h.key), size: 24 }, // the same hats, drawn over 48 px adult art
   icon: { frames: ['icon'], size: 32 },
 };
 
@@ -54,6 +59,8 @@ const ARENA_COLORS = { 1: 0 /* plum */, 2: 14 /* dusk */, 3: 15 /* frost */, 4: 
 const EXPEDITION_COLORS = { 1: 0 /* plum */, 2: 11 /* leaf */, 3: 12 /* sprout */, 4: 13 /* lavender */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 7 /* gold */, 8: 14 /* dusk */ };
 // Game sprites: snacks, obstacles and the card back in food colours, with dusk for stone.
 const GAME_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 7 /* gold */, 4: 11 /* leaf */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 4 /* orange */, 8: 14 /* dusk */ };
+// Hats: drawn as they are on every pet, so a hat looks the same whatever it sits on.
+export const HAT_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 7 /* gold */, 4: 9 /* teal */, 5: 2 /* cream */, 6: 13 /* lavender */, 7: 14 /* dusk */, 8: 3 /* sand */ };
 // Red fox (species.ts fox form 1) palette indices, in ROLE_ORDER.
 const ICON_COLORS = [0, 4, 2, 5, 1, 2, 3, 7];
 const ICON_BG = 2; // cream
@@ -154,6 +161,8 @@ function main() {
   fixedSheet('arena', ARENA_COLORS);
   fixedSheet('expedition', EXPEDITION_COLORS);
   fixedSheet('games', GAME_COLORS);
+  fixedSheet('hats', HAT_COLORS);
+  fixedSheet('hats-adult', HAT_COLORS);
 
   const [icon] = parseGrid(ART, 'icon', SPECIAL.icon.frames, SPECIAL.icon.size);
   write(ICONS, 'icon-192.png', iconPng(icon, 192, 5));

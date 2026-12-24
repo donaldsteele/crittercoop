@@ -28,10 +28,10 @@ test('a pet wears a found trinket, sees its perk, and still wears it after a rel
   await page.getByRole('button', { name: 'Choose a trinket' }).click();
   await page.getByRole('group', { name: 'Choose a trinket' }).getByRole('button', { name: /^Pearl/ }).click();
   await expect(page.getByText('Wearing: Pearl')).toBeVisible();
-  await expect(page.locator('.wearing-line')).toContainText(PERK);
+  await expect(page.locator('.wearing-line', { hasText: 'Wearing:' })).toContainText(PERK);
 
   // 3. After a reload it is still worn.
   await page.reload();
   await expect(page.getByText('Wearing: Pearl')).toBeVisible();
-  await expect(page.locator('.wearing-line')).toContainText(PERK);
+  await expect(page.locator('.wearing-line', { hasText: 'Wearing:' })).toContainText(PERK);
 });

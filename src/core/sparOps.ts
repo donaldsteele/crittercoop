@@ -3,7 +3,7 @@ import { DK } from '../data/diaryKinds';
 import { dayIndex } from './day';
 import { withDiary } from './diary';
 import type { Env } from './env';
-import { noteGoal } from './goals';
+import { noteEvents } from './tally';
 import { hash32 } from './hash';
 import { LEAGUE_COOP_ID, LEAGUE_TIERS, afterWin, canChallenge, progressOf } from './league';
 import { advance, readiness } from './needs';
@@ -215,6 +215,6 @@ export function applySpar(
     sparSeen: [...(coop.sparSeen ?? []), result.key].slice(-TUNING.sparSeenMax),
     rivals: upsertRival(coop.rivals ?? [], mode, theirs, code, won, now),
   };
-  return { ok: true, coop: noteGoal(next, won ? ['spar', 'spar-win'] : ['spar'], now), result, mySide, won, repeat: false, ...(rewardFood === undefined ? {} : { rewardFood }), ribbon,
+  return { ok: true, coop: noteEvents(next, won ? ['spar', 'spar-win'] : ['spar'], now), result, mySide, won, repeat: false, ...(rewardFood === undefined ? {} : { rewardFood }), ribbon,
     ...(mode === 'league' ? { league: { firstWin: after?.firstWin ?? false, tierUp: after?.tierUp ?? null, champion: after?.champion ?? false } } : {}) };
 }

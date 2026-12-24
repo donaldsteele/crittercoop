@@ -152,3 +152,18 @@ describe('PostcardScreen', () => {
     expect(screen.getByText("That pet isn't here.")).toBeTruthy();
   });
 });
+
+describe('PostcardScreen hats', () => {
+  it('the postcard redraws when the hat changes', async () => {
+    const { id } = await open({}, (i) => `#/pet/${i}/postcard`);
+    await screen.findByText('Postcard of Mochi Bean');
+    const getContext = HTMLCanvasElement.prototype.getContext as unknown as ReturnType<typeof vi.fn>;
+    const before = getContext.mock.calls.length;
+    act(() => {
+      const c = coop.value!;
+      const e = c.pets[id]!;
+      coop.value = { ...c, pets: { ...c.pets, [id]: { ...e, life: { ...e.life, hat: 2 } } } };
+    });
+    await waitFor(() => expect(getContext.mock.calls.length).toBeGreaterThan(before));
+  });
+});

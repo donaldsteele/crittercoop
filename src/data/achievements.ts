@@ -1,0 +1,39 @@
+import type { GoalEvent } from './goals';
+
+export type AchievementGroup = 'play' | 'care' | 'trip' | 'kitchen' | 'spar' | 'friends';
+/** A number the core measures from the save (core/achievements.ts); `tally.<event>` is the lifetime count of a goal event. */
+export type AchievementMetric =
+  | 'medals' | 'golds' | 'kitchenGolds' | 'bondBest' | 'adults' | 'trinkets' | 'teamTrips' | 'sparWins' | 'leagueTier'
+  | 'champions' | 'trophies' | 'rivals' | 'giftsMade' | 'species' | 'secrets' | `tally.${GoalEvent}`;
+export interface AchievementDef { id: number; key: string; group: AchievementGroup; title: string; how: string; metric: AchievementMetric; need: number; hat?: number }
+
+/**
+ * Lifetime titles (v0.15.0): earned once `metric` reaches `need`, kept for good, and some pay out a hat (data/hats.ts).
+ * Append-only: ids, keys, groups, titles, how-to lines, metrics, needs and hats are never changed or reused.
+ */
+export const ACHIEVEMENTS: readonly AchievementDef[] = [
+  { id: 1, key: 'first-medal', group: 'play', title: 'Medal Winner', how: 'Win a medal in any game', metric: 'medals', need: 1 },
+  { id: 2, key: 'game-fan', group: 'play', title: 'Game Fan', how: 'Play 25 games', metric: 'tally.game', need: 25 },
+  { id: 3, key: 'gold-star', group: 'play', title: 'Gold Star', how: 'Win 5 gold medals in games', metric: 'golds', need: 5, hat: 12 },
+  { id: 4, key: 'gentle-paws', group: 'care', title: 'Gentle Paws', how: 'Pat your pets 50 times', metric: 'tally.pat', need: 50, hat: 9 },
+  { id: 5, key: 'sandman', group: 'care', title: 'Sandman', how: 'Tuck in a sleeping pet 10 times', metric: 'tally.tuck', need: 10, hat: 5 },
+  { id: 6, key: 'best-friend', group: 'care', title: 'Best Friend', how: 'Become Best Friends with a pet', metric: 'bondBest', need: 1, hat: 10 },
+  { id: 7, key: 'proud-keeper', group: 'care', title: 'Proud Keeper', how: 'Raise 3 pets to adults', metric: 'adults', need: 3 },
+  { id: 8, key: 'explorer', group: 'trip', title: 'Explorer', how: 'Send pets exploring 10 times', metric: 'tally.trip', need: 10, hat: 8 },
+  { id: 9, key: 'trusty-guide', group: 'trip', title: 'Trusty Guide', how: 'Help your pets 25 times on trips', metric: 'tally.choice', need: 25 },
+  { id: 10, key: 'collector', group: 'trip', title: 'Collector', how: 'Find 6 different trinkets', metric: 'trinkets', need: 6 },
+  { id: 11, key: 'team-player', group: 'trip', title: 'Team Player', how: "Go on a team trip with a friend's pet", metric: 'teamTrips', need: 1 },
+  { id: 12, key: 'head-chef', group: 'kitchen', title: 'Head Chef', how: 'Cook 10 dishes', metric: 'tally.cook', need: 10, hat: 7 },
+  { id: 13, key: 'treat-fairy', group: 'kitchen', title: 'Treat Fairy', how: 'Give your pets 15 treats', metric: 'tally.treat', need: 15 },
+  { id: 14, key: 'kitchen-star', group: 'kitchen', title: 'Kitchen Star', how: 'Win a gold medal in a Kitchen game', metric: 'kitchenGolds', need: 1 },
+  { id: 15, key: 'scrapper', group: 'spar', title: 'Scrapper', how: 'Win 10 spars', metric: 'sparWins', need: 10 },
+  { id: 16, key: 'climber', group: 'spar', title: 'Climber', how: 'Reach the Acorn tier of the Spar League', metric: 'leagueTier', need: 4 },
+  { id: 17, key: 'league-champion', group: 'spar', title: 'League Champion', how: 'Become a Spar League champion', metric: 'champions', need: 1, hat: 6 },
+  { id: 18, key: 'game-night-hero', group: 'spar', title: 'Game Night Hero', how: 'Win a Game night', metric: 'trophies', need: 1 },
+  { id: 19, key: 'social-butterfly', group: 'friends', title: 'Social Butterfly', how: "Spar 5 different friends' pets", metric: 'rivals', need: 5, hat: 11 },
+  { id: 20, key: 'generous-heart', group: 'friends', title: 'Generous Heart', how: 'Send 3 gifts', metric: 'giftsMade', need: 3 },
+  { id: 21, key: 'naturalist', group: 'friends', title: 'Naturalist', how: 'Meet 12 different species', metric: 'species', need: 12, hat: 4 },
+  { id: 22, key: 'matchmaker', group: 'friends', title: 'Matchmaker', how: 'Find 3 secret hybrids', metric: 'secrets', need: 3 },
+];
+
+export const getAchievement = (id: number): AchievementDef | undefined => ACHIEVEMENTS.find((a) => a.id === id);

@@ -9,6 +9,7 @@ import { OVERLAY_HOME, poseFor } from './habits';
 import { drawOverlay, preloadOverlays } from './overlays';
 import { preloadExpeditionArt } from './expeditionArt';
 import { preloadGameArt } from './gameArt';
+import { drawHat, preloadHats } from './hats';
 
 const sheets = new Map<string, IndexedSprite>();
 const painted = new Map<string, HTMLCanvasElement>(); // species:stage:frame:form:pattern (eggs: sheet:frame:species)
@@ -77,6 +78,7 @@ export async function preloadSprites(): Promise<void> {
     preloadOverlays(),
     preloadExpeditionArt(),
     preloadGameArt(),
+    preloadHats(),
   ]);
 }
 
@@ -155,6 +157,8 @@ export function drawPet(
   } else {
     ctx.drawImage(img, px, py, side(img) * s, side(img) * s);
   }
+  // the worn hat moves and flips with the sprite, and sits under the overlay
+  if (entry.life.hat !== undefined) drawHat(ctx, entry.life.hat, species.key, artStage(entry.pet, species), pose.frame, px, py, s, pose.flip);
   if (pose.overlay) {
     const k = artStage(entry.pet, species) === 'adult' ? ADULT_OVERLAY_SCALE : 1;
     const ox = Math.round((pose.overlayDx ?? OVERLAY_HOME.dx) * k);
@@ -188,8 +192,11 @@ function drawEggFrame(ctx: CanvasRenderingContext2D, species: SpeciesDef, frame:
   ctx.drawImage(img, x, y, side(img) * base, side(img) * base);
 }
 
-/** A still `idle0` frame with no pose, habit or overlay: for pets resting in the Meadow. */
-export function drawPetStill(ctx: CanvasRenderingContext2D, entry: PetEntry, x: number, y: number, base: number): void {
+/**
+ * A still `idle0` frame with no pose, habit or overlay: for pets resting in the Meadow. It wears its hat unless
+ * `opts.hat` is false (the family tree, whose canvas is exactly sprite-sized).
+ */
+export function drawPetStill(ctx: CanvasRenderingContext2D, entry: PetEntry, x: number, y: number, base: number, opts?: { hat?: boolean }): void {
   const { genes } = entry.pet;
   const species = getSpecies(genes.speciesId);
   if (!species) return;
@@ -198,6 +205,7 @@ export function drawPetStill(ctx: CanvasRenderingContext2D, entry: PetEntry, x: 
   const s = sizeScale(genes.size, base);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(img, x, y, side(img) * s, side(img) * s);
+  if (entry.life.hat !== undefined && opts?.hat !== false) drawHat(ctx, entry.life.hat, species.key, artStage(entry.pet, species), 'idle0', x, y, s, false);
 }
 
 /** The colour of every Journal silhouette: dusk. */

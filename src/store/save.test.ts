@@ -12,6 +12,7 @@ import m11Json from '../../tests/fixtures/save.m11.json';
 import m12Json from '../../tests/fixtures/save.m12.json';
 import m13Json from '../../tests/fixtures/save.m13.json';
 import m14Json from '../../tests/fixtures/save.m14.json';
+import m15Json from '../../tests/fixtures/save.m15.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -301,8 +302,28 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m14, revision: m14.revision + 1, savedAt: m14.savedAt + 1 } });
   });
 
+  it('save.m15.json loads, keeps hat, hatsTried, hats, achievements, title and tally, and survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m15Json)) as SaveFile;
+    const m15 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m15).toEqual(raw);
+    const wearer = Object.values(m15.coop.pets).find((e) => e.life.hat !== undefined);
+    expect(wearer?.life.hat).toBe(2);
+    expect(wearer?.life.hatsTried).toEqual([2, 9]);
+    expect(wearer?.life.diary).toEqual([{ at: expect.any(Number), k: 16, a: 2, n: 2 }]);
+    expect(m15.coop.hats).toEqual([9]);
+    expect(Object.keys(m15.coop.achievements!)).toHaveLength(2);
+    expect(m15.coop.achievements![4]).toBeDefined();
+    expect(m15.coop.title).toBe(4);
+    expect(m15.coop.tally).toEqual({ pat: 50, game: 3, trip: 2 });
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m15 });
+    expect(await writeSave(m15.coop, m15.revision, m15.savedAt + 1)).toEqual({ ok: true, revision: m15.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m15, revision: m15.revision + 1, savedAt: m15.savedAt + 1 } });
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
-    for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json]) {
+    for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
@@ -837,5 +858,120 @@ describe('Diary validation', () => {
     const loaded = await loadSave();
     if (loaded.status !== 'ok') throw new Error('not ok');
     expect(Object.values(loaded.save.coop.pets)[0]!.life.diary).toEqual(diary);
+  });
+});
+
+describe('hats validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m14Json)) as R;
+  const lives = (s: R): R[] => Object.values(s.coop.pets as R).map((e) => (e as R).life as R);
+
+  it('hat, hatsTried and hats round-trip; absent stays absent (m14 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    const m = migrate(fresh());
+    expect(m.coop.hats).toBeUndefined();
+    expect(Object.values(m.coop.pets).every((e) => e.life.hat === undefined && e.life.hatsTried === undefined)).toBe(true);
+    const s = fresh();
+    lives(s)[0]!.hat = 4;
+    lives(s)[0]!.hatsTried = [1, 4];
+    s.coop.hats = [4, 6];
+    const out = migrate(s);
+    expect(Object.values(out.coop.pets)[0]!.life).toMatchObject({ hat: 4, hatsTried: [1, 4] });
+    expect(out.coop.hats).toEqual([4, 6]);
+  });
+
+  it.each([['negative', -1], ['too big', 256], ['a string', 'x'], ['fractional', 1.5]])('a hat that is %s fails the save', (_n, v) => {
+    const s = fresh();
+    lives(s)[0]!.hat = v;
+    expect(() => migrate(s)).toThrowError(expect.objectContaining({ code: 'invalid' }));
+  });
+
+  it.each([['not an array', 'x'], ['duplicates', [1, 1]], ['out of range', [1, 256]], ['junk', [1, 'a']], ['too long', Array.from({ length: 257 }, (_, i) => i % 256)]])(
+    'a bad hatsTried (%s) is dropped from that pet only; the rest loads', (_n, v) => {
+      const s = fresh();
+      lives(s)[0]!.hatsTried = v;
+      lives(s)[0]!.hat = 4;
+      const first = Object.values(migrate(s).coop.pets)[0]!;
+      expect(first.life).not.toHaveProperty('hatsTried');
+      expect(first.life.hat).toBe(4);
+    });
+
+  it('a good hatsTried on another pet is kept when this pet loses its own', () => {
+    const s = fresh();
+    expect(lives(s).length).toBeGreaterThan(1);
+    lives(s)[0]!.hatsTried = [1, 1];
+    lives(s)[1]!.hatsTried = [2];
+    const out = Object.values(migrate(s).coop.pets);
+    expect(out[0]!.life.hatsTried).toBeUndefined();
+    expect(out[1]!.life.hatsTried).toEqual([2]);
+  });
+
+  it('hats with junk, duplicates or out-of-range ids keeps the good ids sorted; a non-array is dropped', () => {
+    const s = fresh();
+    s.coop.hats = [12, 4, 'x', 4, -1, 256, 1.5, null, 6];
+    expect(migrate(s).coop.hats).toEqual([4, 6, 12]);
+    s.coop.hats = 'nope';
+    expect(migrate(s).coop).not.toHaveProperty('hats');
+    s.coop.hats = {};
+    expect(migrate(s).coop).not.toHaveProperty('hats');
+  });
+});
+
+describe('titles validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m14Json)) as R;
+
+  it('achievements, title and tally round-trip; absent stays absent (m14 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    const m = migrate(fresh());
+    expect(m.coop).not.toHaveProperty('achievements');
+    expect(m.coop).not.toHaveProperty('title');
+    expect(m.coop).not.toHaveProperty('tally');
+    const s = fresh();
+    s.coop.achievements = { 1: 1000, 8: 0, 99: 5 };
+    s.coop.title = 8;
+    s.coop.tally = { pat: 50, 'spar-win': 0, later: 3 };
+    const out = migrate(s);
+    expect(out.coop.achievements).toEqual({ 1: 1000, 8: 0, 99: 5 });
+    expect(out.coop.title).toBe(8);
+    expect(out.coop.tally).toEqual({ pat: 50, 'spar-win': 0, later: 3 });
+    expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    const empty = fresh();
+    empty.coop.achievements = {};
+    empty.coop.tally = {};
+    expect(migrate(empty).coop).toMatchObject({ achievements: {}, tally: {} });
+  });
+
+  it('achievements, title and tally with junk keep the good entries; a wrong type is dropped; never fatal', () => {
+    const s = fresh();
+    s.coop.achievements = { 1: 1000, '01': 5, '-1': 5, x: 5, 2: -1, 3: 'x', 4: Infinity, 5: null, 6: 1.5 };
+    s.coop.title = 256;
+    s.coop.tally = { pat: 3, Pat: 1, '1x': 1, 'a-very-long-event-name-xyz': 1, 'spar-win': -1, cook: 1.5, treat: '2', tuck: 2 };
+    const out = migrate(s);
+    expect(out.coop.achievements).toEqual({ 1: 1000, 6: 1.5 });
+    expect(out.coop).not.toHaveProperty('title');
+    expect(out.coop.tally).toEqual({ pat: 3, tuck: 2 });
+    for (const bad of ['x', 1, null, [1, 2], true]) {
+      const t = fresh();
+      t.coop.achievements = bad;
+      t.coop.tally = bad;
+      const o = migrate(t);
+      expect(o.coop).not.toHaveProperty('achievements');
+      expect(o.coop).not.toHaveProperty('tally');
+    }
+    for (const bad of [-1, 1.5, '8', null, {}, [8]]) {
+      const t = fresh();
+      t.coop.title = bad;
+      expect(migrate(t).coop).not.toHaveProperty('title');
+    }
+  });
+});
+
+describe('tally keys', () => {
+  it('every goal event and every tally metric an achievement reads is a valid tally key', async () => {
+    const { GOALS, ACHIEVEMENTS } = await import('../data');
+    const { TALLY_KEY } = await import('./save');
+    for (const g of GOALS) expect(g.event, g.key).toMatch(TALLY_KEY);
+    for (const a of ACHIEVEMENTS) if (a.metric.startsWith('tally.')) expect(a.metric.slice(6), a.key).toMatch(TALLY_KEY);
   });
 });

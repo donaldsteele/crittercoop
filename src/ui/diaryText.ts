@@ -2,6 +2,7 @@ import { hash32 } from '../core/hash';
 import type { CoopState, DiaryEntry, Pet, PetLife } from '../core/types';
 import { LEAGUE_TIER_NAMES, PLAY_GAMES, TRAITS, getPlace, getSpecies } from '../data';
 import { ARRIVED_COPY, ARRIVED_EGG, DK, TRIP_EGG, TRIP_SCARED, TRIP_TRINKET } from '../data/diaryKinds';
+import { getHat } from '../data/hats';
 import { PLACE_NAMES } from './gameNightText';
 
 // Words for the pet diary (v0.13.0). Entries store only numbers; the pet's voice is written here, when it is shown.
@@ -91,6 +92,7 @@ export function diaryLine(e: DiaryEntry, pet: Pet, coop: CoopState): string | nu
       const tier = e.b === 2 ? 'gold' : 'silver';
       return pick(e, [`I won a ${tier} medal at ${game}!`, `A ${tier} medal at ${game}! I'm so proud.`]);
     }
+    case DK.hat: return (e.n ?? 1) > 1 ? `I tried on ${e.n} new hats today!` : `I tried on my new ${getHat(e.a ?? 0)?.name ?? 'hat'}!`;
     case DK.spar: return sparLine(e);
     case DK.league: return leagueLine(e);
     case DK.gameNight: return gameNightLine(e);

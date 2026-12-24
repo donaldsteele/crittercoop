@@ -1,0 +1,31 @@
+import { describe, expect, test } from 'vitest';
+import { cameraGoal, easeCamera, toWorld } from './camera';
+
+describe('camera', () => {
+  const world = { w: 768, h: 576 };
+  const view = { w: 360, h: 640 };
+
+  test('cameraGoal centres the focus and clamps at every edge of a 768×576 world in a 360×640 view (y centred: world shorter than view)', () => {
+    expect(cameraGoal({ x: 384, y: 100 }, view, world)).toEqual({ x: 204, y: -32 });
+    expect(cameraGoal({ x: 0, y: 0 }, view, world).x).toBe(0);
+    expect(cameraGoal({ x: 768, y: 576 }, view, world).x).toBe(408);
+    const wide = { w: 1000, h: 1000 };
+    expect(cameraGoal({ x: 0, y: 0 }, view, wide)).toEqual({ x: 0, y: 0 });
+    expect(cameraGoal({ x: 1000, y: 1000 }, view, wide)).toEqual({ x: 640, y: 360 });
+    expect(cameraGoal({ x: 500, y: 500 }, view, wide)).toEqual({ x: 320, y: 180 });
+  });
+
+  test('easeCamera with reduced returns the goal; without, it moves part way, rounds, and snaps within 1 px', () => {
+    const goal = { x: 100, y: 0 };
+    expect(easeCamera({ x: 0, y: 50 }, goal, 16, true)).toEqual(goal);
+    const mid = easeCamera({ x: 0, y: 50 }, goal, 150, false);
+    expect(mid.x).toBe(63); // 100 * (1 - e^-1) = 63.2
+    expect(mid.y).toBe(18); // 50 - 50 * 0.632 = 18.4
+    expect(easeCamera({ x: 99, y: 1 }, goal, 1, false)).toEqual(goal);
+    expect(Number.isInteger(easeCamera({ x: 0, y: 7 }, goal, 33, false).x)).toBe(true);
+  });
+
+  test('toWorld adds the camera offset', () => {
+    expect(toWorld({ x: 10, y: 20 }, { x: 100, y: -32 })).toEqual({ x: 110, y: -12 });
+  });
+});

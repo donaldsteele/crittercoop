@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { DECOR, HATS, PALETTE, SNACK_FACES, SPECIES, getHat } from '../data';
+import { DECOR, HATS, KEEPER_HAIRSTYLES, PALETTE, SNACK_FACES, SPECIES, getHat } from '../data';
 import { HAT_ANCHORS } from '../data/hatAnchors';
 import type { Stage } from '../core/types';
 import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, BABY_ART_SIZE, EGG_ART_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, SHEET_FRAME_ORDER, indexFromRgba } from './sprites';
@@ -12,6 +12,7 @@ import { GAME_SPRITES, faceSprite } from './gameArt';
 import { ADULT_ART, ART_PENDING, EGG_ART } from './petRenderer';
 import { HAT_CELL, HAT_RISE, HAT_SIDE, hatAnchor } from './hats';
 import type { FrameKey } from './sprites';
+import { THING_ART, TILE_ART } from './worldArt';
 
 const root = new URL('../../public/', import.meta.url);
 
@@ -544,6 +545,80 @@ describe('decor', () => {
       return h.digest('hex');
     };
     expect(DECOR.slice(0, 20).map((d, i) => [d.key, digest(i)])).toEqual(PINNED);
+  });
+});
+
+describe('world and keeper sheets', () => {
+  const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
+  type Special = Record<string, { frames: string[]; size: number }>;
+  const hex = (png: PNG, i: number): string => Array.from(png.data.subarray(i * 4, i * 4 + 3), (v) => v.toString(16).padStart(2, '0')).join('');
+
+  it('tiles.png is 256×32 in role key colours, 8 frames in TILE_ART order; world.png is 384×64 in WORLD_COLORS only', async () => {
+    const { SPECIAL, WORLD_COLORS } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Special; WORLD_COLORS: Record<number, number> };
+    expect(TILE_ART).toEqual(['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v']);
+    expect(SPECIAL.tiles).toEqual({ frames: [...TILE_ART], size: 32 });
+    const tiles = readPng('sprites/tiles.png');
+    expect([tiles.width, tiles.height]).toEqual([256, 32]);
+    expect(() => indexFromRgba(new Uint8ClampedArray(tiles.data), tiles.width, tiles.height)).not.toThrow();
+    TILE_ART.forEach((key, f) => {
+      const px = frameIndices(tiles, f, 32);
+      // a tile covers its whole cell, so the yard has no holes
+      expect(px.every((v) => v !== 0), `${key} is opaque`).toBe(true);
+      if (f > 0) expect(Array.from(px), key).not.toEqual(Array.from(frameIndices(tiles, f - 1, 32)));
+    });
+    expect(THING_ART).toEqual(['house-l', 'house-r', 'tree', 'bush', 'nest', 'board']);
+    expect(SPECIAL.world).toEqual({ frames: [...THING_ART], size: 64 });
+    expect(WORLD_COLORS).toEqual({ 1: 0, 2: 11, 3: 12, 4: 3, 5: 14, 6: 2, 7: 5, 8: 4 });
+    const world = readPng('sprites/world.png');
+    expect([world.width, world.height]).toEqual([384, 64]);
+    const allowed = new Set(Object.values(WORLD_COLORS).map((i) => PALETTE[i]!.slice(1)));
+    const plum = PALETTE[0]!.slice(1);
+    const cells = THING_ART.map(() => ({ count: 0, plum: 0, bottom: 0 }));
+    for (let i = 0; i < world.width * world.height; i++) {
+      if (world.data[i * 4 + 3] === 0) continue;
+      const where = `#${hex(world, i)} at ${i % world.width},${Math.floor(i / world.width)}`;
+      expect(world.data[i * 4 + 3], where).toBe(255);
+      expect(allowed.has(hex(world, i)), where).toBe(true);
+      const c = cells[Math.floor((i % world.width) / 64)]!;
+      c.count++;
+      if (hex(world, i) === plum) c.plum++;
+      if (Math.floor(i / world.width) === 63) c.bottom++;
+    }
+    THING_ART.forEach((key, i) => {
+      expect(cells[i]!.count, key).toBeGreaterThan(400);
+      expect(cells[i]!.plum, `${key} is outlined`).toBeGreaterThan(40);
+      expect(cells[i]!.bottom, `${key} stands on the bottom row`).toBeGreaterThan(0);
+    });
+  });
+
+  it('keeper.png is 432×48 and keeper-hair.png 576×48 (4 styles × 3 facings), role key colours only, every frame outlined', async () => {
+    const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Special };
+    const bodyFrames = ['down0', 'down1', 'down2', 'up0', 'up1', 'up2', 'side0', 'side1', 'side2'];
+    const hairFrames = KEEPER_HAIRSTYLES.flatMap((h) => [`${h.key}-down`, `${h.key}-up`, `${h.key}-side`]);
+    expect(SPECIAL.keeper).toEqual({ frames: bodyFrames, size: 48 });
+    expect(SPECIAL['keeper-hair']).toEqual({ frames: hairFrames, size: 48 });
+    const body = readPng('sprites/keeper.png');
+    const hair = readPng('sprites/keeper-hair.png');
+    expect([body.width, body.height]).toEqual([432, 48]);
+    expect([hair.width, hair.height]).toEqual([576, 48]);
+    for (const png of [body, hair]) {
+      expect(() => indexFromRgba(new Uint8ClampedArray(png.data), png.width, png.height)).not.toThrow();
+      for (let i = 0; i < png.width * png.height; i++) if (png.data[i * 4 + 3] !== 0) expect(png.data[i * 4 + 3]).toBe(255);
+    }
+    bodyFrames.forEach((key, f) => {
+      const px = frameIndices(body, f, 48);
+      for (const role of [1, 2, 3, 4]) expect(px.includes(role), `${key} has role ${role}`).toBe(true);
+      // the front and side faces have eyes; the back has none
+      expect(px.includes(5), `${key} eyes`).toBe(!key.startsWith('up'));
+      // feet on the bottom row when standing
+      if (f % 3 === 0) expect(Array.from(px.subarray(47 * 48)).some((v) => v !== 0), `${key} stands on the bottom row`).toBe(true);
+    });
+    hairFrames.forEach((key, f) => {
+      const px = frameIndices(hair, f, 48);
+      expect(px.includes(1), `${key} is outlined`).toBe(true);
+      expect(px.includes(2), `${key} has hair`).toBe(true);
+      expect(px.some((v) => v > 3), `${key} uses only roles 1-3`).toBe(false);
+    });
   });
 });
 

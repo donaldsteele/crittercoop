@@ -1183,4 +1183,25 @@ describe('decor validation', () => {
       expect(migrate(t)).toEqual(fresh());
     }
   });
+
+  it('Loot.decorId round-trips on a report; 1.5 or 300 fails the save like a bad trinketId', () => {
+    expect('decorId' in migrate(fresh()).coop.reports![0]!.loot).toBe(false);
+    const s = fresh();
+    s.coop.reports[0].loot.decorId = 6;
+    s.coop.reports[1].loot.decorId = 200;
+    const out = migrate(JSON.parse(JSON.stringify(s)));
+    expect(out.coop.reports![0]!.loot.decorId).toBe(6);
+    expect(out.coop.reports![1]!.loot.decorId).toBe(200);
+    expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    const invalid = expect.objectContaining({ code: 'invalid' });
+    for (const bad of [1.5, 300, -1, '6', null]) {
+      const t = fresh();
+      t.coop.reports[0].loot.decorId = bad;
+      expect(() => migrate(t)).toThrowError(invalid);
+      // Like a bad trinketId, which fails the same way.
+      const u = fresh();
+      u.coop.reports[0].loot.trinketId = bad;
+      expect(() => migrate(u)).toThrowError(invalid);
+    }
+  });
 });

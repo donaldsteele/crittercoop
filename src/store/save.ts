@@ -77,7 +77,8 @@ const STEP_KINDS: readonly StepKind[] = ['encounter', 'aside', 'fear', 'find', '
 const isCountMap = (v: unknown): boolean => isObject(v) && Object.values(v).every(isCount);
 const isLoot = (l: unknown): boolean =>
   isObject(l) && isObject(l.foods) && Object.entries(l.foods).every(([k, n]) => /^\d+$/.test(k) && isCount(n)) &&
-  (l.eggSpeciesId === undefined || isId8(l.eggSpeciesId)) && (l.trinketId === undefined || isId8(l.trinketId));
+  (l.eggSpeciesId === undefined || isId8(l.eggSpeciesId)) && (l.trinketId === undefined || isId8(l.trinketId)) &&
+  (l.decorId === undefined || isId8(l.decorId));
 const isStatKey = (v: unknown): boolean => STAT_KEYS.includes(v as StatKey);
 const isChoice = (c: unknown): boolean =>
   isObject(c) && ((c.kind === 'stat' && isStatKey(c.stat)) || (c.kind === 'treat' && isCount(c.dishId) && c.dishId >= 1) || c.kind === 'comfort');

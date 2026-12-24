@@ -55,3 +55,11 @@ test('ownedDecor lists starters for a new coop with left 1 each', () => {
   expect(ownedDecor(c).map((o) => [o.def.id, o.owned, o.left])).toEqual([[1, 1, 0], [2, 1, 1], [3, 1, 1], [4, 1, 0], [12, 2, 1]]);
   expect(ownedDecor(c)[0]!.def).toBe(DECOR[0]);
 });
+
+test('addDecor adds only a positive whole count: 0, -1, 1.5, NaN and Infinity leave the coop as it was', () => {
+  const c = base({ decor: { 6: 1 } });
+  for (const n of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(addDecor(c, 6, n)).toBe(c);
+  expect(addDecor(base(), 6, 0)).not.toHaveProperty('decor');
+  expect(addDecor(c, 6, 1).decor).toEqual({ 6: 2 });
+  expect(addDecor(c, 12, 3).decor).toEqual({ 6: 1, 12: 3 });
+});

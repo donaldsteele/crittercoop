@@ -85,7 +85,11 @@ export type ExpeditionKind = 'explore' | 'search';
 export type StepKind = 'encounter' | 'aside' | 'fear' | 'find' | 'home' | 'search' | 'win' | 'lose';
 /** `at` = ms after startedAt, 0 < at <= endsAt - startedAt. */
 export interface ExpeditionStep { at: number; kind: StepKind; text: string }
-export interface Loot { foods: Record<number, number>; eggSpeciesId?: number; trinketId?: number }
+export interface Loot {
+  foods: Record<number, number>; eggSpeciesId?: number; trinketId?: number;
+  /** A DECOR id found at settlement (v0.18.0). */
+  decorId?: number;
+}
 /** What the player did at an encounter (v0.7.0). `dishId` is the Kitchen dish tossed as a treat. */
 export type Choice = { kind: 'stat'; stat: StatKey } | { kind: 'treat'; dishId: number } | { kind: 'comfort' };
 /**

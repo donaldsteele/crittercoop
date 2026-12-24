@@ -3,7 +3,7 @@ import { SEASONS, TUNING } from '../data';
 import { DK } from '../data/diaryKinds';
 import { newCoop, withEntry } from './coop';
 import { testEnv } from './env';
-import { noteSeason, seasonIdAt, seasonLook, seasonMode, seasonNow, seasonTreat, setSeasons } from './season';
+import { noteSeason, seasonIdAt, seasonLook, seasonMode, seasonNow, seasonDecor, seasonTreat, setSeasons } from './season';
 import type { CoopState, Expedition, Genes, Pet, PetEntry, PetLife } from './types';
 
 const DAY = 86_400_000;
@@ -179,4 +179,22 @@ test('seasonTreat is stable for a coop and day and true on roughly a quarter of 
   }
   expect(hits).toBeGreaterThan(70);
   expect(hits).toBeLessThan(130);
+});
+
+test('seasonDecor is stable for a coop and day and true on roughly a tenth of 600 days', () => {
+  expect(TUNING.seasonDecorChance).toBe(0.1);
+  const id = 'c0ffee00';
+  let hits = 0;
+  let differs = 0;
+  for (let d = 20000; d < 20600; d++) {
+    const v = seasonDecor(id, d);
+    expect(seasonDecor(id, d)).toBe(v);
+    expect(seasonDecor('C0FFEE00', d)).toBe(v);
+    if (v) hits++;
+    if (v !== seasonTreat(id, d) && v) differs++;
+  }
+  expect(hits).toBeGreaterThan(35);
+  expect(hits).toBeLessThan(90);
+  // Its own hash label: not the season-treat days.
+  expect(differs).toBeGreaterThan(0);
 });

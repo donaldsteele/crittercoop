@@ -41,8 +41,9 @@ export function decorSpare(coop: CoopState, id: number): number {
   return Math.max(0, Math.min(coop.decor?.[id] ?? 0, decorOwned(coop, id) - decorPlaced(coop, id)));
 }
 
-/** Add `n` found copies of a piece. */
+/** Add `n` found copies of a piece. Anything but a positive whole `n` adds nothing and returns `coop` itself. */
 export function addDecor(coop: CoopState, id: number, n: number): CoopState {
+  if (!Number.isSafeInteger(n) || n < 1) return coop;
   return { ...coop, decor: { ...coop.decor, [id]: (coop.decor?.[id] ?? 0) + n } };
 }
 

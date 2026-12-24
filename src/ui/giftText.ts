@@ -1,10 +1,10 @@
-import { DISHES, FOODS, TRINKETS } from '../data';
+import { DECOR, DISHES, FOODS, TRINKETS } from '../data';
 import type { GiftItem } from '../core/giftOps';
 import type { GiftItemType } from '../core/sharecode';
 
 // Copy for gifts and team trips. A dish is a "dish" or a "treat", never a "recipe".
 
-const DEFS = { food: FOODS, dish: DISHES, trinket: TRINKETS } as const;
+const DEFS = { food: FOODS, dish: DISHES, trinket: TRINKETS, decor: DECOR } as const;
 
 /** The name of a gift item; a made-up id reads as "something". */
 export function itemName(item: GiftItemType, id: number): string {

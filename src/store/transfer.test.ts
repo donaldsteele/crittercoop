@@ -187,3 +187,26 @@ describe('frames', () => {
     expect(await assemble(state)).toEqual({ ok: false, error: 'corrupt' });
   });
 });
+
+describe('decor over a transfer (v0.18.0)', () => {
+  it('a transfer round-trip keeps decor, yard, decorUsed and a report decorId', async () => {
+    const m17 = JSON.parse(readFileSync('tests/fixtures/save.m17.json', 'utf8')) as SaveFile;
+    const save = JSON.parse(JSON.stringify(m17)) as SaveFile;
+    save.coop.decor = { 4: 2, 6: 1, 12: 1 };
+    save.coop.yard = { 0: 6, 2: 4, 3: 12 };
+    save.coop.decorUsed = [4, 6, 12];
+    save.coop.reports![0]!.loot.decorId = 4;
+    const frames = await makeFrames(exportBackup(save), 'DECO');
+    const r = await assemble(feed(frames));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const parsed = parseBackup(r.text);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.save.coop.decor).toEqual({ 4: 2, 6: 1, 12: 1 });
+    expect(parsed.save.coop.yard).toEqual({ 0: 6, 2: 4, 3: 12 });
+    expect(parsed.save.coop.decorUsed).toEqual([4, 6, 12]);
+    expect(parsed.save.coop.reports![0]!.loot.decorId).toBe(4);
+    expect(parsed.save).toEqual(save);
+  });
+});

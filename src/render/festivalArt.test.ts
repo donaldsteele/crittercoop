@@ -68,6 +68,19 @@ describe('festival yard decoration', () => {
     }
   });
 
+  it('nothing is painted over the sun (top right), whichever festival, at any sway', () => {
+    // The sun: blocks 63..69 across and 1..7 down at p = 4 (scenery.ts drawSun at Math.ceil(W / P) - 9, 1).
+    const sun = { x0: (Math.ceil(W / P) - 9) * P, x1: (Math.ceil(W / P) - 3) * P, y0: P, y1: 7 * P };
+    for (const key of KEYS) {
+      for (const t of [0, 700, 1500, 2600, 4100]) {
+        for (const f of draw(key, t)) {
+          const hits = f.x < sun.x1 && f.x + f.w > sun.x0 && f.y < sun.y1 && f.y + f.h > sun.y0;
+          expect(hits, `${key} t=${t} ${JSON.stringify(f)}`).toBe(false);
+        }
+      }
+    }
+  });
+
   it('with reducedMotion the drawing is the same at tMs 0 and 5000', () => {
     for (const key of KEYS) expect(draw(key, 5000, true), key).toEqual(draw(key, 0, true));
     // and it does sway without reducedMotion, by at most one half block

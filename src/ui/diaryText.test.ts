@@ -108,4 +108,10 @@ describe('team trip diary line (kind 15)', () => {
     expect(line({ at: 1, k: DK.hat, a: 2, n: 2 })).toBe('I tried on 2 new hats today!');
     expect(line({ at: 1, k: DK.hat, a: 2 })!.toLowerCase()).not.toContain('recipe');
   });
+
+  it('diary kind 17 names the festival; an unknown id says "We had a festival at the coop!"', () => {
+    expect(line({ at: 1, k: DK.festival, a: 5 })).toBe('We had the Snuggle Festival at the coop!');
+    expect(line({ at: 1, k: DK.festival, a: 999 })).toBe('We had a festival at the coop!');
+    expect(line({ at: 1, k: DK.festival })).toBe('We had a festival at the coop!');
+  });
 });

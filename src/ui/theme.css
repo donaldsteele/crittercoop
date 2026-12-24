@@ -611,6 +611,17 @@ button.journal-tile[aria-expanded='true'] { background: var(--butter); }
 .title-hat { display: inline-flex; align-items: center; gap: 6px; }
 .coop-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--plum); overflow-wrap: anywhere; }
 .toast.title { background: var(--gold); }
+.toast.festival { background: var(--gold); }
+
+/* Festival: the Coop card and the Festival screen. */
+.festival-card h3 { overflow-wrap: anywhere; }
+.festival-card .pixel-btn { align-self: flex-start; }
+.festival-steps { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.festival-step { display: flex; justify-content: space-between; gap: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.festival-step.done { color: var(--deep-plum); }
+.festival-step .goal-state { flex: none; }
+.festival-prize { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.festival-done { margin: 0; font-weight: 700; }
 
 /* Journal family: the pet list, and a tree of cards two to a line. */
 .pixel-canvas.family-art { flex: none; width: 48px; height: 48px; }

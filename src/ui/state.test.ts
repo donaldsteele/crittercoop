@@ -6,7 +6,9 @@ import type { CoopState } from '../core/types';
 import { TUNING } from '../data';
 import { resetSaveStore, saveStore } from '../store/db';
 import { loadSave, writeSave } from '../store/save';
-import { boot, coop, titleToast, replaceCoop, createCoop, freezeForUpdate, resetState, runOp, runTick, storage } from './state';
+import { noteFestival } from '../core/festival';
+import type { GoalEvent } from '../data';
+import { boot, coop, festivalToast, titleToast, replaceCoop, createCoop, freezeForUpdate, resetState, runOp, runTick, storage } from './state';
 
 const T0 = Date.UTC(2026, 2, 14);
 
@@ -261,5 +263,55 @@ describe('state', () => {
     if (saved.status !== 'ok') throw new Error(saved.status);
     expect(saved.save.revision).toBeGreaterThan(before.save.revision);
     expect(saved.save.coop.achievements?.[4]).toBe(T0);
+  });
+
+  describe('festival toast', () => {
+    /** Wednesday 2026-12-23 12:00 UTC: week 2973, the Snuggle Festival, in every time zone. */
+    const W = Date.UTC(2026, 11, 23, 12);
+    const times = (e: GoalEvent, n: number): GoalEvent[] => Array.from({ length: n }, () => e);
+    const nearly = (c: CoopState): CoopState => noteFestival(c, [...times('feed', 8), ...times('pat', 10), 'tuck'], W);
+
+    it('the pat that finishes the festival saves the hat in the same write and toasts "You finished the Snuggle Festival! You got the Flower Crown!"', async () => {
+      await boot(testEnv(W, 1));
+      await createCoop('Moon barn');
+      await runOp((c) => ({ ok: true, coop: nearly(c) }));
+      expect(festivalToast.value).toBeNull();
+      await runOp((c) => ({ ok: true, coop: noteFestival(c, ['tuck'], W) }));
+      expect(festivalToast.value?.text).toBe('You finished the Snuggle Festival! You got the Flower Crown!');
+      const saved = await loadSave();
+      if (saved.status !== 'ok') throw new Error(saved.status);
+      expect(saved.save.coop.hats).toContain(17);
+      expect(saved.save.coop.festival?.done).toBe(true);
+    });
+
+    it('finishing with the hat owned toasts the treat; a stale write announces only what was saved; a reload never re-announces', async () => {
+      await boot(testEnv(W, 1));
+      await createCoop('Moon barn');
+      await runOp((c) => ({ ok: true, coop: nearly({ ...c, hats: [17] }) }));
+      await runOp((c) => ({ ok: true, coop: noteFestival(c, ['tuck'], W) }));
+      expect(festivalToast.value?.text).toMatch(/^You finished the Snuggle Festival! You got a .+\.$/);
+      expect(festivalToast.value?.text).not.toContain('Flower Crown');
+      const id = festivalToast.value!.id;
+      await runOp((c) => ({ ok: true, coop: c }));
+      expect(festivalToast.value?.id).toBe(id);
+      // A reload shows no toast.
+      resetState();
+      await boot(testEnv(W, 1));
+      expect(festivalToast.value).toBeNull();
+
+      // Another tab already finished it: this tab's stale write re-runs on that save and announces nothing.
+      resetState();
+      resetSaveStore();
+      await clear(saveStore());
+      await boot(testEnv(W, 2));
+      const base = nearly(starterCoop());
+      coop.value = base; // this tab still holds revision 0
+      const other = noteFestival(base, ['tuck'], W);
+      expect(other.festival?.done).toBe(true);
+      expect(await writeSave(other, 0, W)).toEqual({ ok: true, revision: 1 });
+      await runOp((c) => ({ ok: true, coop: noteFestival(c, ['tuck'], W) }));
+      expect(festivalToast.value).toBeNull();
+      expect(coop.value?.tally?.festival).toBe(1);
+    });
   });
 });

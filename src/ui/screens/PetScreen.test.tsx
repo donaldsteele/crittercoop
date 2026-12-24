@@ -841,7 +841,7 @@ describe('Hat row', () => {
     for (const n of ['Party Hat', 'Daisy Clip', 'Bandana']) expect(within(group).getByRole('button', { name: n })).toBeTruthy();
     expect(group.querySelectorAll('canvas')).toHaveLength(3);
     expect(within(group).queryByRole('button', { name: 'Take it off' })).toBeNull();
-    expect(screen.getByText('Earn titles for more hats.')).toBeTruthy();
+    expect(screen.getByText('Earn titles and finish festivals for more hats.')).toBeTruthy();
   });
 
   it('picking Daisy Clip shows "Hat: Daisy Clip", the button is pressed, and Take it off clears it', async () => {

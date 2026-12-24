@@ -33,6 +33,8 @@ const TOP = 3;
 const SAG = 8;
 /** Half blocks between hanging things, and from the left edge to the first. */
 const STEP = 14;
+/** The sun (scenery.ts, drawn by Scene's drawBackdrop) is 6 blocks across, ending 3 blocks from the right edge; the line stops this many half blocks short of its left edge. */
+const SUN_GAP = 2;
 const FIRST = 7;
 
 // Shapes in half blocks, hung by their top row from the line, centred on their column. `o` is plum, `x` the
@@ -58,7 +60,8 @@ export function drawFestivalDeco(
     if (x1 <= x0 || fy < 0 || (fy + fh) * f > floor) return;
     ctx.fillRect(x0, fy * f, x1 - x0, fh * f);
   };
-  const cols = Math.floor((2 * w) / p);
+  // The line runs from the left edge to just short of the sun (top right), as two swags of equal length.
+  const cols = Math.min(Math.floor((2 * w) / p), 2 * (Math.ceil(w / p) - 9) - SUN_GAP);
   const span = cols / 2;
   const lineY = (fx: number): number => TOP + Math.round(SAG * Math.sin((Math.PI * (fx % span)) / span));
 

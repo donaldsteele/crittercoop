@@ -10,6 +10,8 @@ import type { BondStep, CoopState, OpResult } from '../core/types';
 import { FOODS, getDish } from '../data';
 import { bondStepUpText } from './bondText';
 import { goalToastText } from './goalText';
+import { festivalDoneSince } from '../core/festival';
+import { festivalToastText } from './festivalText';
 import { titleToastFor } from './titleText';
 import { preloadSprites } from '../render/petRenderer';
 import { preloadSparArt } from '../render/sparArt';
@@ -36,6 +38,9 @@ let bondToastId = 0;
 export const goalToast = signal<{ text: string; id: number } | null>(null);
 let goalToastId = 0;
 /** What the last op that earned titles showed, by TitleToast. */
+/** What the last op that finished the week's festival said, shown by FestivalToast. */
+export const festivalToast = signal<{ text: string; id: number } | null>(null);
+let festivalToastId = 0;
 export const titleToast = signal<{ text: string; id: number } | null>(null);
 let titleToastId = 0;
 /** The "Welcome back" line after the pet sitter hands the pets back, shown by WelcomeToast on any screen. */
@@ -168,8 +173,16 @@ function announceTitles<T>(before: CoopState, result: OpResult<T>): OpResult<T> 
   return result;
 }
 
+/** When an op finishes the week's festival, toast what it paid. */
+function announceFestival<T>(before: CoopState, result: OpResult<T>): OpResult<T> {
+  if (!result.ok) return result;
+  const done = festivalDoneSince(before, result.coop);
+  if (done) festivalToast.value = { text: festivalToastText(done), id: ++festivalToastId };
+  return result;
+}
+
 const announce = <T>(before: CoopState, result: OpResult<T>): OpResult<T> =>
-  announceTitles(before, announceGoals(before, announceBond(before, result)));
+  announceFestival(before, announceTitles(before, announceGoals(before, announceBond(before, result))));
 
 /** An op's result with the titles it earned settled in, so they save in the same write. */
 function settled<T>(r: OpResult<T>, at: number): OpResult<T> {
@@ -319,6 +332,7 @@ export function resetState(): void {
   bondToast.value = null;
   goalToast.value = null;
   titleToast.value = null;
+  festivalToast.value = null;
   welcomeToast.value = null;
   onboarding.value = true;
   revision = 0;

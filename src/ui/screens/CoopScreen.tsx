@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
+import { festivalNow } from '../../core/festival';
 import { titleOf } from '../../core/achievements';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
 import { timeLeft } from '../../core/expedition';
@@ -14,6 +15,7 @@ import { Scene } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
 import { useEventToast } from '../eventToast';
 import { navigate } from '../router';
+import { FestivalCard } from '../components/FestivalCard';
 import { GoalsCard } from '../components/GoalsCard';
 import { InstallCard } from '../components/InstallCard';
 import { now, runTick } from '../state';
@@ -113,6 +115,7 @@ export function CoopScreen({ c }: { c: CoopState }) {
           eggs={incubating}
           notes={notes}
           awayCount={awayCount}
+          festival={festivalNow(c, t).def.key}
           onPet={open}
           onNote={openNote}
         />
@@ -150,6 +153,7 @@ export function CoopScreen({ c }: { c: CoopState }) {
       ) : (
         <p class="hint">No pets in the coop right now. Bring some back from the Meadow.</p>
       )}
+      <FestivalCard c={c} now={now()} />
       <GoalsCard c={c} now={now()} />
       <NavBar current="home" />
     </main>

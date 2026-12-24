@@ -52,6 +52,20 @@ describe('theme.css', () => {
     expect(vars(block('html.big-text'))['--text-scale']).toBe('1.25');
   });
 
+  it('Big text never makes the bottom nav text smaller than normal (18px)', () => {
+    const m = /html\.big-text \.navbar a \{[^}]*font-size:\s*calc\(([\d.]+)px \* var\(--text-scale\)\)/.exec(css);
+    expect(m).not.toBeNull();
+    const scale = Number(vars(block('html.big-text'))['--text-scale']);
+    expect(Number(m![1]) * scale).toBeGreaterThanOrEqual(18 - 1e-9);
+  });
+
+  it('high contrast: disabled spar controls drop their opacity so they stay readable', () => {
+    for (const sel of ['.opponent:disabled', '.spar-mode:disabled', '.live-spar .plan-slot:disabled']) {
+      expect(css, sel).toContain(`html.high-contrast ${sel}`);
+    }
+    expect(block('html.high-contrast .pixel-btn:disabled,\nhtml.high-contrast .opponent:disabled,\nhtml.high-contrast .spar-mode:disabled,\nhtml.high-contrast .live-spar .plan-slot:disabled,\nhtml.high-contrast .pixel-btn.is-disabled')).toContain('opacity: 1');
+  });
+
   it('high contrast: ink on panel, bg, sand and frost, and every badge text/background pair it defines, pass 4.5:1', () => {
     for (const bg of ['--panel', '--bg', '--sand', '--frost']) {
       expect(contrast(hc['--ink']!, hc[bg]!)).toBeGreaterThanOrEqual(4.5);

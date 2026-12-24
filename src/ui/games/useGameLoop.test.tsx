@@ -95,4 +95,30 @@ describe('useGameLoop speed', () => {
     vi.unstubAllGlobals();
     resetState();
   });
+  it('reads the speed once when the loop starts, not every frame', async () => {
+    const { vi } = await import('vitest');
+    const { useGameLoop } = await import('./useGameLoop');
+    const { coop, resetState } = await import('../state');
+    const { newCoop } = await import('../../core/coop');
+    const { testEnv } = await import('../../core/env');
+    const made = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
+    if (!made.ok) throw new Error(made.error);
+    let cb: FrameRequestCallback | null = null;
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => ((cb = f), 1));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    coop.value = { ...made.coop, settings: { ...made.coop.settings, comfort: { slow: false } } };
+    const dts: number[] = [];
+    const Probe = () => {
+      useGameLoop((dt) => void dts.push(dt), true);
+      return null;
+    };
+    const { unmount } = render(<Probe />);
+    cb!(1000);
+    coop.value = { ...made.coop, settings: { ...made.coop.settings, comfort: { slow: true } } };
+    cb!(1100);
+    unmount();
+    expect(dts).toEqual([0, 100]);
+    vi.unstubAllGlobals();
+    resetState();
+  });
 });

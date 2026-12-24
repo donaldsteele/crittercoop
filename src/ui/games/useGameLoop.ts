@@ -5,7 +5,7 @@ import { GAME_KEYS, fromControl } from './keys';
 
 /**
  * Calls `step(dtMs)` every animation frame while `running`. dt comes from the rAF timestamp and is clamped, so a
- * backgrounded tab or a long frame never jumps the game ahead. The first frame after (re)starting has dt 0. While Slower games is on the game gets dt x 0.7.
+ * backgrounded tab or a long frame never jumps the game ahead. The first frame after (re)starting has dt 0. The speed is read once when the loop starts. While Slower games is on the game gets dt x 0.7.
  */
 export function useGameLoop(step: (dtMs: number) => void, running: boolean): void {
   const stepRef = useRef(step);
@@ -13,12 +13,13 @@ export function useGameLoop(step: (dtMs: number) => void, running: boolean): voi
 
   useEffect(() => {
     if (!running) return;
+    const speed = gameSpeed();
     let frame = 0;
     let last: number | null = null;
     const loop = (ts: number): void => {
       const dt = last === null ? 0 : clampDt(ts - last);
       last = ts;
-      stepRef.current(dt * gameSpeed());
+      stepRef.current(dt * speed);
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);

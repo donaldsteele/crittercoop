@@ -37,10 +37,10 @@ let bondToastId = 0;
 /** What the last op that finished a goal paid, shown by GoalToast. */
 export const goalToast = signal<{ text: string; id: number } | null>(null);
 let goalToastId = 0;
-/** What the last op that earned titles showed, by TitleToast. */
 /** What the last op that finished the week's festival said, shown by FestivalToast. */
 export const festivalToast = signal<{ text: string; id: number } | null>(null);
 let festivalToastId = 0;
+/** What the last op that earned titles showed, by TitleToast. */
 export const titleToast = signal<{ text: string; id: number } | null>(null);
 let titleToastId = 0;
 /** The "Welcome back" line after the pet sitter hands the pets back, shown by WelcomeToast on any screen. */

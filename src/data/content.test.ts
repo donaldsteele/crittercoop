@@ -6,6 +6,8 @@ import { HATS, getHat } from './index';
 import { ACHIEVEMENTS, getAchievement } from './index';
 import { FESTIVALS, FESTIVAL_CYCLE, FESTIVAL_EPOCH_WEEK, getFestival } from './index';
 import { CLASSIC_DISHES, CLASSIC_DISH_IDS, CLASSIC_FOODS, CLASSIC_FOOD_IDS, FOODS, HIDEOUT_PLACE_IDS, PLACES, SEASONS, TRINKETS, TRINKET_PERKS, getSeason, seasonOfFood, seasonOfTrinket } from './index';
+import { DECOR, YARD_SLOTS, getDecor, decorOfPlace, decorOfSeason, isStarterDecor, DECOR_FIND_LINE, fillStory, withArticle } from './index';
+import { TALLY_KEY } from '../store/save';
 import { EXPEDITION_ICONS } from '../render/expeditionArt';
 
 describe('content tables', () => {
@@ -135,7 +137,7 @@ describe('content tables', () => {
       [21, 'naturalist', 'friends', 'Naturalist', 'Meet 12 different species', 'species', 12, 4],
       [22, 'matchmaker', 'friends', 'Matchmaker', 'Find 3 secret hybrids', 'secrets', 3, null],
     ]);
-    for (const a of ACHIEVEMENTS) {
+    for (const a of ACHIEVEMENTS.slice(0, 25)) {
       expect(Object.keys(a).sort(), a.key).toEqual(a.hat === undefined
         ? ['group', 'how', 'id', 'key', 'metric', 'need', 'title'] : ['group', 'hat', 'how', 'id', 'key', 'metric', 'need', 'title']);
       if (a.hat !== undefined) expect(getHat(a.hat), a.key).toBeDefined();
@@ -421,5 +423,100 @@ describe('seasonal achievements', () => {
       [25, 'orchard-keeper', 'trip', 'Orchard Keeper', 'Find all four Old Orchard trinkets', 'seasonTrinkets', 4, 22],
     ]);
     for (const h of [21, 22]) expect(ACHIEVEMENTS.filter((a) => a.hat === h)).toHaveLength(1);
+  });
+});
+
+describe('decor (v0.18.0)', () => {
+  it('registers DECOR.slice(0, 20) exactly as the spec table: ids, keys, names, spots and sources', () => {
+    expect(CONTENT_TABLES.decor).toBe(DECOR);
+    expect(DECOR.slice(0, 20).map((d) => [d.id, d.key, d.name, d.spot, JSON.stringify(d.from)])).toEqual([
+      [1, 'flower-pot', 'Flower Pot', 'ground', '{"kind":"starter"}'],
+      [2, 'little-fence', 'Little Fence', 'ground', '{"kind":"starter"}'],
+      [3, 'hay-bale', 'Hay Bale', 'ground', '{"kind":"starter"}'],
+      [4, 'mushroom-stool', 'Mushroom Stool', 'ground', '{"kind":"trip","place":1}'],
+      [5, 'lantern-post', 'Lantern Post', 'ground', '{"kind":"trip","place":2}'],
+      [6, 'kite', 'Kite', 'back', '{"kind":"trip","place":3}'],
+      [7, 'pond-rock', 'Pond Rock', 'ground', '{"kind":"trip","place":4}'],
+      [8, 'birdbath', 'Birdbath', 'ground', '{"kind":"trip","place":5}'],
+      [9, 'tulip-patch', 'Tulip Patch', 'ground', '{"kind":"season","season":1}'],
+      [10, 'paddling-pool', 'Paddling Pool', 'ground', '{"kind":"season","season":2}'],
+      [11, 'pumpkin', 'Pumpkin', 'ground', '{"kind":"season","season":3}'],
+      [12, 'snowman', 'Snowman', 'ground', '{"kind":"season","season":4}'],
+      [13, 'picnic-rug', 'Picnic Rug', 'ground', '{"kind":"title","title":26}'],
+      [14, 'trophy-stand', 'Trophy Stand', 'ground', '{"kind":"title","title":27}'],
+      [15, 'pennant-string', 'Pennant String', 'back', '{"kind":"title","title":28}'],
+      [16, 'star-lamp', 'Star Lamp', 'back', '{"kind":"title","title":29}'],
+      [17, 'cosy-cushion', 'Cosy Cushion', 'ground', '{"kind":"title","title":30}'],
+      [18, 'toy-balls', 'Toy Ball Pile', 'ground', '{"kind":"title","title":31}'],
+      [19, 'garden-bench', 'Garden Bench', 'ground', '{"kind":"title","title":32}'],
+      [20, 'bunny-bush', 'Bunny-ear Bush', 'ground', '{"kind":"title","title":33}'],
+    ]);
+    expect(getDecor(6)).toBe(DECOR[5]);
+    expect(getDecor(99)).toBeUndefined();
+    expect(DECOR.filter(isStarterDecor).map((d) => d.id)).toEqual([1, 2, 3]);
+    expect(new Set(DECOR.map((d) => d.id)).size).toBe(DECOR.length);
+    expect(new Set(DECOR.map((d) => d.key)).size).toBe(DECOR.length);
+  });
+
+  it('every DECOR source points at a real place, season or achievement; at most one trip piece per place and exactly one season piece per season', () => {
+    for (const d of DECOR) {
+      if (d.from.kind === 'trip') expect(PLACES.some((p) => p.id === (d.from as { place: number }).place), d.key).toBe(true);
+      if (d.from.kind === 'season') expect(getSeason((d.from as { season: number }).season), d.key).toBeDefined();
+      if (d.from.kind === 'title') expect(getAchievement((d.from as { title: number }).title), d.key).toBeDefined();
+    }
+    for (const p of PLACES) expect(DECOR.filter((d) => d.from.kind === 'trip' && d.from.place === p.id).length, p.key).toBeLessThanOrEqual(1);
+    for (const s of SEASONS) {
+      expect(DECOR.filter((d) => d.from.kind === 'season' && d.from.season === s.id), s.key).toHaveLength(1);
+      expect(decorOfSeason(s.id)).toBeDefined();
+    }
+    expect(decorOfPlace(3)).toBe(DECOR[5]);
+    expect(decorOfPlace(99)).toBeUndefined();
+    expect(decorOfSeason(4)).toBe(DECOR[11]);
+  });
+
+  it('YARD_SLOTS is two back spots then eight ground spots', () => {
+    expect(YARD_SLOTS).toEqual(['back', 'back', 'ground', 'ground', 'ground', 'ground', 'ground', 'ground', 'ground', 'ground']);
+  });
+
+  it('appends ACHIEVEMENTS.slice(25, 33) exactly as the spec table; each decor 13-20 is the prize of exactly one title, and that title is its DECOR source', () => {
+    expect(ACHIEVEMENTS.slice(25, 33).map((a) => [a.id, a.key, a.group, a.title, a.how, a.metric, a.need, a.decor ?? null])).toEqual([
+      [26, 'picnic-chef', 'kitchen', 'Picnic Chef', 'Cook 25 dishes', 'tally.cook', 25, 13],
+      [27, 'trophy-keeper', 'spar', 'Trophy Keeper', 'Win 2 Game nights', 'trophies', 2, 14],
+      [28, 'party-planner', 'play', 'Party Planner', 'Finish 5 festivals', 'festivals', 5, 15],
+      [29, 'home-sweet-coop', 'care', 'Home Sweet Coop', 'Decorate 6 spots in the yard', 'decorPlaced', 6, 16],
+      [30, 'snuggle-expert', 'care', 'Snuggle Expert', 'Tuck in a sleeping pet 30 times', 'tally.tuck', 30, 17],
+      [31, 'ball-champ', 'care', 'Ball Champ', 'Play ball 40 times', 'tally.ball', 40, 18],
+      [32, 'best-buddies', 'care', 'Best Buddies', 'Become Best Friends with 2 pets', 'bondBest', 2, 19],
+      [33, 'spar-star', 'spar', 'Spar Star', 'Win 25 spars', 'sparWins', 25, 20],
+    ]);
+    for (const id of [13, 14, 15, 16, 17, 18, 19, 20]) {
+      const owners = ACHIEVEMENTS.filter((a) => a.decor === id);
+      expect(owners, String(id)).toHaveLength(1);
+      expect(getDecor(id)!.from).toEqual({ kind: 'title', title: owners[0]!.id });
+    }
+    expect(ACHIEVEMENTS).toHaveLength(33);
+  });
+
+  it('titles 26-33 have exactly the keys group, how, id, key, metric, need, title and decor', () => {
+    for (const a of ACHIEVEMENTS.slice(25, 33)) expect(Object.keys(a).sort(), a.key).toEqual(['decor', 'group', 'how', 'id', 'key', 'metric', 'need', 'title']);
+  });
+
+  it('no title has both a hat and a decor, and achievements 1-25 have no decor', () => {
+    for (const a of ACHIEVEMENTS) expect(a.hat !== undefined && a.decor !== undefined, a.key).toBe(false);
+    for (const a of ACHIEVEMENTS.slice(0, 25)) expect(a.decor, a.key).toBeUndefined();
+  });
+
+  it('every tally metric in the new titles matches TALLY_KEY', () => {
+    for (const a of ACHIEVEMENTS.slice(25, 33)) {
+      if (a.metric.startsWith('tally.')) expect(a.metric.slice(6), a.key).toMatch(TALLY_KEY);
+    }
+  });
+
+  it('no DECOR name or new title text says "recipe"; DECOR_FIND_LINE fills every placeholder', () => {
+    const texts = [...DECOR.map((d) => d.name), ...ACHIEVEMENTS.slice(25).flatMap((a) => [a.title, a.how]), DECOR_FIND_LINE];
+    for (const t of texts) expect(t.toLowerCase(), t).not.toContain('recipe');
+    expect(DECOR_FIND_LINE).toBe('{name} found {decor} for the coop!');
+    expect(fillStory(DECOR_FIND_LINE, { name: 'Pip', decor: withArticle('Kite') })).toBe('Pip found a Kite for the coop!');
+    expect(withArticle('Owl')).toBe('an Owl');
   });
 });

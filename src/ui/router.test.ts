@@ -21,6 +21,12 @@ describe('parseRoute', () => {
     expect(parseRoute('#/adopt/).')).toEqual({ name: 'home' });
   });
 
+  it('#/decorate parses to decorate; #/decorate/x is home', () => {
+    expect(parseRoute('#/decorate')).toEqual({ name: 'decorate' });
+    expect(parseRoute('#/decorate/x')).toEqual({ name: 'home' });
+    expect(parseRoute('#/decorate/')).toEqual({ name: 'home' });
+  });
+
   it('#/festival is the festival screen; #/festival/x is home', () => {
     expect(parseRoute('#/festival')).toEqual({ name: 'festival' });
     expect(parseRoute('#/festival/x')).toEqual({ name: 'home' });

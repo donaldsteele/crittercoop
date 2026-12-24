@@ -85,7 +85,11 @@ export type ExpeditionKind = 'explore' | 'search';
 export type StepKind = 'encounter' | 'aside' | 'fear' | 'find' | 'home' | 'search' | 'win' | 'lose';
 /** `at` = ms after startedAt, 0 < at <= endsAt - startedAt. */
 export interface ExpeditionStep { at: number; kind: StepKind; text: string }
-export interface Loot { foods: Record<number, number>; eggSpeciesId?: number; trinketId?: number }
+export interface Loot {
+  foods: Record<number, number>; eggSpeciesId?: number; trinketId?: number;
+  /** A DECOR id found at settlement (v0.18.0). */
+  decorId?: number;
+}
 /** What the player did at an encounter (v0.7.0). `dishId` is the Kitchen dish tossed as a treat. */
 export type Choice = { kind: 'stat'; stat: StatKey } | { kind: 'treat'; dishId: number } | { kind: 'comfort' };
 /**
@@ -183,6 +187,12 @@ export interface CoopState {
   festival?: { week: number; steps: number[]; done?: true };
   /** Season id (data/seasons.ts) the coop last noted (v0.17.0); absent until the first tick. */
   season?: number;
+  /** Decor copies found (v0.18.0): decor id → count. Starters are owned on top of these. */
+  decor?: Record<number, number>;
+  /** The yard layout (v0.18.0): spot index (data/decor.ts YARD_SLOTS) → decor id. An empty spot has no key. */
+  yard?: Record<number, number>;
+  /** Decor ids ever placed (v0.18.0), ascending and unique. */
+  decorUsed?: number[];
 }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';

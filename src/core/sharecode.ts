@@ -1,4 +1,4 @@
-import { DISHES, FEARS, FOODS, GAMES, HABITS, QUIRKS, SPEECH_STYLES, TRINKETS, TRAITS, getSpecies } from '../data';
+import { DECOR, DISHES, FEARS, FOODS, GAMES, HABITS, QUIRKS, SPEECH_STYLES, TRINKETS, TRAITS, getSpecies } from '../data';
 import { ByteReader, ByteWriter, crc16, fromBase64Url, toBase64Url } from './bytes';
 import { bytesToHex, hexToBytes } from './hash';
 import { COOP_NAME_MAX, NAME_CHARSET, PET_NAME_MAX, sanitizeName } from './names';
@@ -40,11 +40,11 @@ export type GameNightDecodeResult =
   | { ok: true; kind: 'entry'; payload: EntryPayload }
   | { ok: true; kind: 'trophy'; payload: TrophyPayload }
   | { ok: false; error: DecodeError | 'not-game-night' };
-// Friends codes. Gift (kind 5): nonce u32, coop id (4 bytes), coop name, then item type u8 (0 food, 1 dish, 2 trinket),
+// Friends codes. Gift (kind 5): nonce u32, coop id (4 bytes), coop name, then item type u8 (0 food, 1 dish, 2 trinket, 3 decor),
 // item id u8 and count u8 (1..5); then reserved and CRC. Team (kind 6): the copy body, then nonce u32, then reserved and CRC.
-export type GiftItemType = 'food' | 'dish' | 'trinket';
-/** The index is the item type byte. */
-export const GIFT_ITEM_TYPES: readonly GiftItemType[] = ['food', 'dish', 'trinket'];
+export type GiftItemType = 'food' | 'dish' | 'trinket' | 'decor';
+/** The index is the item type byte. Append-only: 3 'decor' is v0.18.0; older apps read it as newer-version. */
+export const GIFT_ITEM_TYPES: readonly GiftItemType[] = ['food', 'dish', 'trinket', 'decor'];
 export const GIFT_COUNT_MAX = 5;
 export interface GiftPayload { nonce: number; senderCoopId: CoopId; senderCoopName: string; item: GiftItemType; itemId: number; count: number }
 export interface TeamPayload { pet: Pet; senderCoopId: CoopId; senderCoopName: string; nonce: number }
@@ -408,10 +408,10 @@ function knowsContent(pet: Pet): boolean {
   );
 }
 
-/** A gift names an item this version has: a non-basic food, a dish or a trinket. */
+/** A gift names an item this version has: a non-basic food, a dish, a trinket or a decor piece. */
 function knowsGift(g: GiftPayload): boolean {
   if (g.item === 'food') return FOODS.some((f) => f.id === g.itemId && !f.basic);
-  return has(g.item === 'dish' ? DISHES : TRINKETS, g.itemId);
+  return has(g.item === 'dish' ? DISHES : g.item === 'decor' ? DECOR : TRINKETS, g.itemId);
 }
 
 /** `refused` is a known kind (0..6) outside `accept`; each caller says what that means for it. */

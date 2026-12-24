@@ -10,6 +10,8 @@ import { resetSaveStore, saveStore } from '../../store/db';
 import { App } from '../App';
 import * as festivalArt from '../../render/festivalArt';
 import * as scenery from '../../render/scenery';
+import * as decorArt from '../../render/decorArt';
+import { navigate } from '../router';
 import { noteFestival } from '../../core/festival';
 import { eventSound, eventText } from '../eventToast';
 import { dayIndex } from '../../core/day';
@@ -21,6 +23,11 @@ import { bondToast, boot, coop, createCoop, goalToast, lastEvents, onboarding, r
 vi.mock('../../render/festivalArt', async (orig) => {
   const m = await orig<typeof import('../../render/festivalArt')>();
   return { ...m, drawFestivalDeco: vi.fn(m.drawFestivalDeco) };
+});
+
+vi.mock('../../render/decorArt', async (orig) => {
+  const m = await orig<typeof import('../../render/decorArt')>();
+  return { ...m, drawBackDecor: vi.fn(m.drawBackDecor) };
 });
 
 vi.mock('../../render/scenery', async (orig) => {
@@ -460,5 +467,46 @@ describe('CoopScreen seasons', () => {
     render(<App />);
     expect(spy).toHaveBeenCalled();
     expect(spy.mock.calls.every((a) => a[1] === undefined)).toBe(true);
+  });
+});
+
+describe('CoopScreen decor', () => {
+  const stub = (): CanvasRenderingContext2D =>
+    new Proxy({}, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t: Record<string, unknown>, k: string, v) => ((t[k] = v), true) }) as unknown as CanvasRenderingContext2D;
+
+  it('the Decorate button is in the page body, not in the header, and opens #/decorate', async () => {
+    await boot(testEnv(T0, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    navigate('#/');
+    render(<App />);
+    const button = screen.getByRole('button', { name: 'Decorate' });
+    expect(button.closest('header')).toBeNull();
+    expect(button.closest('main')).toBeTruthy();
+    // Just under the scene panel.
+    expect(button.previousElementSibling?.classList.contains('scene-panel')).toBe(true);
+    fireEvent.click(button);
+    expect(location.hash).toBe('#/decorate');
+    expect(await screen.findByRole('heading', { name: 'Decorate the coop' })).toBeTruthy();
+  });
+
+  it('Coop passes yardPlacements to Scene', async () => {
+    await boot(testEnv(T0, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    // Slot 1 holds a ground piece, so yardPlacements drops it.
+    await runOp((c) => ({ ok: true, coop: { ...c, decor: { 6: 1 }, yard: { 0: 6, 1: 2, 2: 1 } } }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(stub());
+    const spy = vi.mocked(decorArt.drawBackDecor);
+    spy.mockClear();
+    render(<App />);
+    expect(spy).toHaveBeenCalled();
+    expect(spy.mock.calls.every((a) => JSON.stringify(a[1]) === JSON.stringify([{ slot: 0, decorId: 6 }, { slot: 2, decorId: 1 }]))).toBe(true);
+  });
+
+  it('the snack toast with a decor piece says "A snack arrived: Glowberry! A Snowman came too, for the yard!"', () => {
+    expect(eventText({ type: 'treat', foodId: 1, decor: 12 }, {} as never)).toBe('A snack arrived: Glowberry! A Snowman came too, for the yard!');
+    expect(eventText({ type: 'treat', foodId: 1, extra: 14, decor: 12 }, {} as never)).toBe('A snack arrived: Glowberry, and a Chestnut for winter! A Snowman came too, for the yard!');
+    expect(eventText({ type: 'treat', foodId: 1, decor: 999 }, {} as never)).toBe('A snack arrived: Glowberry!');
   });
 });

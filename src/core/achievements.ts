@@ -1,6 +1,7 @@
 import { ACHIEVEMENTS, KITCHEN_GAMES, PLAY_GAMES, RECIPES, SEASONS, getAchievement } from '../data';
 import type { AchievementDef, AchievementMetric } from '../data';
 import { bondStep, bondValue } from './bond';
+import { yardPlacements } from './decor';
 import { discoveredSpeciesIds, trinketsFound } from './journal';
 import { kitchenMedal, petMedal, petMedalCount } from './medals';
 import type { CoopState, OpResult, PetEntry } from './types';
@@ -35,6 +36,7 @@ export function metricValue(coop: CoopState, m: AchievementMetric): number {
     case 'festivals': return coop.tally?.festival ?? 0;
     case 'seasonFoods': return SEASONS.filter((s) => (coop.inventory[s.food] ?? 0) > 0).length;
     case 'seasonTrinkets': return SEASONS.filter((s) => (coop.trinkets?.[s.trinket] ?? 0) > 0).length;
+    case 'decorPlaced': return yardPlacements(coop).length;
     default: return 0;
   }
 }
@@ -51,7 +53,8 @@ export function achievementRows(coop: CoopState): AchievementRow[] {
 }
 
 /**
- * Earn every known title whose metric has reached its need: record it at `now` and add its hat to `hats`. Earned titles
+ * Earn every known title whose metric has reached its need: record it at `now`, add its hat to `hats` and add one copy
+ * of its decoration to `decor` (v0.18.0). Earned titles
  * are kept for good. The first settle writes `achievements` even as {}; otherwise returns `coop` itself when nothing is new.
  */
 export function settleAchievements(coop: CoopState, now: number): CoopState {
@@ -60,12 +63,19 @@ export function settleAchievements(coop: CoopState, now: number): CoopState {
   if (held !== undefined && fresh.length === 0) return coop;
   const achievements: Record<number, number> = { ...held };
   const hats = new Set(coop.hats ?? []);
+  const decor: Record<number, number> = { ...coop.decor };
   for (const def of fresh) {
     achievements[def.id] = now;
     if (def.hat !== undefined) hats.add(def.hat);
+    if (def.decor !== undefined) decor[def.decor] = (decor[def.decor] ?? 0) + 1;
   }
   const paid = fresh.some((def) => def.hat !== undefined);
-  return { ...coop, achievements, ...(paid ? { hats: [...hats].sort((a, b) => a - b) } : {}) };
+  const decorPaid = fresh.some((def) => def.decor !== undefined);
+  return {
+    ...coop, achievements,
+    ...(paid ? { hats: [...hats].sort((a, b) => a - b) } : {}),
+    ...(decorPaid ? { decor } : {}),
+  };
 }
 
 /** What a settle earned, for the toast: a summary for the very first settle, else the new known titles in id order. */

@@ -25,6 +25,8 @@ import m16Json from '../../tests/fixtures/save.m16.json';
 import backupM16 from '../../tests/fixtures/backup.m16.json';
 import m17Json from '../../tests/fixtures/save.m17.json';
 import backupM17 from '../../tests/fixtures/backup.m17.json';
+import m18Json from '../../tests/fixtures/save.m18.json';
+import backupM18 from '../../tests/fixtures/backup.m18.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -321,6 +323,26 @@ describe('backup schema 2', () => {
     expect(parseBackup(exportBackup(m17))).toEqual({ ok: true, save: m17 });
   });
 
+  it('backup.m18.json says schema 1 and restores to the same save', () => {
+    const text = JSON.stringify(backupM18);
+    expect(JSON.parse(text).schema).toBe(1);
+    const r = parseBackup(text);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.save.coop.decor).toEqual({ 4: 1 });
+    expect(r.save.coop.yard).toEqual({ 2: 1, 6: 4 });
+    expect(r.save.coop.decorUsed).toEqual([1, 4]);
+    expect(r.save.coop.achievements).toEqual({ 26: r.save.savedAt });
+    expect(exportBackup(r.save)).toBe(text);
+  });
+
+  it('a backup of save.m18 says schema 2 (by the existing diary, treat and sitter rules)', () => {
+    const m18 = load(m18Json);
+    expect(readableByV010(m18.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m18)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m18))).toEqual({ ok: true, save: m18 });
+  });
+
   it('the M12 save (v0.12.0, a Game night record) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
     const m12 = load(m12Json);
     expect(Object.values(m12.coop.pets).some((e) => e.life.gameNight !== undefined)).toBe(true);
@@ -506,5 +528,13 @@ describe('seasons and backups', () => {
     const berry: CoopState = { ...c, inventory: { ...c.inventory, 11: 1 } };
     expect(readableByV010(berry)).toBe(false);
     expect(backupSchema(berry)).toBe(2);
+  });
+});
+
+describe('decor and backups', () => {
+  it('decor, yard and decorUsed alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c: CoopState = { ...m4Coop(), decor: { 4: 1, 16: 2 }, yard: { 0: 16, 2: 1, 3: 4 }, decorUsed: [1, 4, 16] };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
   });
 });

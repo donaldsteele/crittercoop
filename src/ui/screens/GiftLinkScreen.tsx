@@ -8,12 +8,15 @@ import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { WrongScreenNotice } from '../components/sparParts';
 import { UpdateButton } from '../components/UpdateButton';
+import { DECORATE_HEAD } from '../decorText';
 import { BROKEN_GIFT, NEWER_GIFT, NOT_GIFT, giftOrTeamNotice, giftWhat, takeGiftError } from '../giftText';
 import { onboarding, runOp } from '../state';
 
 /** Where a taken gift can be found. */
 const whereTo = (p: GiftPayload): { href: string; label: string } =>
-  p.item === 'trinket' ? { href: '#/journal/trinkets', label: 'See it in the Journal' } : { href: '#/kitchen', label: 'Open the Kitchen' };
+  p.item === 'trinket' ? { href: '#/journal/trinkets', label: 'See it in the Journal' }
+    : p.item === 'decor' ? { href: '#/decorate', label: DECORATE_HEAD }
+    : { href: '#/kitchen', label: 'Open the Kitchen' };
 
 function TakeGift({ payload }: { payload: GiftPayload }) {
   const [busy, setBusy] = useState(false);

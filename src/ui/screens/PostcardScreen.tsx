@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CAPTION_MAX, captionFromLine, captionSuggestions, clampCaption, postcardBackdrops } from '../../core/postcard';
 import type { Backdrop } from '../../core/postcard';
+import { yardPlacements } from '../../core/decor';
 import { seasonLook } from '../../core/season';
 import type { CoopState, PetEntry } from '../../core/types';
 import { getPlace } from '../../data';
@@ -85,12 +86,15 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
 
   const art = artReady.value;
   const season = seasonLook(c.settings, now());
+  // Only a yard postcard shows the coop's decorations.
+  const decor = backdrop.kind === 'yard' ? yardPlacements(c) : [];
+  const decorKey = JSON.stringify(decor);
   const draw = (): void => {
     const ctx = canvasRef.current?.getContext('2d');
-    if (ctx) drawPostcard(ctx, { entry: stored, coopName: c.coopName, backdrop, caption: clampCaption(caption), date, ...(season ? { season } : {}) });
+    if (ctx) drawPostcard(ctx, { entry: stored, coopName: c.coopName, backdrop, caption: clampCaption(caption), date, ...(season ? { season } : {}), ...(decor.length > 0 ? { decor } : {}) });
   };
   // What the card shows, apart from the pet's needs ticking: a ready PNG is used only while this still matches.
-  const look = JSON.stringify([backdrop, clampCaption(caption), c.coopName, fontsReady, art, pet.name, pet.stage, stored.life.wearing ?? 0, stored.life.hat ?? 0, season ?? 0]);
+  const look = JSON.stringify([backdrop, clampCaption(caption), c.coopName, fontsReady, art, pet.name, pet.stage, stored.life.wearing ?? 0, stored.life.hat ?? 0, season ?? 0, decorKey]);
   // Drawn again on every change, and on each coop tick, so a pet whose art loads late still appears. A PNG of it is
   // made a moment later, so a tap on Share can open the share sheet at once: iOS refuses a share once the tap's
   // activation has lapsed, which awaiting toBlob in the tap can do.
@@ -103,7 +107,7 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
       void pngOf(canvas).then((blob) => { if (live && blob) ready.current = { look, blob }; });
     }, 250);
     return () => { live = false; clearTimeout(timer); };
-  }, [stored, c.coopName, backdrop, caption, fontsReady, art]);
+  }, [stored, c.coopName, backdrop, caption, fontsReady, art, decorKey]);
 
   const finish = (r: Awaited<ReturnType<typeof sharePicture>>): void => {
     setNote(r === 'saved' ? 'Saved!' : r === 'failed' ? "Couldn't make the picture." : '');

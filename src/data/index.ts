@@ -2,6 +2,7 @@ import { ACHIEVEMENTS } from './achievements';
 import { BOND_LINES } from './bondLines';
 import { TEAM_LINES } from './teamLines';
 import { ENCOUNTER_PROMPTS } from './encounterPrompts';
+import { DECOR } from './decor';
 import { DISHES } from './dishes';
 import { FEARS } from './fears';
 import { FESTIVALS } from './festivals';
@@ -51,6 +52,8 @@ export { QUIRKS } from './quirks';
 export { HABITS } from './habits';
 export { HATS, getHat } from './hats';
 export type { HatDef, HatSpot } from './hats';
+export { DECOR, YARD_SLOTS, getDecor, decorOfPlace, decorOfSeason, isStarterDecor } from './decor';
+export type { DecorDef, DecorSpot, DecorSource, DecorPlacement } from './decor';
 export { ACHIEVEMENTS, getAchievement } from './achievements';
 export type { AchievementDef, AchievementGroup, AchievementMetric } from './achievements';
 export { FESTIVALS, FESTIVAL_CYCLE, FESTIVAL_EPOCH_WEEK, getFestival } from './festivals';
@@ -69,7 +72,7 @@ export { TRINKETS } from './trinkets';
 export { TRINKET_PERKS, getTrinketPerk } from './trinketPerks';
 export type { TrinketEffect, TrinketPerkDef } from './trinketPerks';
 export type { TrinketDef } from './trinkets';
-export { ENCOUNTERS, ASIDES, FEAR_LINES, FIND_LINES, HOME_LINES, SEARCH_LINES, FOUND_LINES, NOTE_LINES, SEASON_FIND_LINE, STAT_KEYS, fillStory } from './stories';
+export { ENCOUNTERS, ASIDES, FEAR_LINES, FIND_LINES, HOME_LINES, SEARCH_LINES, FOUND_LINES, NOTE_LINES, SEASON_FIND_LINE, STAT_KEYS, fillStory, DECOR_FIND_LINE, withArticle } from './stories';
 export type { EncounterDef, StatKey } from './stories';
 export { LEAGUE } from './league';
 export { LEAGUE_TIER_NAMES, BASE_SPECIES } from './leagueTiers';
@@ -98,6 +101,7 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   encounterPrompts: ENCOUNTER_PROMPTS,
   goals: GOALS,
   hats: HATS,
+  decor: DECOR,
   achievements: ACHIEVEMENTS,
   festivals: FESTIVALS,
   seasons: SEASONS,

@@ -106,6 +106,7 @@ export function diaryLine(e: DiaryEntry, pet: Pet, coop: CoopState): string | nu
     case DK.started: return 'I started a diary today!';
     case DK.festival: { const f = getFestival(e.a ?? 0); return f ? `We had the ${f.name} at the coop!` : 'We had a festival at the coop!'; }
     case DK.season: return getSeason(e.a ?? 0)?.diary ?? 'The season changed!';
+    case DK.decor: return 'We made the coop extra cosy!';
     default: return null;
   }
 }

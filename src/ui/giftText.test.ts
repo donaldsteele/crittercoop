@@ -35,4 +35,12 @@ describe('giftText', () => {
     expect(takeGiftError('own-gift')).toBe("That's your own gift!");
     expect(takeGiftError('already-taken')).toBe("You've already taken this gift.");
   });
+
+  it('giftWhat: "a Kite", "2 Snowmen", "3 Tulip Patches"', () => {
+    expect(giftWhat({ item: 'decor', itemId: 6, count: 1 })).toBe('a Kite');
+    expect(giftWhat({ item: 'decor', itemId: 12, count: 2 })).toBe('2 Snowmen');
+    expect(giftWhat({ item: 'decor', itemId: 9, count: 3 })).toBe('3 Tulip Patches');
+    expect(giftWhat({ item: 'decor', itemId: 4, count: 2 })).toBe('2 Mushroom Stools');
+    expect(itemName('decor', 12)).toBe('Snowman');
+  });
 });

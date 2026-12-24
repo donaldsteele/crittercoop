@@ -6,6 +6,11 @@ import {
   extractCode, extractLink, giftUrl, teamUrl,
 } from './sharecode';
 import type { GiftPayload, TeamPayload } from './sharecode';
+import sharecodesV1 from '../../tests/fixtures/sharecodes.v1.json';
+import sharecodesM2 from '../../tests/fixtures/sharecodes.m2.json';
+import sharecodesM4 from '../../tests/fixtures/sharecodes.m4.json';
+import sharecodesM5 from '../../tests/fixtures/sharecodes.m5.json';
+import sharecodesM12 from '../../tests/fixtures/sharecodes.m12.json';
 import sharecodesM14 from '../../tests/fixtures/sharecodes.m14.json';
 import type { Pet } from './types';
 
@@ -64,7 +69,7 @@ describe('gift codes (kind 5)', () => {
 
   it('encoder refuses count 0 and 6, basic food 0, item type "hat", nonce -1 and 2**32, an empty coop name', () => {
     expect(GIFT_COUNT_MAX).toBe(5);
-    expect(GIFT_ITEM_TYPES).toEqual(['food', 'dish', 'trinket']);
+    expect(GIFT_ITEM_TYPES).toEqual(['food', 'dish', 'trinket', 'decor']);
     expect(() => encodeGiftCode({ ...gift, count: 0 })).toThrow();
     expect(() => encodeGiftCode({ ...gift, count: 6 })).toThrow();
     expect(() => encodeGiftCode({ ...gift, itemId: 0 })).toThrow();
@@ -75,12 +80,13 @@ describe('gift codes (kind 5)', () => {
     expect(() => encodeGiftCode({ ...gift, senderCoopName: '   ' })).toThrow();
   });
 
-  it('reading: count 0 or 6 is corrupt, food 0 is corrupt, item type 3 is newer-version', () => {
+  it('reading: count 0 or 6 is corrupt, food 0 is corrupt, item type 4 is newer-version and item type 3 reads as decor', () => {
     const t = tail(giftCode);
     expect(decodeGiftOrTeam(patch(giftCode, t + 2, 0))).toEqual({ ok: false, error: 'corrupt' });
     expect(decodeGiftOrTeam(patch(giftCode, t + 2, 6))).toEqual({ ok: false, error: 'corrupt' });
     expect(decodeGiftOrTeam(patch(giftCode, t + 1, 0))).toEqual({ ok: false, error: 'corrupt' });
-    expect(decodeGiftOrTeam(patch(giftCode, t, 3))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeGiftOrTeam(patch(giftCode, t, 4))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeGiftOrTeam(patch(giftCode, t, 3))).toEqual({ ok: true, kind: 'gift', payload: { ...gift, item: 'decor' } });
   });
 
   it('an item id this version does not know (food 200, dish 99, trinket 250) is unknown-content', () => {
@@ -181,6 +187,46 @@ describe('fixtures', () => {
       expect(decodeGiftOrTeam(f.code), f.code).toEqual({ ok: true, kind: f.kind, payload: f.payload });
       expect(decodeShareCode(f.code)).toEqual({ ok: false, error: f.kind });
       expect(f.kind === 'gift' ? encodeGiftCode(f.payload as GiftPayload) : encodeTeamCode(f.payload as TeamPayload)).toBe(f.code);
+    }
+  });
+});
+
+describe('decor gifts (v0.18.0)', () => {
+  const decorGift: GiftPayload = { ...gift, item: 'decor', itemId: 6, count: 3 };
+
+  it('a decor gift encodes item type 3 and round-trips', () => {
+    expect(GIFT_ITEM_TYPES[3]).toBe('decor');
+    const code = encodeGiftCode(decorGift);
+    const b = fromBase64Url(code)!;
+    const t = tail(code);
+    expect(Array.from(b.subarray(t, t + 3))).toEqual([3, 6, 3]);
+    expect(decodeGiftOrTeam(code)).toEqual({ ok: true, kind: 'gift', payload: decorGift });
+    // A starter piece is a valid id too; whether it may be given is giftOps' business.
+    expect(decodeGiftOrTeam(encodeGiftCode({ ...decorGift, itemId: 1 }))).toEqual({ ok: true, kind: 'gift', payload: { ...decorGift, itemId: 1 } });
+  });
+
+  it('a gift with item type byte 4 says newer-version; a decor id DECOR does not have says unknown-content', () => {
+    const code = encodeGiftCode(decorGift);
+    const t = tail(code);
+    expect(decodeGiftOrTeam(patch(code, t, 4))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeGiftOrTeam(patch(code, t, 255))).toEqual({ ok: false, error: 'newer-version' });
+    expect(decodeGiftOrTeam(patch(code, t + 1, 21))).toEqual({ ok: false, error: 'unknown-content' });
+    expect(decodeGiftOrTeam(patch(code, t + 1, 0))).toEqual({ ok: false, error: 'unknown-content' });
+    expect(decodeGiftOrTeam(patch(code, t + 1, 250))).toEqual({ ok: false, error: 'unknown-content' });
+  });
+
+  it('every frozen sharecodes fixture still decodes as before', () => {
+    for (const list of [sharecodesV1, sharecodesM2, sharecodesM4, sharecodesM5]) {
+      for (const f of list as unknown as { code: string; payload: { kind: string } }[]) {
+        expect(decodeShareCode(f.code), f.code).toEqual({ ok: true, payload: f.payload });
+        expect(decodeAnyCode(f.code), f.code).toEqual({ ok: true, kind: f.payload.kind, payload: f.payload });
+      }
+    }
+    for (const f of sharecodesM12 as unknown as { kind: string; code: string; payload: unknown }[]) {
+      expect(decodeGameNightCode(f.code), f.code).toEqual({ ok: true, kind: f.kind, payload: f.payload });
+    }
+    for (const f of sharecodesM14 as unknown as { kind: string; code: string; payload: unknown }[]) {
+      expect(decodeGiftOrTeam(f.code), f.code).toEqual({ ok: true, kind: f.kind, payload: f.payload });
     }
   });
 });

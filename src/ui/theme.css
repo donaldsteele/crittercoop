@@ -806,6 +806,19 @@ a.family-card:active { transform: translateY(2px); }
 .hat-choice { display: inline-flex; align-items: center; gap: 8px; }
 .hat-icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
 
+/* Decorating the coop: spot and piece buttons wrap at 360 px; the chosen spot and the piece in it are plum. */
+.decorate-btn { align-self: flex-start; }
+.decor-slots { display: flex; flex-wrap: wrap; gap: 6px; }
+.decor-slots .pixel-btn { flex: 1 1 140px; }
+/* One piece a line on a phone, so a name and its count never squeeze beside the picture. */
+.decor-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.decor-slots .pixel-btn, .decor-pick .pixel-btn { padding: 6px 10px; font-size: calc(15px * var(--text-scale)); overflow-wrap: anywhere; }
+.decor-pick .pixel-btn { display: flex; align-items: center; gap: 8px; text-align: left; }
+.decor-slots .pixel-btn[aria-pressed='true'], .decor-pick .pixel-btn[aria-pressed='true'] { color: var(--cream); background: var(--plum); }
+.decor-icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.decor-find { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.decor-find li { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+
 /* Comfort: Big text scales every font size; High contrast is AA for all text. */
 html.big-text { --text-scale: 1.25; }
 /* Four tabs of 77 px cannot hold "Settings" at 22 px, so the bar holds its normal 18px (14.4px x 1.25) and never shrinks. */

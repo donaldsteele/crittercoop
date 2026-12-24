@@ -9,14 +9,15 @@
 // - createRng(hash32('bondline', seed)): from Close up, one Bond aside and where it goes, so no other draw changes;
 // - createRng(hash32('team', seed)): on a team trip (v0.14.0), the team aside, where it goes, and the team home line;
 // - createRng(hash32('consolation', seed)) for the consolation food at settlement;
-// - createRng(hash32('season', seed)) for the seasonal find at settlement (v0.17.0), read from seasonAtStart.
+// - createRng(hash32('season', seed)) for the seasonal find at settlement (v0.17.0), read from seasonAtStart;
+// - createRng(hash32('decor', seed)) for the decor find at settlement (v0.18.0).
 //
 // A seasonal place (v0.17.0, PLACE_TUNING seasonWeight) adds the season food to its food table and draws its trinket
 // from the season trinket only; every other place uses its tables as they are, so its trips are draw for draw as before.
 
 import {
-  ASIDES, BOND_LINES, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, SEASON_FIND_LINE, STAT_KEYS, TEAM_LINES, TUNING, fillStory,
-  getSeason, seasonOfTrinket,
+  ASIDES, BOND_LINES, DECOR_FIND_LINE, ENCOUNTERS, FEAR_LINES, FIND_LINES, HOME_LINES, PLACE_TUNING, SEASON_FIND_LINE, STAT_KEYS, TEAM_LINES, TUNING, fillStory,
+  decorOfPlace, getSeason, seasonOfTrinket, withArticle,
 } from '../data';
 import type { PlaceDef, PlaceKey, StatKey, TrinketEffect } from '../data';
 import { bondRollBonus, bondStep } from './bond';
@@ -265,11 +266,11 @@ export function decideDue(exp: Expedition, now: number): Expedition {
 
 /**
  * At settlement: a trip that won no encounter, and wasn't cut short by a scare, finds a consolation food on the way
- * home; then comes the seasonal find (v0.17.0). Call once, after every encounter is decided; trips without
+ * home; then comes the seasonal find (v0.17.0), then the decor find (v0.18.0). Call once, after every encounter is decided; trips without
  * `encounters` are returned as they are.
  */
 export function finishExpedition(exp: Expedition): Expedition {
-  return seasonFind(consolation(exp));
+  return decorFind(seasonFind(consolation(exp)));
 }
 
 function consolation(exp: Expedition): Expedition {
@@ -304,6 +305,26 @@ export function seasonFind(exp: Expedition): Expedition {
   return {
     ...exp,
     loot: { ...exp.loot, foods: { ...exp.loot.foods, [s.food]: (exp.loot.foods[s.food] ?? 0) + 1 } },
+    steps: [...exp.steps.slice(0, -1), { at: home.at, kind: 'find', text }, home],
+  };
+}
+
+/**
+ * At settlement (v0.18.0): a trip with `encounters`, not cut short by a scare, at a place with a DECOR piece may find
+ * that piece on the way home, from its own stream, so no other draw changes. Otherwise, or when the draw misses,
+ * `exp` itself is returned.
+ */
+export function decorFind(exp: Expedition): Expedition {
+  const def = decorOfPlace(exp.placeId);
+  if (!exp.encounters || exp.fearHit || !def) return exp;
+  const rng = createRng(hash32('decor', exp.seed));
+  if (!rng.chance(TUNING.decorFindChance)) return exp;
+  const who = need(exp.petAtStart, 'pet snapshot on trip', exp.id);
+  const text = fillStory(DECOR_FIND_LINE, { name: who.name, decor: withArticle(def.name) });
+  const home = exp.steps.at(-1)!;
+  return {
+    ...exp,
+    loot: { ...exp.loot, decorId: def.id },
     steps: [...exp.steps.slice(0, -1), { at: home.at, kind: 'find', text }, home],
   };
 }

@@ -114,7 +114,7 @@ describe('settleAchievements', () => {
     const c = { ...handBuilt(), hats: [12, 3] };
     const s = settleAchievements(c, T0);
     // medals (1), Game Fan (2), Best Friend (6, hat 10), Team Player (11), Kitchen Star (14), Climber (16), League Champion (17, hat 6), Game Night Hero (18).
-    expect(Object.keys(s.achievements!).map(Number).sort((x, y) => x - y)).toEqual([1, 2, 6, 11, 14, 16, 17, 18]);
+    expect(Object.keys(s.achievements!).map(Number).sort((x, y) => x - y)).toEqual([1, 2, 6, 11, 14, 16, 17, 18, 27]);
     expect(Object.values(s.achievements!).every((t) => t === T0)).toBe(true);
     expect(s.hats).toEqual([3, 6, 10, 12]);
     expect(settleAchievements(s, T0 + 5)).toBe(s);
@@ -150,7 +150,7 @@ describe('achievementsSince', () => {
     const after = settleAchievements(before, T0);
     const first = achievementsSince(before, after);
     expect(first.summary).toBe(true);
-    expect(first.earned.map((a) => a.id)).toEqual([1, 2, 6, 11, 14, 16, 17, 18]);
+    expect(first.earned.map((a) => a.id)).toEqual([1, 2, 6, 11, 14, 16, 17, 18, 27]);
     const later = { ...after, achievements: { 99: T0, 21: T0, 3: T0, ...after.achievements } };
     const next = achievementsSince(after, later);
     expect(next.summary).toBe(false);
@@ -232,5 +232,33 @@ describe('seasonal titles (v0.17.0)', () => {
     expect(settled.achievements?.[25]).toBe(T0);
     expect(settled.hats).toEqual(expect.arrayContaining([21, 22]));
     expect(achievementRows(all).find((r) => r.def.id === 24)).toMatchObject({ n: 4 });
+  });
+});
+
+describe('decorating titles (v0.18.0)', () => {
+  test('decorPlaced counts the valid placements; filling 6 spots earns Home Sweet Coop and adds 1 Star Lamp to decor on settle', () => {
+    const five: CoopState = { ...empty(), decor: { 4: 1, 7: 1 }, yard: { 2: 1, 3: 2, 4: 3, 5: 4, 6: 7, 0: 1, 7: 99, 8: 1 } };
+    expect(metricValue(five, 'decorPlaced')).toBe(5);
+    const s5 = settleAchievements(five, T0);
+    expect(s5.achievements?.[29]).toBeUndefined();
+    expect(s5).not.toHaveProperty('decor.16');
+    const six: CoopState = { ...s5, decor: { ...s5.decor, 8: 1 }, yard: { ...s5.yard, 9: 8 } };
+    expect(metricValue(six, 'decorPlaced')).toBe(6);
+    const s6 = settleAchievements(six, T0 + 1);
+    expect(s6.achievements?.[29]).toBe(T0 + 1);
+    expect(s6.decor).toEqual({ 4: 1, 7: 1, 8: 1, 16: 1 });
+    expect(s6.hats).toBe(six.hats);
+  });
+
+  test('a title with a decor prize adds it once; a coop with nothing new is returned as itself', () => {
+    const c: CoopState = { ...empty(), achievements: {}, tally: { cook: 25 }, decor: { 13: 2 } };
+    const s = settleAchievements(c, T0);
+    expect(s.achievements?.[26]).toBe(T0);
+    expect(s.decor).toEqual({ 13: 3 });
+    expect(settleAchievements(s, T0 + 1)).toBe(s);
+    expect(settleAchievements({ ...s, tally: { cook: 99 } }, T0 + 2).decor).toEqual({ 13: 3 });
+    const none: CoopState = { ...empty(), achievements: {} };
+    expect(settleAchievements(none, T0)).toBe(none);
+    expect(none).not.toHaveProperty('decor');
   });
 });

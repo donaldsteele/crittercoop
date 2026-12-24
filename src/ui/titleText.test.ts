@@ -33,4 +33,9 @@ describe('titleText', () => {
     expect(titleToastFor(false, [def(1), def(2), def(4)])).toBe("You've earned 3 titles! See them in the Journal.");
     expect(titleToastFor(true, [def(1)])).toBe(summaryToastText(1));
   });
+
+  it('the title toast names a decor prize: "New title: Picnic Chef! You got the Picnic Rug too!"', () => {
+    expect(newTitleToastText([def(26)])).toBe('New title: Picnic Chef! You got the Picnic Rug too!');
+    expect(newTitleToastText([def(1), def(28)])).toBe('New title: Medal Winner! New title: Party Planner! You got the Pennant String too!');
+  });
 });

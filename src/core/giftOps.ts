@@ -1,5 +1,6 @@
-import { DISHES, FOODS, TRINKETS } from '../data';
+import { DECOR, DISHES, FOODS, TRINKETS } from '../data';
 import { TUNING } from '../data/tuning';
+import { decorSpare } from './decor';
 import type { Env } from './env';
 import { GIFT_COUNT_MAX, encodeGiftCode } from './sharecode';
 import type { GiftItemType, GiftPayload } from './sharecode';
@@ -9,21 +10,26 @@ import type { CoopId, CoopState, OpResult } from './types';
 export interface GiftItem { item: GiftItemType; itemId: number; count: number }
 export interface Giftable { item: GiftItemType; itemId: number; name: string; spare: number }
 
-const FIELD = { food: 'inventory', dish: 'treats', trinket: 'trinkets' } as const;
+const FIELD = { food: 'inventory', dish: 'treats', trinket: 'trinkets', decor: 'decor' } as const;
 const mapOf = (coop: CoopState, item: GiftItemType): Record<number, number> => coop[FIELD[item]] ?? {};
 
 const known = (item: GiftItemType, id: number): boolean =>
   item === 'food' ? FOODS.some((f) => f.id === id && !f.basic)
     : item === 'dish' ? DISHES.some((d) => d.id === id)
-      : TRINKETS.some((t) => t.id === id);
+      : item === 'decor' ? DECOR.some((d) => d.id === id)
+        : TRINKETS.some((t) => t.id === id);
 
-/** How many of an item the coop can give away; a trinket a pet is wearing is not spare. */
+/**
+ * How many of an item the coop can give away; a trinket a pet is wearing is not spare, and neither is a decor piece in
+ * the yard or a starter's own copy.
+ */
 function spareOf(coop: CoopState, item: GiftItemType, id: number): number {
+  if (item === 'decor') return decorSpare(coop, id);
   const have = mapOf(coop, item)[id] ?? 0;
   return item === 'trinket' ? have - wornBy(coop, id).length : have;
 }
 
-/** Everything the coop can give: special foods, then dishes, then trinkets, each by id. */
+/** Everything the coop can give: special foods, then dishes, then trinkets, then decor pieces (v0.18.0), each by id. */
 export function giftable(coop: CoopState): Giftable[] {
   const rows: Giftable[] = [];
   const add = (item: GiftItemType, defs: readonly { id: number; name: string }[]): void => {
@@ -36,6 +42,7 @@ export function giftable(coop: CoopState): Giftable[] {
   add('food', FOODS);
   add('dish', DISHES);
   add('trinket', TRINKETS);
+  add('decor', DECOR);
   return rows;
 }
 

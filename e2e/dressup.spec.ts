@@ -76,7 +76,7 @@ test('an updated player gets one toast for the titles they already earned, and p
   await expect(tabs).toHaveCount(5);
   const ys = await Promise.all((await tabs.all()).map(async (t) => (await t.boundingBox())!.y));
   expect(new Set(ys).size).toBe(1);
-  await expect(page.getByText(/of 25 titles earned/)).toBeVisible();
+  await expect(page.getByText(/of 33 titles earned/)).toBeVisible();
 
   const use = page.getByRole('button', { name: 'Use this title' }).first();
   const name = await use.locator('xpath=ancestor::li[1]/strong').textContent();

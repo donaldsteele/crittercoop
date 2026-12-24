@@ -193,7 +193,7 @@ it('no DECOR name or new title text says "recipe"; DECOR_FIND_LINE fills every p
 it('decor.png is 480×24: one 24×24 cell per DECOR row in id order, every cell outlined, palette colours from DECOR_COLORS only', () => {});
 it('decor cells 1-20 match their pinned sha256 digests (later weeks append cells only)', () => {}); // digests filled in at Step 4, once the art is final
 // decorArt.test.ts (stub ctx recording drawImage, fillStyle and fillRect)
-it('DECOR_SLOTS has one position per YARD_SLOTS index; at w 288, groundY 156, p 4 the back row feet are 162 and the front row 184, and every slot box is inside the canvas', () => {});
+it('DECOR_SLOTS has one position per YARD_SLOTS index; at w 288, groundY 156, p 4 the back row feet are 162 and the front row 184, and every slot box is inside the canvas', () => {}); // fix wave: now hilltop 146, seams 168-192, front 196 (see the spec's spot table)
 it('drawBackDecor draws only back slots, and nothing for undefined or []', () => {});
 it('groundDecor splits slots 2-5 and 6-9 and gives each its feet', () => {});
 it('drawDecor draws nothing for an unknown id or before the sheet loads', () => {});
@@ -203,7 +203,7 @@ it('drawBackdrop draws back decor after drawFestivalDeco and before the hills', 
 it('Scene with no decor prop and with [] makes the same calls as before', () => {});
 it('Scene draws a front-row piece after a row-0 pet and before a row-3 pet; back-row pieces before eggs and notes', () => {});
 it('a tap on a pet standing over a piece opens the pet; a tap on a piece alone does nothing', () => {});
-it('in edit mode a tap picks the slot under it (front row first) and never opens a pet or a note', () => {});
+it('in edit mode a tap picks the slot under it (front row first) and never opens a pet or a note', () => {}); // fix wave: nearest first, from editOrder
 // postcard.test.ts
 it('a yard postcard with no decor paints exactly as before; with decor it draws back pieces before the hills and every piece before the pet', () => {});
 it('a spot postcard ignores decor', () => {});

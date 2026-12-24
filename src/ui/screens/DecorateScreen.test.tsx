@@ -87,7 +87,7 @@ describe('DecorateScreen', () => {
     expect(spot('Yard 1: empty').getAttribute('aria-pressed')).toBe('true');
     await press(spot('Yard 5: empty'));
     expect(spot('Yard 1: empty').getAttribute('aria-pressed')).toBe('false');
-    await act(async () => { clickScene(36, 120); }); // only Yard 1's box (slot 2) holds it
+    await act(async () => { clickScene(60, 125); }); // only Yard 1's box (slot 2, x 48-96, y 120-168) holds it
     expect(spot('Yard 1: empty').getAttribute('aria-pressed')).toBe('true');
     expect(spot('Yard 5: empty').getAttribute('aria-pressed')).toBe('false');
     await press(screen.getByRole('button', { name: 'Flower Pot (1 left)' }));

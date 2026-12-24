@@ -16,9 +16,9 @@ import type { ArenaProp } from '../../render/sparArt';
 import { FESTIVAL_LOOKS } from '../../render/festivalArt';
 import { SEASON_LOOKS } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
-import { DECOR_CELL, drawDecor, groundDecor } from '../../render/decorArt';
+import { DECOR_CELL, drawDecor } from '../../render/decorArt';
 import type { DecorPlacement } from '../../data';
-import { drawBackdrop } from '../components/Scene';
+import { Scene, drawBackdrop } from '../components/Scene';
 import { PET_CANVASES } from '../layout';
 
 // Dev-only page (#/dev/sprites): every species × form × pattern × frame, and every
@@ -377,21 +377,28 @@ function fullYard(seed: number): DecorPlacement[] {
   ];
 }
 
-/** A yard with all ten spots filled, drawn in Scene's order (without pets), over a season and a festival. */
-function DecorYard({ festival, season, seed }: { festival?: string; season?: SeasonKey; seed: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const { w, h, ground, base } = PET_CANVASES.scene;
-  useEffect(() => {
-    const ctx = setup(ref.current, w, h);
-    if (!ctx) return;
-    const decor = fullYard(seed);
-    drawBackdrop(ctx, w, h, ground, base, 0, true, festival, season, decor);
-    for (const row of ['back', 'front'] as const) for (const piece of groundDecor(decor, w, ground, base, row)) piece.draw(ctx);
-  }, [festival, season, seed, w, h, ground, base]);
+/** `count` normal adults (or babies, `stage`) of different species with art, as a coop's pets: the usual full coop is four adults. */
+function yardPets(count: number, seed: number, stage: Stage = 'adult'): PetEntry[] {
+  const keys = (stage === 'adult' ? ADULT_ART : SPECIES.filter((sp) => !ART_PENDING.has(sp.key)).map((sp) => sp.key));
+  return Array.from({ length: count }, (_, i) => {
+    const species = SPECIES.find((sp) => sp.key === keys[(seed * 3 + i * 5) % keys.length])!;
+    return fakeEntry(species, stage, species.forms[0]!.id, species.patterns[0]!.id, 'normal', 0, 7000 + seed * 10 + i);
+  });
+}
+
+/**
+ * The real Scene over a season and a festival, with all ten spots filled (or `empty`), and `pets` pets (four by
+ * default: the usual full coop), so the pieces can be checked beside the pets in Scene's own draw order.
+ */
+function DecorYard({ festival, season, seed, empty = false, pets = 4 }: { festival?: string; season?: SeasonKey; seed: number; empty?: boolean; pets?: number }) {
+  const { w } = PET_CANVASES.scene;
   return (
-    <figure style={SPAR_FIGURE}>
-      <canvas ref={ref} style={{ width: `${w}px`, maxWidth: '100%', imageRendering: 'pixelated' }} />
-      <figcaption>{season ?? 'no season'}{festival ? `, with the ${festival} ${FESTIVAL_LOOKS[festival]!.deco}` : ''}.</figcaption>
+    <figure style={SPAR_FIGURE} data-yard={`${season ?? 'none'}-${festival ?? 'none'}-${empty ? 'empty' : 'full'}-${pets}`}>
+      <div style={{ width: `${w + 72}px`, maxWidth: '100%' }}>
+        <Scene pets={yardPets(pets, seed)} eggs={[]} notes={[]} awayCount={0} onPet={() => {}} onNote={() => {}}
+          {...(festival ? { festival } : {})} {...(season ? { season } : {})} {...(empty ? {} : { decor: fullYard(seed) })} />
+      </div>
+      <figcaption>{season ?? 'no season'}{festival ? `, with the ${festival} ${FESTIVAL_LOOKS[festival]!.deco}` : ''}, {empty ? 'no decorations' : 'every spot filled'}, {pets} {pets === 1 ? 'pet' : 'pets'}.</figcaption>
     </figure>
   );
 }
@@ -415,6 +422,8 @@ function DecorSection() {
       <figure><canvas ref={ref} style={{ maxWidth: '100%', imageRendering: 'pixelated' }} /><figcaption>{DECOR.map((d) => d.name).join(', ')}.</figcaption></figure>
       {seasons.map((key, i) => <DecorYard key={key} season={key} seed={i} />)}
       <DecorYard festival="kitchen-fair" season="winter" seed={5} />
+      <DecorYard season="winter" seed={3} pets={1} />
+      <DecorYard season="summer" seed={1} empty />
     </section>
   );
 }

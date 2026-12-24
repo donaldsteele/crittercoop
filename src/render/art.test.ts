@@ -559,7 +559,7 @@ const PINNED: [string, string][] = [
   ['tulip-patch', '2995e4b78b830ee846cd2f4384fbf75014f9d42162c089a8f5273254f1fb4d95'],
   ['paddling-pool', '1e41c20bdcc8edebde61bd5426b20c3aab6b0055f7d5c4fb2195de81accf27b2'],
   ['pumpkin', '67324c36e271266b84a0f61b34fcd72ddf7c29a93ee3975357eb5cff0c431436'],
-  ['snowman', '0c1e26a4453c1d7d6802d5e0ef429fd985f247b712ca6c44894780661e652397'],
+  ['snowman', '42dd1a66f0e1fcf660a32a272896a9b05b84b8ba6984c4d127c8dc4bc7754b0d'], // re-shaded (teal shadow, dusk base) before v0.18.0 shipped
   ['picnic-rug', 'b6a04aad87eac2d320e5116950a5ea9fb3ff22c802ccb5c2dbf6140b83b0444b'],
   ['trophy-stand', '67f672714eca77dc6cecfbebd10e1047b8be2a95869a0678454e3c13d2f712bb'],
   ['pennant-string', 'bbae954fed12627819b43f6843cfe4dd5839c312dfe192a844e271b6306ecffc'],

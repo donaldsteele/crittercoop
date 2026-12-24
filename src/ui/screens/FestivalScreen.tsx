@@ -1,6 +1,6 @@
 import { festivalFor, festivalNow } from '../../core/festival';
 import type { CoopState } from '../../core/types';
-import { getAchievement, getDecor, getHat } from '../../data';
+import { ACHIEVEMENTS, getDecor, getHat } from '../../data';
 import { drawDecor } from '../../render/decorArt';
 import { drawHatIcon } from '../../render/hats';
 import { NavBar } from '../components/NavBar';
@@ -9,8 +9,8 @@ import { partyPrizeText } from '../decorText';
 import { countText, endsText, finishedText, nextText, prizeText, stepText, THIS_WEEKS } from '../festivalText';
 import { now } from '../state';
 
-/** Party Planner (v0.18.0): the title whose decoration is the festival's second prize. */
-const PARTY_PLANNER = 28;
+/** Party Planner (v0.18.0): the festivals title that pays out a decoration, the festival's second prize. */
+const PARTY_PLANNER = ACHIEVEMENTS.find((a) => a.metric === 'festivals' && a.decor !== undefined);
 
 /**
  * This week's festival: its three steps with progress, the hat prize, and what comes next. Until Party Planner is
@@ -20,8 +20,8 @@ export function FestivalScreen({ c }: { c: CoopState }) {
   const f = festivalNow(c, now());
   const hat = getHat(f.def.hat);
   const owned = c.hats?.includes(f.def.hat) === true;
-  const planner = getAchievement(PARTY_PLANNER);
-  const piece = planner?.decor === undefined || c.achievements?.[PARTY_PLANNER] !== undefined ? undefined : getDecor(planner.decor);
+  const planner = PARTY_PLANNER;
+  const piece = planner?.decor === undefined || c.achievements?.[planner.id] !== undefined ? undefined : getDecor(planner.decor);
   return (
     <main class="screen">
       <header class="screen-head">

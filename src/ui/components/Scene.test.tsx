@@ -16,7 +16,7 @@ vi.mock('../../render/decorArt', async (importActual) => {
   return {
     ...actual,
     drawBackDecor: (...a: Parameters<typeof actual.drawBackDecor>) => { if (a[1] && a[1].length > 0) log.push('backDecor'); actual.drawBackDecor(...a); },
-    groundDecor: (...a: Parameters<typeof actual.groundDecor>) => actual.groundDecor(...a).map((piece) => ({ ...piece, draw: (ctx: CanvasRenderingContext2D) => { log.push(`decor:${a[4]}`); piece.draw(ctx); } })),
+    groundDecor: (...a: Parameters<typeof actual.groundDecor>) => actual.groundDecor(...a).map((piece) => ({ ...piece, draw: (ctx: CanvasRenderingContext2D) => { log.push(`decor:${piece.feet}`); piece.draw(ctx); } })),
     drawSlotMarks: (...a: Parameters<typeof actual.drawSlotMarks>) => { log.push('marks'); actual.drawSlotMarks(...a); },
   };
 });
@@ -190,20 +190,20 @@ describe('Scene decor', () => {
     expect(calls([])).toEqual(plain);
   });
 
-  it('Scene draws a front-row piece after a row-0 pet and before a row-3 pet; back-row pieces before eggs and notes', () => {
+  it('Scene draws every ground piece with the pets by feet y, after the eggs, signpost and notes', () => {
     const pets = [named('A'), named('B'), named('C'), named('D')];
     const egg = { id: 'e', speciesId: 1, parents: [], hatchSeed: 0, origin: { coopId: 'c', coopName: 'C', how: 'hatched' }, incubating: true, arrivedAt: 0 } as never;
     log.length = 0;
     render(<Scene {...props} pets={pets} eggs={[egg]} notes={[named('N')]} awayCount={1} decor={[{ slot: 3, decorId: 1 }, { slot: 7, decorId: 2 }]} />);
     const order = [...log];
-    expect(order.indexOf('decor:back')).toBeGreaterThan(order.indexOf('ground'));
-    expect(order.indexOf('decor:back')).toBeLessThan(order.indexOf('egg'));
-    expect(order.indexOf('decor:back')).toBeLessThan(order.indexOf('icon:signpost'));
-    expect(order.indexOf('decor:back')).toBeLessThan(order.indexOf('icon:note'));
-    const front = order.indexOf('decor:front');
-    expect(front).toBeGreaterThan(order.indexOf('pet:A'));
-    expect(front).toBeLessThan(order.indexOf('pet:D'));
-    expect(front).toBeGreaterThan(order.indexOf('icon:note'));
+    // Pets stand at feet 164, 172, 180 and 188; slot 3's feet are 176 and slot 7's 196.
+    const seam = order.indexOf('decor:176');
+    expect(seam).toBeGreaterThan(order.indexOf('egg'));
+    expect(seam).toBeGreaterThan(order.indexOf('icon:signpost'));
+    expect(seam).toBeGreaterThan(order.indexOf('icon:note'));
+    expect(seam).toBeGreaterThan(order.indexOf('pet:B'));
+    expect(seam).toBeLessThan(order.indexOf('pet:C'));
+    expect(order.indexOf('decor:196')).toBeGreaterThan(order.indexOf('pet:D'));
     expect(order.filter((x) => x.startsWith('pet:'))).toEqual(['pet:A', 'pet:B', 'pet:C', 'pet:D']);
   });
 
@@ -227,28 +227,30 @@ describe('Scene decor', () => {
     const pet = named('A');
     const [px, py] = petPoint(pet);
     const onPet = vi.fn(), onNote = vi.fn();
-    // Put a front-row piece's box over the pet: slot 6's box is x 24 to 72, y 136 to 184.
+    // Put front-row pieces by the pet: slot 6's box is x 0 to 48, y 148 to 196.
     render(<Scene {...props} pets={[pet]} onPet={onPet} onNote={onNote} decor={[{ slot: 6, decorId: 2 }, { slot: 9, decorId: 3 }]} />);
     click(px, py);
     expect(onPet).toHaveBeenCalledWith(pet.pet.id);
     onPet.mockClear();
-    click(264, 160); // inside slot 9's piece, away from the pet
+    click(240, 190); // inside slot 9's piece (x 216-264, y 148-196), away from the pet
     expect(onPet).not.toHaveBeenCalled();
     expect(onNote).not.toHaveBeenCalled();
   });
 
-  it('in edit mode a tap picks the slot under it (front row first) and never opens a pet or a note', () => {
+  it('in edit mode a tap picks the slot under it (nearest first) and never opens a pet or a note', () => {
     const pet = named('A');
     const [px, py] = petPoint(pet);
     const onPet = vi.fn(), onNote = vi.fn(), onSlot = vi.fn();
     const { container } = render(<Scene {...props} pets={[pet]} notes={[named('N')]} onPet={onPet} onNote={onNote} edit={{ selected: 3, onSlot }} />);
     expect(container.querySelector('canvas')!.getAttribute('aria-label')).toBe('The coop yard. Pick a spot with the buttons below.');
     expect(log).toContain('marks');
-    click(36, 150); // slots 6 (x 24-72, y 136-184) and 2 (x 0-48, y 114-162) both hold it
-    expect(onSlot).toHaveBeenLastCalledWith(6);
-    click(36, 120); // only slot 2
+    click(90, 160); // slots 7 (x 84-132, y 148-196, feet 196) and 2 (x 48-96, y 120-168, feet 168) both hold it
+    expect(onSlot).toHaveBeenLastCalledWith(7);
+    click(80, 130); // slots 2 and 0 (the hilltop, x 72-144, y 74-146) both hold it
     expect(onSlot).toHaveBeenLastCalledWith(2);
-    click(72, 110); // slot 0's box is x 48-96, y 106-154
+    click(60, 125); // only slot 2
+    expect(onSlot).toHaveBeenLastCalledWith(2);
+    click(100, 90); // only slot 0
     expect(onSlot).toHaveBeenLastCalledWith(0);
     onSlot.mockClear();
     click(px, py);

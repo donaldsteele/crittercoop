@@ -8,6 +8,13 @@ test.use({ viewport: { width: 360, height: 740 }, timezoneId: 'UTC' });
 
 type Save = { savedAt: number; coop: Record<string, unknown> };
 const baseSave = JSON.parse(readFileSync('tests/fixtures/save.m18.json', 'utf8')) as Save;
+/** Goes offline once the app is cached, as dressup.spec does: everything after this runs with no network. */
+async function goOffline(page: Page): Promise<void> {
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBeGreaterThan(0);
+  await page.context().setOffline(true);
+}
+
 const asBackup = (save: Save) => ({ name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'crittercoop', ...save, schema: 2 })) });
 
 test('placing pieces in the yard, by touch and by keyboard, and the diary notes it once', async ({ browser }) => {
@@ -15,6 +22,7 @@ test('placing pieces in the yard, by touch and by keyboard, and the diary notes 
   const page = await context.newPage();
   await page.clock.install({ time: Date.UTC(2026, 5, 10, 12) });
   const petId = await onboard(page, 'Cosy barn');
+  await goOffline(page);
   await page.goto('/#/');
   await expect(page.getByRole('button', { name: 'Decorate', exact: true })).toBeVisible();
   await expect(page.locator('header').getByText('Decorate')).toHaveCount(0);
@@ -57,6 +65,7 @@ test('a decor gift: made from the spare pieces, taken, and placed by the friend'
 
   const a = await deviceAt(browser, baseSave.savedAt + 60_000);
   await onboard(a, 'Temp barn');
+  await goOffline(a);
   await a.goto('/#/settings');
   await a.locator('input[type=file]').setInputFiles(asBackup(save));
   await a.getByRole('alertdialog', { name: 'Confirm restore' }).getByRole('button', { name: 'Continue' }).click();
@@ -75,6 +84,7 @@ test('a decor gift: made from the spare pieces, taken, and placed by the friend'
 
   const b = await deviceAt(browser, baseSave.savedAt + 60_000);
   await onboard(b, 'Friend barn');
+  await goOffline(b);
   await b.goto(giftLink);
   await expect(b.getByText(/sent you a Mushroom Stool/)).toBeVisible();
   await b.getByRole('button', { name: 'Take it' }).click();

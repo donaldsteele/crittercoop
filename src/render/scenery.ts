@@ -120,6 +120,14 @@ const ridge = (x: number, cols: number): number => {
   return Math.round(5.5 + 3 * Math.sin(t * Math.PI * 2.2 + 0.6) + 1.4 * Math.sin(t * Math.PI * 5.3 + 1.7));
 };
 
+/** The canvas y of the ridge's top at canvas x on a `w`-wide canvas with ground line `groundY` and `p` px blocks (what drawHills paints). */
+export function ridgeTop(x: number, w: number, groundY: number, p: number): number {
+  const cols = Math.ceil((2 * w) / p);
+  const gy = Math.round((2 * groundY) / p);
+  const col = Math.min(cols - 1, Math.max(0, Math.floor((2 * x) / p)));
+  return ((gy - ridge(col, cols)) * p) / 2;
+}
+
 /** Far hills: a rolling ridge of sprout (or colors.hill) behind the ground line, up to about five blocks tall. */
 export function drawHills(ctx: CanvasRenderingContext2D, w: number, groundY: number, p: number, colors: SceneColors = YARD_COLORS): void {
   const fine = finePainter(ctx, p);

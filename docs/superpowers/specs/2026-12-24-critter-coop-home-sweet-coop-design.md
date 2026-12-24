@@ -128,25 +128,27 @@ Each source is small, fair and listed in the table. A daily player can get every
 
 Ten spots, fixed in the 288 × 200 Coop canvas (ground line 156, block 4). The spot index is stored in saves, so **indexes and their kind freeze**. The positions are art data in `src/render/decorArt.ts` (`DECOR_SLOTS`, retunable, not frozen).
 
-| index | name | kind | x centre (fraction of width) | feet (blocks from the ground line) |
-|---|---|---|---|---|
-| 0, 1 | Hilltop 1, 2 | back | 3/12, 9/12 | −0.5 (the ridge hides their foot) |
-| 2 to 5 | Yard 1 to 4 | ground, back row | 1/12, 4/12, 7/12, 10/12 | +1.5 |
-| 6 to 9 | Yard 5 to 8 | ground, front row | 2/12, 5/12, 8/12, 11/12 | +7 |
+| index | name | kind | x centre (fraction of width) | feet (blocks from the ground line) | feet on the Scene |
+|---|---|---|---|---|---|
+| 0, 1 | Hilltop 1, 2 | back | 4.5/12, 10.5/12 | −2.5 (on the tall part of the ridge, which hides their foot) | 146 |
+| 2 to 5 | Yard 1 to 4 | ground, on the lane seams | 3/12, 6/12, 9/12, 11/12 | +3, +5, +7, +9 | 168, 176, 184, 192 |
+| 6 to 9 | Yard 5 to 8 | ground, front row | 1/12, 4.5/12, 7.5/12, 10/12 | +10 | 196 |
+
+(Fix wave, final review #1: the first positions hid 6 of the 10 spots behind the pets of a full coop. `src/ui/yardLayout.test.ts` pins the geometry against the usual 4-pet layout.)
 
 A back piece goes only in a hilltop spot and a ground piece only in a yard spot.
 
-**The art.** Each piece is one 24 × 24 cell (2x art: 12 × 12 blocks) in a new fixed-colour sheet, `art/sprites/decor.txt` → `public/sprites/decor.png` (480 × 24). The cells are in DECOR id order, and each piece sits at the bottom centre of its cell. The colours are `DECOR_COLORS` in `build-sprites.mjs`: 1 plum, 2 rose, 3 gold, 4 leaf, 5 teal, 6 cream, 7 orange, 8 dusk. A piece is drawn at half a block per art pixel, so it is 48 × 48 canvas px in the yard. Every existing sheet in `public/sprites/` stays byte for byte the same. Later weeks append cells only, and a test pins the 20 cells by digest.
+**The art.** Each piece is one 24 × 24 cell (2x art: 12 × 12 blocks) in a new fixed-colour sheet, `art/sprites/decor.txt` → `public/sprites/decor.png` (480 × 24). The cells are in DECOR id order, and each piece sits at the bottom centre of its cell. The colours are `DECOR_COLORS` in `build-sprites.mjs`: 1 plum, 2 rose, 3 gold, 4 leaf, 5 teal, 6 cream, 7 orange, 8 dusk. A ground piece is drawn at half a block per art pixel, so it is 48 × 48 canvas px in the yard. A hilltop piece is drawn at 1.5× (three quarters of a block per art pixel, 72 × 72 canvas px; 3 canvas px per art pixel on the Scene and 9 on the postcard), so the Kite, the Pennant String and the Star Lamp read above the pets' heads. Every existing sheet in `public/sprites/` stays byte for byte the same. Later weeks append cells only, and a test pins the 20 cells by digest.
 
 **Draw order** (the ruling's: sky, season, festival bunting, back decor, hills, ground decor and pets by depth):
 1. `drawBackdrop`: sky, sun, clouds, `drawSeasonSky`, `drawFestivalDeco`, **`drawBackDecor`** (spots 0 and 1), hills, `drawSeasonHills`, ground.
-2. `Scene`: **yard back row** (spots 2 to 5), then eggs, nests, the signpost and notes as today, then **the yard front row (spots 6 to 9) and the pets, sorted by feet y**, a piece first on a tie.
+2. `Scene`: eggs, nests, the signpost and notes as today, then **every ground piece (spots 2 to 9) and the pets, sorted by feet y**, a piece first on a tie.
 
-The back row's feet (162) are behind every pet (feet 164 to 188), so pets always walk in front of it. The front row's feet (184) are in front of pet rows 0 to 2 and behind row 3. A front-row piece can partly cover an egg or note behind it. The note still taps, because pieces are never in the tap test, and the Coop page still lists it as a chip.
+In a full coop the pets' feet are 164, 172, 180 and 188 (72 px adults, one per 72 px lane). Yard 1 to 4 stand on the lane seams, each just in front of the farther pet (Yard 1 in front of row 0 and behind row 1, and so on; Yard 4 in front of row 3), so each keeps at least 40% of its box in view. Yard 5 to 8 stand in front of every pet. A piece in front of a pet always has its feet below the pet's, so every pet's head (its top 24 px) stays clear and each pet keeps at least 40% of its box in view with every spot filled. A lone pet (feet 164) walks behind most ground pieces, with its head clear. A ground piece can partly cover an egg or note behind it. The note still taps, because pieces are never in the tap test, and the Coop page still lists it as a chip.
 
 **Empty draws as before.** `drawBackdrop` with no decor argument, or with an empty list, makes exactly v0.17.0's canvas calls. So does `Scene` with no `decor` prop or an empty one.
 
-**Taps.** In normal mode the Scene's tap test is unchanged: pets first, then notes. Decor is never hit. In edit mode (the Decorate screen), a tap picks the spot whose box holds the point, checking the front row first. Pets and notes are ignored there.
+**Taps.** In normal mode the Scene's tap test is unchanged: pets first, then notes. Decor is never hit. In edit mode (the Decorate screen), a tap picks the spot whose box holds the point, checking the spots nearest first (greater feet first, so the hilltop last; `editOrder` derives the order from `DECOR_SLOTS`). Pets and notes are ignored there.
 
 ### The layout
 
@@ -241,7 +243,7 @@ A yard postcard draws the coop's `yardPlacements` in picture coordinates through
 - **Render:**
   - `drawBackdrop` and `Scene` with no decor or an empty list make exactly v0.17.0's calls
   - back decor is drawn after `drawFestivalDeco` and before the hills
-  - a front-row piece is drawn between pets by feet y
+  - every ground piece is drawn between pets by feet y, and `yardLayout.test.ts` pins the spots against the 4-pet layout
   - the decor sheet has 20 cells in DECOR order, in `DECOR_COLORS` only, with each cell pinned by digest; every other sheet is unchanged
   - a yard postcard with decor draws it before the pet, and a spot postcard draws none
 - **UI:**
@@ -282,7 +284,7 @@ My calls (each with its cost if wrong):
 - **20 pieces: 3 starters, 5 trip pieces (one per place), 4 season pieces, 8 title pieces.** Cost: frozen. A later week adds pieces only by appending, and a place or season that gets a second piece needs a new rule for the pick.
 - **`spot` is a frozen column (`ground` or `back`), and only 3 pieces are back pieces** (Kite, Pennant String, Star Lamp). Cost: a new player's hilltop spots stay empty until a Cloud Peaks find or a title. A back piece can never sit on the grass.
 - **Spot indexes 0 to 9 and their kinds freeze. The positions are art data.** Cost: more spots later must be appended as new indexes, and 10 spots is the most a v0.18.0 save knows.
-- **Two yard rows (feet 162 and 184).** That gives the depth the ruling asks for. Cost: a front-row piece can partly cover an egg or a note, which still taps and still has its chip.
+- **Ground spots staggered by depth (feet 168 to 196), sorted with the pets.** That gives the depth the ruling asks for, and keeps every piece in view beside a full coop. Cost: a ground piece can partly cover an egg or a note, which still taps and still has its chip, and a lone pet walks behind most pieces.
 - **24 × 24 cells drawn at 48 px in a 288 px yard.** Neighbouring front and back pieces overlap a little at different depths. Cost: small pieces have little detail.
 - **Starters are implicit, like starter hats.** No save or `newCoop` change, and m17 migrates to itself. Cost: a starter's own copy can never be given away, and the count logic has two parts.
 - **A piece's count is `found + starter`, and only found, unplaced copies are spare for gifts.** Cost: to give a placed piece, you take it out of the yard first.

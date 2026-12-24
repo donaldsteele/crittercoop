@@ -1,7 +1,7 @@
 import type { Egg, PetEntry } from '../../core/types';
 import { PALETTE } from '../../data';
 import type { DecorPlacement } from '../../data';
-import { drawBackDecor, drawSlotMarks, groundDecor, slotBox } from '../../render/decorArt';
+import { drawBackDecor, drawSlotMarks, editOrder, groundDecor, slotBox } from '../../render/decorArt';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawFestivalDeco } from '../../render/festivalArt';
 import { drawEgg, drawPet } from '../../render/petRenderer';
@@ -102,8 +102,8 @@ const noteY = GROUND_Y + 5 * BASE - ICON;
 const EGG_STEP = 20 * BASE;
 const NEST_Y = GROUND_Y + 4 * BASE;
 
-/** Edit mode checks the front row first, then the back row, then the hilltop. */
-const EDIT_ORDER = [6, 7, 8, 9, 2, 3, 4, 5, 0, 1];
+/** Edit mode checks the spots nearest first (greater feet first), so the hilltop comes last. */
+const EDIT_ORDER = editOrder(W, GROUND_Y, BASE);
 
 interface Props {
   /** Pets at home; away and ran-away pets are not drawn. */
@@ -122,7 +122,7 @@ interface Props {
   season?: SeasonKey;
   /** The coop's decorations (yardPlacements). Absent or empty draws the yard as before v0.18.0. */
   decor?: readonly DecorPlacement[];
-  /** The Decorate screen: spots are marked and a tap picks one (front row first) instead of opening a pet or note. */
+  /** The Decorate screen: spots are marked and a tap picks one (nearest first) instead of opening a pet or note. */
   edit?: { selected?: number; onSlot: (slot: number) => void };
 }
 
@@ -132,7 +132,6 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
     const t = now();
     const reduced = prefersReducedMotion();
     drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced, festival, season, decor);
-    for (const piece of groundDecor(decor, W, GROUND_Y, BASE, 'back')) piece.draw(ctx);
     eggs.forEach((egg, i) => {
       const x = W - EGG_STEP - i * EGG_STEP;
       drawEgg(ctx, egg, x, NEST_Y - SPRITE * BASE, BASE, t);
@@ -141,13 +140,13 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
     if (awayCount > 0) drawExpeditionIcon(ctx, 'signpost', 0, GROUND_Y + 3 * BASE - ICON, BASE);
     notes.forEach((_, i) => drawExpeditionIcon(ctx, 'note', NOTE_X + i * NOTE_STEP, noteY, BASE));
     const placed = place(pets, t, reduced);
-    const front = groundDecor(decor, W, GROUND_Y, BASE, 'front');
-    if (front.length === 0) {
+    const ground = groundDecor(decor, W, GROUND_Y, BASE);
+    if (ground.length === 0) {
       for (const p of placed) drawPlaced(ctx, p, t, reduced);
     } else {
-      // Front-row pieces and pets by feet y, a piece first on a tie (sort is stable).
+      // Ground pieces and pets by feet y, a piece first on a tie (sort is stable).
       const items = [
-        ...front.map((f) => ({ feet: f.feet, draw: () => f.draw(ctx) })),
+        ...ground.map((f) => ({ feet: f.feet, draw: () => f.draw(ctx) })),
         ...placed.map((p) => ({ feet: p.y + p.size, draw: () => drawPlaced(ctx, p, t, reduced) })),
       ].sort((a, b) => a.feet - b.feet);
       for (const item of items) item.draw();

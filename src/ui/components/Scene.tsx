@@ -1,5 +1,7 @@
 import type { Egg, PetEntry } from '../../core/types';
 import { PALETTE } from '../../data';
+import type { DecorPlacement } from '../../data';
+import { drawBackDecor, drawSlotMarks, groundDecor, slotBox } from '../../render/decorArt';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawFestivalDeco } from '../../render/festivalArt';
 import { drawEgg, drawPet } from '../../render/petRenderer';
@@ -25,10 +27,11 @@ const TUFTS: readonly (readonly [number, number])[] = [[0.04, -1], [0.33, -1], [
  * Given a `festival` key, the week's bunting or lanterns hang in the sky, in front of the clouds and behind the hills.
  * Given a `season`, the yard wears that season's look: its drifting bits come before the festival decoration (so
  * the decoration is on top) and its hill touches come right after the hills. No season is today's summer yard.
+ * Given `back` decor, the hilltop pieces are drawn after the festival decoration and before the hills.
  */
 export function drawBackdrop(
   ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, tMs: number, reducedMotion: boolean,
-  festival?: string, season?: SeasonKey,
+  festival?: string, season?: SeasonKey, back?: readonly DecorPlacement[],
 ): void {
   const look = yardLook(season);
   drawSky(ctx, w, h, groundY, p, look);
@@ -36,6 +39,7 @@ export function drawBackdrop(
   drawClouds(ctx, w, p, CLOUDS, tMs, reducedMotion);
   drawSeasonSky(ctx, season, w, groundY, p, tMs, reducedMotion);
   drawFestivalDeco(ctx, festival, w, groundY, p, tMs, reducedMotion);
+  drawBackDecor(ctx, back, w, groundY, p);
   drawHills(ctx, w, groundY, p, look);
   drawSeasonHills(ctx, season, w, groundY, p);
   drawGround(ctx, w, h, groundY, p, TUFTS, look);
@@ -97,6 +101,9 @@ const noteY = GROUND_Y + 5 * BASE - ICON;
 const EGG_STEP = 20 * BASE;
 const NEST_Y = GROUND_Y + 4 * BASE;
 
+/** Edit mode checks the front row first, then the back row, then the hilltop. */
+const EDIT_ORDER = [6, 7, 8, 9, 2, 3, 4, 5, 0, 1];
+
 interface Props {
   /** Pets at home; away and ran-away pets are not drawn. */
   pets: PetEntry[];
@@ -112,14 +119,19 @@ interface Props {
   festival?: string;
   /** The yard's season look. Absent is summer, as before v0.17.0. */
   season?: SeasonKey;
+  /** The coop's decorations (yardPlacements). Absent or empty draws the yard as before v0.18.0. */
+  decor?: readonly DecorPlacement[];
+  /** The Decorate screen: spots are marked and a tap picks one (front row first) instead of opening a pet or note. */
+  edit?: { selected?: number; onSlot: (slot: number) => void };
 }
 
 /** The Coop: a little meadow where up to 4 pets wander and eggs incubate. */
-export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, season }: Props) {
+export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, season, decor, edit }: Props) {
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const t = now();
     const reduced = prefersReducedMotion();
-    drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced, festival, season);
+    drawBackdrop(ctx, W, H, GROUND_Y, BASE, t, reduced, festival, season, decor);
+    for (const piece of groundDecor(decor, W, GROUND_Y, BASE, 'back')) piece.draw(ctx);
     eggs.forEach((egg, i) => {
       const x = W - EGG_STEP - i * EGG_STEP;
       drawEgg(ctx, egg, x, NEST_Y - SPRITE * BASE, BASE, t);
@@ -127,10 +139,30 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
     });
     if (awayCount > 0) drawExpeditionIcon(ctx, 'signpost', 0, GROUND_Y + 3 * BASE - ICON, BASE);
     notes.forEach((_, i) => drawExpeditionIcon(ctx, 'note', NOTE_X + i * NOTE_STEP, noteY, BASE));
-    for (const p of place(pets, t, reduced)) drawPlaced(ctx, p, t, reduced);
+    const placed = place(pets, t, reduced);
+    const front = groundDecor(decor, W, GROUND_Y, BASE, 'front');
+    if (front.length === 0) {
+      for (const p of placed) drawPlaced(ctx, p, t, reduced);
+    } else {
+      // Front-row pieces and pets by feet y, a piece first on a tie (sort is stable).
+      const items = [
+        ...front.map((f) => ({ feet: f.feet, draw: () => f.draw(ctx) })),
+        ...placed.map((p) => ({ feet: p.y + p.size, draw: () => drawPlaced(ctx, p, t, reduced) })),
+      ].sort((a, b) => a.feet - b.feet);
+      for (const item of items) item.draw();
+    }
+    if (edit) drawSlotMarks(ctx, W, GROUND_Y, BASE, edit.selected);
   };
 
   const tap = (x: number, y: number): void => {
+    if (edit) {
+      const slot = EDIT_ORDER.find((i) => {
+        const box = slotBox(i, W, GROUND_Y, BASE);
+        return x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h;
+      });
+      if (slot !== undefined) edit.onSlot(slot);
+      return;
+    }
     const hit = place(pets, now(), prefersReducedMotion())
       .reverse() // front-most first
       .find((p) => {
@@ -149,6 +181,6 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
   };
 
   const names = pets.map((p) => p.pet.name).join(', ');
-  const label = pets.length > 0 ? `The coop, with ${names}` : 'The coop';
+  const label = edit ? 'The coop yard. Pick a spot with the buttons below.' : pets.length > 0 ? `The coop, with ${names}` : 'The coop';
   return <PixelCanvas width={W} height={H} label={label} class="scene notch" draw={draw} onTap={tap} />;
 }

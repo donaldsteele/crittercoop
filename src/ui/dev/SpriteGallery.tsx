@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { HABITS, HATS, SPECIES } from '../../data';
+import { DECOR, HABITS, HATS, SPECIES } from '../../data';
 import type { SpeciesDef } from '../../data';
 import type { Egg, PetEntry, Size, Stage } from '../../core/types';
 import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, ADULT_SIZE, BABY_ART_SIZE, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
@@ -16,6 +16,8 @@ import type { ArenaProp } from '../../render/sparArt';
 import { FESTIVAL_LOOKS } from '../../render/festivalArt';
 import { SEASON_LOOKS } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
+import { DECOR_CELL, drawDecor, groundDecor } from '../../render/decorArt';
+import type { DecorPlacement } from '../../data';
 import { drawBackdrop } from '../components/Scene';
 import { PET_CANVASES } from '../layout';
 
@@ -365,6 +367,58 @@ function SeasonSection() {
   );
 }
 
+/** Every spot filled: two hilltop pieces and eight ground pieces, picked from `seed` so each yard shows different ones. */
+function fullYard(seed: number): DecorPlacement[] {
+  const back = DECOR.filter((d) => d.spot === 'back');
+  const ground = DECOR.filter((d) => d.spot === 'ground');
+  return [
+    ...[0, 1].map((slot) => ({ slot, decorId: back[(seed + slot) % back.length]!.id })),
+    ...[2, 3, 4, 5, 6, 7, 8, 9].map((slot) => ({ slot, decorId: ground[(seed * 5 + slot * 3) % ground.length]!.id })),
+  ];
+}
+
+/** A yard with all ten spots filled, drawn in Scene's order (without pets), over a season and a festival. */
+function DecorYard({ festival, season, seed }: { festival?: string; season?: SeasonKey; seed: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const { w, h, ground, base } = PET_CANVASES.scene;
+  useEffect(() => {
+    const ctx = setup(ref.current, w, h);
+    if (!ctx) return;
+    const decor = fullYard(seed);
+    drawBackdrop(ctx, w, h, ground, base, 0, true, festival, season, decor);
+    for (const row of ['back', 'front'] as const) for (const piece of groundDecor(decor, w, ground, base, row)) piece.draw(ctx);
+  }, [festival, season, seed, w, h, ground, base]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas ref={ref} style={{ width: `${w}px`, maxWidth: '100%', imageRendering: 'pixelated' }} />
+      <figcaption>{season ?? 'no season'}{festival ? `, with the ${festival} ${FESTIVAL_LOOKS[festival]!.deco}` : ''}.</figcaption>
+    </figure>
+  );
+}
+
+/** Every DECOR cell at 4× on the meadow green, then yards with all ten spots filled in each season, and one with a festival on top. */
+function DecorSection() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const per = 10;
+  const cell = DECOR_CELL * 2 + 4;
+  useEffect(() => {
+    const ctx = setup(ref.current, cell * per, cell * Math.ceil(DECOR.length / per));
+    if (!ctx) return;
+    ctx.fillStyle = '#b4d98a';
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    DECOR.forEach((d, i) => drawDecor(ctx, d.id, (i % per) * cell + 2, Math.floor(i / per) * cell + 2, 4));
+  }, [cell]);
+  const seasons = Object.keys(SEASON_LOOKS) as SeasonKey[];
+  return (
+    <section>
+      <h2>Decor</h2>
+      <figure><canvas ref={ref} style={{ maxWidth: '100%', imageRendering: 'pixelated' }} /><figcaption>{DECOR.map((d) => d.name).join(', ')}.</figcaption></figure>
+      {seasons.map((key, i) => <DecorYard key={key} season={key} seed={i} />)}
+      <DecorYard festival="kitchen-fair" season="winter" seed={5} />
+    </section>
+  );
+}
+
 function FestivalSection() {
   return (
     <section>
@@ -462,6 +516,7 @@ export function SpriteGallery() {
           <SparSection />
           <FestivalSection />
           <SeasonSection />
+          <DecorSection />
           <ExpeditionSection />
           <GamesSection />
           {SPECIES.map((s) => (

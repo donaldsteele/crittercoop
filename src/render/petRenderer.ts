@@ -10,6 +10,7 @@ import { drawOverlay, preloadOverlays } from './overlays';
 import { preloadExpeditionArt } from './expeditionArt';
 import { preloadGameArt } from './gameArt';
 import { drawHat, preloadHats } from './hats';
+import { preloadDecorArt } from './decorArt';
 
 const sheets = new Map<string, IndexedSprite>();
 const painted = new Map<string, HTMLCanvasElement>(); // species:stage:frame:form:pattern (eggs: sheet:frame:species)
@@ -79,6 +80,7 @@ export async function preloadSprites(): Promise<void> {
     preloadExpeditionArt(),
     preloadGameArt(),
     preloadHats(),
+    preloadDecorArt(),
   ]);
 }
 

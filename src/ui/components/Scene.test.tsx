@@ -1,9 +1,31 @@
-import { cleanup, render } from '@testing-library/preact';
+import { cleanup, fireEvent, render } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SeasonKey } from '../../data/seasons';
+import { entry } from '../../core/trinketFixtures';
+import type { PetEntry } from '../../core/types';
+import type { DecorPlacement } from '../../data';
+import { PET_CANVASES, drawnSize, feetY, sceneLane, tapBox } from '../layout';
+import { wanderX } from '../wander';
 import { Scene, drawBackdrop } from './Scene';
 
 const log = vi.hoisted((): string[] => []);
+
+// Decor and pet drawing log by name; the real decorArt does the work (it has no sheet here, so it paints nothing).
+vi.mock('../../render/decorArt', async (importActual) => {
+  const actual = await importActual<typeof import('../../render/decorArt')>();
+  return {
+    ...actual,
+    drawBackDecor: (...a: Parameters<typeof actual.drawBackDecor>) => { if (a[1] && a[1].length > 0) log.push('backDecor'); actual.drawBackDecor(...a); },
+    groundDecor: (...a: Parameters<typeof actual.groundDecor>) => actual.groundDecor(...a).map((piece) => ({ ...piece, draw: (ctx: CanvasRenderingContext2D) => { log.push(`decor:${a[4]}`); piece.draw(ctx); } })),
+    drawSlotMarks: (...a: Parameters<typeof actual.drawSlotMarks>) => { log.push('marks'); actual.drawSlotMarks(...a); },
+  };
+});
+vi.mock('../../render/petRenderer', async (importActual) => ({
+  ...(await importActual<typeof import('../../render/petRenderer')>()),
+  drawPet: (_c: unknown, e: { pet: { name: string } }) => { log.push(`pet:${e.pet.name}`); },
+  drawEgg: () => { log.push('egg'); },
+}));
+vi.mock('../../render/expeditionArt', () => ({ drawExpeditionIcon: (_c: unknown, key: string) => { log.push(`icon:${key}`); } }));
 
 vi.mock('../../render/scenery', async (importActual) => {
   const actual = await importActual<typeof import('../../render/scenery')>();
@@ -117,3 +139,128 @@ describe('Scene seasons', () => {
     expect(renderScene()).toEqual(['sky', 'sun', 'clouds', 'hills', 'ground']);
   });
 });
+
+describe('Scene decor', () => {
+  const { w: W, h: H } = PET_CANVASES.scene;
+  const named = (name: string, sleeping = true): PetEntry => {
+    const e = entry({ sleeping });
+    e.pet.name = name;
+    e.pet.seed = name.length * 7 + name.charCodeAt(0);
+    return e;
+  };
+  const props = { eggs: [], notes: [], awayCount: 0, onPet: () => {}, onNote: () => {} };
+
+  it('drawBackdrop with no back decor and with [] makes exactly the same calls as v0.17.0 (no tenth argument)', () => {
+    const run = (...extra: [(readonly DecorPlacement[])?]): string[] => {
+      log.length = 0;
+      if (extra.length === 0) drawBackdrop(fakeCtx(), 360, 240, 150, 4, 0, true, 'kitchen-fair', 'autumn');
+      else drawBackdrop(fakeCtx(), 360, 240, 150, 4, 0, true, 'kitchen-fair', 'autumn', ...extra);
+      return [...log];
+    };
+    const plain = run();
+    expect(plain.length).toBeGreaterThan(0);
+    expect(run(undefined)).toEqual(plain);
+    expect(run([])).toEqual(plain);
+    expect(plain).not.toContain('backDecor');
+  });
+
+  it('drawBackdrop draws back decor after drawFestivalDeco and before the hills', () => {
+    log.length = 0;
+    drawBackdrop(fakeCtx(), 360, 240, 150, 4, 0, true, 'kitchen-fair', 'autumn', [{ slot: 0, decorId: 6 }]);
+    const order = [...log];
+    const back = order.indexOf('backDecor');
+    expect(order.slice(0, 4)).toEqual(['sky', 'sun', 'clouds', 'seasonSky']);
+    expect(order.slice(back)).toEqual(['backDecor', 'hills', 'seasonHills', 'ground']);
+    const deco = order.slice(4, back);
+    expect(deco.length).toBeGreaterThan(0);
+    expect(new Set(deco)).toEqual(new Set(['fill']));
+  });
+
+  it('Scene with no decor prop and with [] makes the same calls as before', () => {
+    const pets = [named('A'), named('B')];
+    const calls = (decor?: readonly DecorPlacement[]): string[] => {
+      log.length = 0;
+      render(<Scene {...props} eggs={[]} pets={pets} {...(decor ? { decor } : {})} />);
+      const out = [...log];
+      cleanup();
+      return out;
+    };
+    const plain = calls();
+    expect(plain).toEqual(['sky', 'sun', 'clouds', 'hills', 'ground', 'pet:A', 'pet:B']);
+    expect(calls([])).toEqual(plain);
+  });
+
+  it('Scene draws a front-row piece after a row-0 pet and before a row-3 pet; back-row pieces before eggs and notes', () => {
+    const pets = [named('A'), named('B'), named('C'), named('D')];
+    const egg = { id: 'e', speciesId: 1, parents: [], hatchSeed: 0, origin: { coopId: 'c', coopName: 'C', how: 'hatched' }, incubating: true, arrivedAt: 0 } as never;
+    log.length = 0;
+    render(<Scene {...props} pets={pets} eggs={[egg]} notes={[named('N')]} awayCount={1} decor={[{ slot: 3, decorId: 1 }, { slot: 7, decorId: 2 }]} />);
+    const order = [...log];
+    expect(order.indexOf('decor:back')).toBeGreaterThan(order.indexOf('ground'));
+    expect(order.indexOf('decor:back')).toBeLessThan(order.indexOf('egg'));
+    expect(order.indexOf('decor:back')).toBeLessThan(order.indexOf('icon:signpost'));
+    expect(order.indexOf('decor:back')).toBeLessThan(order.indexOf('icon:note'));
+    const front = order.indexOf('decor:front');
+    expect(front).toBeGreaterThan(order.indexOf('pet:A'));
+    expect(front).toBeLessThan(order.indexOf('pet:D'));
+    expect(front).toBeGreaterThan(order.indexOf('icon:note'));
+    expect(order.filter((x) => x.startsWith('pet:'))).toEqual(['pet:A', 'pet:B', 'pet:C', 'pet:D']);
+  });
+
+  /** Lets a click land on canvas pixel (x, y): the canvas reports its own size and sits at the page origin. */
+  const click = (x: number, y: number): void => {
+    const canvas = document.querySelector('canvas')!;
+    Object.defineProperty(canvas, 'clientWidth', { value: W, configurable: true });
+    Object.defineProperty(canvas, 'clientHeight', { value: H, configurable: true });
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: W, bottom: H, width: W, height: H, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(canvas, { clientX: x, clientY: y });
+  };
+  /** The middle of the tap box of the only pet, still (asleep) so its place is fixed. */
+  const petPoint = (pet: PetEntry): [number, number] => {
+    const size = drawnSize(pet.pet, 'scene');
+    const lane = sceneLane(0, 1);
+    const box = tapBox(lane.x + wanderX(pet.pet.seed, 0, lane.w, size), feetY('scene', 0) - size, size, lane);
+    return [box.x + box.w / 2, box.y + box.h / 2];
+  };
+
+  it('a tap on a pet standing over a piece opens the pet; a tap on a piece alone does nothing', () => {
+    const pet = named('A');
+    const [px, py] = petPoint(pet);
+    const onPet = vi.fn(), onNote = vi.fn();
+    // Put a front-row piece's box over the pet: slot 6's box is x 24 to 72, y 136 to 184.
+    render(<Scene {...props} pets={[pet]} onPet={onPet} onNote={onNote} decor={[{ slot: 6, decorId: 2 }, { slot: 9, decorId: 3 }]} />);
+    click(px, py);
+    expect(onPet).toHaveBeenCalledWith(pet.pet.id);
+    onPet.mockClear();
+    click(264, 160); // inside slot 9's piece, away from the pet
+    expect(onPet).not.toHaveBeenCalled();
+    expect(onNote).not.toHaveBeenCalled();
+  });
+
+  it('in edit mode a tap picks the slot under it (front row first) and never opens a pet or a note', () => {
+    const pet = named('A');
+    const [px, py] = petPoint(pet);
+    const onPet = vi.fn(), onNote = vi.fn(), onSlot = vi.fn();
+    const { container } = render(<Scene {...props} pets={[pet]} notes={[named('N')]} onPet={onPet} onNote={onNote} edit={{ selected: 3, onSlot }} />);
+    expect(container.querySelector('canvas')!.getAttribute('aria-label')).toBe('The coop yard. Pick a spot with the buttons below.');
+    expect(log).toContain('marks');
+    click(36, 150); // slots 6 (x 24-72, y 136-184) and 2 (x 0-48, y 114-162) both hold it
+    expect(onSlot).toHaveBeenLastCalledWith(6);
+    click(36, 120); // only slot 2
+    expect(onSlot).toHaveBeenLastCalledWith(2);
+    click(72, 110); // slot 0's box is x 48-96, y 106-154
+    expect(onSlot).toHaveBeenLastCalledWith(0);
+    onSlot.mockClear();
+    click(px, py);
+    click(NOTE_POINT[0], NOTE_POINT[1]);
+    click(150, 20); // empty sky
+    expect(onPet).not.toHaveBeenCalled();
+    expect(onNote).not.toHaveBeenCalled();
+    const picks = onSlot.mock.calls.map((c) => c[0] as number);
+    expect(picks.every((n) => n >= 0 && n <= 9)).toBe(true);
+    expect(onSlot).not.toHaveBeenCalledWith(undefined);
+  });
+});
+
+/** The first runaway note's icon, in the Scene's own blocks (20 blocks in, 16 across). */
+const NOTE_POINT: readonly [number, number] = [20 * 4 + 8, 156 + 5 * 4 - 64 + 8];

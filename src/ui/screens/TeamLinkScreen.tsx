@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { canExplore, startTeamTrip } from '../../core/expeditionOps';
+import { seasonNow } from '../../core/season';
 import { decodeGiftOrTeam } from '../../core/sharecode';
 import type { TeamPayload } from '../../core/sharecode';
 import type { CoopState } from '../../core/types';
@@ -77,7 +78,7 @@ function StartTeam({ payload, c }: { payload: TeamPayload; c: CoopState }) {
       </div>
       {error && <p role="alert">{error}</p>}
       {mine ? (
-        PLACES.map((p) => <PlaceCard key={p.id} place={p} pet={mine} blocked={busy} onGo={() => void go(p.id)} />)
+        PLACES.map((p) => <PlaceCard key={p.id} place={p} pet={mine} blocked={busy} season={seasonNow(c.settings, now())} onGo={() => void go(p.id)} />)
       ) : (
         <p class="hint">Pick one of your pets to choose a place.</p>
       )}

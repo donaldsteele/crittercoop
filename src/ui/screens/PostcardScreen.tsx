@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CAPTION_MAX, captionFromLine, captionSuggestions, clampCaption, postcardBackdrops } from '../../core/postcard';
 import type { Backdrop } from '../../core/postcard';
+import { seasonLook } from '../../core/season';
 import type { CoopState, PetEntry } from '../../core/types';
 import { getPlace } from '../../data';
 import { DK } from '../../data/diaryKinds';
@@ -83,12 +84,13 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
   }, []);
 
   const art = artReady.value;
+  const season = seasonLook(c.settings, now());
   const draw = (): void => {
     const ctx = canvasRef.current?.getContext('2d');
-    if (ctx) drawPostcard(ctx, { entry: stored, coopName: c.coopName, backdrop, caption: clampCaption(caption), date });
+    if (ctx) drawPostcard(ctx, { entry: stored, coopName: c.coopName, backdrop, caption: clampCaption(caption), date, ...(season ? { season } : {}) });
   };
   // What the card shows, apart from the pet's needs ticking: a ready PNG is used only while this still matches.
-  const look = JSON.stringify([backdrop, clampCaption(caption), c.coopName, fontsReady, art, pet.name, pet.stage, stored.life.wearing ?? 0, stored.life.hat ?? 0]);
+  const look = JSON.stringify([backdrop, clampCaption(caption), c.coopName, fontsReady, art, pet.name, pet.stage, stored.life.wearing ?? 0, stored.life.hat ?? 0, season ?? 0]);
   // Drawn again on every change, and on each coop tick, so a pet whose art loads late still appears. A PNG of it is
   // made a moment later, so a tap on Share can open the share sheet at once: iOS refuses a share once the tap's
   // activation has lapsed, which awaiting toBlob in the tap can do.

@@ -45,6 +45,10 @@ export const TRINKET_PERKS: readonly TrinketPerkDef[] = [
   { trinketId: 14, text: 'Brings more food', effect: { extraFood: true } },
   { trinketId: 15, text: 'Bonds faster', effect: { bondPerDay: 3 } },
   { trinketId: 16, text: 'Spots eggs', effect: { eggChance: 0.05 } },
+  { trinketId: 17, text: 'Spots eggs', effect: { eggChance: 0.05 } },
+  { trinketId: 18, text: 'Sleeps better', effect: { sleepMul: 1.25 } },
+  { trinketId: 19, text: 'Brings more food', effect: { extraFood: true } },
+  { trinketId: 20, text: 'Tires slower', effect: { needsMul: { energy: 0.8 } } },
 ];
 
 export function getTrinketPerk(trinketId: number): TrinketPerkDef | undefined {

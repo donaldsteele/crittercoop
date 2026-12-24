@@ -12,6 +12,7 @@ import type { PlanInput } from './expeditionPlan';
 import { codeKey, rememberCode } from './giftOps';
 import type { TeamPayload } from './sharecode';
 import { hash32 } from './hash';
+import { seasonNow } from './season';
 import { sitterOn } from './sitter';
 import { perkOf } from './trinketPerks';
 import { advance, readiness } from './needs';
@@ -88,6 +89,7 @@ function sendOnTrip(coop: CoopState, petId: PetId, placeId: number, env: Env, fr
   const away = resolved(() =>
     planExpedition({
       id, placeId, pet: entry.pet, startedAt: now, seed, canFindEgg: coop.eggs.length < TUNING.expEggCap, bond: bondValue(entry), perk: perkOf(entry.life),
+      season: seasonNow(coop.settings, now).id,
       ...(friend ? { friend } : {}),
     }),
   );

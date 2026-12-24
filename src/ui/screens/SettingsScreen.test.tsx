@@ -378,3 +378,42 @@ describe('SettingsScreen comfort', () => {
     }
   });
 });
+
+describe('SettingsScreen seasons', () => {
+  /** Wednesday 2026-12-23 12:00 UTC: winter in the north, summer in the south, in every time zone. */
+  const DEC = Date.UTC(2026, 11, 23, 12);
+  async function seasonSetup(): Promise<void> {
+    await boot(testEnv(DEC, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    navigate('#/settings');
+    render(<App />);
+  }
+  const pressed = (name: string): string | null => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+  it('Seasons shows Northern pressed by default and "It\'s winter at the coop." on 2026-12-23; pressing Southern saves south and shows summer', async () => {
+    await seasonSetup();
+    expect(screen.getByRole('heading', { name: 'Seasons' })).toBeTruthy();
+    expect(pressed('Northern')).toBe('true');
+    expect(pressed('Southern')).toBe('false');
+    expect(pressed('Off')).toBe('false');
+    expect(screen.getByText("It's winter at the coop.")).toBeTruthy();
+    expect(screen.getByText("Seasons follow your phone's date. Pick Southern if you live south of the equator.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Southern' }));
+    await screen.findByText("It's summer at the coop.");
+    expect(pressed('Southern')).toBe('true');
+    expect(pressed('Northern')).toBe('false');
+    expect(coop.value!.settings.seasons).toEqual({ south: true, off: false });
+  });
+
+  it('pressing Off shows the off line and keeps south as it was', async () => {
+    await seasonSetup();
+    fireEvent.click(screen.getByRole('button', { name: 'Southern' }));
+    await screen.findByText("It's summer at the coop.");
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    await screen.findByText('Seasons are off: the coop keeps its summer look, but seasonal foods still come and go.');
+    expect(pressed('Off')).toBe('true');
+    expect(screen.queryByText("It's summer at the coop.")).toBeNull();
+    expect(coop.value!.settings.seasons).toMatchObject({ south: true, off: true });
+  });
+});

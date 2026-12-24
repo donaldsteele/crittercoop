@@ -23,6 +23,8 @@ import m15Json from '../../tests/fixtures/save.m15.json';
 import backupM15 from '../../tests/fixtures/backup.m15.json';
 import m16Json from '../../tests/fixtures/save.m16.json';
 import backupM16 from '../../tests/fixtures/backup.m16.json';
+import m17Json from '../../tests/fixtures/save.m17.json';
+import backupM17 from '../../tests/fixtures/backup.m17.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -299,6 +301,26 @@ describe('backup schema 2', () => {
     expect(parseBackup(exportBackup(m16))).toEqual({ ok: true, save: m16 });
   });
 
+  it('backup.m17.json says schema 1 and restores to the same save', () => {
+    const text = JSON.stringify(backupM17);
+    expect(JSON.parse(text).schema).toBe(1);
+    const r = parseBackup(text);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.save.coop.settings.seasons).toEqual({ south: true });
+    expect(r.save.coop.season).toBe(1);
+    expect(r.save.coop.hats).toEqual([21]);
+    expect(r.save.coop.achievements).toEqual({ 24: r.save.savedAt });
+    expect(exportBackup(r.save)).toBe(text);
+  });
+
+  it('a backup of save.m17 says schema 2 (seasonal foods and diaries)', () => {
+    const m17 = load(m17Json);
+    expect(readableByV010(m17.coop)).toBe(false);
+    expect(JSON.parse(exportBackup(m17)).schema).toBe(2);
+    expect(parseBackup(exportBackup(m17))).toEqual({ ok: true, save: m17 });
+  });
+
   it('the M12 save (v0.12.0, a Game night record) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
     const m12 = load(m12Json);
     expect(Object.values(m12.coop.pets).some((e) => e.life.gameNight !== undefined)).toBe(true);
@@ -473,5 +495,16 @@ describe('comfort and backups', () => {
     const c: CoopState = { ...save.coop, settings: { ...save.coop.settings, comfort: { big: true, contrast: false, slow: true, later: true } as CoopState['settings']['comfort'] } };
     expect(readableByV010(c)).toBe(true);
     expect(backupSchema(c)).toBe(1);
+  });
+});
+
+describe('seasons and backups', () => {
+  it('settings.seasons and season alone keep a v0.1.0-readable backup at schema 1; a strawberry in the stash says schema 2', () => {
+    const c: CoopState = { ...save.coop, settings: { ...save.coop.settings, seasons: { south: true, off: false } }, season: 2 };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+    const berry: CoopState = { ...c, inventory: { ...c.inventory, 11: 1 } };
+    expect(readableByV010(berry)).toBe(false);
+    expect(backupSchema(berry)).toBe(2);
   });
 });

@@ -115,3 +115,14 @@ describe('team trip diary line (kind 15)', () => {
     expect(line({ at: 1, k: DK.festival })).toBe('We had a festival at the coop!');
   });
 });
+
+describe('diaryLine seasons', () => {
+  it('diary kind 18 says each season line; an unknown id says "The season changed!"', () => {
+    expect(line({ at: 1, k: DK.season, a: 1 })).toBe('The blossoms are out!');
+    expect(line({ at: 1, k: DK.season, a: 2 })).toBe('Summer is here!');
+    expect(line({ at: 1, k: DK.season, a: 3 })).toBe('The leaves are turning!');
+    expect(line({ at: 1, k: DK.season, a: 4 })).toBe('The first snow!');
+    expect(line({ at: 1, k: DK.season, a: 9 })).toBe('The season changed!');
+    expect(line({ at: 1, k: DK.season })).toBe('The season changed!');
+  });
+});

@@ -3,22 +3,24 @@ import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canExplore, chooseEncounter, startExpedition } from '../../core/expeditionOps';
 import { openEncounter } from '../../core/expeditionPlan';
+import { seasonNow } from '../../core/season';
 import type { Choice, CoopState, Expedition, Pet } from '../../core/types';
-import { FEARS, PLACES, PLACE_TUNING, fillStory, getDish, getEncounterPrompt, getSpecies } from '../../data';
-import type { PlaceDef } from '../../data';
+import { FEARS, FOODS, PLACES, PLACE_TUNING, fillStory, getDish, getEncounterPrompt, getSpecies } from '../../data';
+import type { PlaceDef, SeasonDef } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { CHOICE_LABELS, choiceErrorText, choiceOrder, comfortLabel, decidesInText, durationText, exploreRefusalText } from '../questText';
 import { navigate } from '../router';
+import { inSeasonText } from '../seasonText';
 import { now, runOp } from '../state';
 import { useClock } from './CoopScreen';
 
 const fearName = (key: string): string => FEARS.find((f) => f.key === key)?.name ?? key;
 
 /** One destination: its icon, trip length, eggs, hazards and the Go button. */
-export function PlaceCard({ place, pet, blocked, onGo }: { place: PlaceDef; pet: Pet; blocked: boolean; onGo: () => void }) {
+export function PlaceCard({ place, pet, blocked, season, onGo }: { place: PlaceDef; pet: Pet; blocked: boolean; season: SeasonDef; onGo: () => void }) {
   const tuning = PLACE_TUNING[place.key];
   const eggs = tuning.eggs.map(([id]) => getSpecies(id)?.name ?? 'Mystery').join(', ');
   const petFear = FEARS.find((f) => f.id === pet.genes.fear);
@@ -36,6 +38,7 @@ export function PlaceCard({ place, pet, blocked, onGo }: { place: PlaceDef; pet:
         <div>
           <h3 id={`place-${place.id}`}>{place.name}</h3>
           <p class="sub">{durationText(tuning.durationMs)}</p>
+          {tuning.seasonWeight !== undefined && <p class="sub">{inSeasonText(FOODS.find((f) => f.id === season.food)?.name ?? season.name)}</p>}
         </div>
       </div>
       <p>Eggs: {eggs}</p>
@@ -189,7 +192,7 @@ function QuestView({ c, pet }: { c: CoopState; pet: Pet }) {
       {error && <p role="alert">{error}</p>}
       <KitchenLink text={error} />
       {PLACES.map((p) => (
-        <PlaceCard key={p.id} place={p} pet={pet} blocked={refusal !== null} onGo={() => void go(p.id)} />
+        <PlaceCard key={p.id} place={p} pet={pet} blocked={refusal !== null} season={seasonNow(c.settings, now())} onGo={() => void go(p.id)} />
       ))}
       <a href={`#/pet/${pet.id}`}>Back to {pet.name}</a>
     </>

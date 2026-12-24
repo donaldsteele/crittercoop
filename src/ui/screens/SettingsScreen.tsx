@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { renameCoop } from '../../core/coop';
 import { COMFORT_KEYS, setComfort } from '../../core/comfort';
+import { seasonMode, seasonNow, setSeasons } from '../../core/season';
+import type { SeasonMode } from '../../core/season';
 import { sitterOn, startSitter } from '../../core/sitter';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { ComfortKey, CoopState } from '../../core/types';
@@ -17,6 +19,7 @@ import { diagnosticsReport, plainCorners, setPlainCorners } from '../../platform
 import { PixelButton } from '../components/PixelButton';
 import { SoundToggle } from '../components/SoundToggle';
 import { navigate } from '../router';
+import { MODE_LABELS, OFF_TEXT, SEASONS_HEAD, SEASONS_HINT, nowText } from '../seasonText';
 import { currentSave, now, runOp, storage } from '../state';
 
 declare const __APP_VERSION__: string;
@@ -256,6 +259,34 @@ function Comfort({ c }: { c: CoopState }) {
   );
 }
 
+const SEASON_MODES: readonly SeasonMode[] = ['north', 'south', 'off'];
+
+function Seasons({ c }: { c: CoopState }) {
+  const mode = seasonMode(c.settings);
+  return (
+    <section class="panel notch stack">
+      <h3>{SEASONS_HEAD}</h3>
+      <div class="actions season-choice">
+        {SEASON_MODES.map((m) => (
+          <PixelButton
+            key={m}
+            variant="plain"
+            aria-pressed={mode === m}
+            onClick={() => {
+              void runOp((cur) => setSeasons(cur, m, now()));
+              sfx.play('tap');
+            }}
+          >
+            {MODE_LABELS[m]}
+          </PixelButton>
+        ))}
+      </div>
+      <p role="status">{mode === 'off' ? OFF_TEXT : nowText(seasonNow(c.settings, now()))}</p>
+      <p class="hint">{SEASONS_HINT}</p>
+    </section>
+  );
+}
+
 export function SettingsScreen({ c }: { c: CoopState }) {
   return (
     <main class="screen">
@@ -268,6 +299,7 @@ export function SettingsScreen({ c }: { c: CoopState }) {
         <SoundToggle muted={c.settings.muted} />
       </section>
       <Comfort c={c} />
+      <Seasons c={c} />
       <GoingAway c={c} />
       <Backup c={c} />
       <RestoreBackup />

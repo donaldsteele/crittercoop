@@ -7,15 +7,15 @@ import {
 } from './stories';
 import { EXP_TRAIT_EFFECTS, PLACE_TUNING } from './tuning';
 
-const LEAD = { 'mossy-woods': 'speed', 'crystal-caves': 'wits', 'cloud-peaks': 'brawn', 'sunken-shore': 'charm' } as const;
+const LEAD = { 'mossy-woods': 'speed', 'crystal-caves': 'wits', 'cloud-peaks': 'brawn', 'sunken-shore': 'charm', 'old-orchard': 'brawn' } as const;
 const fearKeys = new Set(FEARS.map((f) => f.key));
 
 describe('expedition content', () => {
   it('places and trinkets are in the content tables', () => {
     expect(CONTENT_TABLES.places).toBeDefined();
     expect(CONTENT_TABLES.trinkets).toBeDefined();
-    expect(PLACES).toHaveLength(4);
-    expect(TRINKETS).toHaveLength(16);
+    expect(PLACES.length).toBeGreaterThanOrEqual(5);
+    expect(TRINKETS.length).toBeGreaterThanOrEqual(20);
   });
 
   it('every place has tuning, 6 encounters, 2 hazard encounters matching its hazards, and its 4 trinkets point back at it', () => {

@@ -4,7 +4,8 @@ import { PALETTE, TRINKETS, getPlace } from '../data';
 import type { ExpeditionIcon } from './expeditionArt';
 import { drawExpeditionIcon } from './expeditionArt';
 import { drawPetStill, drawsAdultArt, spriteSize } from './petRenderer';
-import { YARD_COLORS, drawClouds, drawGround, drawHills, drawSky, drawSun } from './scenery';
+import type { SeasonKey } from '../data/seasons';
+import { drawClouds, drawGround, drawHills, drawSeasonHills, drawSeasonSky, drawSky, drawSun, yardLook } from './scenery';
 import type { SceneColors } from './scenery';
 
 // The postcard (v0.13.0): a 1200 × 800 picture of one pet in the coop yard or a trip spot, in a cream panel border
@@ -26,6 +27,7 @@ export const SPOT_SCENES: Record<number, SpotScene> = {
   2: { sky: PALETTE[1]!, haze: PALETTE[14]!, hill: PALETTE[0]!, ground: PALETTE[14]!, sunny: false, dark: true }, // Crystal Caves: deep plum dark
   3: { sky: PALETTE[15]!, haze: PALETTE[2]!, hill: PALETTE[13]!, ground: PALETTE[2]!, sunny: true, dark: false }, // Cloud Peaks: lavender peaks, snow
   4: { sky: PALETTE[10]!, haze: PALETTE[15]!, hill: PALETTE[9]!, ground: PALETTE[3]!, sunny: true, dark: false }, // Sunken Shore: teal sea, sand
+  5: { sky: PALETTE[10]!, haze: PALETTE[15]!, hill: PALETTE[11]!, ground: PALETTE[12]!, sunny: true, dark: false }, // Old Orchard: a sunny orchard, one look all year
 };
 
 // The picture window inside the border, and the scene's block size: one pet layout pixel, so the backdrop matches the
@@ -73,17 +75,20 @@ function drawBorder(ctx: CanvasRenderingContext2D): void {
 }
 
 /** The backdrop in picture coordinates: the yard's scenery, or a spot's in its colours with its icon as props (and a glow behind a pet `petSize` px tall when it is dark). */
-function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: number): void {
+function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: number, season?: SeasonKey): void {
   const place = backdrop.kind === 'spot' ? getPlace(backdrop.placeId) : undefined;
   const scene = place ? SPOT_SCENES[place.id] : undefined;
-  const colors = scene ?? YARD_COLORS;
+  const yard = scene ? undefined : season; // only the yard has a season; a spot is one scene all year
+  const colors = scene ?? yardLook(yard);
   const cols = Math.ceil(PIC.w / P);
   drawSky(ctx, PIC.w, PIC.h, GROUND_Y, P, colors);
   if (scene?.sunny ?? true) {
     drawSun(ctx, cols - 14, 10, P);
     drawClouds(ctx, PIC.w, P, CLOUDS, 0, true);
   }
+  if (!scene) drawSeasonSky(ctx, yard, PIC.w, GROUND_Y, P, 0, true);
   drawHills(ctx, PIC.w, GROUND_Y, P, colors);
+  if (!scene) drawSeasonHills(ctx, yard, PIC.w, GROUND_Y, P);
   drawGround(ctx, PIC.w, PIC.h, GROUND_Y, P, TUFTS, colors);
   if (scene?.dark) drawGlow(ctx, PIC.w / 2, FEET_Y - petSize * 0.4, petSize * 0.75, petSize * 0.66);
   if (place) for (const [x, bottom, scale] of PROPS) drawExpeditionIcon(ctx, place.key as ExpeditionIcon, x, bottom - 16 * scale, scale);
@@ -130,7 +135,7 @@ function footerText(entry: PetEntry, coopName: string, date: number): string {
 }
 
 /** Draws the whole card on a POSTCARD_W × POSTCARD_H context with no transform. */
-export function drawPostcard(ctx: CanvasRenderingContext2D, o: { entry: PetEntry; coopName: string; backdrop: Backdrop; caption: string; date: number }): void {
+export function drawPostcard(ctx: CanvasRenderingContext2D, o: { entry: PetEntry; coopName: string; backdrop: Backdrop; caption: string; date: number; season?: SeasonKey }): void {
   ctx.imageSmoothingEnabled = false;
   drawBorder(ctx);
   ctx.save();
@@ -140,7 +145,7 @@ export function drawPostcard(ctx: CanvasRenderingContext2D, o: { entry: PetEntry
   ctx.translate(PIC.x, PIC.y);
   const base = drawsAdultArt(o.entry.pet) ? 6 : 8;
   const size = spriteSize(o.entry.pet, base);
-  drawScene(ctx, o.backdrop, 2 * size);
+  drawScene(ctx, o.backdrop, 2 * size, o.season);
   ctx.scale(2, 2);
   drawPetStill(ctx, o.entry, Math.round(PIC.w / 4 - size / 2), Math.round(FEET_Y / 2 - size), base);
   ctx.restore();

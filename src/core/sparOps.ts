@@ -1,4 +1,4 @@
-import { FOODS, LEAGUE, TUNING } from '../data';
+import { CLASSIC_FOODS, LEAGUE, TUNING } from '../data';
 import { DK } from '../data/diaryKinds';
 import { dayIndex } from './day';
 import { withDiary } from './diary';
@@ -20,7 +20,7 @@ export type SparMode = 'friend' | 'practice' | 'rival' | 'league' | 'partner';
 export type SparRefusal = ActivityRefusal;
 export type FriendCodeError = DecodeError | 'not-spar' | 'own-code' | 'wrong-reply';
 
-const SPECIAL_FOODS = FOODS.filter((f) => !f.basic);
+const SPECIAL_FOODS = CLASSIC_FOODS;
 const clamp = (n: number): number => Math.min(100, Math.max(0, n));
 
 export function canSpar(coop: CoopState, petId: PetId, now: number): { ok: true } | { ok: false; reason: SparRefusal } {

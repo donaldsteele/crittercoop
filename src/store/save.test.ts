@@ -14,6 +14,7 @@ import m13Json from '../../tests/fixtures/save.m13.json';
 import m14Json from '../../tests/fixtures/save.m14.json';
 import m15Json from '../../tests/fixtures/save.m15.json';
 import m16Json from '../../tests/fixtures/save.m16.json';
+import m17Json from '../../tests/fixtures/save.m17.json';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -340,13 +341,36 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m16, revision: m16.revision + 1, savedAt: m16.savedAt + 1 } });
   });
 
+  it('save.m17.json loads, keeps settings.seasons, season, the k 18 entry, seasonal stash, trinket, treat, hat, title and both seasonAtStart fields, and survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m17Json)) as SaveFile;
+    const m17 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m17).toEqual(raw);
+    expect(m17.coop.settings).toEqual({ muted: false, comfort: { big: true, slow: false }, seasons: { south: true, off: false } });
+    expect(m17.coop.season).toBe(3);
+    const rowan = Object.values(m17.coop.pets).find((e) => e.pet.name === 'Rowan')!;
+    expect(rowan.life.diary).toContainEqual({ at: m17.savedAt - 7200000, k: 18, a: 3 });
+    expect(m17.coop.inventory).toMatchObject({ 11: 1, 12: 1, 13: 2, 14: 1 });
+    expect(m17.coop.trinkets![19]).toBe(1);
+    expect(m17.coop.treats![10]).toBe(1);
+    expect(m17.coop.hats).toEqual([9, 17, 21]);
+    expect(m17.coop.achievements!['24']).toBe(m17.savedAt - 600000);
+    const tumble = Object.values(m17.coop.pets).find((e) => e.pet.name === 'Tumble')!;
+    expect(tumble.life.away!.seasonAtStart).toBe(3);
+    expect(m17.coop.reports!.at(-1)).toMatchObject({ id: 'a17a17a17a17', placeId: 5, seasonAtStart: 3, seen: true });
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m17 });
+    expect(await writeSave(m17.coop, m17.revision, m17.savedAt + 1)).toEqual({ ok: true, revision: m17.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m17, revision: m17.revision + 1, savedAt: m17.savedAt + 1 } });
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
     for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json, m15Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
     }
-    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json]) {
+    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json]) {
       const raw = JSON.parse(JSON.stringify(j)) as SaveFile;
       expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
     }
@@ -639,6 +663,26 @@ describe('migrate validates every field', () => {
     expect(() => migrate(bad((fr) => { fr.coopName = 5; }))).toThrowError(invalid);
     expect(() => migrate(bad((fr) => { fr.stats.wits = 101; }))).toThrowError(invalid);
     expect(() => migrate(bad((fr) => { delete fr.stats; }))).toThrowError(invalid);
+  });
+  it('seasonAtStart on an away trip and a report round-trips; absent stays absent; 1.5 fails the save like a bad difficultyAtStart', () => {
+    const plain = migrate(interactive());
+    expect('seasonAtStart' in Object.values(plain.coop.pets).find((e) => e.life.away?.encounters)!.life.away!).toBe(false);
+    expect('seasonAtStart' in plain.coop.reports![0]!).toBe(false);
+    const s = interactive((x) => { x.seasonAtStart = 4; });
+    s.coop.reports[0].seasonAtStart = 1;
+    const loaded = migrate(JSON.parse(JSON.stringify(s)));
+    expect(Object.values(loaded.coop.pets).find((e) => e.life.away?.encounters)!.life.away!.seasonAtStart).toBe(4);
+    expect(loaded.coop.reports![0]!.seasonAtStart).toBe(1);
+    expect(migrate(JSON.parse(JSON.stringify(loaded)))).toEqual(loaded);
+    const invalid = expect.objectContaining({ code: 'invalid' });
+    expect(() => migrate(interactive((x) => { x.seasonAtStart = 1.5; }))).toThrowError(invalid);
+    expect(() => migrate(interactive((x) => { x.seasonAtStart = 'winter'; }))).toThrowError(invalid);
+    expect(() => migrate(interactive((x) => { x.seasonAtStart = 256; }))).toThrowError(invalid);
+    const badReport = JSON.parse(JSON.stringify(s)) as Raw;
+    badReport.coop.reports[0].seasonAtStart = 1.5;
+    expect(() => migrate(badReport)).toThrowError(invalid);
+    // Like a bad difficultyAtStart, which fails the same way.
+    expect(() => migrate(interactive((x) => { x.difficultyAtStart = 1.5; }))).toThrowError(invalid);
   });
   it.each(encounterCases)('Bond: a trip with %s is invalid', (_n, change) => {
     expect(() => migrate(interactive(change))).toThrowError(expect.objectContaining({ code: 'invalid' }));
@@ -1048,6 +1092,47 @@ describe('comfort validation', () => {
       t.coop.settings.comfort = junk;
       expect(() => migrate(t)).not.toThrow();
       expect(migrate(t).coop.settings).not.toHaveProperty('comfort');
+    }
+  });
+});
+
+describe('seasons validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m16Json)) as R;
+
+  it('settings.seasons and season round-trip; absent stays absent (m16 still migrates to itself)', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    expect(migrate(fresh()).coop.settings).not.toHaveProperty('seasons');
+    expect(migrate(fresh()).coop).not.toHaveProperty('season');
+    for (const [seasons, season] of [[{ south: true, off: false }, 2], [{ off: true }, 4], [{}, 1], [{ south: false, off: false }, 255]] as const) {
+      const s = fresh();
+      s.coop.settings.seasons = seasons;
+      s.coop.season = season;
+      const out = migrate(s);
+      expect(out.coop.settings.seasons).toEqual(seasons);
+      expect(out.coop.season).toBe(season);
+      expect(out.coop.settings.comfort).toEqual(fresh().coop.settings.comfort);
+      expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    }
+  });
+
+  it('settings.seasons junk keeps good boolean entries and drops a non-object; season 0, -1, 1.5 or "x" is dropped; never fatal', () => {
+    const s = fresh();
+    s.coop.settings.seasons = { south: true, off: 'yes', North: true, 'a-b': true, toolongkeyname12345: true, later: false, n: 1 };
+    expect(migrate(s).coop.settings.seasons).toEqual({ south: true, later: false });
+    for (const junk of [5, 'x', null, true, [true]]) {
+      const t = fresh();
+      t.coop.settings.seasons = junk;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t).coop.settings).not.toHaveProperty('seasons');
+      expect(migrate(t)).toEqual(fresh());
+    }
+    for (const season of [0, -1, 1.5, 'x', 256, null, '1', [1]]) {
+      const t = fresh();
+      t.coop.season = season;
+      expect(() => migrate(t)).not.toThrow();
+      expect(migrate(t).coop, JSON.stringify(season)).not.toHaveProperty('season');
+      expect(migrate(t)).toEqual(fresh());
     }
   });
 });

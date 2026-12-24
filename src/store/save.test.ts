@@ -15,6 +15,8 @@ import m14Json from '../../tests/fixtures/save.m14.json';
 import m15Json from '../../tests/fixtures/save.m15.json';
 import m16Json from '../../tests/fixtures/save.m16.json';
 import m17Json from '../../tests/fixtures/save.m17.json';
+import m18Json from '../../tests/fixtures/save.m18.json';
+import { yardPlacements } from '../core/decor';
 import { newCoop } from '../core/coop';
 import { testEnv } from '../core/env';
 import { petMedal } from '../core/medals';
@@ -364,13 +366,33 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m17, revision: m17.revision + 1, savedAt: m17.savedAt + 1 } });
   });
 
+  it('save.m18.json loads, keeps decor, yard, decorUsed, the k 19 entry, title 26 and the report decorId, draws six placements, and survives a save round-trip', async () => {
+    const raw = JSON.parse(JSON.stringify(m18Json)) as SaveFile;
+    const m18 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m18).toEqual(raw);
+    expect(m18.coop.decor).toEqual({ 4: 1, 6: 1, 7: 2, 8: 1, 12: 1, 13: 1 });
+    expect(m18.coop.yard).toEqual({ 0: 6, 2: 1, 3: 12, 6: 7, 7: 7, 9: 13 });
+    expect(m18.coop.decorUsed).toEqual([1, 6, 7, 12, 13]);
+    const rowan = Object.values(m18.coop.pets).find((e) => e.pet.name === 'Rowan')!;
+    expect(rowan.life.diary).toContainEqual({ at: m18.savedAt - 3600000, k: 19, a: 6, n: 2 });
+    expect(m18.coop.achievements!['26']).toBe(m18.savedAt - 300000);
+    expect(m18.coop.tally!.cook).toBeGreaterThanOrEqual(25);
+    expect(m18.coop.reports!.at(-1)).toMatchObject({ id: 'a18a18a18a18', placeId: 5, loot: { decorId: 8 }, seen: true });
+    expect(yardPlacements(m18.coop)).toHaveLength(6);
+    const { set } = await import('idb-keyval');
+    await set('save', raw, saveStore());
+    expect(await loadSave()).toEqual({ status: 'ok', save: m18 });
+    expect(await writeSave(m18.coop, m18.revision, m18.savedAt + 1)).toEqual({ ok: true, revision: m18.revision + 1 });
+    expect(await loadSave()).toEqual({ status: 'ok', save: { ...m18, revision: m18.revision + 1, savedAt: m18.savedAt + 1 } });
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
     for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json, m15Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
     }
-    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json]) {
+    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json, m18Json]) {
       const raw = JSON.parse(JSON.stringify(j)) as SaveFile;
       expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
     }

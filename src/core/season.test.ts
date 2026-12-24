@@ -106,8 +106,41 @@ test('noteSeason on a change writes one k 18 entry with the new id to home coop 
     expect(written[i]).toEqual([]);
     expect(out.pets[ids[i]!]).toBe(c.pets[ids[i]!]);
   }
+});
+
+test('noteSeason writes one line per real change: W to S writes, S back to W and W to S again are silent, a full year forward writes four', () => {
+  const W = mid(1);
+  const S = mid(3);
+  const c = noteSeason(coopAt(entry(1)), W, 0);
+  expect(c.season).toBe(4);
+  const s1 = noteSeason(c, S, 0);
+  const pid = Object.keys(c.pets)[0]!;
+  expect(k18(s1.pets[pid]!)).toEqual([{ at: S, k: DK.season, a: 1 }]);
   // Once: the marker moved in the same write.
-  expect(noteSeason(out, SPRING + DAY, 0)).toBe(out);
+  expect(noteSeason(s1, S + DAY, 0)).toBe(s1);
+  // A step back to the previous season moves the marker without writing.
+  const w2 = noteSeason(s1, W + 2 * DAY, 0);
+  expect(w2.season).toBe(4);
+  expect(w2.pets).toBe(s1.pets);
+  // Forward again: the pet's newest season line already names spring, so nothing is written.
+  const s2 = noteSeason(w2, S + DAY, 0);
+  expect(s2.season).toBe(1);
+  expect(k18(s2.pets[pid]!)).toEqual([{ at: S, k: DK.season, a: 1 }]);
+  // A real year forward: summer, autumn, winter, spring.
+  let y = s2;
+  for (const m of [6, 9, 12, 15]) y = noteSeason(y, Date.UTC(2026, m, 15, 12), 0);
+  expect(y.season).toBe(1);
+  expect(k18(y.pets[pid]!).map((d) => d.a)).toEqual([1, 2, 3, 4, 1]);
+});
+
+test('noteSeason skips only the pets whose newest season line already names the new season', () => {
+  const named = entry(1, { diary: [{ at: SPRING - 2 * DAY, k: DK.season, a: 4 }, { at: SPRING - DAY, k: DK.season, a: 1 }] });
+  const older = entry(2, { diary: [{ at: SPRING - 2 * DAY, k: DK.season, a: 1 }, { at: SPRING - DAY, k: DK.season, a: 4 }] });
+  const c = { ...coopAt(named, older), season: 4 };
+  const out = noteSeason(c, SPRING, 0);
+  expect(out.season).toBe(1);
+  expect(out.pets[named.pet.id]).toBe(c.pets[named.pet.id]);
+  expect(k18(out.pets[older.pet.id]!).map((d) => d.a)).toEqual([1, 4, 1]);
 });
 
 test('noteSeason does nothing when off or while the sitter is on, and writes on the first tick after', () => {

@@ -16,6 +16,7 @@ describe('seasonText', () => {
     expect(inSeasonText('Chestnut')).toBe('In season: Chestnut');
     expect(foundInText(winter)).toBe('Found in winter');
     expect(snackText('Glowberry', 'Chestnut', winter)).toBe('A snack arrived: Glowberry, and a Chestnut for winter!');
+    expect(snackText('Glowberry', 'Apple', SEASONS[2]!)).toBe('A snack arrived: Glowberry, and an Apple for autumn!');
   });
 
   test('no seasons text contains "recipe"', () => {

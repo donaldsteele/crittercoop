@@ -48,19 +48,29 @@ export function setSeasons(coop: CoopState, mode: SeasonMode, now: number, offse
 
 /**
  * Note the season at the end of a tick. Off, or the sitter on, or no change: the coop itself. First sight sets the
- * marker silently. A change moves the marker and writes one kind 18 entry to every pet that is home.
+ * marker silently, and so does a step back to the season just before the marker (a clock or time zone move across an
+ * edge), so one change never writes twice. A change forward moves the marker and writes one kind 18 entry to every pet
+ * that is home, except a pet whose newest kind 18 entry already names this season.
  */
 export function noteSeason(coop: CoopState, now: number, offsetMin?: number): CoopState {
   if (seasonMode(coop.settings) === 'off' || sitterOn(coop)) return coop;
   const id = seasonNow(coop.settings, now, offsetMin).id;
   if (coop.season === id) return coop;
   if (coop.season === undefined) return { ...coop, season: id };
+  if (id === ((coop.season + 2) % 4) + 1) return { ...coop, season: id };
   const pets: Record<PetId, PetEntry> = {};
   for (const [pid, e] of Object.entries(coop.pets)) {
     const home = e.life.place === 'coop' && !e.life.away && e.life.ranAwayAt === undefined;
-    pets[pid] = home ? withDiary(e, { at: now, k: DK.season, a: id }) : e;
+    pets[pid] = home && lastSeasonLine(e) !== id ? withDiary(e, { at: now, k: DK.season, a: id }) : e;
   }
   return { ...coop, pets, season: id };
+}
+
+/** The season id named by a pet's newest kind 18 entry (latest `at`, later in the list on a tie), if any. */
+function lastSeasonLine(e: PetEntry): number | undefined {
+  let best: { at: number; a?: number } | undefined;
+  for (const d of e.life.diary ?? []) if (d.k === DK.season && (!best || d.at >= best.at)) best = d;
+  return best?.a;
 }
 
 /** Whether today's snack brings a seasonal food too (stable per coop and UTC day). */

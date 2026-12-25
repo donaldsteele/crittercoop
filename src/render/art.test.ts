@@ -553,12 +553,12 @@ describe('world and keeper sheets', () => {
   type Special = Record<string, { frames: string[]; size: number }>;
   const hex = (png: PNG, i: number): string => Array.from(png.data.subarray(i * 4, i * 4 + 3), (v) => v.toString(16).padStart(2, '0')).join('');
 
-  it('tiles.png is 256×32 in role key colours, 8 frames in TILE_ART order; world.png is 384×64 in WORLD_COLORS only', async () => {
+  it('tiles.png is 320×32 in role key colours, 10 frames in TILE_ART order; world.png is 960×64 in WORLD_COLORS only', async () => {
     const { SPECIAL, WORLD_COLORS } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Special; WORLD_COLORS: Record<number, number> };
-    expect(TILE_ART).toEqual(['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v']);
+    expect(TILE_ART).toEqual(['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge']);
     expect(SPECIAL.tiles).toEqual({ frames: [...TILE_ART], size: 32 });
     const tiles = readPng('sprites/tiles.png');
-    expect([tiles.width, tiles.height]).toEqual([256, 32]);
+    expect([tiles.width, tiles.height]).toEqual([320, 32]);
     expect(() => indexFromRgba(new Uint8ClampedArray(tiles.data), tiles.width, tiles.height)).not.toThrow();
     TILE_ART.forEach((key, f) => {
       const px = frameIndices(tiles, f, 32);
@@ -566,11 +566,14 @@ describe('world and keeper sheets', () => {
       expect(px.every((v) => v !== 0), `${key} is opaque`).toBe(true);
       if (f > 0) expect(Array.from(px), key).not.toEqual(Array.from(frameIndices(tiles, f - 1, 32)));
     });
-    expect(THING_ART).toEqual(['house-l', 'house-r', 'tree', 'bush', 'nest', 'board']);
+    expect(THING_ART).toEqual([
+      'house-l', 'house-r', 'tree', 'bush', 'nest', 'board',
+      'bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush-bare', 'pot', 'toybox', 'bobber', 'ball',
+    ]);
     expect(SPECIAL.world).toEqual({ frames: [...THING_ART], size: 64 });
     expect(WORLD_COLORS).toEqual({ 1: 0, 2: 11, 3: 12, 4: 3, 5: 14, 6: 2, 7: 5, 8: 4 });
     const world = readPng('sprites/world.png');
-    expect([world.width, world.height]).toEqual([384, 64]);
+    expect([world.width, world.height]).toEqual([960, 64]);
     const allowed = new Set(Object.values(WORLD_COLORS).map((i) => PALETTE[i]!.slice(1)));
     const plum = PALETTE[0]!.slice(1);
     const cells = THING_ART.map(() => ({ count: 0, plum: 0, bottom: 0 }));
@@ -585,8 +588,10 @@ describe('world and keeper sheets', () => {
       if (Math.floor(i / world.width) === 63) c.bottom++;
     }
     THING_ART.forEach((key, i) => {
-      expect(cells[i]!.count, key).toBeGreaterThan(400);
-      expect(cells[i]!.plum, `${key} is outlined`).toBeGreaterThan(40);
+      // the bobber and ball are small (at most 12 px), so they need fewer pixels
+      const small = key === 'bobber' || key === 'ball';
+      expect(cells[i]!.count, key).toBeGreaterThan(small ? 40 : 400);
+      expect(cells[i]!.plum, `${key} is outlined`).toBeGreaterThan(small ? 10 : 40);
       expect(cells[i]!.bottom, `${key} stands on the bottom row`).toBeGreaterThan(0);
     });
   });

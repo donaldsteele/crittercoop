@@ -1,3 +1,8 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { PNG } from 'pngjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PALETTE, ROLE_ORDER } from '../data';
 import type { SeasonKey } from '../data';
@@ -100,5 +105,111 @@ describe('world art', () => {
       const look = yardLook(season);
       for (const role of ['shine', 'accent'] as const) expect([look.ground, look.haze], `${season} ${role}`).not.toContain(PALETTE[mod.PATH_COLORS[role]]);
     }
+  });
+});
+
+describe('world art sheets (v0.20.0 frames)', () => {
+  // this file runs under jsdom, where import.meta.url is not a file URL: resolve from the project root vitest runs in
+  const readPng = (path: string): PNG => PNG.sync.read(readFileSync(resolve(process.cwd(), 'public', path)));
+  /** sha256 (first 16 hex) of cell `c`'s RGBA bytes, row by row. */
+  const digest = (png: PNG, c: number, size: number): string => {
+    const h = createHash('sha256');
+    for (let y = 0; y < size; y++) h.update(png.data.subarray((y * png.width + c * size) * 4, (y * png.width + (c + 1) * size) * 4));
+    return h.digest('hex').slice(0, 16);
+  };
+  /** Bounding box of a world cell's opaque pixels. */
+  const box = (png: PNG, c: number) => {
+    let x0 = 64, y0 = 64, x1 = -1, y1 = -1;
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      if (png.data[(y * png.width + c * 64 + x) * 4 + 3] === 0) continue;
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    return { x0, y0, x1, y1, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  };
+  const cellBytes = (png: PNG, c: number): string => Array.from({ length: 64 }, (_, y) => Buffer.from(png.data.subarray((y * png.width + c * 64) * 4, (y * png.width + (c + 1) * 64) * 4)).toString('hex')).join('');
+
+  it('tiles.png and world.png hold every TILE_ART and THING_ART frame', async () => {
+    const { TILE_ART, THING_ART } = await import('./worldArt');
+    const script = pathToFileURL(resolve(process.cwd(), 'scripts/build-sprites.mjs')).href;
+    const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Record<string, { frames: string[]; size: number }> };
+    expect(TILE_ART.slice(8)).toEqual(['water', 'water-edge']);
+    expect(THING_ART.slice(6)).toEqual(['bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush-bare', 'pot', 'toybox', 'bobber', 'ball']);
+    expect(SPECIAL.tiles).toEqual({ frames: [...TILE_ART], size: 32 });
+    expect(SPECIAL.world).toEqual({ frames: [...THING_ART], size: 64 });
+    const tiles = readPng('sprites/tiles.png');
+    const world = readPng('sprites/world.png');
+    expect([tiles.width, tiles.height]).toEqual([TILE_ART.length * 32, 32]);
+    expect([world.width, world.height]).toEqual([THING_ART.length * 64, 64]);
+  });
+
+  it('the first 8 tile frames and first 6 world frames are unchanged', () => {
+    // pinned from public/sprites/{tiles,world}.png as released in v0.19.0, before the v0.20.0 frames were appended
+    const tiles = readPng('sprites/tiles.png');
+    const world = readPng('sprites/world.png');
+    expect(Array.from({ length: 8 }, (_, c) => digest(tiles, c, 32))).toEqual([
+      'b0f7d22d9f98d116', '342e7d4847b81792', '319fc19a7d51a858', '8da5ea54d9bf6f0e',
+      'fa7ef98221459643', 'c2f61d296774acda', 'f3569c0f470a1920', '9516d03ad4dbad7e',
+    ]);
+    expect(Array.from({ length: 6 }, (_, c) => digest(world, c, 64))).toEqual([
+      '6ccbedc4b1548c22', '0e093f2c9048f8e5', '17b370b8e4d37869', '6a685be66fdcbaa1', 'af3cd136272777b3', 'cd56d77426df7052',
+    ]);
+  });
+
+  it('the new things fit their spots: beds, pot and toy box one tile wide; bobber and ball small and bottom-centred; every state distinct', async () => {
+    const { THING_ART } = await import('./worldArt');
+    const world = readPng('sprites/world.png');
+    const at = (k: string): number => THING_ART.indexOf(k as never);
+    for (const k of ['bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'pot', 'toybox']) {
+      const b = box(world, at(k));
+      expect(b.w, `${k} width`).toBeLessThanOrEqual(32);
+      expect(b.y1, `${k} stands on the bottom row`).toBe(63);
+      expect(b.x0, k).toBeGreaterThanOrEqual(16);
+      expect(b.x1, k).toBeLessThanOrEqual(47);
+    }
+    for (const k of ['bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe']) expect(box(world, at(k)).y0, `${k} sits low in its cell`).toBeGreaterThanOrEqual(32);
+    for (const k of ['bobber', 'ball']) {
+      const b = box(world, at(k));
+      expect(Math.max(b.w, b.h), `${k} size`).toBeLessThanOrEqual(12);
+      expect(b.y1, k).toBe(63);
+      expect(Math.abs((b.x0 + b.x1) / 2 - 31.5), `${k} centred`).toBeLessThanOrEqual(1);
+    }
+    const states = ['bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush', 'bush-bare'].map((k) => cellBytes(world, at(k)));
+    expect(new Set(states).size).toBe(states.length);
+    // berries (rose) show on the ripe bed only, and the bare bush has none
+    const rose = (k: string): number => {
+      let n = 0;
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+        const o = (y * world.width + at(k) * 64 + x) * 4;
+        if (world.data[o + 3] && `#${Array.from(world.data.subarray(o, o + 3), (v) => v.toString(16).padStart(2, '0')).join('')}` === PALETTE[5]) n++;
+      }
+      return n;
+    };
+    expect(rose('bed-ripe')).toBeGreaterThan(10);
+    for (const k of ['bed-empty', 'bed-dry', 'bed-growing', 'bush-bare']) expect(rose(k), k).toBe(0);
+    expect(rose('bush')).toBeGreaterThan(0);
+  });
+
+  it('water and water-edge keep WATER_COLORS in every season: one paint each, teal, mint, frost and plum', async () => {
+    vi.resetModules();
+    const paintFrame = vi.fn((_s: IndexedSprite, frame: number, form: { colors: unknown }) => ({ frame, colors: form.colors }));
+    vi.doMock('./sprites', async (orig) => ({ ...(await orig<typeof import('./sprites')>()), decodeSpriteSheet: async (url: string, w: number) => (url === '/sprites/tiles.png' ? sheet(w, 10) : undefined) }));
+    vi.doMock('./recolor', async (orig) => ({ ...(await orig<typeof import('./recolor')>()), paintFrame }));
+    vi.stubGlobal('Image', class { src = ''; decode = () => Promise.resolve(); });
+    const mod: Mod = await import('./worldArt');
+    await mod.preloadWorldArt();
+    const { ctx, calls } = fakeCtx();
+    for (const season of [...Object.keys(SEASON_LOOKS), undefined] as (SeasonKey | undefined)[]) {
+      mod.drawTile(ctx, 'water', 0, 0, season);
+      mod.drawTile(ctx, 'water-edge', 32, 0, season);
+    }
+    expect(paintFrame).toHaveBeenCalledTimes(2);
+    expect(paintFrame.mock.calls.map((c) => [c[1], c[2].colors])).toEqual([[8, mod.WATER_COLORS], [9, mod.WATER_COLORS]]);
+    expect(calls).toHaveLength(2 * (Object.keys(SEASON_LOOKS).length + 1));
+    expect([mod.WATER_COLORS.outline, mod.WATER_COLORS.main, mod.WATER_COLORS.light, mod.WATER_COLORS.shine]).toEqual([0, 9, 10, 15]);
+    expect(Object.keys(mod.WATER_COLORS).sort()).toEqual([...ROLE_ORDER].sort());
+    for (const role of ROLE_ORDER) expect(Number.isInteger(mod.WATER_COLORS[role]) && mod.WATER_COLORS[role] < PALETTE.length).toBe(true);
+    // the path still paints with its own table, under its own key
+    mod.drawTile(ctx, 'path', 0, 0, 'winter');
+    expect(paintFrame.mock.calls[2]![2].colors).toEqual(mod.PATH_COLORS);
   });
 });

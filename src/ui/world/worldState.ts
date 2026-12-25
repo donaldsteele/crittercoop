@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import type { CoopState, PetEntry } from '../../core/types';
+import type { Fetch } from '../../world/fetch';
 import { isOpen, tileAt, type Facing, type Tile } from '../../world/grid';
 import { roamAt, type RoamPose } from '../../world/roam';
 import { walkerAt, type Walker } from '../../world/walker';
@@ -9,12 +10,17 @@ import { prefersReducedMotion } from '../components/PixelCanvas';
 
 export type WorldPanel =
   | { kind: 'pet'; id: string } | { kind: 'nest' } | { kind: 'board' } | { kind: 'pets' } | { kind: 'places' }
-  | { kind: 'report'; id: string } | { kind: 'keeper' };
+  | { kind: 'report'; id: string } | { kind: 'keeper' }
+  | { kind: 'bed'; slot: number } | { kind: 'forage'; slot: number } | { kind: 'pond' } | { kind: 'pot' } | { kind: 'toybox' };
 
 /** Module state, so leaving to another screen and coming back keeps the keeper where it was. */
 export const keeper = signal<Walker>(walkerAt(KEEPER_START));
 /** The open panel, if any. */
 export const panel = signal<WorldPanel | null>(null);
+/** A line in the pond, from Cast until Reel in, the bite getting away, or the pond panel closing. Never saved. */
+export const fishing = signal<{ castAt: number } | null>(null);
+/** The ball toss being fetched, if any: drawing only, never saved (see src/world/fetch.ts). */
+export const fetching = signal<Fetch | null>(null);
 /** The world's one status line, written by Feed all and the creator. It clears itself after STATUS_MS. */
 export const worldStatus = signal('');
 /** Bumped on every say(), so the same line said twice shows for its full time again. */
@@ -70,6 +76,15 @@ export const BOARD_THING: WorldThing = YARD_THINGS.find((t) => t.use === 'board'
 export function jumpTo(thing: WorldThing): void {
   const use = useTileOf(thing);
   jumpBeside({ tx: use.tx, ty: use.ty - 1 });
+}
+
+/** A thing the keeper walks to and uses. */
+export type UseThing = WorldThing & { use: NonNullable<WorldThing['use']> };
+
+/** The panel a thing with a use opens: a bed's or bush's with its slot. */
+export function panelOf(thing: UseThing): WorldPanel {
+  if (thing.use === 'bed' || thing.use === 'forage') return { kind: thing.use, slot: thing.slot ?? 0 };
+  return { kind: thing.use };
 }
 
 /** The keeper's tile as "tx,ty". */

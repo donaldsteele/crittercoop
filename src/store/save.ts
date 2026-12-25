@@ -4,10 +4,10 @@ import { GAME_NIGHTS_KEPT } from '../core/gameNightOps';
 import { isCodeKey } from '../core/giftOps';
 import { isKeeperLook } from '../core/keeper';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
-import { STAT_KEYS, YARD_SLOTS, getDecor } from '../data';
+import { FORAGE_SPOTS, GARDEN_BEDS, STAT_KEYS, YARD_SLOTS, getDecor } from '../data';
 import { TUNING } from '../data/tuning';
 import type { StatKey } from '../data';
-import type { CoopState, StepKind } from '../core/types';
+import type { CoopState, GardenBed, StepKind } from '../core/types';
 import { saveStore } from './db';
 
 export const SAVE_SCHEMA = 1;
@@ -230,6 +230,23 @@ const cleanYard = (o: Record<string, unknown>): Record<number, number> =>
   Object.fromEntries(Object.entries(o).filter((kv): kv is [string, number] =>
     /^[0-9]$/.test(kv[0]) && typeof kv[1] === 'number' && getDecor(kv[1])?.spot === YARD_SLOTS[Number(kv[0])]));
 
+/** A garden (v0.20.0) cut to beds 0 to GARDEN_BEDS - 1 holding a planted time and, if watered, a later-or-equal watered time. */
+const cleanGarden = (o: Record<string, unknown>): Record<number, GardenBed> =>
+  Object.fromEntries(Object.entries(o).flatMap(([k, v]): [string, GardenBed][] => {
+    if (!isSlot(k, GARDEN_BEDS) || !isObject(v) || !isNonNeg(v.planted)) return [];
+    if (v.watered === undefined) return [[k, { planted: v.planted }]];
+    return isNonNeg(v.watered) && v.watered >= v.planted ? [[k, { planted: v.planted, watered: v.watered }]] : [];
+  }));
+
+/** Searched-bush times (v0.20.0) cut to bushes 0 to FORAGE_SPOTS - 1. */
+const cleanForage = (o: Record<string, unknown>): Record<number, number> =>
+  Object.fromEntries(Object.entries(goodEntries(o, /^(0|[1-9]\d?)$/, isNonNeg)).filter(([k]) => isSlot(k, FORAGE_SPOTS)));
+
+const isSlot = (k: string, n: number): boolean => /^(0|[1-9]\d?)$/.test(k) && Number(k) < n;
+/** `{ [key]: value }`, or nothing for an empty object. */
+const nonEmpty = <K extends string, V extends object>(key: K, value: V): { [P in K]?: V } =>
+  Object.keys(value).length > 0 ? ({ [key]: value } as { [P in K]?: V }) : {};
+
 /** Check and upgrade a stored or restored save. Throws SaveError 'newer' or 'invalid'; never returns a malformed save. */
 export function migrate(raw: unknown): SaveFile {
   if (!isObject(raw) || typeof raw.schema !== 'number') throw new SaveError('invalid');
@@ -240,7 +257,7 @@ export function migrate(raw: unknown): SaveFile {
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
   const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, festival: rawFestival, season: rawSeason,
-    decor: rawDecor, yard: rawYard, decorUsed: rawUsed, keeper: rawKeeper, keeperAsked: rawAsked, ...c } = file.coop;
+    decor: rawDecor, yard: rawYard, decorUsed: rawUsed, keeper: rawKeeper, keeperAsked: rawAsked, garden: rawGarden, forage: rawForage, ...c } = file.coop;
   return {
     ...file,
     coop: {
@@ -266,6 +283,9 @@ export function migrate(raw: unknown): SaveFile {
       // v0.19.0. Absent stays absent; a bad look drops the field (the default keeper is drawn, the creator is due) and only the four keys are kept.
       ...(isKeeperLook(rawKeeper) ? { keeper: { skin: rawKeeper.skin, hair: rawKeeper.hair, hairColor: rawKeeper.hairColor, shirt: rawKeeper.shirt } } : {}),
       ...(isCount(rawAsked) ? { keeperAsked: rawAsked } : {}),
+      // v0.20.0. Absent stays absent; a bad entry or a slot out of range drops only that entry, and an emptied object drops the field.
+      ...nonEmpty('garden', isObject(rawGarden) ? cleanGarden(rawGarden) : {}),
+      ...nonEmpty('forage', isObject(rawForage) ? cleanForage(rawForage) : {}),
       // settings.comfort and settings.seasons: unknown boolean keys survive; a non-object drops the field.
       settings: cleanSettings(c.settings),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],

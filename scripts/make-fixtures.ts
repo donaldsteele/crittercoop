@@ -1,7 +1,7 @@
 // Writes the compatibility fixtures under tests/fixtures/. Run with `npm run fixtures`.
 // Everything here is deterministic: fixed seeds, fixed IDs and fixed timestamps, never Date.now().
 // Every file here has shipped and is frozen: the *.v1.json files since v0.1.0, the *.m2.json to *.m6.json files
-// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0, save.m13.json since v0.13.0 (built by hand from save.m12.json, not generated), sharecodes.m14.json and save.m14.json since v0.14.0 (save.m14.json is built from save.m13.json, not generated), save.m15.json (built from save.m14.json, not generated) and backup.m15.json since v0.15.0, and save.m16.json (built from save.m15.json, not generated) and backup.m16.json since v0.16.0, and save.m17.json (built from save.m16.json, not generated) and backup.m17.json since v0.17.0, and save.m18.json (built from save.m17.json, not generated) and backup.m18.json since v0.18.0, and save.m19.json (built from save.m18.json, not generated) and backup.m19.json since v0.19.0. writeFrozen only ever creates a file; it never rewrites one, and it
+// since v0.2.0, save.m7.json since v0.7.0 and save.m8.json since v0.8.0, save.m9.json since v0.9.0, save.m11.json since v0.11.0, sharecodes.m12.json since v0.12.0, save.m13.json since v0.13.0 (built by hand from save.m12.json, not generated), sharecodes.m14.json and save.m14.json since v0.14.0 (save.m14.json is built from save.m13.json, not generated), save.m15.json (built from save.m14.json, not generated) and backup.m15.json since v0.15.0, and save.m16.json (built from save.m15.json, not generated) and backup.m16.json since v0.16.0, and save.m17.json (built from save.m16.json, not generated) and backup.m17.json since v0.17.0, and save.m18.json (built from save.m17.json, not generated) and backup.m18.json since v0.18.0, and save.m19.json (built from save.m18.json, not generated) and backup.m19.json since v0.19.0, and save.m20.json (built from save.m19.json, not generated) and backup.m20.json since v0.20.0. writeFrozen only ever creates a file; it never rewrites one, and it
 // logs `frozen, not rewritten` when a generator no longer reproduces its file (save.v1.json does this, which is known and harmless).
 // Add new sections and new files below; never change an existing file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -1272,3 +1272,16 @@ function backupM19(): unknown {
   return JSON.parse(text);
 }
 writeFrozen('tests/fixtures/backup.m19.json', backupM19());
+
+// ---- M20 (v0.20.0 Gathering in the world): a backup with a garden and a forage record ----------------------------
+// backup.m20.json: the frozen save.v1.json migrated, plus a garden bed and a searched bush. No diary, so it still says
+// schema 1 and v0.1.0 can restore it (it ignores both fields). Frozen once written.
+function backupM20(): unknown {
+  const base = migrate(JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/save.v1.json'), 'utf8')));
+  const save: SaveFile = { ...base, coop: { ...base.coop, garden: { 0: { planted: 1000, watered: 2000 } }, forage: { 0: 3000 } } };
+  const text = exportBackup(save);
+  if (JSON.parse(text).schema !== 1) throw new Error('M20 backup fixture: expected schema 1');
+  if (!parseBackup(text).ok) throw new Error('M20 backup fixture does not parse back');
+  return JSON.parse(text);
+}
+writeFrozen('tests/fixtures/backup.m20.json', backupM20());

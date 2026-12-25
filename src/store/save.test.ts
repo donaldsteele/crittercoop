@@ -17,6 +17,8 @@ import m16Json from '../../tests/fixtures/save.m16.json';
 import m17Json from '../../tests/fixtures/save.m17.json';
 import m18Json from '../../tests/fixtures/save.m18.json';
 import m19Json from '../../tests/fixtures/save.m19.json';
+import m20Json from '../../tests/fixtures/save.m20.json';
+import { bedState, spotReadyAt } from '../core/worldGather';
 import { yardPlacements } from '../core/decor';
 import { dayIndex } from '../core/day';
 import { newCoop } from '../core/coop';
@@ -405,13 +407,28 @@ describe('save', () => {
     expect(await loadSave()).toEqual({ status: 'ok', save: { ...m19, revision: m19.revision + 1, savedAt: m19.savedAt + 1 } });
   });
 
+  it('save.m20.json loads with bed 0 ripe, bed 1 dry and bush 2 bare at savedAt', () => {
+    const raw = JSON.parse(JSON.stringify(m20Json)) as SaveFile;
+    const m20 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m20).toEqual(raw);
+    const t = m20.savedAt;
+    expect(m20.coop.garden).toEqual({ 0: { planted: t - 7_200_000, watered: t - 7_000_000 }, 1: { planted: t - 60_000 } });
+    expect(m20.coop.forage).toEqual({ 2: t - 600_000 });
+    expect(bedState(m20.coop, 0, t).kind).toBe('ripe');
+    expect(bedState(m20.coop, 1, t).kind).toBe('dry');
+    expect(spotReadyAt(m20.coop, 2)).toBeGreaterThan(t);
+    expect(spotReadyAt(m20.coop, 3)).toBe(0);
+    const { garden: _g, forage: _f, ...rest } = m20.coop;
+    expect({ ...m20, coop: rest }).toEqual(JSON.parse(JSON.stringify(m19Json)));
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
     for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json, m15Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
     }
-    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json, m18Json, m19Json]) {
+    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json, m18Json, m19Json, m20Json]) {
       const raw = JSON.parse(JSON.stringify(j)) as SaveFile;
       expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
     }
@@ -1281,6 +1298,43 @@ describe('keeper validation', () => {
       t.coop.keeperAsked = a;
       expect(() => migrate(t)).not.toThrow();
       expect(migrate(t).coop, JSON.stringify(a)).not.toHaveProperty('keeperAsked');
+    }
+  });
+});
+
+describe('garden and forage validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m19Json)) as R;
+
+  it('garden and forage survive a round-trip; absent stays absent', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    for (const k of ['garden', 'forage']) expect(migrate(fresh()).coop).not.toHaveProperty(k);
+    const s = fresh();
+    s.coop.garden = { 0: { planted: 5 }, 2: { planted: 9, watered: 12 } };
+    s.coop.forage = { 0: 100, 4: 7 };
+    const out = migrate(s);
+    expect(out.coop.garden).toEqual({ 0: { planted: 5 }, 2: { planted: 9, watered: 12 } });
+    expect(out.coop.forage).toEqual({ 0: 100, 4: 7 });
+    expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+  });
+
+  it('a bad garden or forage entry drops only that entry', () => {
+    const s = fresh();
+    s.coop.garden = { 0: { planted: 5 }, 1: { planted: -1 }, 7: { planted: 5 }, 2: { planted: 9, watered: 3 } };
+    s.coop.forage = { 0: 100, 5: 1, 2: 'x' };
+    const out = migrate(s);
+    expect(out.coop.garden).toEqual({ 0: { planted: 5 } });
+    expect(out.coop.forage).toEqual({ 0: 100 });
+  });
+
+  it('an empty or non-object garden or forage is dropped', () => {
+    for (const v of [{}, [], 'x', 5, null, true, { 9: { planted: 1 } }]) {
+      const s = fresh();
+      s.coop.garden = v;
+      s.coop.forage = v === null || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length === 0 ? v : { 9: 1 };
+      const out = migrate(s);
+      expect(out.coop, JSON.stringify(v)).not.toHaveProperty('garden');
+      expect(out.coop, JSON.stringify(v)).not.toHaveProperty('forage');
     }
   });
 });

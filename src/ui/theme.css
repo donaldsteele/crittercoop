@@ -858,6 +858,9 @@ a.family-card:active { transform: translateY(2px); }
 .world-panel-head h3:focus { outline: none; }
 .world-places { display: flex; flex-wrap: wrap; gap: 8px; }
 .world-places .pixel-btn { flex: 1 1 140px; }
+/* A spot's scored game gets its own full-width row below the spot's action. */
+.spot-play { display: grid; grid-template-columns: 1fr; margin-top: 6px; }
+.spot-play .pixel-btn { width: 100%; font-size: calc(16px * var(--text-scale)); }
 .world-status { padding: 6px 10px; text-align: center; font-weight: 700; color: var(--deep-plum); background: var(--butter); pointer-events: none; }
 /* With a panel open the line moves up under the news (its exact top is set from the news strip's bottom). */
 .world .world-status.at-top { top: calc(64px + env(safe-area-inset-top)); bottom: auto; z-index: 2; }

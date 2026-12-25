@@ -25,4 +25,14 @@ describe('world hit-testing', () => {
     expect(hitAt({ x: 300, y: 300 }, items)).toBeUndefined();
     expect(hitAt({ x: 0, y: 0 }, [])).toBeUndefined();
   });
+
+  test('on a feet tie, the item whose own box holds the point beats a neighbour reached only by its grown tap box', () => {
+    const beds: Hittable[] = [17, 18, 19].map((tx) => ({ id: `bed-${tx}`, box: { x: tx * 32, y: 480, w: 32, h: 32 }, feet: 512 }));
+    for (const [i, tx] of [17, 18, 19].entries()) {
+      expect(hitAt({ x: (tx + 1) * 32 - 2, y: 496 }, beds)).toBe(beds[i]!.id);
+      expect(hitAt({ x: tx * 32 + 1, y: 496 }, beds)).toBe(beds[i]!.id);
+    }
+    // just outside the row, the grown box still reaches the end bed
+    expect(hitAt({ x: 17 * 32 - 4, y: 496 }, beds)).toBe('bed-17');
+  });
 });

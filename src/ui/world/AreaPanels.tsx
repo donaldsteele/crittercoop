@@ -1,20 +1,23 @@
 // The Meadow's and the Old Orchard's panels (v0.21.0): a resting pet, a pet on an Orchard trip, a fruit tree and the
-// festival stall.
+// festival stall; and the Yard's decor spots, one by one and as a list.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { VISIT_BITS, meadowVisit, visitsToday } from '../../core/bondOps';
 import type { VisitAction } from '../../core/bondOps';
 import { coopCount, movePet } from '../../core/coop';
+import { yardPlacements } from '../../core/decor';
 import { festivalNow } from '../../core/festival';
 import type { CoopState, PetEntry } from '../../core/types';
 import { shakeTree, treeReadyAt } from '../../core/worldGather';
-import { ORCHARD_PLACE_ID, TUNING, getSpecies } from '../../data';
+import { ORCHARD_PLACE_ID, TUNING, YARD_SLOTS, getDecor, getSpecies } from '../../data';
 import { AREAS } from '../../world/area';
 import { FETCH_MS, planFetch } from '../../world/fetch';
 import { tileAt } from '../../world/grid';
 import { AwayPanel } from '../components/AwayPanel';
+import { DecorSpotPicker } from '../components/DecorSpotPicker';
 import { FestivalDetails } from '../components/FestivalDetails';
 import { PixelButton } from '../components/PixelButton';
+import { DECORATE, DECORATE_HINT, slotLabel } from '../decorText';
 import { endsText, THIS_WEEKS } from '../festivalText';
 import { navigate } from '../router';
 import { now, runOp } from '../state';
@@ -22,7 +25,7 @@ import { useClock } from '../useClock';
 import { MORE, SHAKE, TREE, TREE_READY, treeBareText } from '../worldText';
 import { Spot } from './GatherPanels';
 import { WorldPanelFrame } from './WorldPanels';
-import { fetching, keeper, panel, petPose, startFetch, worldReduced } from './worldState';
+import { fetching, jumpToDecor, keeper, panel, petPose, startFetch, worldReduced } from './worldState';
 
 /** The Meadow screen's visits (v0.7.0), with their lines. */
 const VISITS: { action: VisitAction; label: string; line: string; sound: 'love' | 'play' }[] = [
@@ -167,6 +170,42 @@ export function StallPanel({ c }: { c: CoopState }) {
         {THIS_WEEKS} · {endsText(f.daysLeft)}
       </p>
       <FestivalDetails c={c} />
+    </WorldPanelFrame>
+  );
+}
+
+/** "Yard 3: Hay Bale", or "Yard 3: empty": a spot by its piece, as the Decorate screen's spot buttons named it. */
+function spotLabel(c: CoopState, slot: number): string {
+  const id = yardPlacements(c).find((p) => p.slot === slot)?.decorId;
+  return slotLabel(slot, id === undefined ? undefined : getDecor(id)?.name);
+}
+
+/** A Yard decor spot: the pieces that fit it, Take it away while one is there, and the pieces still to find. */
+export function DecorPanel({ c, slot }: { c: CoopState; slot: number }) {
+  return (
+    <WorldPanelFrame title={spotLabel(c, slot)}>
+      <DecorSpotPicker c={c} slot={slot} />
+    </WorldPanelFrame>
+  );
+}
+
+/** Places → Decorate: the ten Yard spots by name. Each jumps the keeper to that spot, in the Yard, and opens its panel. */
+export function DecorateList({ c }: { c: CoopState }) {
+  const pick = (slot: number): void => {
+    sfx.play('tap');
+    jumpToDecor(slot);
+    panel.value = { kind: 'decor', slot };
+  };
+  return (
+    <WorldPanelFrame title={DECORATE}>
+      <p class="hint">{DECORATE_HINT}</p>
+      <div class="decor-slots" role="group" aria-label="Spots">
+        {YARD_SLOTS.map((_, slot) => (
+          <PixelButton key={slot} variant="plain" onClick={() => pick(slot)}>
+            {spotLabel(c, slot)}
+          </PixelButton>
+        ))}
+      </div>
     </WorldPanelFrame>
   );
 }

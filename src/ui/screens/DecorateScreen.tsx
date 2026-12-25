@@ -1,30 +1,20 @@
 import { useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
-import { decorOwned, ownedDecor, yardPlacements } from '../../core/decor';
-import { placeDecor } from '../../core/decorOps';
+import { decorOwned, yardPlacements } from '../../core/decor';
 import { petStatus } from '../../core/expeditionOps';
 import { festivalNow } from '../../core/festival';
 import { seasonLook } from '../../core/season';
-import type { CoopState, OpResult } from '../../core/types';
+import type { CoopState } from '../../core/types';
 import { DECOR, TUNING, YARD_SLOTS, getDecor } from '../../data';
-import type { DecorSpot } from '../../data';
-import { drawDecor } from '../../render/decorArt';
+import { DecorSpotPicker, StillToFind } from '../components/DecorSpotPicker';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
-import { PixelCanvas } from '../components/PixelCanvas';
 import { Scene } from '../components/Scene';
-import {
-  DECORATE_HEAD, DECORATE_HINT, DONE, NONE_FITS, REMOVE, STILL_TO_FIND, leftText, pickHead, refusalText, slotLabel, sourceText,
-} from '../decorText';
+import { DECORATE_HEAD, DECORATE_HINT, DONE, slotLabel } from '../decorText';
 import { navigate } from '../router';
-import { now, runOp } from '../state';
+import { now } from '../state';
 
 const noop = (): void => {};
-
-/** A piece's picture, 12 blocks square; decorative, as the text beside it names the piece. */
-const DecorIcon = ({ id }: { id: number }) => (
-  <PixelCanvas width={12} height={12} label="" class="decor-icon" draw={(ctx) => drawDecor(ctx, id, 0, 0, 1)} />
-);
 
 /**
  * Decorating the coop yard (v0.18.0): the yard in edit mode, a button per spot, the pieces that fit the chosen spot,
@@ -32,8 +22,6 @@ const DecorIcon = ({ id }: { id: number }) => (
  */
 export function DecorateScreen({ c }: { c: CoopState }) {
   const [selected, setSelected] = useState<number | undefined>(undefined);
-  /** Why the last placement was refused; cleared by the next thing that works. */
-  const [note, setNote] = useState('');
   const inCoop = Object.values(c.pets).filter((e) => e.life.place === 'coop');
   const home = inCoop.filter((e) => petStatus(e) === 'home');
   const notes = inCoop.filter((e) => petStatus(e) === 'ran-away');
@@ -41,27 +29,10 @@ export function DecorateScreen({ c }: { c: CoopState }) {
   const t = now();
   const placed = yardPlacements(c);
   const here = (slot: number): number | undefined => placed.find((p) => p.slot === slot)?.decorId;
-  const fits = selected === undefined ? [] : ownedDecor(c).filter((o) => o.def.spot === YARD_SLOTS[selected]);
-  const current = selected === undefined ? undefined : here(selected);
-  const toFind = DECOR.filter((d) => decorOwned(c, d.id) === 0);
 
   const choose = (slot: number): void => {
     sfx.play('tap');
     setSelected(slot);
-    setNote('');
-  };
-  const run = async (op: (cur: CoopState) => OpResult, spot?: DecorSpot): Promise<void> => {
-    sfx.play('tap');
-    const r = await runOp(op);
-    if (r.ok) {
-      setNote('');
-      return;
-    }
-    sfx.play('error');
-    setNote(refusalText(r.error, spot));
-  };
-  const put = (slot: number, id: number | null): void => {
-    void run((cur) => placeDecor(cur, slot, id, now()), id === null ? undefined : getDecor(id)?.spot);
   };
   const done = (): void => {
     sfx.play('tap');
@@ -102,46 +73,10 @@ export function DecorateScreen({ c }: { c: CoopState }) {
           })}
         </div>
       </section>
-      {selected !== undefined && (
-        <section class="panel notch stack" aria-labelledby="decor-pick-head">
-          <h3 id="decor-pick-head">{pickHead(selected)}</h3>
-          {fits.length > 0 ? (
-            <div class="decor-pick" role="group" aria-label={pickHead(selected)}>
-              {fits.map(({ def, left }) => (
-                <PixelButton
-                  key={def.id}
-                  variant="plain"
-                  aria-pressed={current === def.id}
-                  disabled={left === 0 && current !== def.id}
-                  onClick={() => put(selected, def.id)}
-                >
-                  <DecorIcon id={def.id} />
-                  {leftText(def.name, left)}
-                </PixelButton>
-              ))}
-            </div>
-          ) : (
-            <p class="hint">{NONE_FITS}</p>
-          )}
-          <p role="status" class="hint">{note}</p>
-          {current !== undefined && (
-            <PixelButton variant="plain" onClick={() => put(selected, null)}>
-              {REMOVE}
-            </PixelButton>
-          )}
-        </section>
-      )}
-      {toFind.length > 0 && (
+      {/* key: a refusal never carries over to another spot. */}
+      {(selected !== undefined || DECOR.some((d) => decorOwned(c, d.id) === 0)) && (
         <section class="panel notch stack">
-          <h3 id="decor-find-head">{STILL_TO_FIND}</h3>
-          <ul class="decor-find" aria-labelledby="decor-find-head">
-            {toFind.map((d) => (
-              <li key={d.id}>
-                <strong>{d.name}</strong>
-                <span class="hint">{sourceText(d)}</span>
-              </li>
-            ))}
-          </ul>
+          {selected !== undefined ? <DecorSpotPicker key={selected} c={c} slot={selected} /> : <StillToFind c={c} />}
         </section>
       )}
       <PixelButton onClick={done}>{DONE}</PixelButton>

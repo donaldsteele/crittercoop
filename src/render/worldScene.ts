@@ -98,6 +98,22 @@ export function decorSprites(placements: readonly DecorPlacement[] | undefined, 
   });
 }
 
+/**
+ * A small pebble ring on each Yard decor spot with no piece placed, its bottom centre on the bottom centre of the spot's
+ * tile (a hilltop spot's on the bank). It lies flat, so it sorts at its tile's top: anyone standing on the spot draws
+ * over it. Drawing only: a spot never closes its tile.
+ */
+export function decorSpotSprites(placements: readonly DecorPlacement[] | undefined, cam: Pt): WorldSprite[] {
+  const taken = new Set((placements ?? []).map((pl) => pl.slot));
+  return YARD_DECOR_TILES.flatMap((tile, slot) => {
+    if (taken.has(slot)) return [];
+    const feet = (tile.ty + 1) * TILE;
+    const x = tile.tx * TILE + TILE / 2 - CELL / 2 - cam.x;
+    const y = feet - CELL - cam.y;
+    return [{ feet: tile.ty * TILE, draw: (ctx: CanvasRenderingContext2D) => drawThing(ctx, 'decor-spot', x, y) }];
+  });
+}
+
 /** One world frame: the area's tiles (the Yard's by default), then every sprite by feet y (a tie keeps list order). */
 export function drawWorldFrame(ctx: CanvasRenderingContext2D, cam: Pt, view: View, season: SeasonKey | undefined, sprites: readonly WorldSprite[], area: Area = AREAS.yard): void {
   drawYardTiles(ctx, cam, view, season, area);

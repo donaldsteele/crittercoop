@@ -13,6 +13,7 @@ import { BED_THINGS, BUSH_THINGS, POND_THING, POT_THING, TOYBOX_THING, type Worl
 import { FestivalCard } from '../components/FestivalCard';
 import { GoalsCard } from '../components/GoalsCard';
 import { PixelButton } from '../components/PixelButton';
+import { DECORATE } from '../decorText';
 import { countdown } from '../screens/Onboarding';
 import { now } from '../state';
 import { useClock } from '../useClock';
@@ -155,7 +156,7 @@ const GO_TO: readonly (readonly [AreaKey, string])[] = [['yard', GO_YARD], ['mea
  * The places in the current area: each jumps the keeper to it and opens its panel. In the Yard, Garden goes to the first
  * ripe bed, else the first dry bed, else the first empty bed, else bed 0, and Bushes to the first bush with food (else
  * bush 0); the Meadow's Bushes likewise among its own, and the Orchard's Fruit trees to the first tree with fruit (else
- * tree 0). Each list ends with the other two areas' Go to buttons, which put the keeper on that area's arrival tile.
+ * tree 0). The Yard's ends its own places with Decorate, the list of decor spots. Each list ends with the other two areas' Go to buttons, which put the keeper on that area's arrival tile.
  */
 export function PlacesList({ c }: { c: CoopState }) {
   const here = area.value;
@@ -199,6 +200,11 @@ export function PlacesList({ c }: { c: CoopState }) {
             {name}
           </PixelButton>
         ))}
+        {here === 'yard' && (
+          <PixelButton variant="plain" onClick={() => open({ kind: 'decorate' })}>
+            {DECORATE}
+          </PixelButton>
+        )}
         {GO_TO.filter(([to]) => to !== here).map(([to, name]) => (
           <PixelButton key={to} variant="plain" onClick={() => goTo(to)}>
             {name}

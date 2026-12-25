@@ -814,7 +814,7 @@ a.family-card:active { transform: translateY(2px); }
 .decor-slots { display: flex; flex-wrap: wrap; gap: 6px; }
 .decor-slots .pixel-btn { flex: 1 1 140px; }
 /* One piece a line on a phone, so a name and its count never squeeze beside the picture. */
-.decor-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.decor-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 6px; }
 .decor-slots .pixel-btn, .decor-pick .pixel-btn { padding: 6px 10px; font-size: calc(15px * var(--text-scale)); overflow-wrap: anywhere; }
 .decor-pick .pixel-btn { display: flex; align-items: center; gap: 8px; text-align: left; }
 .decor-slots .pixel-btn[aria-pressed='true'], .decor-pick .pixel-btn[aria-pressed='true'] { color: var(--cream); background: var(--plum); }

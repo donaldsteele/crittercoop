@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import type { CoopState, PetEntry } from '../../core/types';
+import { YARD_SLOTS } from '../../data';
 import { FETCH_MS, type Fetch } from '../../world/fetch';
 import { isOpen, tileAt, type Facing, type Tile } from '../../world/grid';
 import { roamAt, type RoamPose } from '../../world/roam';
@@ -13,7 +14,7 @@ export type WorldPanel =
   | { kind: 'pet'; id: string } | { kind: 'nest' } | { kind: 'board' } | { kind: 'pets' } | { kind: 'places' }
   | { kind: 'report'; id: string } | { kind: 'keeper' }
   | { kind: 'bed'; slot: number } | { kind: 'forage'; slot: number } | { kind: 'pond' } | { kind: 'pot' } | { kind: 'toybox' }
-  // v0.21.0: their panels arrive in Tasks 5 and 6; until then they draw nothing.
+  // v0.21.0: the Meadow and the Orchard, and decor right in the Yard: a spot's panel, and the list of spots.
   | { kind: 'meadow-pet'; id: string } | { kind: 'trip-pet'; id: string } | { kind: 'tree'; slot: number } | { kind: 'stall' }
   | { kind: 'decor'; slot: number } | { kind: 'decorate' };
 
@@ -111,7 +112,7 @@ const BESIDE: readonly (readonly [number, number])[] = [
 ];
 
 /** The way from `from` to `to`; a diagonal faces up or down. */
-function facingTo(from: Tile, to: Tile): Facing {
+export function facingTo(from: Tile, to: Tile): Facing {
   const dx = to.tx - from.tx;
   const dy = to.ty - from.ty;
   if (dy !== 0) return dy > 0 ? 'down' : 'up';
@@ -166,3 +167,29 @@ export const keeperKey = (w: Walker): string => {
   const t = tileAt(w.pos);
   return `${t.tx},${t.ty}`;
 };
+
+/**
+ * Where the keeper stands to decorate Yard spot `slot`: for a hilltop spot (on the closed bank), the first open tile
+ * straight below it; for a ground spot, the first open tile at its side (E, W, then S, N and the diagonals), so the
+ * keeper never covers the piece, else the spot. A placed piece never closes its tile, so the keeper may walk over it.
+ */
+export function decorStand(slot: number): Tile {
+  const spot = AREAS.yard.decorTiles[slot]!;
+  const grid = AREAS.yard.grid;
+  if (YARD_SLOTS[slot] === 'back') {
+    for (let ty = spot.ty + 1; ty < grid.h; ty++) if (isOpen(grid, { tx: spot.tx, ty })) return { tx: spot.tx, ty };
+    return spot;
+  }
+  for (const [dx, dy] of PET_SIDE) {
+    const t = { tx: spot.tx + dx, ty: spot.ty + dy };
+    if (isOpen(grid, t)) return t;
+  }
+  return spot;
+}
+
+/** Puts the keeper, idle, in the Yard where it stands to decorate spot `slot`, facing the spot. */
+export function jumpToDecor(slot: number): void {
+  const stand = decorStand(slot);
+  enter('yard');
+  keeper.value = walkerAt(stand, facingTo(stand, AREAS.yard.decorTiles[slot]!));
+}

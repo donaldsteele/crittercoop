@@ -6,13 +6,17 @@ import { DEFAULT_KEEPER } from '../../core/keeper';
 import { startExpedition } from '../../core/expeditionOps';
 import { treeReadyAt } from '../../core/worldGather';
 import type { CoopState, PetEntry } from '../../core/types';
-import { TREE_REGROW_MS, TUNING, getSpecies } from '../../data';
+import { DECOR, TREE_REGROW_MS, TUNING, YARD_SLOTS, getSpecies } from '../../data';
+import { drawDecor } from '../../render/decorArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
 import { drawThing } from '../../render/worldArt';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
+import { AREAS } from '../../world/area';
+import { isOpen, type Tile } from '../../world/grid';
 import { walkerAt } from '../../world/walker';
 import { KEEPER_START } from '../../world/yard';
+import { DECORATE_HINT, slotLabel } from '../decorText';
 import { foundText } from '../kitchenText';
 import { newsItems } from '../newsItems';
 import { navigate } from '../router';
@@ -28,6 +32,10 @@ vi.mock('../router', async (orig) => {
 vi.mock('../../render/petRenderer', async (orig) => {
   const m = await orig<typeof import('../../render/petRenderer')>();
   return { ...m, drawPet: vi.fn(m.drawPet) };
+});
+vi.mock('../../render/decorArt', async (orig) => {
+  const m = await orig<typeof import('../../render/decorArt')>();
+  return { ...m, drawDecor: vi.fn(m.drawDecor) };
 });
 vi.mock('../../render/worldArt', async (orig) => {
   const m = await orig<typeof import('../../render/worldArt')>();
@@ -77,9 +85,10 @@ afterEach(() => {
   resetState();
 });
 
-const id = (i: number) => `${'0'.repeat(15)}${i}`;
+/** A 12-hex pet id, as the save validator requires. */
+const id = (i: number) => `${'0'.repeat(11)}${i}`;
 
-/** A coop with a keeper, the hatched starter and a copy of it per extra name (ids 000…1, 000…2, …). */
+/** A coop with a keeper, the hatched starter and a copy of it per extra name (ids 000…1, 000…2, …, 12 hex digits). */
 async function withPets(extra: string[] = [], edit: (e: PetEntry, i: number) => PetEntry = (e) => e, start = T0) {
   const env = testEnv(start, 3);
   await boot(env);
@@ -147,7 +156,7 @@ describe('AreaPanels: a Meadow pet', () => {
     await act(async () => {
       fireEvent.click(region.getByRole('button', { name: 'Pat' }));
     });
-    await waitFor(() => expect(coop.value!.pets[id(1)]!.life.bond?.visits).toBe(1));
+    await waitFor(async () => expect((await stored()).pets[id(1)]!.life.bond?.visits).toBe(1));
     await waitFor(() => expect(region.getByRole<HTMLButtonElement>('button', { name: 'Pat · done today' }).disabled).toBe(true));
     await waitFor(() => expect(statusLine(el).textContent).toBe('Bean leans into the pat.'));
     await waitFor(() => expect(document.activeElement).toBe(statusLine(el)));
@@ -174,8 +183,8 @@ describe('AreaPanels: a Meadow pet', () => {
     await act(async () => {
       fireEvent.click(within(el).getByRole('button', { name: 'Toss a ball' }));
     });
-    await waitFor(() => expect(coop.value!.tally?.ball).toBe(balls + 1));
-    expect(coop.value!.pets[id(1)]!.life.bond?.visits).toBe(4);
+    await waitFor(async () => expect((await stored()).tally?.ball).toBe(balls + 1));
+    expect((await stored()).pets[id(1)]!.life.bond?.visits).toBe(4);
     await waitFor(() => expect(statusLine(el).textContent).toBe('Bean chases the ball.'));
     await waitFor(() => expect(fetching.value?.petId).toBe(id(1)));
     expect(fetching.value?.startAt).toBe(env.now());
@@ -193,7 +202,7 @@ describe('AreaPanels: a Meadow pet', () => {
     await act(async () => {
       fireEvent.click(within(screen.getByRole('region', { name: 'Fern' })).getByRole('button', { name: 'Toss a ball' }));
     });
-    await waitFor(() => expect(coop.value!.pets[id(1)]!.life.bond?.visits).toBe(4));
+    await waitFor(async () => expect((await stored()).pets[id(1)]!.life.bond?.visits).toBe(4));
     expect(fetching.value).toBeNull();
   });
 
@@ -204,7 +213,7 @@ describe('AreaPanels: a Meadow pet', () => {
     await act(async () => {
       fireEvent.click(within(screen.getByRole('region', { name: 'Bean' })).getByRole('button', { name: 'Bring to Coop' }));
     });
-    await waitFor(() => expect(coop.value!.pets[id(1)]!.life.place).toBe('coop'));
+    await waitFor(async () => expect((await stored()).pets[id(1)]!.life.place).toBe('coop'));
     expect(panel.value).toBeNull();
     expect(screen.queryByRole('region', { name: 'Bean' })).toBeNull();
     // Gone from the Meadow on the next frame, and drawn in the Yard.
@@ -329,15 +338,203 @@ describe('AreaPanels: trees, the stall and Meadow bushes', () => {
   });
 });
 
-describe('AreaPanels: not yet drawn', () => {
-  test('a decor spot or Decorate panel (Task 6) draws nothing and is dropped, so the arrow keys work', async () => {
-    await withPets();
-    for (const p of [{ kind: 'decor', slot: 0 }, { kind: 'decorate' }] as const) {
-      await showPanel('yard', p);
-      expect(panel.value).toBeNull();
-      expect(document.querySelector('.world-panel')).toBeNull();
-      cleanup();
+describe('AreaPanels: decor in the yard', () => {
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+  });
+  const canvas = (): HTMLCanvasElement => document.querySelector<HTMLCanvasElement>('canvas.world-canvas')!;
+  const keeperAt = (): string => canvas().dataset.keeper!;
+  const tiles = AREAS.yard.decorTiles;
+  /** The world at 360 × 640, the keeper idle on `start`, with its canvas laid out at the page's top-left. */
+  async function phone(start: Tile): Promise<void> {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 640 });
+    keeper.value = walkerAt(start);
+    render(<Live />);
+    await frames(50);
+    const el = canvas();
+    // jsdom does no layout: give the canvas its 360 × 640 box.
+    const box = { left: 0, top: 0, width: 360, height: 640, right: 360, bottom: 640, x: 0, y: 0 };
+    el.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect;
+    for (const [key, v] of [['clientLeft', 0], ['clientTop', 0], ['clientWidth', 360], ['clientHeight', 640]] as const) {
+      Object.defineProperty(el, key, { configurable: true, value: v });
     }
+    await frames(50);
+  }
+  /** A tap on a tile's centre. */
+  const tapTile = (t: Tile): void => {
+    const [cx, cy] = canvas().dataset.camera!.split(',').map(Number);
+    fireEvent.click(canvas(), { clientX: t.tx * 32 + 16 - cx!, clientY: t.ty * 32 + 16 - cy! });
+  };
+  /** The placed pieces the world draws (scale 2; the picker's icons draw at 1), once each: [id, world x, world y, size]. */
+  const piecesDrawn = async (): Promise<number[][]> => {
+    vi.mocked(drawDecor).mockClear();
+    await frames(100);
+    const [cx, cy] = canvas().dataset.camera!.split(',').map(Number);
+    const each = vi.mocked(drawDecor).mock.calls.filter((a) => a[4] === 2).map((a) => JSON.stringify([a[1], (a[2] as number) + cx!, (a[3] as number) + cy!, a[5]]));
+    return [...new Set(each)].map((j) => JSON.parse(j) as number[]);
+  };
+  const rings = async (): Promise<number> => {
+    vi.mocked(drawThing).mockClear();
+    await frames(100);
+    return vi.mocked(drawThing).mock.calls.filter((a) => a[1] === 'decor-spot').length;
+  };
+
+  test('tapping an empty spot walks there and opens its picker', async () => {
+    await withPets();
+    await phone({ tx: 9, ty: 10 });
+    // Ten empty spots, each a pebble ring.
+    expect(await rings()).toBeGreaterThanOrEqual(10);
+    expect((await rings()) % 10).toBe(0);
+    tapTile(tiles[4]!); // Yard 3, at 6,10
+    await frames(6000);
+    expect(panel.value).toEqual({ kind: 'decor', slot: 4 });
+    expect(keeperAt()).toBe('7,10'); // at its side, facing it, so the keeper never covers the piece
+    expect(keeper.value.facing).toBe('left');
+    const el = screen.getByRole('region', { name: 'Yard 3: empty' });
+    const region = within(el);
+    expect(region.getByRole('heading', { name: 'Pick a piece for Yard 3' })).toBeTruthy();
+    expect(within(region.getByRole('group', { name: 'Pick a piece for Yard 3' })).getAllByRole('button').map((b) => b.textContent)).toEqual(
+      ['Flower Pot (1 left)', 'Little Fence (1 left)', 'Hay Bale (1 left)'],
+    );
+    expect(region.queryByRole('button', { name: 'Take it away' })).toBeNull();
+    expect(el.querySelector('[role="status"]')!.textContent).toBe('');
+  });
+
+  test('placing a piece shows it at its spot and never blocks walking', async () => {
+    await withPets();
+    keeper.value = walkerAt({ tx: 4, ty: 8 });
+    await showPanel('yard', { kind: 'decor', slot: 2 });
+    act(() => {
+      keeper.value = walkerAt({ tx: 4, ty: 8 });
+    });
+    const region = within(screen.getByRole('region', { name: 'Yard 1: empty' }));
+    await act(async () => {
+      fireEvent.click(region.getByRole('button', { name: 'Hay Bale (1 left)' }));
+    });
+    await waitFor(async () => expect((await stored()).yard).toEqual({ 2: 3 }));
+    const placed = within(screen.getByRole('region', { name: 'Yard 1: Hay Bale' }));
+    expect(placed.getByRole('button', { name: 'Hay Bale (0 left)' }).getAttribute('aria-pressed')).toBe('true');
+    expect(placed.getByRole('button', { name: 'Take it away' })).toBeTruthy();
+    // Drawn bottom-centre on its tile (4,7), 12 blocks at scale 2; its spot draws no ring now.
+    expect(await piecesDrawn()).toEqual([[3, 4 * 32 + 16 - 12, 8 * 32 - 24, 24]]);
+    expect((await rings()) % 9).toBe(0);
+    // Walking is never blocked: its tile stays open, and the keeper steps right onto it.
+    expect(isOpen(AREAS.yard.grid, tiles[2]!)).toBe(true);
+    act(() => {
+      panel.value = null;
+    });
+    await frames(50);
+    fireEvent.keyDown(canvas(), { key: 'ArrowUp' });
+    await frames(1000);
+    expect(keeperAt()).toBe('4,7');
+  });
+
+  test('a hilltop spot walks to the open tile below it', async () => {
+    await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, decor: { 6: 1 } } }));
+    await phone({ tx: 6, ty: 8 });
+    tapTile(tiles[0]!); // Hilltop 1, on the bank at 6,2
+    await frames(6000);
+    expect(panel.value).toEqual({ kind: 'decor', slot: 0 });
+    // The bank (rows 1 to 3) is closed: the keeper stops on the first open tile straight below the spot.
+    expect(keeperAt()).toBe('6,4');
+    expect(keeper.value.facing).toBe('up');
+    const region = within(screen.getByRole('region', { name: 'Hilltop 1: empty' }));
+    await act(async () => {
+      fireEvent.click(region.getByRole('button', { name: 'Kite (1 left)' }));
+    });
+    await waitFor(async () => expect((await stored()).yard).toEqual({ 0: 6 }));
+    // Drawn on the bank: 18 blocks at scale 2, its bottom on the bottom of tile 6,2.
+    expect(await piecesDrawn()).toEqual([[6, 6 * 32 + 16 - 18, 3 * 32 - 36, 36]]);
+    // A tap on the placed piece opens its spot again.
+    act(() => {
+      panel.value = null;
+    });
+    act(() => {
+      keeper.value = walkerAt({ tx: 6, ty: 8 });
+    });
+    await frames(50);
+    tapTile(tiles[0]!);
+    await frames(6000);
+    expect(panel.value).toEqual({ kind: 'decor', slot: 0 });
+    expect(keeperAt()).toBe('6,4');
+    expect(screen.getByRole('region', { name: 'Hilltop 1: Kite' })).toBeTruthy();
+  });
+
+  test('Remove takes the piece away', async () => {
+    await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, yard: { 3: 1 } } }));
+    await showPanel('yard', { kind: 'decor', slot: 3 });
+    const region = within(screen.getByRole('region', { name: 'Yard 2: Flower Pot' }));
+    expect(region.getByRole('button', { name: 'Flower Pot (0 left)' }).getAttribute('aria-pressed')).toBe('true');
+    await act(async () => {
+      fireEvent.click(region.getByRole('button', { name: 'Take it away' }));
+    });
+    await waitFor(async () => expect((await stored()).yard).toBeUndefined());
+    const after = within(screen.getByRole('region', { name: 'Yard 2: empty' }));
+    expect(after.queryByRole('button', { name: 'Take it away' })).toBeNull();
+    expect(after.getByRole('button', { name: 'Flower Pot (1 left)' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('Decorate list opens each spot', async () => {
+    await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, yard: { 2: 3 } } }));
+    render(<Live />);
+    await frames(50);
+    const bar = () => within(screen.getByRole('navigation', { name: 'Yard' }));
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    const places = within(screen.getByRole('region', { name: 'Places' }));
+    expect(places.getAllByRole('button').map((b) => b.textContent).filter((n) => n !== 'Close')).toEqual(
+      ['Nest', 'Noticeboard', 'Garden', 'Pond', 'Bushes', 'Cooking pot', 'Toy box', 'Decorate', 'Go to the Meadow', 'Go to the Orchard'],
+    );
+    fireEvent.click(places.getByRole('button', { name: 'Decorate' }));
+    expect(panel.value).toEqual({ kind: 'decorate' });
+    const list = () => within(screen.getByRole('region', { name: 'Decorate' }));
+    expect(list().getByText(DECORATE_HINT)).toBeTruthy();
+    const labels = YARD_SLOTS.map((_, slot) => slotLabel(slot, slot === 2 ? 'Hay Bale' : undefined));
+    expect(within(list().getByRole('group', { name: 'Spots' })).getAllByRole('button').map((b) => b.textContent)).toEqual(labels);
+    expect(labels[0]).toBe('Hilltop 1: empty');
+    expect(labels[2]).toBe('Yard 1: Hay Bale');
+    // Each jumps the keeper to its spot (a hilltop's first open tile below it, a ground spot's side) and opens its panel.
+    const stands = ['6,4', '17,4', '5,7', '20,7', '7,10', '18,10', '5,13', '20,13', '10,14', '15,14'];
+    for (const [slot, label] of labels.entries()) {
+      act(() => {
+        panel.value = { kind: 'decorate' };
+      });
+      fireEvent.click(list().getByRole('button', { name: label }));
+      expect(panel.value).toEqual({ kind: 'decor', slot });
+      expect(keeper.value.path).toEqual([]);
+      await frames(100);
+      expect(keeperAt()).toBe(stands[slot]);
+      expect(screen.getByRole('region', { name: label })).toBeTruthy();
+    }
+    // From the Meadow, the list jumps back into the Yard; the Meadow's own Places has no Decorate.
+    act(() => goToArea('meadow'));
+    await frames(30);
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    expect(within(screen.getByRole('region', { name: 'Places' })).queryByRole('button', { name: 'Decorate' })).toBeNull();
+    act(() => {
+      panel.value = { kind: 'decorate' };
+    });
+    fireEvent.click(list().getByRole('button', { name: 'Hilltop 2: empty' }));
+    expect(area.value).toBe('yard');
+    expect(panel.value).toEqual({ kind: 'decor', slot: 1 });
+    await frames(100);
+    expect(keeperAt()).toBe('17,4');
+  });
+
+  test('still to find lists unowned pieces', async () => {
+    await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, decor: { 6: 1 } } }));
+    await showPanel('yard', { kind: 'decor', slot: 0 });
+    const region = within(screen.getByRole('region', { name: 'Hilltop 1: empty' }));
+    expect(region.getByRole('button', { name: 'Kite (1 left)' })).toBeTruthy();
+    const rows = within(region.getByRole('list', { name: 'Still to find' })).getAllByRole('listitem');
+    expect(rows.map((r) => r.querySelector('strong')!.textContent)).toEqual(DECOR.filter((d) => d.id > 3 && d.id !== 6).map((d) => d.name));
+    expect(rows[0]!.textContent).toContain('Found on trips to Mossy Woods');
+    expect(rows.find((r) => r.textContent?.includes('Pennant String'))!.textContent).toContain('Earn the Party Planner title');
   });
 });
 

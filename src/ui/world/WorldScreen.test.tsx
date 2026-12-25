@@ -1418,7 +1418,7 @@ describe('WorldScreen: the gathering spots', () => {
     }
   });
 
-  test('Places lists Nest, Noticeboard, Garden, Pond, Bushes, Cooking pot, Toy box, Go to the Meadow, Go to the Orchard', async () => {
+  test('Places lists Nest, Noticeboard, Garden, Pond, Bushes, Cooking pot, Toy box, Decorate, Go to the Meadow, Go to the Orchard', async () => {
     await freshCoop();
     await keeperMade();
     // Bed slot 1 is ripe; bushes 0 and 1 were just searched.
@@ -1430,7 +1430,7 @@ describe('WorldScreen: the gathering spots', () => {
     fireEvent.click(bar().getByRole('button', { name: 'Places' }));
     const list = within(screen.getByRole('region', { name: 'Places' }));
     expect(list.getAllByRole('button').map((b) => b.textContent).filter((n) => n !== 'Close')).toEqual(
-      ['Nest', 'Noticeboard', 'Garden', 'Pond', 'Bushes', 'Cooking pot', 'Toy box', 'Go to the Meadow', 'Go to the Orchard'],
+      ['Nest', 'Noticeboard', 'Garden', 'Pond', 'Bushes', 'Cooking pot', 'Toy box', 'Decorate', 'Go to the Meadow', 'Go to the Orchard'],
     );
     fireEvent.click(list.getByRole('button', { name: 'Garden' }));
     expect(panel.value).toEqual({ kind: 'bed', slot: 1 });

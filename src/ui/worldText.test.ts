@@ -28,3 +28,14 @@ test('feedAllText, worldLabel joins and basketText read as listed; no world text
   ];
   for (const s of all) expect(s.toLowerCase()).not.toContain('recipe');
 });
+
+test('worldLabel names the area, with the empty-meadow line; the v0.21.0 words read as listed', () => {
+  expect(worldLabel(undefined, [], 'yard')).toBe('The yard.');
+  expect(worldLabel(undefined, [], 'meadow')).toBe('The meadow.');
+  expect(worldLabel(undefined, [], 'meadow', true)).toBe('The meadow. Nobody is resting in the Meadow.');
+  expect(worldLabel('a bush', ['Bean'], 'meadow')).toBe('The meadow. You are by a bush. Near you: Bean.');
+  expect(worldLabel(undefined, [], 'orchard')).toBe('The orchard.');
+  expect([text.GO_YARD, text.GO_MEADOW, text.GO_ORCHARD, text.RESTING, text.TREES, text.STALL, text.DECORATE]).toEqual(
+    ['Go to the Yard', 'Go to the Meadow', 'Go to the Orchard', 'Resting in the Meadow', 'Fruit trees', 'Festival stall', 'Decorate'],
+  );
+});

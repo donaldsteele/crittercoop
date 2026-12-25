@@ -856,6 +856,7 @@ a.family-card:active { transform: translateY(2px); }
 .world-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .world-panel-head h3 { font-size: calc(18px * var(--text-scale)); overflow-wrap: anywhere; }
 .world-panel-head h3:focus { outline: none; }
+.world-group h4 { margin: 4px 0 0; font-size: calc(14px * var(--text-scale)); }
 .world-places { display: flex; flex-wrap: wrap; gap: 8px; }
 .world-places .pixel-btn { flex: 1 1 140px; }
 /* A spot's scored game gets its own full-width row below the spot's action. */

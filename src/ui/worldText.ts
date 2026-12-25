@@ -1,3 +1,5 @@
+import type { AreaKey } from '../world/area';
+
 // Words for the walkable Yard (v0.19.0).
 
 export const FEED_ALL = 'Feed all';
@@ -23,9 +25,15 @@ function joinNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/** The yard canvas's name: where the keeper is ("the nest") and who is near. */
-export function worldLabel(where: string | undefined, near: readonly string[]): string {
-  let s = 'The yard.';
+const AREA_NAME: Readonly<Record<AreaKey, string>> = { yard: 'The yard.', meadow: 'The meadow.', orchard: 'The orchard.' };
+export const MEADOW_EMPTY = 'Nobody is resting in the Meadow.';
+
+/**
+ * The world canvas's name: the area, where the keeper is ("the nest") and who is near. An empty Meadow says so.
+ */
+export function worldLabel(where: string | undefined, near: readonly string[], area: AreaKey = 'yard', meadowEmpty = false): string {
+  let s = AREA_NAME[area];
+  if (area === 'meadow' && meadowEmpty) s += ` ${MEADOW_EMPTY}`;
   if (where) s += ` You are by ${where}.`;
   if (near.length > 0) s += ` Near you: ${joinNames(near)}.`;
   return s;
@@ -104,3 +112,13 @@ export const TOY_BOX_HINT = 'Who wants to play?';
 export const TOY_BOX_NAPPING = 'Everyone is napping right now.';
 
 export const TOSS = 'Toss a ball';
+
+// Out of the yard (v0.21.0).
+
+export const GO_YARD = 'Go to the Yard';
+export const GO_MEADOW = 'Go to the Meadow';
+export const GO_ORCHARD = 'Go to the Orchard';
+export const RESTING = 'Resting in the Meadow';
+export const TREES = 'Fruit trees';
+export const STALL = 'Festival stall';
+export const DECORATE = 'Decorate';

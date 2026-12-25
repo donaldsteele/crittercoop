@@ -29,7 +29,7 @@ export const TILE_ART: readonly TileArt[] = ['grass', 'tuft', 'flowers', 'path',
 export type ThingArt =
   | 'house-l' | 'house-r' | 'tree' | 'bush' | 'nest' | 'board'
   | 'bed-empty' | 'bed-dry' | 'bed-growing' | 'bed-ripe' | 'bush-bare' | 'pot' | 'toybox' | 'bobber' | 'ball'
-  // v0.21.0. ('stall' came into the type before 'fruit-tree', ahead of their frames; the sheet order is THING_ART's.)
+  // v0.21.0
   | 'stall' | 'fruit-tree' | 'fruit-tree-bare' | 'decor-spot' | 'alert';
 /** world.png order, append-only. */
 export const THING_ART: readonly ThingArt[] = [

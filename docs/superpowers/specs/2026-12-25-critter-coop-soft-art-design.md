@@ -129,7 +129,7 @@ Everything the walkable world draws, except pets, eggs and hats:
 - Every object: house, nest (its eggs stay pixel art until phase 2), noticeboard, trees, bushes (ready and bare),
   garden beds (empty, seeded dry, growing, ripe), pond details, cooking pot, toy box, bobber, ball, fruit trees (full
   and bare), festival stall, decor spots, the "!" mark, and the note markers.
-- The 21 decor pieces, since they stand in the Yard. They also appear in lists and pickers; those show the new art too.
+- The 20 decor pieces, since they stand in the Yard. They also appear in lists and pickers; those show the new art too.
 - The keeper: 4 skins, every hairstyle and hair colour, 6 shirts, facing down, up and to the side, with a walk cycle.
   The keeper creator shows the new art.
 - Lighting (the warm glow and soft vignette) and ambient motion.

@@ -83,8 +83,11 @@ async function tapTile(page: Page, tx: number, ty: number): Promise<void> {
     const [x, y] = (await canvas.getAttribute('data-camera'))!.split(',').map(Number);
     return { x: x!, y: y! };
   };
+  // Still across a real 200 ms: a closing panel resizes the canvas a frame later, and the camera then eases to its new
+  // place, so two quick equal readings can come before it moves.
   let before = await cam();
   await expect.poll(async () => {
+    await page.waitForTimeout(200);
     const c = await cam();
     const same = c.x === before.x && c.y === before.y;
     before = c;

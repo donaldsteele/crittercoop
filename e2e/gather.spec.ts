@@ -76,8 +76,11 @@ async function tapTile(page: Page, tx: number, ty: number): Promise<void> {
     const [x, y] = (await canvas.getAttribute('data-camera'))!.split(',').map(Number);
     return { x: x!, y: y! };
   };
+  // Still across a real 200 ms: a closing panel resizes the canvas a frame later, and the camera then eases to its new
+  // place, so two quick equal readings can come before it moves.
   let before = await cam();
   await expect.poll(async () => {
+    await page.waitForTimeout(200);
     const c = await cam();
     const same = c.x === before.x && c.y === before.y;
     before = c;
@@ -102,6 +105,7 @@ test('the garden: pick a ripe bed, water a dry one and wait; a bush is searched 
 
   // Bed 1 is a tile to the right of bed 0: it has seeds and needs water. The open panel covers the bed, so close it first.
   await bed.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(bed).toBeHidden();
   await tapTile(page, 18, 15);
   await expect(bed.getByText('Seeds are in. They need water.')).toBeVisible();
   await bed.getByRole('button', { name: 'Water', exact: true }).click();

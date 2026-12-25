@@ -1,10 +1,11 @@
 import type { Egg } from '../core/types';
+import type { BedState } from '../core/worldGather';
 import { YARD_SLOTS, type DecorPlacement, type SeasonKey } from '../data';
 import { TILE, WORLD_P, type Pt, type View } from '../world/grid';
 import { YARD_DECOR_TILES, YARD_LEGEND, YARD_ROWS, type WorldThing } from '../world/yard';
 import { drawDecor } from './decorArt';
 import { drawEgg } from './petRenderer';
-import { drawThing, drawTile } from './worldArt';
+import { drawThing, drawTile, type ThingArt } from './worldArt';
 
 /** Something drawn in the world, in feet order. */
 export interface WorldSprite { feet: number; draw: (ctx: CanvasRenderingContext2D) => void }
@@ -35,8 +36,27 @@ export function drawYardTiles(ctx: CanvasRenderingContext2D, cam: Pt, view: View
   }
 }
 
-/** One sprite per thing, its art's bottom centre on its footprint's; the nest holds up to 4 incubating eggs. */
-export function thingSprites(things: readonly WorldThing[], cam: Pt, eggs: readonly Egg[], tMs: number): WorldSprite[] {
+/** What the yard's spots look like right now: each bed's state and whether each bush has food, by slot. */
+export interface ThingState { bed(slot: number): BedState['kind']; bushReady(slot: number): boolean }
+
+/** Every bed empty and every bush full: the yard as a fresh save shows it (and as the v0.19.0 marketing cards drew it). */
+const FRESH: ThingState = { bed: () => 'empty', bushReady: () => true };
+
+/** The art a thing draws as, from its state; the pond (and the two-celled house) have none of their own. */
+function thingArt(t: WorldThing, state: ThingState): ThingArt | undefined {
+  switch (t.kind) {
+    case 'bed': return `bed-${state.bed(t.slot ?? 0)}`;
+    case 'bush': return state.bushReady(t.slot ?? 0) ? 'bush' : 'bush-bare';
+    case 'pond': case 'house': return undefined;
+    default: return t.kind;
+  }
+}
+
+/**
+ * One sprite per thing, its art's bottom centre on its footprint's, drawn from its state: beds by their state, a
+ * searched bush bare. The nest holds up to 4 incubating eggs. The pond's sprite draws nothing; its tiles show it.
+ */
+export function thingSprites(things: readonly WorldThing[], cam: Pt, eggs: readonly Egg[], tMs: number, state: ThingState = FRESH): WorldSprite[] {
   return things.map((t) => {
     const feet = (t.ty + t.h) * TILE;
     const cx = (t.tx + t.w / 2) * TILE - cam.x;
@@ -47,7 +67,9 @@ export function thingSprites(things: readonly WorldThing[], cam: Pt, eggs: reado
         drawThing(ctx, 'house-r', cx, top);
         return;
       }
-      drawThing(ctx, t.kind, cx - CELL / 2, top);
+      const art = thingArt(t, state);
+      if (!art) return;
+      drawThing(ctx, art, cx - CELL / 2, top);
       if (t.kind !== 'nest') return;
       const inNest = eggs.filter((e) => e.incubating).slice(0, NEST_EGGS);
       // 32 px eggs, 10 px apart, sitting in the bowl

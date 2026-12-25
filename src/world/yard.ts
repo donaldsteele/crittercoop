@@ -6,6 +6,8 @@ import { TILE, makeGrid, tileAt, type Tile, type View, type WalkGrid } from './g
 // A fenced yard, 24 × 18 tiles. A grassy bank runs along the back; the house stands just in front of it at the top
 // centre with the nest on its left and the noticeboard on its right. A two-tile path leads from the door down to a
 // the middle of the yard, where it bends off toward the lower right. Trees and bushes frame the edges and leave the middle open for the pets.
+// From v0.20.0 a pond sits in the lower left, three garden beds in the lower right, and the cooking pot and toy box
+// stand either side of the house.
 
 export const YARD_ROWS: readonly string[] = [
   '------------------------',
@@ -22,8 +24,8 @@ export const YARD_ROWS: readonly string[] = [
   '|.*,........===........|',
   '|............===....,..|',
   '|....,........==.......|',
-  '|.......,.......,....*.|',
-  '|..,...............,...|',
+  '|.wwww..,.......,....*.|',
+  '|.~~~~.............,...|',
   '|......................|',
   '------------------------',
 ];
@@ -37,13 +39,34 @@ export const YARD_LEGEND: Readonly<Record<string, { art: TileArt; open: boolean 
   'v': { art: 'bank-edge', open: false },
   '-': { art: 'fence-h', open: false },
   '|': { art: 'fence-v', open: false },
+  '~': { art: 'water', open: false },
+  'w': { art: 'water-edge', open: false },
 };
 
 /**
  * Something standing in the yard. Its footprint (tx, ty, w × h tiles) is closed; its art's bottom centre sits on the
- * footprint's bottom centre, so its feet y is `(ty + h) * TILE`.
+ * footprint's bottom centre, so its feet y is `(ty + h) * TILE`. A thing with a `use` is a spot the keeper walks to;
+ * beds (0 to 2) and bushes (0 to 4) carry their save slot, append-only. Which tile a slot sits on is art data.
  */
-export interface WorldThing { id: string; kind: 'house' | 'tree' | 'bush' | 'nest' | 'board'; tx: number; ty: number; w: number; h: number; use?: 'nest' | 'board' }
+export interface WorldThing {
+  id: string;
+  kind: 'house' | 'tree' | 'bush' | 'nest' | 'board' | 'bed' | 'pond' | 'pot' | 'toybox';
+  tx: number; ty: number; w: number; h: number;
+  use?: 'nest' | 'board' | 'bed' | 'pond' | 'pot' | 'toybox' | 'forage';
+  slot?: number;
+}
+
+/** The pond: its footprint covers the yard's water tiles, which draw it; it has no thing art. */
+export const POND_THING: WorldThing = { id: 'pond', kind: 'pond', tx: 2, ty: 14, w: 4, h: 2, use: 'pond' };
+/** The cooking pot, left of the house, and the toy box, right of it. */
+export const POT_THING: WorldThing = { id: 'pot', kind: 'pot', tx: 9, ty: 4, w: 1, h: 1, use: 'pot' };
+export const TOYBOX_THING: WorldThing = { id: 'toybox', kind: 'toybox', tx: 14, ty: 4, w: 1, h: 1, use: 'toybox' };
+/** The three garden beds, side by side in the lower right, indexed by slot. */
+export const BED_THINGS: readonly WorldThing[] = [17, 18, 19].map((tx, slot) => ({ id: `bed-${slot + 1}`, kind: 'bed', tx, ty: 15, w: 1, h: 1, use: 'bed', slot }));
+/** The five forage bushes, indexed by slot: bush slot i is `bush-(i+1)`. */
+export const BUSH_THINGS: readonly WorldThing[] = ([[4, 4], [18, 4], [7, 15], [21, 13], [1, 12]] as const).map(([tx, ty], slot) => ({
+  id: `bush-${slot + 1}`, kind: 'bush', tx, ty, w: 2, h: 1, use: 'forage', slot,
+}));
 
 export const YARD_THINGS: readonly WorldThing[] = [
   { id: 'house', kind: 'house', tx: 10, ty: 4, w: 4, h: 2 },
@@ -53,13 +76,13 @@ export const YARD_THINGS: readonly WorldThing[] = [
   { id: 'tree-2', kind: 'tree', tx: 20, ty: 2, w: 1, h: 1 },
   { id: 'tree-3', kind: 'tree', tx: 1, ty: 9, w: 1, h: 1 },
   { id: 'tree-4', kind: 'tree', tx: 22, ty: 10, w: 1, h: 1 },
-  { id: 'tree-5', kind: 'tree', tx: 3, ty: 15, w: 1, h: 1 },
+  { id: 'tree-5', kind: 'tree', tx: 1, ty: 16, w: 1, h: 1 },
   { id: 'tree-6', kind: 'tree', tx: 20, ty: 15, w: 1, h: 1 },
-  { id: 'bush-1', kind: 'bush', tx: 5, ty: 4, w: 2, h: 1 },
-  { id: 'bush-2', kind: 'bush', tx: 17, ty: 4, w: 2, h: 1 },
-  { id: 'bush-3', kind: 'bush', tx: 7, ty: 16, w: 2, h: 1 },
-  { id: 'bush-4', kind: 'bush', tx: 15, ty: 16, w: 2, h: 1 },
-  { id: 'bush-5', kind: 'bush', tx: 1, ty: 12, w: 2, h: 1 },
+  ...BUSH_THINGS,
+  POND_THING,
+  ...BED_THINGS,
+  POT_THING,
+  TOYBOX_THING,
 ];
 
 /** One tile per YARD_SLOTS index: 0-1 on the bank (hilltop pieces), 2-9 on open ground. */

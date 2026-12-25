@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { YARD_SLOTS } from '../data';
 import { isOpen, type Tile } from './grid';
 import {
-  KEEPER_START, NOTE_TILES, ROAM_TILES, YARD_DECOR_TILES, YARD_GRID, YARD_LEGEND, YARD_PX, YARD_ROWS, YARD_THINGS,
+  BED_THINGS, BUSH_THINGS, KEEPER_START, POND_THING, POT_THING, TOYBOX_THING, NOTE_TILES, ROAM_TILES, YARD_DECOR_TILES, YARD_GRID, YARD_LEGEND, YARD_PX, YARD_ROWS, YARD_THINGS,
   useTileOf, type WorldThing,
 } from './yard';
 
@@ -132,5 +132,62 @@ describe('the path', () => {
       const cols = [...YARD_ROWS[ty]!].flatMap((ch, tx) => (ch === '=' ? [tx] : []));
       expect(cols, `row ${ty}`).toEqual(door);
     }
+  });
+});
+
+describe('the gathering spots (v0.20.0)', () => {
+  test('every use tile is open and reachable from KEEPER_START', () => {
+    const seen = reach(KEEPER_START);
+    const used = YARD_THINGS.filter((t) => t.use !== undefined);
+    expect(used.length).toBe(2 + 3 + 1 + 5 + 1 + 1);
+    const tiles = new Set<string>();
+    for (const t of used) {
+      const u = useTileOf(t);
+      expect(isOpen(YARD_GRID, u), t.id).toBe(true);
+      expect(seen.has(key(u)), t.id).toBe(true);
+      tiles.add(key(u));
+    }
+    expect(tiles.size, 'use tiles are distinct').toBe(used.length);
+  });
+
+  test('no thing covers a YARD_DECOR_TILES or NOTE_TILES tile', () => {
+    for (const t of [...YARD_DECOR_TILES, ...NOTE_TILES]) {
+      for (const f of YARD_THINGS) expect(inFoot(t, f), `${f.id} on ${key(t)}`).toBe(false);
+    }
+  });
+
+  test('BED_THINGS has slots 0–2 and BUSH_THINGS slots 0–4, in order', () => {
+    expect(BED_THINGS.map((t) => t.slot)).toEqual([0, 1, 2]);
+    expect(BUSH_THINGS.map((t) => t.slot)).toEqual([0, 1, 2, 3, 4]);
+    BED_THINGS.forEach((t) => { expect(t.kind).toBe('bed'); expect(t.use).toBe('bed'); expect([t.w, t.h]).toEqual([1, 1]); });
+    BUSH_THINGS.forEach((t, i) => { expect(t.id).toBe(`bush-${i + 1}`); expect(t.kind).toBe('bush'); expect(t.use).toBe('forage'); });
+    expect(YARD_THINGS.filter((t) => t.kind === 'bush')).toEqual(BUSH_THINGS);
+    expect(YARD_THINGS.filter((t) => t.kind === 'bed')).toEqual(BED_THINGS);
+    // side by side, in a row
+    expect(BED_THINGS.map((t) => t.tx)).toEqual([BED_THINGS[0]!.tx, BED_THINGS[0]!.tx + 1, BED_THINGS[0]!.tx + 2]);
+    expect(new Set(BED_THINGS.map((t) => t.ty)).size).toBe(1);
+    for (const t of [...BED_THINGS, ...BUSH_THINGS, POND_THING, POT_THING, TOYBOX_THING]) expect(YARD_THINGS).toContain(t);
+  });
+
+  test('the pond is a 4×2 water area its footprint covers; the pot and toy box flank the house', () => {
+    expect([POND_THING.kind, POND_THING.use, POND_THING.w, POND_THING.h]).toEqual(['pond', 'pond', 4, 2]);
+    for (let ty = 0; ty < 18; ty++) for (let tx = 0; tx < 24; tx++) {
+      const art = YARD_LEGEND[YARD_ROWS[ty]![tx]!]!.art;
+      expect(art === 'water' || art === 'water-edge', key({ tx, ty })).toBe(inFoot({ tx, ty }, POND_THING));
+    }
+    expect(YARD_LEGEND['~']).toEqual({ art: 'water', open: false });
+    expect(YARD_LEGEND['w']).toEqual({ art: 'water-edge', open: false });
+    expect(POND_THING.tx + POND_THING.w).toBeLessThanOrEqual(12);
+    expect(POND_THING.ty).toBeGreaterThanOrEqual(9);
+    expect(BED_THINGS[0]!.tx).toBeGreaterThanOrEqual(12);
+    expect(BED_THINGS[0]!.ty).toBeGreaterThanOrEqual(9);
+    expect([POT_THING.kind, POT_THING.use, TOYBOX_THING.kind, TOYBOX_THING.use]).toEqual(['pot', 'pot', 'toybox', 'toybox']);
+    const house = YARD_THINGS.find((t) => t.kind === 'house')!;
+    const sides = [POT_THING, TOYBOX_THING].map((t) => (t.tx + 1 === house.tx ? 'left' : t.tx === house.tx + house.w ? 'right' : 'no'));
+    expect(sides.sort()).toEqual(['left', 'right']);
+  });
+
+  test('ROAM_TILES still holds at least 120 tiles', () => {
+    expect(ROAM_TILES.length).toBeGreaterThanOrEqual(120);
   });
 });

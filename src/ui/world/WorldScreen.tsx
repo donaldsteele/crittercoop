@@ -49,7 +49,7 @@ const NEAR_RANGE = 3;
 /** Re-paths toward a pet that walked off before the panel opens anyway. */
 const PET_RETRIES = 3;
 
-const USE_THINGS = YARD_THINGS.filter((t): t is WorldThing & { use: 'nest' | 'board' } => t.use !== undefined);
+const USE_THINGS = YARD_THINGS.filter((t): t is WorldThing & { use: 'nest' | 'board' } => t.use === 'nest' || t.use === 'board');
 
 const KEYS: Readonly<Record<string, Facing>> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
@@ -231,7 +231,7 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     cam.current = cm;
 
     const incubating = coop.eggs.filter((e) => e.incubating);
-    const sprites: WorldSprite[] = [...thingSprites(YARD_THINGS, cm, incubating, t), ...decorSprites(yardPlacements(coop), cm)];
+    const sprites: WorldSprite[] = [...thingSprites(YARD_THINGS, cm, incubating, t, { bed: () => 'empty', bushReady: () => true }), ...decorSprites(yardPlacements(coop), cm)];
     notes.forEach((_, i) => {
       const tile = NOTE_TILES[i]!;
       const x = tile.tx * TILE - cm.x;

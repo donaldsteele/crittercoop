@@ -15,7 +15,7 @@ vi.mock('./petRenderer', () => ({
 }));
 
 const { decorSprites, drawWorldFrame, drawYardTiles, thingSprites } = await import('./worldScene');
-const { YARD_DECOR_TILES, YARD_LEGEND, YARD_ROWS, YARD_THINGS } = await import('../world/yard');
+const { BED_THINGS, BUSH_THINGS, POND_THING, YARD_DECOR_TILES, YARD_LEGEND, YARD_ROWS, YARD_THINGS } = await import('../world/yard');
 
 /** A stub context recording drawImage and fillRect. */
 const stubCtx = () => ({ imageSmoothingEnabled: true, drawImage: (...a: unknown[]) => log.push(['img', ...a]), fillRect: (...a: unknown[]) => log.push(['rect', ...a]) }) as unknown as CanvasRenderingContext2D;
@@ -111,5 +111,28 @@ describe('world scene', () => {
     const halves = log.filter((c) => c[0] === 'thing' && String(c[1]).startsWith('house'));
     const cx = (house.tx + house.w / 2) * 32, feet = (house.ty + house.h) * 32;
     expect(halves).toEqual([['thing', 'house-l', cx - 64, feet - 64], ['thing', 'house-r', cx, feet - 64]]);
+  });
+
+  test('a ripe bed draws bed-ripe, a searched bush draws bush-bare', () => {
+    const kinds = ['empty', 'dry', 'ripe'] as const;
+    const state = { bed: (slot: number) => kinds[slot]!, bushReady: (slot: number) => slot !== 2 };
+    const sp = thingSprites(YARD_THINGS, { x: 0, y: 0 }, [], 0, state);
+    const drawn = (thing: (typeof YARD_THINGS)[number]) => {
+      log.length = 0;
+      sp[YARD_THINGS.indexOf(thing)]!.draw(stubCtx());
+      return log.filter((c) => c[0] === 'thing').map((c) => c[1]);
+    };
+    expect(BED_THINGS.map(drawn)).toEqual([['bed-empty'], ['bed-dry'], ['bed-ripe']]);
+    expect(BUSH_THINGS.map(drawn)).toEqual([['bush'], ['bush'], ['bush-bare'], ['bush'], ['bush']]);
+    expect(drawn(POND_THING)).toEqual([]);
+    const grow = thingSprites(BED_THINGS, { x: 0, y: 0 }, [], 0, { bed: () => 'growing', bushReady: () => false });
+    log.length = 0;
+    grow[0]!.draw(stubCtx());
+    const b = BED_THINGS[0]!;
+    expect(log).toEqual([['thing', 'bed-growing', (b.tx + 0.5) * 32 - 32, (b.ty + 1) * 32 - 64]]);
+    for (const id of ['pot', 'toybox'] as const) {
+      const t = YARD_THINGS.find((x) => x.kind === id)!;
+      expect(drawn(t)).toEqual([id]);
+    }
   });
 });

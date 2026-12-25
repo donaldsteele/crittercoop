@@ -25,7 +25,8 @@ function joinNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-const AREA_NAME: Readonly<Record<AreaKey, string>> = { yard: 'The yard.', meadow: 'The meadow.', orchard: 'The orchard.' };
+/** Each area's name, as the canvas label opens with it and as "Go to …" announces it. */
+export const AREA_NAME: Readonly<Record<AreaKey, string>> = { yard: 'The yard.', meadow: 'The meadow.', orchard: 'The orchard.' };
 export const MEADOW_EMPTY = 'Nobody is resting in the Meadow.';
 
 /**

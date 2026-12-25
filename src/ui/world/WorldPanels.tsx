@@ -19,9 +19,9 @@ import { now } from '../state';
 import { useClock } from '../useClock';
 import {
   BUSHES, CLOSE, GARDEN, GO_MEADOW, GO_ORCHARD, GO_YARD, NEST, NEST_EMPTY, NOTICEBOARD, NO_PETS, PETS, PLACES, POND, POT, RESTING, STALL, TOY_BOX, TREES,
-  basketText,
+  AREA_NAME, basketText,
 } from '../worldText';
-import { BOARD_THING, NEST_THING, area, goToArea, jumpBesidePet, jumpTo, panel, panelOf, petPose, worldReduced, type UseThing, type WorldPanel } from './worldState';
+import { BOARD_THING, NEST_THING, area, goToArea, jumpBesidePet, jumpTo, panel, panelOf, petPose, say, worldReduced, type UseThing, type WorldPanel } from './worldState';
 
 const close = (): void => {
   sfx.play('tap');
@@ -104,12 +104,10 @@ export function PetsList({ c }: { c: CoopState }) {
   const groupId = useId();
   const t = useClock(Math.min(...inCoop.map((e) => e.life.away?.endsAt ?? Infinity)));
   const pick = (e: PetEntry): void => {
-    if (!e.life.away) jumpBesidePet(tileAt(petPose(e, now(), worldReduced(c)).pos), 'yard');
-    open({ kind: 'pet', id: e.pet.id });
+    if (e.life.away || jumpBesidePet(tileAt(petPose(e, now(), worldReduced(c)).pos), 'yard')) open({ kind: 'pet', id: e.pet.id });
   };
   const pickResting = (e: PetEntry): void => {
-    jumpBesidePet(tileAt(petPose(e, now(), worldReduced(c), 'meadow').pos), 'meadow');
-    open({ kind: 'meadow-pet', id: e.pet.id });
+    if (jumpBesidePet(tileAt(petPose(e, now(), worldReduced(c), 'meadow').pos), 'meadow')) open({ kind: 'meadow-pet', id: e.pet.id });
   };
   return (
     <WorldPanelFrame title={PETS}>
@@ -162,8 +160,7 @@ const GO_TO: readonly (readonly [AreaKey, string])[] = [['yard', GO_YARD], ['mea
 export function PlacesList({ c }: { c: CoopState }) {
   const here = area.value;
   const go = (thing: WorldThing): void => {
-    jumpTo(thing);
-    open(panelOf(thing as UseThing)); // every place has a use
+    if (jumpTo(thing)) open(panelOf(thing as UseThing)); // every place has a use
   };
   const garden = (): WorldThing => {
     const t = now();
@@ -174,7 +171,10 @@ export function PlacesList({ c }: { c: CoopState }) {
     const t = now();
     return among.find((b) => spotReadyAt(c, b.slot!) <= t) ?? among[0]!;
   };
-  const trees = (): WorldThing => TREE_THINGS.find((b) => treeReadyAt(c, b.slot!) === 0) ?? TREE_THINGS[0]!;
+  const trees = (): WorldThing => {
+    const t = now();
+    return TREE_THINGS.find((b) => treeReadyAt(c, b.slot!) <= t) ?? TREE_THINGS[0]!;
+  };
   const places: readonly [string, () => WorldThing][] = here === 'yard' ? [
     [NEST, () => NEST_THING],
     [NOTICEBOARD, () => BOARD_THING],
@@ -192,6 +192,7 @@ export function PlacesList({ c }: { c: CoopState }) {
   const goTo = (to: AreaKey): void => {
     sfx.play('tap');
     goToArea(to);
+    say(AREA_NAME[to]); // the canvas label's area name, so a screen reader hears where the keeper went
   };
   return (
     <WorldPanelFrame title={PLACES}>

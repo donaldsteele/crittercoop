@@ -75,7 +75,7 @@ export function pickBed(c: CoopState, slot: number, now: number): OpResult<{ fou
   return { ok: true, coop: withFinds(next, found, now), found };
 }
 
-/** When a bush has food again: 0 when ready now or never searched. */
+/** When a bush has food again: never searched → 0; otherwise the time it has food again. */
 export function spotReadyAt(c: CoopState, slot: number): number {
   const at = c.forage?.[slot];
   return at === undefined ? 0 : at + FORAGE_REGROW_MS;
@@ -88,7 +88,7 @@ export function searchSpot(c: CoopState, slot: number, now: number): OpResult<{ 
   return { ok: true, coop: withFinds({ ...c, forage: { ...c.forage, [slot]: now } }, found, now), found };
 }
 
-/** When a fruit tree has fruit again: 0 when ready now or never shaken. */
+/** When a fruit tree has fruit again: never shaken → 0; otherwise the time it has fruit again. */
 export function treeReadyAt(c: CoopState, slot: number): number {
   const at = c.orchard?.[slot];
   return at === undefined ? 0 : at + TREE_REGROW_MS;

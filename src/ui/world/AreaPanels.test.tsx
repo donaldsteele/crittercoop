@@ -18,6 +18,7 @@ import { AREAS } from '../../world/area';
 import { isOpen, type Tile } from '../../world/grid';
 import { roamAt } from '../../world/roam';
 import { walkerAt } from '../../world/walker';
+import { TREE_THINGS } from '../../world/orchard';
 import { KEEPER_START } from '../../world/yard';
 import { DECORATE_HINT, slotLabel } from '../decorText';
 import { foundText } from '../kitchenText';
@@ -26,7 +27,7 @@ import { navigate } from '../router';
 import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
 import { StallPanel } from './AreaPanels';
 import { waitText } from '../worldText';
-import { area, fetching, goToArea, keeper, panel, worldStatus, type WorldPanel } from './worldState';
+import { area, fetching, goToArea, jumpTo, keeper, panel, worldStatus, type WorldPanel } from './worldState';
 import { WorldScreen } from './WorldScreen';
 
 vi.mock('../router', async (orig) => {
@@ -139,6 +140,7 @@ const stored = async (): Promise<CoopState> => {
   return r.save.coop;
 };
 
+const worldCanvas = (): HTMLCanvasElement => document.querySelector<HTMLCanvasElement>('canvas.world-canvas')!;
 const statusLine = (region: HTMLElement): HTMLElement => region.querySelector<HTMLElement>('[role="status"]')!;
 const drawnIds = async (): Promise<Set<string>> => {
   vi.mocked(drawPet).mockClear();
@@ -316,6 +318,59 @@ describe('AreaPanels: trees, the stall and Meadow bushes', () => {
     expect(region.getByText(`Nothing left. It grows back in ${waitText(TREE_REGROW_MS)}.`)).toBeTruthy();
     expect(region.queryByRole('button', { name: 'Shake' })).toBeNull();
     expect(treeReadyAt(coop.value!, 2)).toBe(env.now() + TREE_REGROW_MS);
+  });
+
+  test('a shaken tree is drawn bare, then with fruit again once TREE_REGROW_MS has passed', async () => {
+    const env = await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, orchard: { 0: env.now() } } }));
+    act(() => {
+      jumpTo(TREE_THINGS[0]!, 'orchard');
+    });
+    render(<Live />);
+    const drawn = async (): Promise<{ bare: number; fruit: number }> => {
+      vi.mocked(drawThing).mockClear();
+      await frames(100);
+      const arts = vi.mocked(drawThing).mock.calls.map((a) => a[1]);
+      return { bare: arts.filter((a) => a === 'fruit-tree-bare').length, fruit: arts.filter((a) => a === 'fruit-tree').length };
+    };
+    const shaken = await drawn();
+    expect(shaken.bare).toBeGreaterThan(0);
+    env.advance(TREE_REGROW_MS);
+    const regrown = await drawn();
+    expect(regrown.bare).toBe(0);
+    expect(regrown.fruit).toBeGreaterThan(shaken.fruit);
+  });
+
+  test('Places → Fruit trees picks a regrown tree before a bare one', async () => {
+    const env = await withPets();
+    // Tree 0 was shaken long enough ago to have fruit again; tree 1 was just shaken.
+    await runOp((c) => ({ ok: true, coop: { ...c, orchard: { 0: env.now() - TREE_REGROW_MS, 1: env.now() } } }));
+    act(() => goToArea('orchard'));
+    render(<Live />);
+    await frames(50);
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Yard' })).getByRole('button', { name: 'Places' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Places' })).getByRole('button', { name: 'Fruit trees' }));
+    expect(panel.value).toEqual({ kind: 'tree', slot: 0 });
+  });
+
+  test('"Go to …" announces the area it went to, as the canvas label names it', async () => {
+    await withPets();
+    render(<Live />);
+    await frames(50);
+    const status = (): string => document.querySelector<HTMLElement>('main.world > p[role="status"]')!.textContent!;
+    for (const [button, line, where] of [
+      ['Go to the Orchard', 'The orchard.', 'orchard'],
+      ['Go to the Meadow', 'The meadow.', 'meadow'],
+      ['Go to the Yard', 'The yard.', 'yard'],
+    ] as const) {
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Yard' })).getByRole('button', { name: 'Places' }));
+      fireEvent.click(within(screen.getByRole('region', { name: 'Places' })).getByRole('button', { name: button }));
+      expect(area.value).toBe(where);
+      expect(worldStatus.value).toBe(line);
+      await frames(50);
+      expect(status()).toBe(line);
+      expect(worldCanvas().getAttribute('aria-label')!.startsWith(line)).toBe(true);
+    }
   });
 
   test("the stall shows this week's festival steps", async () => {

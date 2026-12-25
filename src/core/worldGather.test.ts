@@ -157,6 +157,12 @@ describe('orchard and meadow bushes (v0.21.0)', () => {
     expect(ok(shakeTree(c, 1, T))).toEqual(ok(shakeTree(c, 1, T)));
   });
 
+  it("pins the frozen hash label 'orchard-shake': fixed finds for fixed (slot, T), seasons off", () => {
+    const c = off(coop());
+    expect(ok(shakeTree(c, 3, T)).found).toEqual({ 3: 1, 10: 1 });
+    expect(ok(shakeTree(c, 4, T)).found).toEqual({ 1: 1, 3: 1 });
+  });
+
   it('in spring the strawberry (11) can drop; with seasons off it never does', () => {
     const on = coop();
     let seen = 0, seenOff = 0;

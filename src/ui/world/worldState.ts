@@ -123,17 +123,19 @@ export function facingTo(from: Tile, to: Tile): Facing {
 
 /**
  * Puts the keeper, idle and without walking, on the first open tile next to `target` (S, E, W, N, SE, SW, NE, NW),
- * facing it, in area `to` (the current one by default), trying the tiles in `order`. With no open tile beside it, the
- * keeper stays put.
+ * facing it, in area `to` (the current one by default), trying the tiles in `order`, and says whether it did. With no
+ * open tile beside it, the keeper stays put in its area and the open panel closes, so the caller opens nothing new.
  */
-export function jumpBeside(target: Tile, to: AreaKey = area.peek(), order: readonly (readonly [number, number])[] = BESIDE): void {
+export function jumpBeside(target: Tile, to: AreaKey = area.peek(), order: readonly (readonly [number, number])[] = BESIDE): boolean {
   for (const [dx, dy] of order) {
     const t = { tx: target.tx + dx, ty: target.ty + dy };
     if (!isOpen(AREAS[to].grid, t)) continue;
     enter(to);
     keeper.value = walkerAt(t, facingTo(t, target));
-    return;
+    return true;
   }
+  panel.value = null;
+  return false;
 }
 
 // E and W first, so the keeper stands at a pet's side and never covers it from in front.
@@ -142,17 +144,17 @@ const PET_SIDE: readonly (readonly [number, number])[] = [
 ];
 
 /** As jumpBeside, beside a pet: its side (E, then W) before below or above it. */
-export function jumpBesidePet(target: Tile, to: AreaKey = area.peek()): void {
-  jumpBeside(target, to, PET_SIDE);
+export function jumpBesidePet(target: Tile, to: AreaKey = area.peek()): boolean {
+  return jumpBeside(target, to, PET_SIDE);
 }
 
 export const NEST_THING: WorldThing = YARD_THINGS.find((t) => t.use === 'nest')!;
 export const BOARD_THING: WorldThing = YARD_THINGS.find((t) => t.use === 'board')!;
 
 /** Beside a thing in area `to` (the current one by default), in front of it: on its use tile, facing it. */
-export function jumpTo(thing: WorldThing, to: AreaKey = area.peek()): void {
+export function jumpTo(thing: WorldThing, to: AreaKey = area.peek()): boolean {
   const use = useTileOf(thing);
-  jumpBeside({ tx: use.tx, ty: use.ty - 1 }, to);
+  return jumpBeside({ tx: use.tx, ty: use.ty - 1 }, to);
 }
 
 /** A thing the keeper walks to and uses, in any area. */
@@ -206,11 +208,9 @@ export function applyIntent(intent: WorldIntent): void {
   if (intent === 'meadow') {
     goToArea('meadow', 'yard');
   } else if (intent === 'kitchen') {
-    jumpTo(POT_THING, 'yard');
-    panel.value = { kind: 'pot' };
+    if (jumpTo(POT_THING, 'yard')) panel.value = { kind: 'pot' };
   } else if (intent === 'festival') {
-    jumpTo(STALL_THING, 'meadow');
-    panel.value = { kind: 'stall' };
+    if (jumpTo(STALL_THING, 'meadow')) panel.value = { kind: 'stall' };
   } else {
     if (area.peek() !== 'yard') goToArea('yard');
     panel.value = { kind: 'decorate' };

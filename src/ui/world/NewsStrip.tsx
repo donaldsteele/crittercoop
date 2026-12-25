@@ -9,8 +9,7 @@ function openItem(item: NewsItem): void {
   sfx.play('tap');
   if (item.open.kind === 'report') panel.value = { kind: 'report', id: item.open.id };
   else if (item.open.kind === 'nest') {
-    jumpTo(NEST_THING, 'yard'); // beside the nest, as Places → Nest
-    panel.value = { kind: 'nest' };
+    if (jumpTo(NEST_THING, 'yard')) panel.value = { kind: 'nest' }; // beside the nest, as Places → Nest
   }
 }
 

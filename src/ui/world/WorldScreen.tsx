@@ -355,7 +355,7 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
     const sprites: WorldSprite[] = [...thingSprites(A.things, cm, incubating, t, {
       bed: (slot) => bedState(coop, slot, t).kind,
       bushReady: (slot) => spotReadyAt(coop, slot) <= t,
-      treeReady: (slot) => treeReadyAt(coop, slot) === 0,
+      treeReady: (slot) => treeReadyAt(coop, slot) <= t,
     }), ...(here === 'yard' ? [...decorSpotSprites(yardPlacements(coop), cm), ...decorSprites(yardPlacements(coop), cm)] : [])];
     notes.forEach((_, i) => {
       const tile = NOTE_TILES[i]!;

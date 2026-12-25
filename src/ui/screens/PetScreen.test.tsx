@@ -347,7 +347,7 @@ describe('PetScreen', () => {
     // Shown once: the Coop does not toast it again.
     play.mockClear();
     act(() => navigate('#/'));
-    await screen.findByRole('img', { name: /^The coop/ });
+    await screen.findByRole('img', { name: /^The yard/ });
     expect(queryToast()).toBeNull();
     expect(play).not.toHaveBeenCalledWith('grow');
   });

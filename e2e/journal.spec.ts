@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { onboard } from './helpers';
+import { onboard, openBackpack } from './helpers';
 
 const save = JSON.parse(readFileSync('tests/fixtures/save.m5.json', 'utf8')) as {
   savedAt: number;
@@ -36,16 +36,16 @@ test('the journal fits a 320 px screen', async ({ browser }) => {
   await page.clock.install({ time: save.savedAt + 30 * 60_000 });
   await onboard(page, 'Temp barn');
 
-  // The Journal opens from a button in the Coop header, next to Sound, at least 44 px tall.
+  // The Journal opens from a link in the backpack, at least 44 px tall.
   await page.goto('/#/');
-  const open = page.locator('header').getByRole('link', { name: 'Journal' });
+  await openBackpack(page);
+  const open = page.locator('.backpack').getByRole('link', { name: 'Journal' });
   await expect(open).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await open.click();
-  await expect(page).toHaveURL(/#\/journal$/);
   await expect(page.getByRole('heading', { name: 'Journal' })).toBeVisible();
-  await expect(page.locator('.navbar a[aria-current="page"]')).toHaveText('Coop');
+  await expect(page.locator('.navbar a[aria-current="page"]')).toHaveText('Backpack');
 
   // Every species discovered, so the longest names are on the tiles.
   await restore(page);
@@ -104,8 +104,9 @@ test("the journal works offline and shows a combined pet's parents", async ({ br
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Oak barn' })).toBeVisible();
 
-  // 3. The Journal opens from the Coop header (PF1).
-  await page.locator('header').getByRole('link', { name: 'Journal' }).click();
+  // 3. The Journal opens from the backpack (PF1).
+  await openBackpack(page);
+  await page.locator('.backpack').getByRole('link', { name: 'Journal' }).click();
   await expect(page.getByText('Species found: 8 of 20')).toBeVisible();
   await page.getByRole('button', { name: 'Wyrmlotl' }).click();
   await expect(page.getByText('Recipe: Axolotl + Baby Dragon')).toBeVisible();

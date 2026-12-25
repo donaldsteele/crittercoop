@@ -405,3 +405,43 @@ describe('hats', () => {
     expect(hatBox(5, 'dragon', 'baby', 'idle0', 0, 0, 2, false)!.cell).toBe(16);
   });
 });
+
+describe('mirror', () => {
+  /** A context that records every call with its arguments, in order. */
+  function callCtx() {
+    const calls: unknown[][] = [];
+    const rec = (op: string) => (...args: unknown[]) => { calls.push([op, ...args]); };
+    const ctx = { imageSmoothingEnabled: true, drawImage: rec('drawImage'), save: rec('save'), restore: rec('restore'), translate: rec('translate'), scale: rec('scale') };
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
+  }
+  const wearing = (e: PetEntry, hat: number): PetEntry => ({ ...e, life: { ...e.life, hat } });
+
+  it('drawPet with mirror false makes the same calls as without it; with mirror true the sprite and hat flip, and a flipping pose unflips', () => {
+    drawHat.mockReset();
+    const e = wearing(entry('fox', 'adult'), 6);
+    e.pet.genes.habit = 6; // spin: flipped for the first 400 ms of every 4 s
+    const run = (tMs: number, mirror?: boolean) => {
+      const { ctx, calls } = callCtx();
+      drawHat.mockClear();
+      if (mirror === undefined) drawPet(ctx, e, 20, 30, 2, tMs, false);
+      else drawPet(ctx, e, 20, 30, 2, tMs, false, undefined, mirror);
+      return { calls, hat: drawHat.mock.calls.map((c) => c.slice(1)) };
+    };
+    for (const t of [0, 1000]) expect(run(t, false)).toEqual(run(t));
+    // t = 1000: the pose is not flipped, so mirror flips the sprite and the hat
+    const plain = run(1000);
+    const mirrored = run(1000, true);
+    expect(plain.calls.map((c) => c[0])).toEqual(['drawImage']);
+    expect(mirrored.calls.map((c) => c[0])).toEqual(['save', 'translate', 'scale', 'drawImage', 'restore']);
+    expect(mirrored.calls[1]).toEqual(['translate', 20 + 48, 30]);
+    expect(plain.hat[0]![7]).toBe(false);
+    expect(mirrored.hat[0]![7]).toBe(true);
+    // t = 0: the spin flips the pose, and mirror unflips it
+    const spun = run(0);
+    const unspun = run(0, true);
+    expect(spun.calls.map((c) => c[0])).toEqual(['save', 'translate', 'scale', 'drawImage', 'restore']);
+    expect(unspun.calls.map((c) => c[0])).toEqual(['drawImage']);
+    expect(spun.hat[0]![7]).toBe(true);
+    expect(unspun.hat[0]![7]).toBe(false);
+  });
+});

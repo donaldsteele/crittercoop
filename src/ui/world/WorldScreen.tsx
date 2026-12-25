@@ -1,0 +1,412 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { sfx } from '../../audio/sfx';
+import { yardPlacements } from '../../core/decor';
+import { petStatus, unseenReports } from '../../core/expeditionOps';
+import { keeperDue, keeperOf, setKeeper, snoozeKeeper } from '../../core/keeper';
+import { seasonLook } from '../../core/season';
+import type { CoopState, PetEntry } from '../../core/types';
+import { TUNING } from '../../data';
+import { drawExpeditionIcon } from '../../render/expeditionArt';
+import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
+import { drawPet, spriteSize } from '../../render/petRenderer';
+import { decorSprites, drawWorldFrame, thingSprites, type WorldSprite } from '../../render/worldScene';
+import { cameraGoal, cameraGoalBand, easeCamera, toWorld, type Band } from '../../world/camera';
+import { TILE, WORLD_P, chebyshev, isOpen, tileAt, type Box, type Facing, type Pt, type Tile, type View } from '../../world/grid';
+import { hitAt, type Hittable } from '../../world/hit';
+import { findPath, findPathNear } from '../../world/path';
+import type { RoamPose } from '../../world/roam';
+import { startWalk, stepKey, stepWalker, walkFrame, type Walker } from '../../world/walker';
+import { NOTE_TILES, YARD_GRID, YARD_PX, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
+import { AppBanners, bannersInWorld } from '../components/AppBanners';
+import { EventToast } from '../components/EventToast';
+import { KeeperCreator } from '../components/KeeperCreator';
+import { PixelCanvas } from '../components/PixelCanvas';
+import { ReportCard } from '../components/ReportCard';
+import { useEventToast } from '../eventToast';
+import { navigate } from '../router';
+import { KEEPER_HEAD, SAVED } from '../keeperText';
+import { now, runOp } from '../state';
+import { useClock } from '../useClock';
+import { TRIP_REPORT, WHERE, worldLabel } from '../worldText';
+import { Backpack } from './Backpack';
+import { NewsStrip } from './NewsStrip';
+import { PetPanel } from './PetPanel';
+import { useViewSize } from './useViewSize';
+import { WorldBar } from './WorldBar';
+import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';
+import { STATUS_MS, keeper, keeperKey, panel, petPose, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
+
+/** Pets draw at base 2: babies 32 px, adults 48 px. */
+const PET_BASE = 2;
+/** A walker's or pet's feet sit this far below its position (its tile centre when standing). */
+const FEET = 8;
+const KEEPER_PX = KEEPER_BLOCKS * WORLD_P;
+/** A thing's art cell, its bottom centre on its footprint's. */
+const THING_CELL = 64;
+/** How near (tiles) the keeper is "by" a thing, and how near a pet counts as near. */
+const BY_RANGE = 2;
+const NEAR_RANGE = 3;
+/** Re-paths toward a pet that walked off before the panel opens anyway. */
+const PET_RETRIES = 3;
+
+const USE_THINGS = YARD_THINGS.filter((t): t is WorldThing & { use: 'nest' | 'board' } => t.use !== undefined);
+
+const KEYS: Readonly<Record<string, Facing>> = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right',
+};
+
+interface CloseWatcherLike { destroy(): void; onclose: (() => void) | null }
+type CloseWatcherCtor = new () => CloseWatcherLike;
+
+/** Air between the top of the world (banners and news) and the status line moved up there. */
+const STATUS_GAP = 6;
+
+/**
+ * Where the world's DOM sits over the canvas (canvas px are CSS px): the bottom of its top (banners and news), and the
+ * band between that and an open panel's top. No band with no panel, or where nothing is laid out (tests).
+ */
+function measure(root: HTMLElement | null): { topEdge: number; band: Band | null } {
+  if (!root) return { topEdge: 0, band: null };
+  const box = root.getBoundingClientRect();
+  const top = root.querySelector('.world-top')?.getBoundingClientRect();
+  const topEdge = top && top.bottom > box.top ? top.bottom - box.top : 0;
+  const pane = root.querySelector('.world-panel')?.getBoundingClientRect();
+  if (!pane || pane.height <= 0) return { topEdge, band: null };
+  const bottom = pane.top - box.top;
+  return { topEdge, band: bottom > topEdge ? { top: topEdge, bottom } : null };
+}
+
+interface YardPet { e: PetEntry; pose: RoamPose; size: number; box: Box; feet: number }
+
+/** What a walk is for: a pet's panel (re-pathing if it wandered off) or a thing's. */
+type Goal = { kind: 'pet'; id: string; tries: number } | { kind: 'thing'; use: 'nest' | 'board' };
+
+/** The home pets drawn in the yard (up to the coop's slots) and the ran-away notes (one per note tile), at `t`. */
+function yardOf(c: CoopState, t: number, reduced: boolean): { pets: YardPet[]; notes: PetEntry[] } {
+  const inCoop = Object.values(c.pets).filter((e) => e.life.place === 'coop');
+  const pets = inCoop
+    .filter((e) => petStatus(e) === 'home')
+    .slice(0, TUNING.coopSlots)
+    .map((e) => {
+      const pose = petPose(e, t, reduced);
+      const size = spriteSize(e.pet, PET_BASE);
+      const feet = pose.pos.y + FEET;
+      return { e, pose, size, feet, box: { x: Math.round(pose.pos.x - size / 2), y: Math.round(feet - size), w: size, h: size } };
+    });
+  const notes = inCoop.filter((e) => petStatus(e) === 'ran-away').slice(0, NOTE_TILES.length);
+  return { pets, notes };
+}
+
+const footDistance = (t: Tile, thing: WorldThing): number => {
+  const tx = Math.min(Math.max(t.tx, thing.tx), thing.tx + thing.w - 1);
+  const ty = Math.min(Math.max(t.ty, thing.ty), thing.ty + thing.h - 1);
+  return chebyshev(t, { tx, ty });
+};
+
+/** The canvas name: the nearest thing with a use within 2 tiles, and the pets within 3. */
+function labelOf(k: Walker, pets: readonly YardPet[]): string {
+  const at = tileAt(k.pos);
+  let where: string | undefined;
+  let best = Infinity;
+  for (const thing of USE_THINGS) {
+    const d = footDistance(at, thing);
+    if (d <= BY_RANGE && d < best) {
+      best = d;
+      where = WHERE[thing.use];
+    }
+  }
+  const near = pets.filter((p) => chebyshev(at, tileAt(p.pose.pos)) <= NEAR_RANGE).map((p) => p.e.pet.name);
+  return worldLabel(where, near);
+}
+
+const thingBox = (t: WorldThing): Box => {
+  const feet = (t.ty + t.h) * TILE;
+  return { x: (t.tx + t.w / 2) * TILE - THING_CELL / 2, y: feet - THING_CELL, w: THING_CELL, h: THING_CELL };
+};
+
+const walk = (path: readonly { tx: number; ty: number }[]): void => {
+  keeper.value = startWalk(keeper.peek(), path);
+};
+
+/**
+ * The walkable Yard: one full-screen canvas with the keeper, the roaming pets, the nest and the noticeboard, and DOM
+ * over it: the status line, the open panel and the world bar. At `#/backpack` the backpack is the open panel.
+ */
+export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }) {
+  const view: View = useViewSize();
+  const latest = useRef(c);
+  latest.current = c;
+  const cam = useRef<Pt | null>(null);
+  const root = useRef<HTMLElement>(null);
+  const [topEdge, setTopEdge] = useState(0);
+  const lastAt = useRef<number | null>(null);
+  const goal = useRef<Goal | null>(null);
+  const [label, setLabel] = useState(() => labelOf(keeper.peek(), yardOf(c, now(), worldReduced(c)).pets));
+  const toast = useEventToast(c);
+  // Ticks while an egg is due or a pet is out, so the news strip counts down and sees a waiting choice open.
+  const nextHatch = Math.min(...c.eggs.filter((e) => e.incubating).map((e) => e.hatchAt ?? Infinity));
+  const nextReturn = Math.min(...Object.values(c.pets).map((e) => (e.life.place === 'coop' ? e.life.away?.endsAt ?? Infinity : Infinity)));
+  const t = useClock(Math.min(nextHatch, nextReturn));
+
+  // The App's banners show inside the world, over the yard, while it is on screen.
+  useLayoutEffect(() => {
+    bannersInWorld.value = true;
+    return () => {
+      bannersInWorld.value = false;
+    };
+  }, []);
+
+  // Once per mount: an existing coop with no keeper is asked to make one, unless the player chose Later today.
+  useEffect(() => {
+    if (!backpack && panel.peek() === null && keeperDue(latest.current, now())) panel.value = { kind: 'keeper' };
+  }, []);
+  // The creator leaving any way but Done (Later, Close, another panel, the backpack, a tap on the yard) counts as Later.
+  const creatorShows = !backpack && panel.value?.kind === 'keeper';
+  const shown = useRef(false);
+  const made = useRef(false);
+  useEffect(() => {
+    if (shown.current && !creatorShows) {
+      if (panel.peek()?.kind === 'keeper') panel.value = null; // the backpack opened over it: it does not come back
+      if (!made.current) void runOp((s, env) => (s.keeper ? { ok: true, coop: s } : snoozeKeeper(s, env.now())));
+    }
+    shown.current = creatorShows;
+  }, [creatorShows]);
+  const keeperDone = async (look: Parameters<typeof setKeeper>[1]): Promise<void> => {
+    const r = await runOp((s) => setKeeper(s, look));
+    if (!r.ok) return;
+    made.current = true;
+    say(SAVED);
+    if (panel.peek()?.kind === 'keeper') panel.value = null;
+  };
+
+  const camNow = (): Pt => cam.current ?? cameraGoal(keeper.peek().pos, view, YARD_PX);
+
+  /** A walk that ended: open what it was for, or walk again toward a pet that wandered off. */
+  const arrive = (pets: readonly YardPet[]): void => {
+    const g = goal.current;
+    if (!g || keeper.peek().path.length > 0) return;
+    if (g.kind === 'thing') {
+      goal.current = null;
+      keeper.value = { ...keeper.peek(), facing: 'up' };
+      panel.value = { kind: g.use };
+      return;
+    }
+    const pet = pets.find((p) => p.e.pet.id === g.id);
+    if (!pet) {
+      goal.current = null; // it left the yard meanwhile
+      return;
+    }
+    const from = tileAt(keeper.peek().pos);
+    const target = tileAt(pet.pose.pos);
+    const path = chebyshev(from, target) <= BY_RANGE || g.tries >= PET_RETRIES ? null : findPathNear(YARD_GRID, from, target);
+    if (!path || path.length === 0) {
+      goal.current = null;
+      panel.value = { kind: 'pet', id: g.id };
+      return;
+    }
+    goal.current = { ...g, tries: g.tries + 1 };
+    walk(path);
+  };
+
+  const draw = (ctx: CanvasRenderingContext2D): void => {
+    const coop = latest.current;
+    const t = now();
+    const reduced = worldReduced(coop);
+    const at = performance.now();
+    const dt = lastAt.current === null ? 0 : at - lastAt.current;
+    lastAt.current = at;
+    // Walking runs on real time: Slower games never slows the keeper.
+    const before = keeper.peek();
+    const stepped = stepWalker(before, dt);
+    if (stepped !== before) keeper.value = stepped;
+    const { pets, notes } = yardOf(coop, t, reduced);
+    arrive(pets);
+    const k = keeper.peek();
+    // With a panel open, the keeper (and the pet beside it) sit in the room left above the panel.
+    const { topEdge: edge, band } = measure(root.current);
+    setTopEdge(Math.round(edge));
+    const goalCam = band ? cameraGoalBand(k.pos, view, YARD_PX, band) : cameraGoal(k.pos, view, YARD_PX);
+    const cm = cam.current ? easeCamera(cam.current, goalCam, dt, reduced) : goalCam;
+    cam.current = cm;
+
+    const incubating = coop.eggs.filter((e) => e.incubating);
+    const sprites: WorldSprite[] = [...thingSprites(YARD_THINGS, cm, incubating, t), ...decorSprites(yardPlacements(coop), cm)];
+    notes.forEach((_, i) => {
+      const tile = NOTE_TILES[i]!;
+      const x = tile.tx * TILE - cm.x;
+      const y = tile.ty * TILE - cm.y;
+      sprites.push({ feet: (tile.ty + 1) * TILE, draw: (g) => drawExpeditionIcon(g, 'note', x, y, WORLD_P) });
+    });
+    for (const p of pets) {
+      const x = p.box.x - cm.x;
+      const y = p.box.y - cm.y;
+      sprites.push({ feet: p.feet, draw: (g) => drawPet(g, p.e, x, y, PET_BASE, t, reduced, undefined, p.pose.facing === 'left') });
+    }
+    const kx = Math.round(k.pos.x - KEEPER_PX / 2 - cm.x);
+    const ky = Math.round(k.pos.y + FEET - KEEPER_PX - cm.y);
+    const look = keeperOf(coop);
+    const frame = walkFrame(k);
+    sprites.push({ feet: k.pos.y + FEET, draw: (g) => drawKeeper(g, look, kx, ky, WORLD_P, k.facing, frame) });
+    drawWorldFrame(ctx, cm, view, seasonLook(coop.settings, t), sprites);
+
+    // Where the keeper is, for tests (as the pet page's data-art).
+    const key = keeperKey(k);
+    if (ctx.canvas.dataset.keeper !== key) ctx.canvas.dataset.keeper = key;
+    const camKey = `${cm.x},${cm.y}`;
+    if (ctx.canvas.dataset.camera !== camKey) ctx.canvas.dataset.camera = camKey;
+    setLabel(labelOf(k, pets));
+  };
+
+  const tap = (x: number, y: number): void => {
+    panel.value = null;
+    sfx.play('tap');
+    goal.current = null;
+    const coop = latest.current;
+    const p = toWorld({ x, y }, camNow());
+    const { pets, notes } = yardOf(coop, now(), worldReduced(coop));
+    const items: Hittable[] = [
+      ...USE_THINGS.map((t) => ({ id: `use:${t.use}`, box: thingBox(t), feet: (t.ty + t.h) * TILE })),
+      ...notes.map((e, i) => {
+        const tile = NOTE_TILES[i]!;
+        return { id: `note:${e.pet.id}`, box: { x: tile.tx * TILE, y: tile.ty * TILE, w: TILE, h: TILE }, feet: (tile.ty + 1) * TILE };
+      }),
+      ...pets.map((pet) => ({ id: `pet:${pet.e.pet.id}`, box: pet.box, feet: pet.feet })),
+    ];
+    const hit = hitAt(p, items);
+    const from = tileAt(keeper.peek().pos);
+    if (hit?.startsWith('note:')) {
+      navigate(`#/note/${hit.slice(5)}`);
+      return;
+    }
+    if (hit?.startsWith('pet:')) {
+      const pet = pets.find((q) => q.e.pet.id === hit.slice(4))!;
+      goal.current = { kind: 'pet', id: pet.e.pet.id, tries: 0 };
+      walk(findPathNear(YARD_GRID, from, tileAt(pet.pose.pos)) ?? []);
+      return;
+    }
+    if (hit?.startsWith('use:')) {
+      const thing = USE_THINGS.find((t) => `use:${t.use}` === hit)!;
+      goal.current = { kind: 'thing', use: thing.use };
+      walk(findPath(YARD_GRID, from, useTileOf(thing)) ?? []);
+      return;
+    }
+    const tile = tileAt(p);
+    const path = isOpen(YARD_GRID, tile) ? findPath(YARD_GRID, from, tile) : findPathNear(YARD_GRID, from, tile, 1);
+    if (path) walk(path);
+  };
+
+  const key = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+S, Ctrl+A and the like stay the browser's
+    if (panel.peek()) return;
+    const dir = KEYS[e.key];
+    if (!dir) return;
+    e.preventDefault();
+    goal.current = null;
+    keeper.value = stepKey(YARD_GRID, keeper.peek(), dir);
+  };
+
+  const open = panel.value;
+  const status = worldStatus.value;
+  const statusAt = worldStatusAt.value;
+  const report = open?.kind === 'report' ? unseenReports(c).find((r) => r.id === open.id) : undefined;
+  // Whether the open panel draws anything: a report seen meanwhile, or a pet that left, ran away or was let go, does not.
+  const petEntry = open?.kind === 'pet' ? c.pets[open.id] : undefined;
+  const renders = open === null ? false
+    : open.kind === 'report' ? report !== undefined
+    : open.kind === 'pet' ? petEntry !== undefined && petEntry.life.place === 'coop' && petStatus(petEntry) !== 'ran-away'
+    : true;
+  const shownKind = !backpack && open && renders ? open.kind : null;
+  const panelShows = backpack || shownKind !== null;
+
+  // A panel that draws nothing must not keep the arrow keys from the keeper.
+  useEffect(() => {
+    if (!backpack && open && !renders) panel.value = null;
+  }, [backpack, open, renders]);
+
+  // The status line says its piece for STATUS_MS, then clears (the same line said again shows for its full time).
+  useEffect(() => {
+    if (!status) return;
+    const id = setTimeout(() => {
+      worldStatus.value = '';
+    }, STATUS_MS);
+    return () => clearTimeout(id);
+  }, [status, statusAt]);
+
+  // Back (a CloseWatcher, where there is one) or Escape closes an open panel in place, with no navigation.
+  useEffect(() => {
+    if (!shownKind) return;
+    const closePanel = (): void => {
+      panel.value = null;
+    };
+    const Ctor = (window as unknown as { CloseWatcher?: CloseWatcherCtor }).CloseWatcher;
+    if (Ctor) {
+      try {
+        const w = new Ctor();
+        w.onclose = closePanel;
+        return () => {
+          w.onclose = null;
+          w.destroy();
+        };
+      } catch {
+        // no watcher: Escape below
+      }
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      closePanel();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [shownKind]);
+
+  return (
+    <main class="world" ref={root}>
+      <h2 class="visually-hidden">{c.coopName}</h2>
+      {/* The world's own status line, first, then the news strip's needs-you line. With a panel open it moves up, under the news. */}
+      <p
+        class={status ? `hint world-status${panelShows ? ' at-top' : ''}` : 'visually-hidden'}
+        style={status && panelShows && topEdge > 0 ? { top: `${topEdge + STATUS_GAP}px` } : undefined}
+        role="status"
+        aria-live="polite"
+      >
+        {status}
+      </p>
+      <div class="world-top">
+        <AppBanners />
+        {/* now(), not just the clock: with nothing due the clock stands still, yet a tick can bring news (the backup nudge). */}
+        <NewsStrip c={c} t={Math.max(t, now())} />
+      </div>
+      <PixelCanvas
+        width={view.w}
+        height={view.h}
+        label={label}
+        class="world-canvas"
+        maxFps={30}
+        tabIndex={0}
+        draw={draw}
+        onTap={tap}
+        onKeyDown={key}
+      />
+      {backpack && <Backpack c={c} />}
+      {!backpack && open?.kind === 'pets' && <PetsList c={c} />}
+      {!backpack && open?.kind === 'places' && <PlacesList />}
+      {!backpack && open?.kind === 'nest' && <NestPanel c={c} />}
+      {!backpack && open?.kind === 'board' && <BoardPanel c={c} />}
+      {!backpack && open?.kind === 'pet' && <PetPanel key={open.id} c={c} id={open.id} />}
+      {!backpack && report && (
+        <WorldPanelFrame key={report.id} title={TRIP_REPORT}>
+          <ReportCard report={report} onSeen={() => (panel.value = null)} />
+        </WorldPanelFrame>
+      )}
+      {creatorShows && (
+        <WorldPanelFrame title={KEEPER_HEAD}>
+          <KeeperCreator heading={false} start={keeperOf(c)} onDone={(look) => void keeperDone(look)} onLater={() => (panel.value = null)} />
+        </WorldPanelFrame>
+      )}
+      {toast && <EventToast role="status">{toast}</EventToast>}
+      <WorldBar />
+    </main>
+  );
+}

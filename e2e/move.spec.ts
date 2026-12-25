@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshPage, onboard, petHeader } from './helpers';
+import { freshPage, onboard, openPets, petHeader } from './helpers';
 
 /** Deterministic shuffle (mulberry32), so a failing run can be repeated. */
 function shuffled<T>(items: T[], seed: number): T[] {
@@ -87,9 +87,11 @@ test('A coop moves to a fresh phone through a loop of QR codes, offline', async 
   await expect(b.getByText('1 pet', { exact: true })).toBeVisible();
   await b.getByRole('button', { name: 'Use this coop' }).click();
 
-  const coopImg = b.getByRole('img', { name: new RegExp(`^The coop, with .*${petName}`) });
-  await expect(coopImg).toBeVisible();
+  const chip = b.locator('.pet-chip', { hasText: petName });
+  await openPets(b);
+  await expect(chip).toBeVisible();
   await b.reload();
-  await expect(coopImg).toBeVisible();
+  await openPets(b);
+  await expect(chip).toBeVisible();
   await expect(b.getByRole('button', { name: 'Move a coop here' })).toHaveCount(0);
 });

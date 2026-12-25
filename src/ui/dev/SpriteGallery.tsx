@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DECOR, HABITS, HATS, SPECIES } from '../../data';
+import { DECOR, HABITS, HATS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS, KEEPER_SKINS, SPECIES } from '../../data';
+import type { KeeperOption } from '../../data';
 import type { SpeciesDef } from '../../data';
-import type { Egg, PetEntry, Size, Stage } from '../../core/types';
+import type { Egg, KeeperLook, PetEntry, Size, Stage } from '../../core/types';
 import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, ADULT_SIZE, BABY_ART_SIZE, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
 import type { FrameKey, IndexedSprite } from '../../render/sprites';
 import { drawHat, drawHatIcon } from '../../render/hats';
@@ -17,6 +18,10 @@ import { FESTIVAL_LOOKS } from '../../render/festivalArt';
 import { SEASON_LOOKS } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
 import { DECOR_CELL, drawDecor } from '../../render/decorArt';
+import { THING_ART, TILE_ART, drawThing, drawTile } from '../../render/worldArt';
+import type { TileArt } from '../../render/worldArt';
+import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
+import type { Facing } from '../../world/grid';
 import type { DecorPlacement } from '../../data';
 import { Scene, drawBackdrop } from '../components/Scene';
 import { PET_CANVASES } from '../layout';
@@ -25,7 +30,9 @@ import { PET_CANVASES } from '../layout';
 // size × habit animated, so the art can be checked at phone scale. The Adults section puts
 // each Baby frame beside its Adult frame, for every species with adult art. The Hats section puts
 // a chosen hat on every species, stage and anchor frame. Festival decorations hangs each festival's yard look over
-// the Coop backdrop. Seasons shows each season's yard, and one with a festival's bunting on top.
+// the Coop backdrop. Seasons shows each season's yard, and one with a festival's bunting on top. World shows the walkable
+// yard's tiles in each season (alone and joined into a patch, to check the seams), its things, and the keeper in every
+// option, facing and walk frame.
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -428,6 +435,78 @@ function DecorSection() {
   );
 }
 
+/** A patch of the walkable yard, row by row: b bank, e bank edge, g grass, t tuft, f flowers, p path, h and v fences. */
+const PATCH = ['bbbbbbbb', 'eeeeeeee', 'gtgfpgtg', 'hhhhphhv', 'gfgppgfv', 'gggtgggv'];
+const PATCH_TILE: Record<string, TileArt> = { b: 'bank', e: 'bank-edge', g: 'grass', t: 'tuft', f: 'flowers', p: 'path', h: 'fence-h', v: 'fence-v' };
+
+/** One season's tiles: the eight on their own, then joined into a patch, at `scale` (1 is their size in the world). */
+function TileStrip({ season, scale }: { season: SeasonKey; scale: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const t = 32;
+  useEffect(() => {
+    const ctx = setup(ref.current, (TILE_ART.length * (t + 2)) * scale, (t + 4 + PATCH.length * t) * scale);
+    if (!ctx) return;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.scale(scale, scale);
+    TILE_ART.forEach((art, i) => drawTile(ctx, art, i * (t + 2), 0, season));
+    PATCH.forEach((row, ty) => [...row].forEach((k, tx) => drawTile(ctx, PATCH_TILE[k]!, tx * t, t + 4 + ty * t, season)));
+  }, [season, scale]);
+  return <figure style={SPAR_FIGURE}><canvas ref={ref} style={{ maxWidth: '100%' }} /><figcaption>{season} at {scale}×: {TILE_ART.join(', ')}, then a patch.</figcaption></figure>;
+}
+
+/** The world things on summer grass at `scale`: the house (two cells) with the tree and bush, then the nest and board. */
+function ThingStrip({ scale }: { scale: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = setup(ref.current, 256 * scale, 128 * scale);
+    if (!ctx) return;
+    ctx.scale(scale, scale);
+    for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 8; tx++) drawTile(ctx, (tx + ty) % 5 ? 'grass' : 'tuft', tx * 32, ty * 32);
+    THING_ART.forEach((art, i) => drawThing(ctx, art, (i % 4) * 64, Math.floor(i / 4) * 64));
+    drawKeeper(ctx, DEFAULT_LOOK, 140, 64 + 16, 2, 'down', 0);
+  }, [scale]);
+  return <figure style={SPAR_FIGURE}><canvas ref={ref} style={{ maxWidth: '100%' }} /><figcaption>Things at {scale}×: {THING_ART.join(', ')}, and the keeper for scale.</figcaption></figure>;
+}
+
+const DEFAULT_LOOK: KeeperLook = { skin: 0, hair: 0, hairColor: 0, shirt: 0 };
+const FACINGS: readonly Facing[] = ['down', 'up', 'right', 'left'];
+const KEEPER_TABLES: readonly [keyof KeeperLook, readonly KeeperOption[]][] = [
+  ['skin', KEEPER_SKINS], ['hair', KEEPER_HAIRSTYLES], ['hairColor', KEEPER_HAIR_COLORS], ['shirt', KEEPER_SHIRTS],
+];
+
+/** Every keeper option (the default look with one field changed): two rows each, down and up, then right and left, frames 0-2. */
+function KeeperStrip() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const p = 2;
+  const cell = KEEPER_BLOCKS * p + 2;
+  const looks = KEEPER_TABLES.flatMap(([field, rows]) => rows.map((o, i) => ({ look: { ...DEFAULT_LOOK, [field]: i }, label: `${field} ${o.name}` })));
+  useEffect(() => {
+    const ctx = setup(ref.current, cell * 6, cell * 2 * looks.length);
+    if (!ctx) return;
+    ctx.fillStyle = '#b4d98a';
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    looks.forEach(({ look }, r) => FACINGS.forEach((facing, j) => ([0, 1, 2] as const).forEach((f) => {
+      drawKeeper(ctx, look, ((j % 2) * 3 + f) * cell + 1, (r * 2 + Math.floor(j / 2)) * cell + 1, p, facing, f);
+    })));
+  }, [cell]);
+  return <figure style={SPAR_FIGURE}><canvas ref={ref} /><figcaption>Keeper rows, two each: {looks.map((l) => l.label).join(', ')}.</figcaption></figure>;
+}
+
+function WorldSection() {
+  const seasons = Object.keys(SEASON_LOOKS) as SeasonKey[];
+  return (
+    <section data-world>
+      <h2>World</h2>
+      {seasons.map((key) => <TileStrip key={key} season={key} scale={1} />)}
+      <TileStrip season="summer" scale={2} />
+      <ThingStrip scale={1} />
+      <ThingStrip scale={2} />
+      <KeeperStrip />
+    </section>
+  );
+}
+
 function FestivalSection() {
   return (
     <section>
@@ -519,6 +598,7 @@ export function SpriteGallery() {
       {!sheets && !error && <p>Loading sprites…</p>}
       {sheets && (
         <>
+          <WorldSection />
           <HatsSection babies={sheets} adults={adults} />
           <AdultsSection babies={sheets} adults={adults} />
           <OverlayStrip />

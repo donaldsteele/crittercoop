@@ -2,6 +2,7 @@ import { get, update } from 'idb-keyval';
 import { isDiary } from '../core/diary';
 import { GAME_NIGHTS_KEPT } from '../core/gameNightOps';
 import { isCodeKey } from '../core/giftOps';
+import { isKeeperLook } from '../core/keeper';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
 import { STAT_KEYS, YARD_SLOTS, getDecor } from '../data';
 import { TUNING } from '../data/tuning';
@@ -239,7 +240,7 @@ export function migrate(raw: unknown): SaveFile {
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
   const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, festival: rawFestival, season: rawSeason,
-    decor: rawDecor, yard: rawYard, decorUsed: rawUsed, ...c } = file.coop;
+    decor: rawDecor, yard: rawYard, decorUsed: rawUsed, keeper: rawKeeper, keeperAsked: rawAsked, ...c } = file.coop;
   return {
     ...file,
     coop: {
@@ -262,6 +263,9 @@ export function migrate(raw: unknown): SaveFile {
       ...(isObject(rawDecor) ? { decor: cleanDecor(rawDecor) } : {}),
       ...(isObject(rawYard) ? { yard: cleanYard(rawYard) } : {}),
       ...(Array.isArray(rawUsed) ? { decorUsed: [...new Set((rawUsed as unknown[]).filter(isId8))].sort((a, b) => a - b) } : {}),
+      // v0.19.0. Absent stays absent; a bad look drops the field (the default keeper is drawn, the creator is due) and only the four keys are kept.
+      ...(isKeeperLook(rawKeeper) ? { keeper: { skin: rawKeeper.skin, hair: rawKeeper.hair, hairColor: rawKeeper.hairColor, shirt: rawKeeper.shirt } } : {}),
+      ...(isCount(rawAsked) ? { keeperAsked: rawAsked } : {}),
       // settings.comfort and settings.seasons: unknown boolean keys survive; a non-object drops the field.
       settings: cleanSettings(c.settings),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],

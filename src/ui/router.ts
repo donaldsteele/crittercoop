@@ -24,7 +24,7 @@ export type Route =
   | { name: 'gameNight' } | { name: 'gameNightJoin' } | { name: 'gameNightHost' } | { name: 'gameNightTrophy' }
   | { name: 'joinCode'; code: string } | { name: 'trophyCode'; code: string } | { name: 'duoGame'; game: DuoGameKey }
   | { name: 'gift' } | { name: 'giftThanks'; reportId: string } | { name: 'giftCode'; code: string } | { name: 'teamCode'; code: string }
-  | { name: 'festival' } | { name: 'decorate' } | { name: 'devSprites' };
+  | { name: 'festival' } | { name: 'decorate' } | { name: 'backpack' } | { name: 'devSprites' };
 
 /**
  * Hash routes: `#/pet/<id>`, `#/meadow`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`,
@@ -36,7 +36,8 @@ export type Route =
  * Game night: `#/gamenight`, `#/gamenight/<join|host|trophy>`, `#/gamenight/play/<match|copy|bop>`, `#/join/<code>` and
  * `#/trophy/<code>`.
  * Gifts: `#/gift`, `#/gift/thanks/<reportId>`, `#/gift/<code>` and `#/team/<code>`.
- * `#/festival` (this week's festival) and `#/decorate` (decorating the coop yard). Anything else is home.
+ * `#/festival` (this week's festival), `#/decorate` (decorating the coop yard) and `#/backpack` (the world with its
+ * backpack open). Anything else is home: the walkable yard.
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/');
@@ -83,6 +84,7 @@ export function parseRoute(hash: string): Route {
     if (first === 'gift') return { name: 'gift' };
     if (first === 'festival') return { name: 'festival' };
     if (first === 'decorate') return { name: 'decorate' };
+    if (first === 'backpack') return { name: 'backpack' };
     return { name: 'home' };
   }
   if (first === 'pet') return { name: 'pet', id: second };

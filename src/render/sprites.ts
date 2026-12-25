@@ -84,3 +84,25 @@ export async function loadSpriteSheet(url: string, frameW: number, frameH: numbe
   }
   return { w: frameW, h: frameH, frames };
 }
+
+/**
+ * Like loadSpriteSheet, but never rejects: undefined when the sheet fails to load. Uses decode(), which settles on
+ * load or error; where an image has no decode() (jsdom in tests) the sheet counts as failed.
+ */
+export async function decodeSpriteSheet(url: string, frameW: number, frameH: number): Promise<IndexedSprite | undefined> {
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0);
+    const frames: Uint8Array[] = [];
+    for (let f = 0; f < Math.floor(img.width / frameW); f++) frames.push(indexFromRgba(ctx.getImageData(f * frameW, 0, frameW, frameH).data, frameW, frameH));
+    return { w: frameW, h: frameH, frames };
+  } catch {
+    return undefined;
+  }
+}

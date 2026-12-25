@@ -520,3 +520,19 @@ describe('decor (v0.18.0)', () => {
     expect(withArticle('Owl')).toBe('an Owl');
   });
 });
+
+describe('keeper options', () => {
+  it('keeper option tables have 4, 4, 6 and 6 rows with unique keys, and none says "recipe"', async () => {
+    const { KEEPER_SKINS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS } = await import('./index');
+    const tables = [KEEPER_SKINS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS];
+    expect(tables.map((t) => t.length)).toEqual([4, 4, 6, 6]);
+    expect(KEEPER_SKINS.map((o) => o.key)).toEqual(['light', 'warm', 'tan', 'deep']);
+    expect(KEEPER_HAIRSTYLES.map((o) => o.name)).toEqual(['Short', 'Long', 'Curly', 'Tied up']);
+    expect(KEEPER_HAIR_COLORS.map((o) => o.key)).toEqual(['dark', 'brown', 'ginger', 'golden', 'silver', 'lilac']);
+    expect(KEEPER_SHIRTS.map((o) => o.key)).toEqual(['rose', 'teal', 'gold', 'leaf', 'lilac', 'orange']);
+    for (const t of tables) {
+      expect(new Set(t.map((o) => o.key)).size).toBe(t.length);
+      for (const o of t) expect(`${o.key} ${o.name}`.toLowerCase()).not.toContain('recipe');
+    }
+  });
+});

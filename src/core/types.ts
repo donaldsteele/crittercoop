@@ -193,7 +193,13 @@ export interface CoopState {
   yard?: Record<number, number>;
   /** Decor ids ever placed (v0.18.0), ascending and unique. */
   decorUsed?: number[];
+  /** How the player's keeper looks (v0.19.0): indexes into data/keeper.ts. Absent: the default keeper, and the creator is due. */
+  keeper?: KeeperLook;
+  /** The local day the keeper creator was last put off with Later (v0.19.0). */
+  keeperAsked?: number;
 }
+/** The player's keeper: an option index into each table of data/keeper.ts. */
+export interface KeeperLook { skin: number; hair: number; hairColor: number; shirt: number }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */
 export type ActivityRefusal = 'no-pet' | 'in-meadow' | 'away' | 'ran-away' | 'asleep' | 'tired';
 export type OpResult<T = {}> = ({ ok: true; coop: CoopState } & T) | { ok: false; error: string };

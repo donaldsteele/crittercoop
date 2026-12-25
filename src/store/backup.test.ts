@@ -27,6 +27,7 @@ import m17Json from '../../tests/fixtures/save.m17.json';
 import backupM17 from '../../tests/fixtures/backup.m17.json';
 import m18Json from '../../tests/fixtures/save.m18.json';
 import backupM18 from '../../tests/fixtures/backup.m18.json';
+import backupM19 from '../../tests/fixtures/backup.m19.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -343,6 +344,17 @@ describe('backup schema 2', () => {
     expect(parseBackup(exportBackup(m18))).toEqual({ ok: true, save: m18 });
   });
 
+  it('backup.m19.json says schema 1 and restores to the same save', () => {
+    const text = JSON.stringify(backupM19);
+    expect(JSON.parse(text).schema).toBe(1);
+    const r = parseBackup(text);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.save.coop.keeper).toEqual({ skin: 0, hair: 3, hairColor: 5, shirt: 0 });
+    expect(r.save.coop).not.toHaveProperty('keeperAsked');
+    expect(exportBackup(r.save)).toBe(text);
+  });
+
   it('the M12 save (v0.12.0, a Game night record) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
     const m12 = load(m12Json);
     expect(Object.values(m12.coop.pets).some((e) => e.life.gameNight !== undefined)).toBe(true);
@@ -534,6 +546,14 @@ describe('seasons and backups', () => {
 describe('decor and backups', () => {
   it('decor, yard and decorUsed alone keep a v0.1.0-readable backup at schema 1', () => {
     const c: CoopState = { ...m4Coop(), decor: { 4: 1, 16: 2 }, yard: { 0: 16, 2: 1, 3: 4 }, decorUsed: [1, 4, 16] };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+});
+
+describe('keeper and backups', () => {
+  it('keeper and keeperAsked alone keep a v0.1.0-readable backup at schema 1', () => {
+    const c: CoopState = { ...m4Coop(), keeper: { skin: 2, hair: 3, hairColor: 4, shirt: 5 }, keeperAsked: 20811 };
     expect(readableByV010(c)).toBe(true);
     expect(backupSchema(c)).toBe(1);
   });

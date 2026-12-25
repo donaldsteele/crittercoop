@@ -15,8 +15,9 @@ describe('Game night hub', () => {
     await bootHost();
     navigate('#/');
     render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Backpack' }));
     fireEvent.click(screen.getByRole('link', { name: 'Game night' }));
-    await waitFor(() => expect(location.hash).toBe('#/gamenight'));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Game night' })).toBeTruthy());
     expect(screen.getByRole('button', { name: /Host a tournament/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Join game night/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Scan a trophy/ })).toBeTruthy();

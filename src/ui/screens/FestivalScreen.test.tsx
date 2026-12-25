@@ -44,7 +44,7 @@ describe('FestivalScreen', () => {
     expect(screen.getByText('Next week: Kitchen Fair')).toBeTruthy();
     expect(screen.getByText('Festivals finished: 0')).toBeTruthy();
     expect(screen.queryByText('You finished the Snuggle Festival!')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Coop' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Yard' })).toBeTruthy();
   });
 
   it('says the prize is a cooked treat when the hat is owned, and that it is finished when done', () => {

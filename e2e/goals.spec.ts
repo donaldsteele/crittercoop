@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshPage, onboard, petHeader } from './helpers';
+import { freshPage, onboard, openPet, openPlace, petHeader } from './helpers';
 
 test('the Coop shows three daily goals, and a finished Match leaves a Best on its card', async ({ browser }) => {
   const page = await freshPage(browser);
@@ -9,6 +9,7 @@ test('the Coop shows three daily goals, and a finished Match leaves a Best on it
   // 1. The Coop screen: today's goals, three rows.
   await page.goto('/#/');
   await expect(page.getByRole('heading', { name: 'Goal barn' })).toBeVisible();
+  await openPlace(page, 'Noticeboard');
   const goals = page.getByRole('region', { name: "Today's goals" });
   await expect(goals.getByRole('heading', { name: "Today's goals" })).toBeVisible();
   await expect(goals.getByRole('listitem')).toHaveCount(3);
@@ -16,7 +17,7 @@ test('the Coop shows three daily goals, and a finished Match leaves a Best on it
   // 2. Match played to the end with the keyboard (a few hours on, so there is Energy to spare). Match is fully
   // determined by the cards, so the score is always above 0; Hop's depends on a random course and when the pet gives up.
   await page.clock.fastForward('03:00:00');
-  await page.locator('.pet-chip', { hasText: name }).click();
+  await openPet(page, name);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('button', { name: 'Play Match' }).click();
   await expect(page.getByRole('button', { name: 'Start' })).toBeFocused();

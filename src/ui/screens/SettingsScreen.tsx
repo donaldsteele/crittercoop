@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { renameCoop } from '../../core/coop';
 import { COMFORT_KEYS, setComfort } from '../../core/comfort';
+import { keeperOf, setKeeper } from '../../core/keeper';
 import { seasonMode, seasonNow, setSeasons } from '../../core/season';
 import type { SeasonMode } from '../../core/season';
 import { sitterOn, startSitter } from '../../core/sitter';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { ComfortKey, CoopState } from '../../core/types';
+import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { comfortOf, readMedia } from '../comfort';
+import { KeeperCreator } from '../components/KeeperCreator';
+import { PixelCanvas } from '../components/PixelCanvas';
 import { RestoreBackup } from '../components/RestoreBackup';
 import { InstallCard } from '../components/InstallCard';
 import { offlineReady } from '../../platform/offline';
@@ -19,6 +23,7 @@ import { diagnosticsReport, plainCorners, setPlainCorners } from '../../platform
 import { PixelButton } from '../components/PixelButton';
 import { SoundToggle } from '../components/SoundToggle';
 import { navigate } from '../router';
+import { CANCEL, CHANGE, SETTINGS_HEAD } from '../keeperText';
 import { MODE_LABELS, OFF_TEXT, SEASONS_HEAD, SEASONS_HINT, nowText } from '../seasonText';
 import { currentSave, now, runOp, storage } from '../state';
 
@@ -234,6 +239,62 @@ function OfflineStatus() {
   return <p class="hint">{ready ? 'Ready for offline play' : 'Connect once to finish setting up offline play.'}</p>;
 }
 
+/** The keeper preview's block size: a 72 px keeper, standing. */
+const KEEPER_P = 3;
+const KEEPER_SIZE = KEEPER_BLOCKS * KEEPER_P;
+
+function Keeper({ c }: { c: CoopState }) {
+  const [editing, setEditing] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  const opened = useRef(false);
+  const look = keeperOf(c);
+  // Focus follows the swap: to the creator's heading on open, back to "Change how you look" on Done or Cancel.
+  useEffect(() => {
+    if (!opened.current && !editing) return;
+    opened.current = true;
+    box.current?.querySelector<HTMLElement>(editing ? '.keeper-head' : '.keeper-change')?.focus();
+  }, [editing]);
+  const close = (): void => setEditing(false);
+  return (
+    <section ref={box} class="panel notch stack">
+      <h3>{SETTINGS_HEAD}</h3>
+      {editing ? (
+        <KeeperCreator
+          start={look}
+          onDone={(l) => {
+            void runOp((cur) => setKeeper(cur, l)).then((r) => {
+              if (r.ok) close(); // as in the world: a refused look keeps the creator open
+            });
+          }}
+          onLater={close}
+          laterLabel={CANCEL}
+        />
+      ) : (
+        <>
+          <PixelCanvas
+            width={KEEPER_SIZE}
+            height={KEEPER_SIZE}
+            label="Your keeper"
+            class="keeper-preview"
+            maxFps={4}
+            draw={(ctx) => drawKeeper(ctx, look, 0, 0, KEEPER_P, 'down', 0)}
+          />
+          <PixelButton
+            variant="plain"
+            class="keeper-change"
+            onClick={() => {
+              sfx.play('tap');
+              setEditing(true);
+            }}
+          >
+            {CHANGE}
+          </PixelButton>
+        </>
+      )}
+    </section>
+  );
+}
+
 const COMFORT_LABELS: Record<ComfortKey, string> = { big: 'Big text', contrast: 'High contrast', slow: 'Slower games' };
 
 function Comfort({ c }: { c: CoopState }) {
@@ -298,6 +359,7 @@ export function SettingsScreen({ c }: { c: CoopState }) {
         <CoopName key={c.coopName} name={c.coopName} />
         <SoundToggle muted={c.settings.muted} />
       </section>
+      <Keeper c={c} />
       <Comfort c={c} />
       <Seasons c={c} />
       <GoingAway c={c} />

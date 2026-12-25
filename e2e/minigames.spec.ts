@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshPage, onboard, petHeader } from './helpers';
+import { freshPage, onboard, openPet, petHeader } from './helpers';
 
 test('Match plays to the end offline with the keyboard', async ({ browser }) => {
   // 1. A coop with a hatched pet.
@@ -22,7 +22,7 @@ test('Match plays to the end offline with the keyboard', async ({ browser }) => 
   await page.clock.fastForward('03:00:00');
 
   // 3. From the pet page to the picker, and Match started with Enter (Start has focus).
-  await page.locator('.pet-chip', { hasText: name }).click();
+  await openPet(page, name);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('heading', { name: `What should ${name} play?` })).toBeVisible();
   await page.getByRole('button', { name: 'Play Match' }).click();
@@ -101,7 +101,7 @@ test('Hop runs to the end with the keyboard', async ({ browser }) => {
   await expect(page.getByRole('heading', { name: 'Hop barn' })).toBeVisible();
 
   // The pet, Play, Play Hop, and Enter starts it (Start has focus).
-  await page.locator('.pet-chip', { hasText: name }).click();
+  await openPet(page, name);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('button', { name: 'Play Hop' }).click();
   await expect(page.getByRole('button', { name: 'Start' })).toBeFocused();
@@ -147,7 +147,7 @@ test('the new games are offered, and Copy Me plays with the keyboard offline', a
   await page.clock.fastForward('03:00:00');
 
   // Eight games on the picker.
-  await page.locator('.pet-chip', { hasText: name }).click();
+  await openPet(page, name);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   for (const game of ['Snack Catch', 'Hop', 'Match', 'Dance Off', 'Visitors', 'Copy Me', 'Burrow Bop', 'Rock Stack']) {
     await expect(page.getByRole('button', { name: `Play ${game}` })).toBeVisible();

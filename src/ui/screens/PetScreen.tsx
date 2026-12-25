@@ -1,23 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { EventToast } from '../components/EventToast';
 import { DiaryList } from '../components/DiaryList';
 import { KitchenLink } from '../components/KitchenLink';
 import { sfx } from '../../audio/sfx';
 import { canCombine, cooldownLeftMs } from '../../core/combine';
-import { tuckIn } from '../../core/bondOps';
-import { carePet, coopCount, feedPet, movePet, renamePet } from '../../core/coop';
-import { feedTreat } from '../../core/kitchen';
+import { coopCount, movePet, renamePet } from '../../core/coop';
 import { canExplore, petStatus, unseenReports } from '../../core/expeditionOps';
 import { growsUpInMs } from '../../core/growth';
-import { hash32 } from '../../core/hash';
 import { PET_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import { bondValue, tricksKnown } from '../../core/bond';
 import { advance } from '../../core/needs';
-import { createRng } from '../../core/rng';
 import { canSpar } from '../../core/sparOps';
-import { say, speechContextFor } from '../../core/speech';
 import { seasonLook } from '../../core/season';
-import type { SpeechContext } from '../../core/speech';
 import type { CoopState, PetEntry } from '../../core/types';
 import { LEAGUE_TIER_NAMES, TUNING, getSpecies } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
@@ -37,7 +31,7 @@ import { SpeechBubble } from '../components/SpeechBubble';
 import { HatRow } from '../components/HatPicker';
 import { WearingRow } from '../components/TrinketPicker';
 import { TraitCard } from '../components/TraitCard';
-import { REACTION_SOUNDS } from '../careSounds';
+import { careSound, runCare, runTuck, useSpeech, type CareAction } from '../petCare';
 import { combineRefusalText } from '../combineText';
 import { useEventToast } from '../eventToast';
 import { growsUpText, stageName } from '../growthText';
@@ -49,7 +43,6 @@ import { gameNightPetLine } from '../gameNightText';
 import { refusalText } from '../sparText';
 import { now, runOp } from '../state';
 
-const SPEAK_EVERY_MS = 20_000;
 const { w: W, h: H, ground: GROUND_Y, base: BASE } = PET_CANVASES.pet;
 
 const SIZE_NAMES = { small: 'Small', normal: 'Normal', chonky: 'Chonky' } as const;
@@ -109,21 +102,6 @@ function NameHeader({ entry }: { entry: PetEntry }) {
   );
 }
 
-/** Speech: a greeting on open, reaction lines on care, and a mood line every 20 s after the last line. */
-function useSpeech(entry: PetEntry) {
-  const rng = useMemo(() => createRng(hash32('speech', entry.pet.seed, now())), [entry.pet.id]);
-  const [line, setLine] = useState(() => ({ context: 'greet' as SpeechContext, text: say(entry.pet, 'greet', rng), n: 0 }));
-  const latest = useRef(entry);
-  latest.current = entry;
-  const speak = (context: SpeechContext): void =>
-    setLine((l) => ({ context, text: say(latest.current.pet, context, rng), n: l.n + 1 }));
-  useEffect(() => {
-    const timer = setInterval(() => speak(speechContextFor(advance(latest.current, now()))), SPEAK_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [line.n]);
-  return { line, speak };
-}
-
 function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const entry = advance(stored, now());
   const { pet, life } = entry;
@@ -150,29 +128,15 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const tricks = useTricks(pet.name, known);
   const atHome = status === 'home' && !inMeadow;
 
-  const care = async (action: 'pat' | 'rest' | number | { treat: number }): Promise<void> => {
-    const r = await runOp((s, env) =>
-      typeof action === 'number'
-        ? feedPet(s, id, action, env)
-        : typeof action === 'object'
-          ? feedTreat(s, id, action.treat, env)
-          : carePet(s, id, action, env),
-    );
-    if (!r.ok) {
-      sfx.play('error');
-      return;
-    }
-    speak(r.reaction);
-    sfx.play(action === 'pat' && r.reaction === 'happy' ? 'love' : REACTION_SOUNDS[r.reaction]);
+  const care = async (action: CareAction): Promise<void> => {
+    const reaction = await runCare(id, action);
+    if (!reaction) return;
+    speak(reaction);
+    sfx.play(careSound(action, reaction));
   };
 
   const tuck = async (): Promise<void> => {
-    const r = await runOp((s, env) => tuckIn(s, id, env));
-    if (!r.ok) {
-      sfx.play('error');
-      return;
-    }
-    sfx.play('sleep');
+    if (!(await runTuck(id))) return;
     setTuckMsg((m) => ({ text: `${pet.name} snuggles in.`, n: (m?.n ?? 0) + 1 }));
   };
 

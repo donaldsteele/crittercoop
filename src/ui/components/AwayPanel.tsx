@@ -3,7 +3,7 @@ import { openEncounter } from '../../core/expeditionPlan';
 import type { Expedition } from '../../core/types';
 import { placeName } from '../questText';
 import { countdown } from '../screens/Onboarding';
-import { useClock } from '../screens/CoopScreen';
+import { useClock } from '../useClock';
 
 /**
  * A pet out on a trip: where it went, when it's back, a link to its waiting choice, and the trip so far, newest

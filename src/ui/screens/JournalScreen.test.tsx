@@ -286,16 +286,19 @@ describe('JournalScreen', () => {
       const current = within(tabs).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');
       expect(current.map((a) => a.textContent)).toEqual([names[i === 4 ? 3 : Math.min(i, 4)]]);
       const nav = document.querySelector('.navbar')!;
-      expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Coop', 'Meadow', 'Adopt', 'Settings']);
-      expect(within(nav as HTMLElement).getByRole('link', { name: 'Coop' }).getAttribute('aria-current')).toBe('page');
+      expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Yard', 'Backpack']);
+      expect(within(nav as HTMLElement).getByRole('link', { name: 'Backpack' }).getAttribute('aria-current')).toBe('page');
     }
   });
 
-  it('the Coop header opens the Journal', async () => {
+  it('the backpack opens the Journal', async () => {
     await m5Coop();
-    render(<App />);
+    // Its own hashchange lands first, so it cannot undo the tap's in-memory switch.
+    const arrived = new Promise<void>((r) => window.addEventListener('hashchange', () => r(), { once: true }));
+    await openJournal('#/backpack');
+    await arrived;
     const link = screen.getByRole('link', { name: 'Journal' });
-    expect(link.closest('header')).toBeTruthy();
+    expect(link.closest('.world-panel')).toBeTruthy();
     expect(link.getAttribute('href')).toBe('#/journal');
     fireEvent.click(link);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Journal' })).toBeTruthy());

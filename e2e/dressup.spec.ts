@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { freshPage, onboard } from './helpers';
+import { freshPage, onboard, openBackpack, openPet } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -69,7 +69,11 @@ test('an updated player gets one toast for the titles they already earned, and p
   await expect(page.getByText(/^You've earned (a title|\d+ titles)! See/)).toHaveCount(1);
   await expect(page.getByText(/New title:/)).toHaveCount(0);
   await page.getByRole('button', { name: "I'm back" }).click(); // the fixture has the pet sitter on
-  await page.getByRole('button', { name: 'Nice!' }).click(); // and a trip report waiting
+  // and a trip report waiting, behind the news strip's Next news
+  const report = page.getByRole('button', { name: /is back! See the report$/ });
+  for (let i = 0; i < 5 && !(await report.isVisible()); i++) await page.getByRole('button', { name: 'Next news' }).click();
+  await report.click();
+  await page.getByRole('button', { name: 'Nice!' }).click();
 
   await page.goto('/#/journal/titles');
   const tabs = page.getByRole('link', { name: /^(Species|Recipes|Trinkets|Family|Titles)$/ });
@@ -82,6 +86,7 @@ test('an updated player gets one toast for the titles they already earned, and p
   const name = await use.locator('xpath=ancestor::li[1]/strong').textContent();
   await use.click();
   await page.goto('/#/');
+  await openBackpack(page);
   await expect(page.locator('.coop-title')).toHaveText(name!);
 });
 
@@ -100,7 +105,7 @@ test('earning one new title shows its toast and pays the hat', async ({ browser 
 
   const page = await restored(browser, asBackup(save));
   await page.goto('/#/');
-  await page.locator('.pet-chip', { hasText: patted.pet.name }).click();
+  await openPet(page, patted.pet.name);
   await page.getByRole('button', { name: `Pat ${patted.pet.name}` }).click();
   await expect(page.getByText('New title: Gentle Paws! You got the Big Bow too!')).toBeVisible();
   await page.getByRole('button', { name: 'Choose a hat' }).click();

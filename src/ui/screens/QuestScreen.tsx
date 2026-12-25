@@ -15,7 +15,7 @@ import { CHOICE_LABELS, choiceErrorText, choiceOrder, comfortLabel, decidesInTex
 import { navigate } from '../router';
 import { inSeasonText } from '../seasonText';
 import { now, runOp } from '../state';
-import { useClock } from './CoopScreen';
+import { useClock } from '../useClock';
 
 const fearName = (key: string): string => FEARS.find((f) => f.key === key)?.name ?? key;
 

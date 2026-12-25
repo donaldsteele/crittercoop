@@ -102,3 +102,64 @@ describe('PixelCanvas label', () => {
     expect(el.hasAttribute('aria-label')).toBe(false);
   });
 });
+
+describe('PixelCanvas frame rate', () => {
+  /** A 2D context that does nothing; the loop only needs these calls. */
+  const stubCtx = (): CanvasRenderingContext2D =>
+    ({ setTransform: () => {}, clearRect: () => {}, imageSmoothingEnabled: false }) as unknown as CanvasRenderingContext2D;
+  let hidden = false;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 10) as unknown as number);
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => stubCtx()) as never);
+    hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete (document as { hidden?: boolean }).hidden;
+  });
+
+  it('with maxFps 30, two frames 10 ms apart draw once; without it every frame draws', () => {
+    let capped = 0;
+    let free = 0;
+    render(<PixelCanvas width={16} height={16} label="" maxFps={30} draw={() => capped++} />);
+    render(<PixelCanvas width={16} height={16} label="" draw={() => free++} />);
+    expect([capped, free]).toEqual([1, 1]);
+    vi.advanceTimersByTime(10); // one frame, 10 ms on
+    expect([capped, free]).toEqual([1, 2]);
+    vi.advanceTimersByTime(30); // 40 ms in: a capped frame is due again
+    expect(capped).toBe(2);
+    expect(free).toBe(5);
+  });
+
+  it('with maxFps the loop stops while document.hidden and restarts on visible', () => {
+    let n = 0;
+    render(<PixelCanvas width={16} height={16} label="" maxFps={30} draw={() => n++} />);
+    vi.advanceTimersByTime(100);
+    const before = n;
+    expect(before).toBeGreaterThan(1);
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(500);
+    expect(n).toBe(before);
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(100);
+    expect(n).toBeGreaterThan(before);
+  });
+
+  it('passes tabIndex and onKeyDown to the canvas', () => {
+    const keys: string[] = [];
+    const { container } = render(<PixelCanvas width={16} height={16} label="Yard" tabIndex={0} onKeyDown={(e) => keys.push(e.key)} draw={() => {}} />);
+    const el = container.querySelector('canvas')!;
+    expect(el.tabIndex).toBe(0);
+    fireEvent.keyDown(el, { key: 'ArrowUp' });
+    expect(keys).toEqual(['ArrowUp']);
+  });
+});

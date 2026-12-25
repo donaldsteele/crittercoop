@@ -108,3 +108,5 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
   ...Object.fromEntries(SPECIES.map((s) => [`forms.${s.key}`, s.forms])),
   ...Object.fromEntries(SPECIES.map((s) => [`patterns.${s.key}`, s.patterns])),
 };
+export { KEEPER_SKINS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS } from './keeper';
+export type { KeeperOption } from './keeper';

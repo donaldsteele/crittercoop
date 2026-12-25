@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshPage, onboard, petHeader } from './helpers';
+import { freshPage, onboard, openPet, petHeader } from './helpers';
 
 test('the app works with the network off after the first load', async ({ browser }) => {
   const page = await freshPage(browser);
@@ -19,7 +19,7 @@ test('the app works with the network off after the first load', async ({ browser
   await expect(page.getByRole('heading', { name: 'Offline barn' })).toBeVisible();
 
   // A core action still works: open the pet and feed it.
-  await page.locator('.pet-chip', { hasText: name }).click();
+  await openPet(page, name);
   await page.clock.fastForward('04:00:00');
   const hunger = page.getByRole('meter', { name: 'Hunger' }).locator('.on');
   await expect.poll(() => hunger.count()).toBeLessThan(8);

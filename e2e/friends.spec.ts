@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { freshPage, onboard, petHeader, petIdFromUrl } from './helpers';
+import { freshPage, onboard, openBackpack, petHeader, petIdFromUrl } from './helpers';
 
 /** The stash count for a food on the Kitchen screen ("Glowberry 2"). */
 async function kitchenCount(page: Page, food: string): Promise<number> {
@@ -29,6 +29,7 @@ test('gifts and team trips between two coops, with the network off', async ({ br
   const before = await kitchenCount(a, 'Glowberry');
   expect(before).toBeGreaterThanOrEqual(2);
   await a.goto('/#/');
+  await openBackpack(a);
   await a.getByRole('link', { name: 'Send a gift' }).click();
   await expect(a.getByRole('heading', { name: 'Send a gift' })).toBeVisible();
   await a.getByLabel('Glowberry', { exact: true }).check();

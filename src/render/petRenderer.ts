@@ -11,6 +11,8 @@ import { preloadExpeditionArt } from './expeditionArt';
 import { preloadGameArt } from './gameArt';
 import { drawHat, preloadHats } from './hats';
 import { preloadDecorArt } from './decorArt';
+import { preloadWorldArt } from './worldArt';
+import { preloadKeeperArt } from './keeperArt';
 
 const sheets = new Map<string, IndexedSprite>();
 const painted = new Map<string, HTMLCanvasElement>(); // species:stage:frame:form:pattern (eggs: sheet:frame:species)
@@ -81,6 +83,8 @@ export async function preloadSprites(): Promise<void> {
     preloadGameArt(),
     preloadHats(),
     preloadDecorArt(),
+    preloadWorldArt(),
+    preloadKeeperArt(),
   ]);
 }
 
@@ -135,10 +139,12 @@ export function clampSpan(x: number, w: number, lo: number, hi: number): number 
 
 /**
  * Draw a pet with its pose, habit and overlay, its top-left at (x, y) before the habit moves it. With `bounds`,
- * a sway or fidget never carries the sprite out of [left, right], and the overlay stays in its own limits.
+ * a sway or fidget never carries the sprite out of [left, right], and the overlay stays in its own limits. With
+ * `mirror` (a pet walking the other way in the yard), the sprite and its hat face the other way: a pose that flips
+ * is unflipped.
  */
 export function drawPet(
-  ctx: CanvasRenderingContext2D, entry: PetEntry, x: number, y: number, base: number, tMs: number, reducedMotion: boolean, bounds?: PetBounds,
+  ctx: CanvasRenderingContext2D, entry: PetEntry, x: number, y: number, base: number, tMs: number, reducedMotion: boolean, bounds?: PetBounds, mirror = false,
 ): void {
   const { genes } = entry.pet;
   const species = getSpecies(genes.speciesId);
@@ -149,8 +155,9 @@ export function drawPet(
   const s = sizeScale(genes.size, base);
   const px = bounds ? clampSpan(x + pose.dx * s, side(img) * s, bounds.left, bounds.right) : x + pose.dx * s;
   const py = y + pose.dy * s;
+  const flip = pose.flip !== mirror;
   ctx.imageSmoothingEnabled = false;
-  if (pose.flip) {
+  if (flip) {
     ctx.save();
     ctx.translate(px + side(img) * s, py);
     ctx.scale(-1, 1);
@@ -160,7 +167,7 @@ export function drawPet(
     ctx.drawImage(img, px, py, side(img) * s, side(img) * s);
   }
   // the worn hat moves and flips with the sprite, and sits under the overlay
-  if (entry.life.hat !== undefined) drawHat(ctx, entry.life.hat, species.key, artStage(entry.pet, species), pose.frame, px, py, s, pose.flip);
+  if (entry.life.hat !== undefined) drawHat(ctx, entry.life.hat, species.key, artStage(entry.pet, species), pose.frame, px, py, s, flip);
   if (pose.overlay) {
     const k = artStage(entry.pet, species) === 'adult' ? ADULT_OVERLAY_SCALE : 1;
     const ox = Math.round((pose.overlayDx ?? OVERLAY_HOME.dx) * k);

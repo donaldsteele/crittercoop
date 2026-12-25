@@ -11,7 +11,10 @@
 // soft things (a still named things*) also gets a greyscale copy, <name>-grey.png, to check that state pairs differ in
 // shape and lightness, not only in hue. Its motion stills (motion*) are contact strips of the phone's view with ambient
 // motion on, six frames a second apart (or five seconds apart, -slow), and the still Yard with reduced motion at two
-// times (motion-still-yard-a and -b), which the script compares pixel for pixel and reports as the same or not. Name
+// times (motion-still-yard-a and -b), which the script compares pixel for pixel and reports as the same or not. Its pet
+// stills (pet-*) are, per species with soft art, old beside new for each form (pet-compare-<key>-<form>, 6x), every
+// frame and pattern (pet-sheet-<key>, 3x), true sizes on grass (pet-true-<key>, with an enlarged copy -x4.png so each
+// device pixel shows), pets in the Yard at phone size (pet-yard-<key>) and the pet card (pet-card-<key>). Name
 // prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
@@ -42,6 +45,17 @@ function greyCopy(from, to) {
   writeFileSync(to, PNG.sync.write(png));
 }
 
+/** A copy of a PNG enlarged `z` times, nearest neighbour: every device pixel of a true-size still made visible. */
+function enlarged(from, to, z) {
+  const src = PNG.sync.read(readFileSync(from));
+  const big = new PNG({ width: src.width * z, height: src.height * z });
+  for (let y = 0; y < big.height; y++) for (let x = 0; x < big.width; x++) {
+    const i = (y * big.width + x) * 4, j = (Math.floor(y / z) * src.width + Math.floor(x / z)) * 4;
+    for (let c = 0; c < 4; c++) big.data[i + c] = src.data[j + c];
+  }
+  writeFileSync(to, PNG.sync.write(big));
+}
+
 const freePort = () => new Promise((resolve, reject) => {
   const s = netServer();
   s.once('error', reject);
@@ -67,11 +81,16 @@ try {
     // a contact strip is six phone views wide: give it the room
     await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : { width: 900, height: 900 });
     await page.goto(`${base}/?still=${name}#/dev/sprites`);
-    const still = page.locator(`canvas[data-still="${name}"][data-ready]`);
+    const still = page.locator(`[data-still="${name}"][data-ready]`);
     await still.waitFor({ timeout: 60_000 });
     const path = join(out, `${name}.png`);
     await still.screenshot({ path });
     saved.push(path);
+    if (name.startsWith('pet-true')) {
+      const big = join(out, `${name}-x4.png`);
+      enlarged(path, big, 4);
+      saved.push(big);
+    }
     if (name.startsWith('things')) {
       const grey = join(out, `${name}-grey.png`);
       greyCopy(path, grey);

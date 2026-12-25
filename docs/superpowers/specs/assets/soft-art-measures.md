@@ -274,3 +274,38 @@ the world canvas backed at the device ratio. A scratch run with the canvas at 3x
 (DPR 3, 2 runs) was far worse than either: intervalP95Ms 65-72 ms and about 150 long frames per area (the scaled blits
 every frame). Drawing the pets on a separate pixelated layer would lose their depth order with trees, bushes and the
 house. Neither is cheap; phase 2 redraws pets, eggs and hats as soft art.
+
+## Phase 2, task 1 (the pet kit and the fox)
+
+The soft pet kit (`src/render/soft/softPet.ts`) and the first species, the fox (`pets/fox.ts`, 172 lines). Every other
+species still draws from its sheets. Median of 3 runs, spread in brackets.
+
+`DPR=2 npm run perf:world`:
+
+| What    | maxMs (enterMaxMs) | maxGapMs    | longMs | workMeanMs (spread) | workP95Ms | intervalP95Ms | longFrames | offscreenMB |
+|---------|--------------------|-------------|--------|---------------------|-----------|---------------|------------|-------------|
+| open    | 21.7 (7.6)         | 63.3 (3.8)  | 0      |                     |           |               |            |             |
+| Yard    |                    |             |        | 1.178 (0.066)       | 1.8 (0.1) | 16.8          | 0          | 29.8        |
+| Meadow  | 4.2 (0.3)          | 19.5 (4.6)  | 0      | 0.93 (0.034)        | 1.4 (0.1) | 17.1          | 0          | 29.9        |
+| Orchard | 1.5 (0.4)          | 17.5 (0.1)  | 0      | 0.831 (0.015)       | 1.2 (0)   | 17.1          | 0          | 29.9        |
+| season  | 11.8 (1.2)         | 34.4 (1.2)  | 0      |                     |           |               |            | 47.0 (end)  |
+
+`npm run perf:world` (DPR 1):
+
+| What    | maxMs (enterMaxMs) | maxGapMs    | longMs | workMeanMs (spread) | workP95Ms | intervalP95Ms | longFrames | offscreenMB |
+|---------|--------------------|-------------|--------|---------------------|-----------|---------------|------------|-------------|
+| open    | 18.2 (1)           | 65.5 (20)   | 0      |                     |           |               |            |             |
+| Yard    |                    |             |        | 1.028 (0.051)       | 1.6 (0.2) | 16.8          | 0          | 7.5         |
+| Meadow  | 3.5 (0.4)          | 17.4 (0)    | 0      | 0.753 (0.01)        | 1.2 (0)   | 17.1          | 0          | 7.5         |
+| Orchard | 1.5 (0.3)          | 17.5 (0.1)  | 0      | 0.671 (0.041)       | 1.1 (0.1) | 17.0          | 0          | 7.5         |
+| season  | 8.3 (0.4)          | 17.5 (0.2)  | 0      |                     |           |               |            | 13.6 (end)  |
+
+Gate: PASSES at both densities (work mean and p95 at or under the baseline, intervalP95Ms within the spread, no long
+frames, every `enterMaxMs` under 50 ms). The perf fixture's two pets are owls, which still draw from sheets, so these
+runs check the wiring, not the fox. A scratch copy of the fixture with both owls made foxes (not committed;
+`tests/fixtures/` is unchanged), DPR 2, median of 3: Yard work 1.259 / 1.9 ms, intervalP95Ms 16.8, no long frames;
+Meadow enterMaxMs 4.3, Orchard 1.6; off-screen memory in the Yard 29.9 MB (+0.09 MB for the fox pictures).
+
+Size after `npm run build` (`npm run size`): **914114 bytes** (gzip 386681, 70 files), +12089 on phase 1's 902025.
+The fox minifies to 4444 bytes (2118 gzip), the kit to 8011 (3498 gzip). Twenty species at the fox's size and the kit
+come to about 97 KB, under the 112 KB of sheets Task 9 removes; the phase must end at or under 902025.

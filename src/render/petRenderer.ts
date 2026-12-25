@@ -10,6 +10,8 @@ import { drawOverlay, preloadOverlays } from './overlays';
 import { preloadExpeditionArt } from './expeditionArt';
 import { preloadGameArt } from './gameArt';
 import { drawHat, preloadHats } from './hats';
+import { drawSoftPet, petTones, softPetSilhouette, type PetPaint, type PetTones } from './soft/softPet';
+import { SOFT_SPECIES } from './soft/pets';
 
 const sheets = new Map<string, IndexedSprite>();
 const painted = new Map<string, HTMLCanvasElement>(); // species:stage:frame:form:pattern (eggs: sheet:frame:species)
@@ -37,17 +39,62 @@ export const EGG_ART: readonly string[] = SPECIES.filter((s) => s.kind === 'hybr
 const adultSheetKey = (speciesKey: string) => `${speciesKey}-adult`;
 const eggSheetKey = (speciesKey: string) => `${speciesKey}-egg`;
 
-/** True once the species' adult sheet has loaded; without it an adult is drawn with its baby art. */
+/** True when the species is drawn in the soft style (soft art, phase 2): it has both stages, and needs no sheet. */
+const hasSoftArt = (speciesKey: string): boolean => Object.hasOwn(SOFT_SPECIES, speciesKey);
+
+/** True when the species has soft art or its adult sheet has loaded; without either an adult is drawn with its baby art. */
 export function hasAdultArt(speciesKey: string): boolean {
-  return sheets.has(adultSheetKey(speciesKey));
+  return hasSoftArt(speciesKey) || sheets.has(adultSheetKey(speciesKey));
 }
 
-/** The stage whose art is drawn: an adult falls back to the baby art when its sheet is missing. */
+/** The stage whose art is drawn: an adult falls back to the baby art when it has no soft art and its sheet is missing. */
 function artStage(pet: Pet, species: SpeciesDef): Stage {
   return pet.stage === 'adult' && hasAdultArt(species.key) ? 'adult' : 'baby';
 }
 
-/** True when the pet is drawn with its 24 px adult art (an adult whose sheet has loaded). */
+/** A box's side in layout px for a stage's art. */
+const stageSide = (stage: Stage): number => (stage === 'adult' ? ADULT_SIZE : BABY_SIZE);
+
+const tonesOf = new WeakMap<FormDef, PetTones>();
+/** A form's soft-art colours, worked out once per form. */
+function formTones(form: FormDef): PetTones {
+  let t = tonesOf.get(form);
+  if (!t) { t = petTones(form); tonesOf.set(form, t); }
+  return t;
+}
+
+/** What a soft picture of a species frame shows: the form's colours and the pattern (an unknown id is none). */
+function softPaint(species: SpeciesDef, stage: Stage, frame: FrameKey, formId: number, patternId: number): { paint: PetPaint; formId: number } {
+  const { form, pattern } = pick(species, formId, patternId);
+  const id = pattern.id === 1 || pattern.id === 2 || pattern.id === 3 ? pattern.id : 0;
+  return { paint: { stage, frame, tones: formTones(form), pattern: id }, formId: form.id };
+}
+
+/**
+ * Draws a species frame in its box at (x, y), `s` canvas px per layout px: its soft picture when it has soft art, else
+ * its painted sheet frame. The box's side in layout px, or undefined when there was nothing to draw.
+ */
+function drawFrame(ctx: CanvasRenderingContext2D, species: SpeciesDef, stage: Stage, frame: FrameKey, formId: number, patternId: number, x: number, y: number, s: number, flip: boolean): number | undefined {
+  if (hasSoftArt(species.key)) {
+    const { paint, formId: id } = softPaint(species, stage, frame, formId, patternId);
+    drawSoftPet(ctx, species.key, paint, id, x, y, stageSide(stage) * s, flip);
+    return stageSide(stage);
+  }
+  const img = speciesFrame(species, stage, frame, formId, patternId);
+  if (!img) return undefined;
+  if (flip) {
+    ctx.save();
+    ctx.translate(x + side(img) * s, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, 0, 0, side(img) * s, side(img) * s);
+    ctx.restore();
+  } else {
+    ctx.drawImage(img, x, y, side(img) * s, side(img) * s);
+  }
+  return side(img);
+}
+
+/** True when the pet is drawn with its 24 px adult art (an adult with soft art, or whose sheet has loaded). */
 export function drawsAdultArt(pet: Pet): boolean {
   const species = getSpecies(pet.genes.speciesId);
   return species !== undefined && artStage(pet, species) === 'adult';
@@ -110,7 +157,7 @@ function speciesFrame(species: SpeciesDef, stage: Stage, frame: FrameKey, formId
   return cached(key, art.sheetKey, art.index, form, art.pattern);
 }
 
-/** The painted canvas for a pet frame. */
+/** The painted canvas for a pet frame (pixel art only). */
 function petFrame(pet: Pet, species: SpeciesDef, frame: FrameKey): HTMLCanvasElement | null {
   return speciesFrame(species, artStage(pet, species), frame, pet.genes.formId, pet.genes.patternId);
 }
@@ -144,26 +191,21 @@ export function drawPet(
   const species = getSpecies(genes.speciesId);
   if (!species) return;
   const pose = poseFor(entry, tMs, reducedMotion);
-  const img = petFrame(entry.pet, species, pose.frame);
-  if (!img) return;
+  const stage = artStage(entry.pet, species);
+  const img = hasSoftArt(species.key) ? undefined : petFrame(entry.pet, species, pose.frame);
+  if (img === null) return;
+  const w = img ? side(img) : stageSide(stage);
   const s = sizeScale(genes.size, base);
-  const px = bounds ? clampSpan(x + pose.dx * s, side(img) * s, bounds.left, bounds.right) : x + pose.dx * s;
+  const px = bounds ? clampSpan(x + pose.dx * s, w * s, bounds.left, bounds.right) : x + pose.dx * s;
   const py = y + pose.dy * s;
   const flip = pose.flip !== mirror;
+  // pixel art (and the hat and overlay after a soft pet) is drawn crisp; a soft picture blits unscaled either way
   ctx.imageSmoothingEnabled = false;
-  if (flip) {
-    ctx.save();
-    ctx.translate(px + side(img) * s, py);
-    ctx.scale(-1, 1);
-    ctx.drawImage(img, 0, 0, side(img) * s, side(img) * s);
-    ctx.restore();
-  } else {
-    ctx.drawImage(img, px, py, side(img) * s, side(img) * s);
-  }
+  drawFrame(ctx, species, stage, pose.frame, genes.formId, genes.patternId, px, py, s, flip);
   // the worn hat moves and flips with the sprite, and sits under the overlay
-  if (entry.life.hat !== undefined) drawHat(ctx, entry.life.hat, species.key, artStage(entry.pet, species), pose.frame, px, py, s, flip);
+  if (entry.life.hat !== undefined) drawHat(ctx, entry.life.hat, species.key, stage, pose.frame, px, py, s, flip);
   if (pose.overlay) {
-    const k = artStage(entry.pet, species) === 'adult' ? ADULT_OVERLAY_SCALE : 1;
+    const k = stage === 'adult' ? ADULT_OVERLAY_SCALE : 1;
     const ox = Math.round((pose.overlayDx ?? OVERLAY_HOME.dx) * k);
     const oy = Math.round((pose.overlayDy ?? OVERLAY_HOME.dy) * k);
     const overlayX = bounds ? clampSpan(x + ox * s, 8 * s, bounds.overlayLeft, bounds.overlayRight) : x + ox * s;
@@ -203,28 +245,25 @@ export function drawPetStill(ctx: CanvasRenderingContext2D, entry: PetEntry, x: 
   const { genes } = entry.pet;
   const species = getSpecies(genes.speciesId);
   if (!species) return;
-  const img = petFrame(entry.pet, species, 'idle0');
-  if (!img) return;
   const s = sizeScale(genes.size, base);
+  const stage = artStage(entry.pet, species);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, x, y, side(img) * s, side(img) * s);
-  if (entry.life.hat !== undefined && opts?.hat !== false) drawHat(ctx, entry.life.hat, species.key, artStage(entry.pet, species), 'idle0', x, y, s, false);
+  if (drawFrame(ctx, species, stage, 'idle0', genes.formId, genes.patternId, x, y, s, false) === undefined) return;
+  if (entry.life.hat !== undefined && opts?.hat !== false) drawHat(ctx, entry.life.hat, species.key, stage, 'idle0', x, y, s, false);
 }
 
 /** The colour of every Journal silhouette: dusk. */
 export const SILHOUETTE_COLOR: string = PALETTE[14]!;
 
 /**
- * A species at rest for the Journal: `idle0`, form 1, no pattern. An adult without adult art is drawn with its
- * baby frame. An unknown species draws nothing.
+ * A species at rest for the Journal: `idle0`, form 1, no pattern, soft when it has soft art. An adult without adult
+ * art is drawn with its baby frame. An unknown species draws nothing.
  */
 export function drawSpeciesStill(ctx: CanvasRenderingContext2D, speciesId: number, stage: Stage, x: number, y: number, base: number): void {
   const species = getSpecies(speciesId);
   if (!species) return;
-  const img = speciesFrame(species, stage === 'adult' && hasAdultArt(species.key) ? 'adult' : 'baby', 'idle0', 1, 0);
-  if (!img) return;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, x, y, side(img) * base, side(img) * base);
+  drawFrame(ctx, species, stage === 'adult' && hasAdultArt(species.key) ? 'adult' : 'baby', 'idle0', 1, 0, x, y, base, false);
 }
 
 /** A species' egg (`egg0`), coloured as drawEgg colours it. An unknown species draws nothing. */
@@ -243,11 +282,12 @@ function silhouette(key: string, sheetKey: string, frame: number): HTMLCanvasEle
 }
 
 /**
- * A flat dusk silhouette for an undiscovered entry: a species' baby `idle0`, or the shared egg's `egg0` for 'egg',
- * an unknown species, or a species whose baby sheet failed to load (never a blank tile).
+ * A flat dusk silhouette for an undiscovered entry: a species' baby `idle0` (its soft shape when it has soft art), or
+ * the shared egg's `egg0` for 'egg', an unknown species, or a species whose baby sheet failed to load (never blank).
  */
 export function drawSilhouette(ctx: CanvasRenderingContext2D, of: number | 'egg', x: number, y: number, base: number): void {
   const species = of === 'egg' ? undefined : getSpecies(of);
+  if (species && softPetSilhouette(ctx, species.key, 'baby', x, y, BABY_SIZE * base, SILHOUETTE_COLOR)) return;
   const img = (species && silhouette(species.key, species.key, FRAME_ORDER.indexOf('idle0')))
     || silhouette('egg', 'egg', EGG_FRAME_ORDER.indexOf('egg0'));
   if (!img) return;

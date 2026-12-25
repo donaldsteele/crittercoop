@@ -20,7 +20,7 @@ import {
   BUSHES, CLOSE, GARDEN, GO_MEADOW, GO_ORCHARD, GO_YARD, NEST, NEST_EMPTY, NOTICEBOARD, NO_PETS, PETS, PLACES, POND, POT, RESTING, STALL, TOY_BOX, TREES,
   basketText,
 } from '../worldText';
-import { BOARD_THING, NEST_THING, area, goToArea, jumpBeside, jumpTo, panel, panelOf, petPose, worldReduced, type UseThing, type WorldPanel } from './worldState';
+import { BOARD_THING, NEST_THING, area, goToArea, jumpBesidePet, jumpTo, panel, panelOf, petPose, worldReduced, type UseThing, type WorldPanel } from './worldState';
 
 const close = (): void => {
   sfx.play('tap');
@@ -103,11 +103,11 @@ export function PetsList({ c }: { c: CoopState }) {
   const groupId = useId();
   const t = useClock(Math.min(...inCoop.map((e) => e.life.away?.endsAt ?? Infinity)));
   const pick = (e: PetEntry): void => {
-    if (!e.life.away) jumpBeside(tileAt(petPose(e, now(), worldReduced(c)).pos), 'yard');
+    if (!e.life.away) jumpBesidePet(tileAt(petPose(e, now(), worldReduced(c)).pos), 'yard');
     open({ kind: 'pet', id: e.pet.id });
   };
   const pickResting = (e: PetEntry): void => {
-    jumpBeside(tileAt(petPose(e, now(), worldReduced(c), 'meadow').pos), 'meadow');
+    jumpBesidePet(tileAt(petPose(e, now(), worldReduced(c), 'meadow').pos), 'meadow');
     open({ kind: 'meadow-pet', id: e.pet.id });
   };
   return (

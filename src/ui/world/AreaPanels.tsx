@@ -22,7 +22,7 @@ import { useClock } from '../useClock';
 import { MORE, SHAKE, TREE, TREE_READY, treeBareText } from '../worldText';
 import { Spot } from './GatherPanels';
 import { WorldPanelFrame } from './WorldPanels';
-import { fetching, keeper, panel, petPose, worldReduced } from './worldState';
+import { fetching, keeper, panel, petPose, startFetch, worldReduced } from './worldState';
 
 /** The Meadow screen's visits (v0.7.0), with their lines. */
 const VISITS: { action: VisitAction; label: string; line: string; sound: 'love' | 'play' }[] = [
@@ -67,7 +67,7 @@ export function MeadowPetPanel({ c, id }: { c: CoopState; id: string }) {
     if (worldReduced(c) || (live && t < live.startAt + FETCH_MS)) return;
     const m = AREAS.meadow;
     const k = keeper.peek();
-    fetching.value = planFetch(m.grid, m.roam, id, pet.seed, petPose(entry, t, false, 'meadow'), k.pos, tileAt(k.pos), t, entry.life.sleeping);
+    startFetch(planFetch(m.grid, m.roam, id, pet.seed, petPose(entry, t, false, 'meadow'), k.pos, tileAt(k.pos), t, entry.life.sleeping));
   };
 
   const visit = async (v: (typeof VISITS)[number]): Promise<void> => {

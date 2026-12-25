@@ -18,7 +18,7 @@ import { navigate } from '../router';
 import { now } from '../state';
 import { MORE, TOSS, patText } from '../worldText';
 import { WorldPanelFrame } from './WorldPanels';
-import { fetching, keeper, petPose, worldReduced } from './worldState';
+import { fetching, keeper, petPose, startFetch, worldReduced } from './worldState';
 
 const more = (id: string): void => {
   sfx.play('tap');
@@ -62,7 +62,7 @@ function PetCare({ c, stored }: { c: CoopState; stored: PetEntry }) {
     const live = fetching.peek();
     if (reaction === 'too-tired' || worldReduced(c) || (live && t < live.startAt + FETCH_MS)) return;
     const k = keeper.peek();
-    fetching.value = planFetch(YARD_GRID, ROAM_TILES, id, pet.seed, petPose(stored, t, false), k.pos, tileAt(k.pos), t, stored.life.sleeping);
+    startFetch(planFetch(YARD_GRID, ROAM_TILES, id, pet.seed, petPose(stored, t, false), k.pos, tileAt(k.pos), t, stored.life.sleeping));
   };
 
   const tuck = async (): Promise<void> => {

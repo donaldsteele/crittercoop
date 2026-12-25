@@ -7,7 +7,7 @@ import { startExpedition } from '../../core/expeditionOps';
 import { treeReadyAt } from '../../core/worldGather';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TREE_REGROW_MS, TUNING, getSpecies } from '../../data';
-import { drawPet } from '../../render/petRenderer';
+import { drawPet, spriteSize } from '../../render/petRenderer';
 import { drawThing } from '../../render/worldArt';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
@@ -337,6 +337,94 @@ describe('AreaPanels: not yet drawn', () => {
       expect(panel.value).toBeNull();
       expect(document.querySelector('.world-panel')).toBeNull();
       cleanup();
+    }
+  });
+});
+
+describe('AreaPanels: visiting a pet', () => {
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+  });
+  const canvas = (): HTMLCanvasElement => document.querySelector<HTMLCanvasElement>('canvas.world-canvas')!;
+  const keeperTile = (): { tx: number; ty: number } => {
+    const [tx, ty] = canvas().dataset.keeper!.split(',').map(Number);
+    return { tx: tx!, ty: ty! };
+  };
+  /** Where pet `pid` was last drawn, in world px (its sprite's top-left). */
+  const drawnAt = (pid: string): { x: number; y: number } => {
+    const call = vi.mocked(drawPet).mock.calls.filter((a) => (a[1] as PetEntry).pet.id === pid).at(-1)!;
+    const [cx, cy] = canvas().dataset.camera!.split(',').map(Number);
+    return { x: (call[2] as number) + cx!, y: (call[3] as number) + cy! };
+  };
+  /** The tile a pet drawn at `p` stands on: its sprite's bottom centre, less its feet. */
+  const tileOf = (p: { x: number; y: number }, pid: string) => {
+    const size = spriteSize(coop.value!.pets[pid]!.pet, 2);
+    return { tx: Math.floor((p.x + size / 2) / 32), ty: Math.floor((p.y + size - 8) / 32) };
+  };
+
+  test('the keeper stands at a visited pet\'s side, never on its tile, and the pet holds still while its panel is open', async () => {
+    const env = await withPets(['Bean'], toMeadow([1]));
+    render(<Live />);
+    await frames(50);
+    // A Pets chip: the keeper lands left or right of Bean in the Meadow.
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Yard' })).getByRole('button', { name: 'Pets' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Resting in the Meadow' })).getByRole('button', { name: 'Bean' }));
+    expect(panel.value).toEqual({ kind: 'meadow-pet', id: id(1) });
+    await frames(100);
+    const start = drawnAt(id(1));
+    const pet = tileOf(start, id(1));
+    const k = keeperTile();
+    expect(k).not.toEqual(pet);
+    expect(k.ty).toBe(pet.ty);
+    expect(Math.abs(k.tx - pet.tx)).toBe(1);
+    // A minute on, with the panel open, Bean has not moved.
+    for (let i = 0; i < 6; i++) {
+      env.advance(10_000);
+      await frames(100);
+      expect(drawnAt(id(1))).toEqual(start);
+    }
+    // Closed, Bean walks on from where it stood: no jump.
+    act(() => {
+      panel.value = null;
+    });
+    await frames(50);
+    const after = drawnAt(id(1));
+    expect(Math.abs(after.x - start.x) + Math.abs(after.y - start.y)).toBeLessThanOrEqual(2);
+  });
+
+  test('a tap on a yard pet walks to its side and holds it still while its panel is open', async () => {
+    const env = await withPets();
+    const starter = Object.values(coop.value!.pets)[0]!;
+    await runOp((c) => ({ ok: true, coop: { ...c, pets: { ...c.pets, [starter.pet.id]: { ...starter, life: { ...starter.life, sleeping: false } } } } }));
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 640 });
+    render(<Live />);
+    await frames(50);
+    const el = canvas();
+    // jsdom does no layout: give the canvas its 360 × 640 box at the page's top-left.
+    const box = { left: 0, top: 0, width: 360, height: 640, right: 360, bottom: 640, x: 0, y: 0 };
+    el.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect;
+    for (const [key, v] of [['clientLeft', 0], ['clientTop', 0], ['clientWidth', 360], ['clientHeight', 640]] as const) {
+      Object.defineProperty(el, key, { configurable: true, value: v });
+    }
+    await frames(50);
+    const p = drawnAt(starter.pet.id);
+    const [cx, cy] = el.dataset.camera!.split(',').map(Number);
+    fireEvent.click(el, { clientX: p.x + 16 - cx!, clientY: p.y + 16 - cy! });
+    await frames(6000);
+    expect(panel.value).toEqual({ kind: 'pet', id: starter.pet.id });
+    await frames(50);
+    const start = drawnAt(starter.pet.id);
+    const pet = tileOf(start, starter.pet.id);
+    const k = keeperTile();
+    expect(k).not.toEqual(pet);
+    expect(k.ty).toBe(pet.ty);
+    expect(Math.abs(k.tx - pet.tx)).toBe(1);
+    for (let i = 0; i < 4; i++) {
+      env.advance(10_000);
+      await frames(100);
+      expect(drawnAt(starter.pet.id)).toEqual(start);
     }
   });
 });

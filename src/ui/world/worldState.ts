@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import type { CoopState, PetEntry } from '../../core/types';
-import type { Fetch } from '../../world/fetch';
+import { FETCH_MS, type Fetch } from '../../world/fetch';
 import { isOpen, tileAt, type Facing, type Tile } from '../../world/grid';
 import { roamAt, type RoamPose } from '../../world/roam';
 import { walkerAt, type Walker } from '../../world/walker';
@@ -50,7 +50,39 @@ export function worldReduced(c: CoopState): boolean {
  */
 export function petPose(e: PetEntry, t: number, reduced: boolean, where: AreaKey = 'yard'): RoamPose {
   const a = AREAS[where];
-  return roamAt(e.pet.seed, t, reduced || e.life.sleeping, a.grid, a.roam);
+  const id = e.pet.id;
+  const at = (held?.id === id ? Math.min(t, held.since) : t) - (roamLag.get(id) ?? 0);
+  return roamAt(e.pet.seed, at, reduced || e.life.sleeping, a.grid, a.roam);
+}
+
+/**
+ * Drawing only, never saved: the pet whose panel is open holds still from `since`, and each pet's roam runs this
+ * long behind the clock for the time it was held, so it walks on from where it stood rather than jumping.
+ */
+let held: { id: string; since: number } | null = null;
+const roamLag = new Map<string, number>();
+
+/** Holds pet `id` still from `t` (null: none); the pet held before walks on from where it stood. */
+export function holdPet(id: string | null, t: number): void {
+  if ((held?.id ?? null) === id) return;
+  if (held && t > held.since) roamLag.set(held.id, (roamLag.get(held.id) ?? 0) + t - held.since);
+  held = id === null ? null : { id, since: t };
+}
+
+/** Forgets every hold (a fresh world screen). */
+export function resetHolds(): void {
+  held = null;
+  roamLag.clear();
+}
+
+/**
+ * Starts a ball fetch. The run ends where the pet's own roam is at its end, so the pet's lag goes; a held pet holds
+ * there once the run is over.
+ */
+export function startFetch(f: Fetch): void {
+  roamLag.delete(f.petId);
+  if (held?.id === f.petId) held = { id: f.petId, since: f.startAt + FETCH_MS };
+  fetching.value = f;
 }
 
 /**
@@ -88,16 +120,27 @@ function facingTo(from: Tile, to: Tile): Facing {
 
 /**
  * Puts the keeper, idle and without walking, on the first open tile next to `target` (S, E, W, N, SE, SW, NE, NW),
- * facing it, in area `to` (the current one by default). With no open tile beside it, the keeper stays put.
+ * facing it, in area `to` (the current one by default), trying the tiles in `order`. With no open tile beside it, the
+ * keeper stays put.
  */
-export function jumpBeside(target: Tile, to: AreaKey = area.peek()): void {
-  for (const [dx, dy] of BESIDE) {
+export function jumpBeside(target: Tile, to: AreaKey = area.peek(), order: readonly (readonly [number, number])[] = BESIDE): void {
+  for (const [dx, dy] of order) {
     const t = { tx: target.tx + dx, ty: target.ty + dy };
     if (!isOpen(AREAS[to].grid, t)) continue;
     enter(to);
     keeper.value = walkerAt(t, facingTo(t, target));
     return;
   }
+}
+
+// E and W first, so the keeper stands at a pet's side and never covers it from in front.
+const PET_SIDE: readonly (readonly [number, number])[] = [
+  [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1],
+];
+
+/** As jumpBeside, beside a pet: its side (E, then W) before below or above it. */
+export function jumpBesidePet(target: Tile, to: AreaKey = area.peek()): void {
+  jumpBeside(target, to, PET_SIDE);
 }
 
 export const NEST_THING: WorldThing = YARD_THINGS.find((t) => t.use === 'nest')!;

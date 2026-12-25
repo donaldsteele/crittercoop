@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clear } from 'idb-keyval';
+import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
 import { DEFAULT_KEEPER } from '../../core/keeper';
 import { startExpedition } from '../../core/expeditionOps';
@@ -341,5 +342,64 @@ describe('GatherPanels: fishing at the pond', () => {
     });
     expect(panel.value).toBeNull();
     expect(fishing.value).toBeNull();
+  });
+
+  test('the waiting and bite lines are in an always-rendered assertive region, the bite plays a cue, and no flicker on a new cast', async () => {
+    const env = await freshCoop();
+    const cue = vi.spyOn(sfx, 'play');
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+    showPanel({ kind: 'pond' });
+    const live = () => pond().querySelector('[aria-live="assertive"]')!;
+    expect(live()).toBeTruthy(); // there before the first cast
+    await press('Cast');
+    expect(live().textContent).toBe('Waiting for a bite…');
+    const dip = pondDipAt(env.now()) - env.now();
+    env.advance(dip);
+    cue.mockClear();
+    await act(async () => {
+      vi.advanceTimersByTime(dip);
+    });
+    expect(live().textContent).toBe('A bite! Reel in now!');
+    expect(cue).toHaveBeenCalledWith('tap');
+    // Casting again mid-bite: the very next render already says waiting (no frame of the old bite).
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => seen.push(live().textContent ?? ''));
+    watch.observe(pond(), { childList: true, characterData: true, subtree: true });
+    env.advance(10);
+    await press('Cast');
+    await Promise.resolve();
+    watch.disconnect();
+    expect(seen).not.toContain('A bite! Reel in now!');
+    expect(live().textContent).toBe('Waiting for a bite…');
+  });
+
+  test('after Reel in, focus lands on the Cast button, whatever the outcome', async () => {
+    const env = await freshCoop();
+    showPanel({ kind: 'pond' });
+    for (const wait of [500, pondDipAt(0) + 1]) {
+      await press('Cast');
+      const castAt = env.now();
+      env.advance(wait === 500 ? 500 : pondDipAt(castAt) - castAt);
+      const reel = within(pond()).getByRole('button', { name: 'Reel in' });
+      reel.focus();
+      await press('Reel in');
+      await waitFor(() => expect(statusLine(pond()).textContent).not.toBe(''));
+      expect(document.activeElement).toBe(within(pond()).getByRole('button', { name: 'Cast' }));
+    }
+  });
+
+  test('each spot game button sits in its own full-width row below the spot action', async () => {
+    await freshCoop();
+    for (const [p, name] of [
+      [{ kind: 'bed', slot: 0 }, 'Play Berry Patch'], [{ kind: 'forage', slot: 0 }, 'Play Forage'], [{ kind: 'pond' }, 'Play Pond'],
+    ] as const) {
+      showPanel(p);
+      const btn = screen.getByRole('button', { name });
+      const row = btn.parentElement!;
+      expect(row.className).toBe('spot-play');
+      expect(row.children).toHaveLength(1);
+      expect(row.previousElementSibling?.className).toMatch(/actions|aria-live|status/);
+      cleanup();
+    }
   });
 });

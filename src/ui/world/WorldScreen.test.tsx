@@ -1445,6 +1445,29 @@ describe('WorldScreen: the gathering spots', () => {
     }
   });
 
+  test('Places → Garden goes to the first ripe bed, else the first dry bed, else the first empty bed, else bed 0', async () => {
+    await freshCoop();
+    await keeperMade();
+    const ripe = (e: { now(): number }) => ({ planted: e.now() - 2 * 3_600_000, watered: e.now() - 2 * 3_600_000 });
+    const growing = (e: { now(): number }) => ({ planted: e.now(), watered: e.now() });
+    const dry = (e: { now(): number }) => ({ planted: e.now() });
+    const cases: [string, (e: { now(): number }) => Record<number, { planted: number; watered?: number }>, number][] = [
+      ['ripe beats dry', (e) => ({ 0: growing(e), 1: dry(e), 2: ripe(e) }), 2],
+      ['first dry', (e) => ({ 0: growing(e), 1: growing(e), 2: dry(e) }), 2],
+      ['first empty', (e) => ({ 0: growing(e), 1: growing(e) }), 2],
+      ['all growing', (e) => ({ 0: growing(e), 1: growing(e), 2: growing(e) }), 0],
+    ];
+    for (const [name, garden, slot] of cases) {
+      await runOp((c, e) => ({ ok: true, coop: { ...c, garden: garden(e) } }));
+      panel.value = null;
+      show();
+      fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Garden' }));
+      expect(panel.value, name).toEqual({ kind: 'bed', slot });
+      cleanup();
+    }
+  });
+
   test('the canvas label says "You are by the garden" beside a bed', async () => {
     await freshCoop();
     await keeperMade();

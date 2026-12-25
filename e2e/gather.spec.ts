@@ -83,7 +83,7 @@ async function tapTile(page: Page, tx: number, ty: number): Promise<void> {
     before = c;
     return same;
   }).toBe(true);
-    await canvas.click({ position: { x: tx * 32 + 16 - before.x, y: ty * 32 + 16 - before.y } });
+  await canvas.click({ position: { x: tx * 32 + 16 - before.x, y: ty * 32 + 16 - before.y } });
 }
 
 test('the garden: pick a ripe bed, water a dry one and wait; a bush is searched once and grows back', async ({ browser }) => {
@@ -131,7 +131,8 @@ test('the pond: cast, wait for the bite, reel in', async ({ browser }) => {
   const now = await page.evaluate(() => Date.now());
   await page.clock.fastForward(Math.max(1, pondDipAt(castAt) - now + 50));
   await expect(pond.getByText('A bite! Reel in now!')).toBeVisible();
-  await pond.getByRole('button', { name: 'Reel in', exact: true }).click();
+  // The frozen test clock keeps the arrival toasts up over the panel's lower rows, so click without the hit test.
+  await pond.getByRole('button', { name: 'Reel in', exact: true }).dispatchEvent('click');
   await expect(statusOf(pond)).toContainText('You gathered 1 ');
 });
 

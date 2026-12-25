@@ -123,8 +123,8 @@ export function PetsList({ c }: { c: CoopState }) {
 }
 
 /**
- * The places in the yard: each jumps the keeper to it and opens its panel. Garden goes to the first ripe bed (else bed
- * 0), Bushes to the first bush with food (else bush 0).
+ * The places in the yard: each jumps the keeper to it and opens its panel. Garden goes to the first ripe bed, else the first dry
+ * bed, else the first empty bed, else bed 0, Bushes to the first bush with food (else bush 0).
  */
 export function PlacesList({ c }: { c: CoopState }) {
   const go = (thing: WorldThing): void => {
@@ -133,7 +133,8 @@ export function PlacesList({ c }: { c: CoopState }) {
   };
   const garden = (): WorldThing => {
     const t = now();
-    return BED_THINGS.find((b) => bedState(c, b.slot!, t).kind === 'ripe') ?? BED_THINGS[0]!;
+    const first = (kind: string) => BED_THINGS.find((b) => bedState(c, b.slot!, t).kind === kind);
+    return first('ripe') ?? first('dry') ?? first('empty') ?? BED_THINGS[0]!;
   };
   const bushes = (): WorldThing => {
     const t = now();

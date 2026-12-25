@@ -1,5 +1,5 @@
 // The yard's gathering spots (v0.20.0): the garden beds, the bushes, the pond, the cooking pot and the toy box.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { petStatus } from '../../core/expeditionOps';
 import { advance } from '../../core/needs';
@@ -68,8 +68,12 @@ function Spot({ title, line, action, slot, game, playLabel }: {
       <p ref={lineRef} tabIndex={-1}>
         {line}
       </p>
-      <div class="actions">
-        {action && <PixelButton onClick={() => void run(action.op)}>{action.label}</PixelButton>}
+      {action && (
+        <div class="actions">
+          <PixelButton onClick={() => void run(action.op)}>{action.label}</PixelButton>
+        </div>
+      )}
+      <div class="spot-play">
         <PixelButton variant="plain" onClick={() => play(game)}>
           {playLabel}
         </PixelButton>
@@ -129,15 +133,21 @@ export const pondWindow = (c: CoopState): number =>
 export function PondPanel({ c }: { c: CoopState }) {
   const cast = fishing.value;
   const [result, setResult] = useState('');
-  const [bite, setBite] = useState(false);
+  const [biteCast, setBiteCast] = useState<number | null>(null); // the castAt whose bobber has dipped
+  const bite = !!cast && biteCast === cast.castAt;
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const [reeled, setReeled] = useState(0);
   const latest = useRef(c);
   latest.current = c;
   useEffect(() => () => {
     fishing.value = null;
   }, []);
   useEffect(() => {
-    setBite(false);
     if (!cast) return;
+    const dipped = (): void => {
+      sfx.play('tap');
+      setBiteCast(cast.castAt);
+    };
     const dip = pondDipAt(cast.castAt);
     const end = dip + pondWindow(latest.current);
     const t = now();
@@ -146,8 +156,8 @@ export function PondPanel({ c }: { c: CoopState }) {
       return;
     }
     const timers: ReturnType<typeof setTimeout>[] = [];
-    if (t >= dip) setBite(true);
-    else timers.push(setTimeout(() => setBite(true), dip - t));
+    if (t >= dip) setBiteCast(cast.castAt);
+    else timers.push(setTimeout(dipped, dip - t));
     timers.push(setTimeout(() => {
       if (fishing.peek() !== cast) return;
       fishing.value = null;
@@ -155,6 +165,12 @@ export function PondPanel({ c }: { c: CoopState }) {
     }, end - t));
     return () => timers.forEach(clearTimeout);
   }, [cast]);
+
+  useLayoutEffect(() => {
+    if (reeled === 0) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || !active.isConnected) actionsRef.current?.querySelector('button')?.focus();
+  }, [reeled]);
 
   const onCast = (): void => {
     sfx.play('tap');
@@ -168,6 +184,7 @@ export function PondPanel({ c }: { c: CoopState }) {
     const reelAt = now();
     const slow = comfortOf(latest.current.settings, readMedia()).slow;
     const r = await runOp((s, env) => reelIn(s, f.castAt, reelAt, slow, env.now()));
+    setReeled((n) => n + 1);
     if (!r.ok) {
       sfx.play('error');
       return;
@@ -179,12 +196,17 @@ export function PondPanel({ c }: { c: CoopState }) {
   return (
     <WorldPanelFrame title={POND}>
       <div class="stack" data-cast={cast ? cast.castAt : undefined}>
-        <p>{!cast ? POND_IDLE : bite ? POND_BITE : POND_WAITING}</p>
-        <div class="actions">
+        {!cast && <p>{POND_IDLE}</p>}
+        <p class={cast ? undefined : 'visually-hidden'} aria-live="assertive">
+          {cast ? (bite ? POND_BITE : POND_WAITING) : ''}
+        </p>
+        <div class="actions two" ref={actionsRef}>
           <PixelButton variant={cast ? 'plain' : undefined} onClick={onCast}>
             {CAST}
           </PixelButton>
           {cast && <PixelButton onClick={() => void onReel()}>{REEL_IN}</PixelButton>}
+        </div>
+        <div class="spot-play">
           <PixelButton variant="plain" onClick={() => play('pond')}>
             {PLAY_POND}
           </PixelButton>

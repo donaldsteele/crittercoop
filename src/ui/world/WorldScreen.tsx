@@ -4,6 +4,7 @@ import { yardPlacements } from '../../core/decor';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
 import { keeperDue, keeperOf, setKeeper, snoozeKeeper } from '../../core/keeper';
 import { seasonLook } from '../../core/season';
+import { bedState, spotReadyAt } from '../../core/worldGather';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
@@ -34,7 +35,8 @@ import { PetPanel } from './PetPanel';
 import { useViewSize } from './useViewSize';
 import { WorldBar } from './WorldBar';
 import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';
-import { STATUS_MS, keeper, keeperKey, panel, petPose, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
+import { BedPanel, BushPanel, PondPanel, PotPanel, ToyBoxPanel } from './GatherPanels';
+import { STATUS_MS, keeper, keeperKey, panel, panelOf, petPose, type UseThing, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
 
 /** Pets draw at base 2: babies 32 px, adults 48 px. */
 const PET_BASE = 2;
@@ -49,7 +51,8 @@ const NEAR_RANGE = 3;
 /** Re-paths toward a pet that walked off before the panel opens anyway. */
 const PET_RETRIES = 3;
 
-const USE_THINGS = YARD_THINGS.filter((t): t is WorldThing & { use: 'nest' | 'board' } => t.use === 'nest' || t.use === 'board');
+/** Every spot the keeper walks to: tappable, and named in the canvas label. */
+const USE_THINGS = YARD_THINGS.filter((t): t is UseThing => t.use !== undefined);
 
 const KEYS: Readonly<Record<string, Facing>> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
@@ -80,7 +83,7 @@ function measure(root: HTMLElement | null): { topEdge: number; band: Band | null
 interface YardPet { e: PetEntry; pose: RoamPose; size: number; box: Box; feet: number }
 
 /** What a walk is for: a pet's panel (re-pathing if it wandered off) or a thing's. */
-type Goal = { kind: 'pet'; id: string; tries: number } | { kind: 'thing'; use: 'nest' | 'board' };
+type Goal = { kind: 'pet'; id: string; tries: number } | { kind: 'thing'; thing: UseThing };
 
 /** The home pets drawn in the yard (up to the coop's slots) and the ran-away notes (one per note tile), at `t`. */
 function yardOf(c: CoopState, t: number, reduced: boolean): { pets: YardPet[]; notes: PetEntry[] } {
@@ -120,9 +123,12 @@ function labelOf(k: Walker, pets: readonly YardPet[]): string {
   return worldLabel(where, near);
 }
 
+/** A thing's tap box: its art cell, or its footprint where that is bigger (the pond, which has no art of its own). */
 const thingBox = (t: WorldThing): Box => {
   const feet = (t.ty + t.h) * TILE;
-  return { x: (t.tx + t.w / 2) * TILE - THING_CELL / 2, y: feet - THING_CELL, w: THING_CELL, h: THING_CELL };
+  const w = Math.max(THING_CELL, t.w * TILE);
+  const h = Math.max(THING_CELL, t.h * TILE);
+  return { x: (t.tx + t.w / 2) * TILE - w / 2, y: feet - h, w, h };
 };
 
 const walk = (path: readonly { tx: number; ty: number }[]): void => {
@@ -130,8 +136,8 @@ const walk = (path: readonly { tx: number; ty: number }[]): void => {
 };
 
 /**
- * The walkable Yard: one full-screen canvas with the keeper, the roaming pets, the nest and the noticeboard, and DOM
- * over it: the status line, the open panel and the world bar. At `#/backpack` the backpack is the open panel.
+ * The walkable Yard: one full-screen canvas with the keeper, the roaming pets and the spots (nest, board, garden,
+ * bushes, pond, pot, toy box), and DOM over it: the status line, the open panel and the world bar. At `#/backpack` the backpack is the open panel.
  */
 export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }) {
   const view: View = useViewSize();
@@ -189,7 +195,7 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     if (g.kind === 'thing') {
       goal.current = null;
       keeper.value = { ...keeper.peek(), facing: 'up' };
-      panel.value = { kind: g.use };
+      panel.value = panelOf(g.thing);
       return;
     }
     const pet = pets.find((p) => p.e.pet.id === g.id);
@@ -231,7 +237,10 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     cam.current = cm;
 
     const incubating = coop.eggs.filter((e) => e.incubating);
-    const sprites: WorldSprite[] = [...thingSprites(YARD_THINGS, cm, incubating, t, { bed: () => 'empty', bushReady: () => true }), ...decorSprites(yardPlacements(coop), cm)];
+    const sprites: WorldSprite[] = [...thingSprites(YARD_THINGS, cm, incubating, t, {
+      bed: (slot) => bedState(coop, slot, t).kind,
+      bushReady: (slot) => spotReadyAt(coop, slot) <= t,
+    }), ...decorSprites(yardPlacements(coop), cm)];
     notes.forEach((_, i) => {
       const tile = NOTE_TILES[i]!;
       const x = tile.tx * TILE - cm.x;
@@ -266,7 +275,7 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     const p = toWorld({ x, y }, camNow());
     const { pets, notes } = yardOf(coop, now(), worldReduced(coop));
     const items: Hittable[] = [
-      ...USE_THINGS.map((t) => ({ id: `use:${t.use}`, box: thingBox(t), feet: (t.ty + t.h) * TILE })),
+      ...USE_THINGS.map((t) => ({ id: `use:${t.id}`, box: thingBox(t), feet: (t.ty + t.h) * TILE })),
       ...notes.map((e, i) => {
         const tile = NOTE_TILES[i]!;
         return { id: `note:${e.pet.id}`, box: { x: tile.tx * TILE, y: tile.ty * TILE, w: TILE, h: TILE }, feet: (tile.ty + 1) * TILE };
@@ -286,8 +295,8 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       return;
     }
     if (hit?.startsWith('use:')) {
-      const thing = USE_THINGS.find((t) => `use:${t.use}` === hit)!;
-      goal.current = { kind: 'thing', use: thing.use };
+      const thing = USE_THINGS.find((t) => `use:${t.id}` === hit)!;
+      goal.current = { kind: 'thing', thing };
       walk(findPath(YARD_GRID, from, useTileOf(thing)) ?? []);
       return;
     }
@@ -391,9 +400,14 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       />
       {backpack && <Backpack c={c} />}
       {!backpack && open?.kind === 'pets' && <PetsList c={c} />}
-      {!backpack && open?.kind === 'places' && <PlacesList />}
+      {!backpack && open?.kind === 'places' && <PlacesList c={c} />}
       {!backpack && open?.kind === 'nest' && <NestPanel c={c} />}
       {!backpack && open?.kind === 'board' && <BoardPanel c={c} />}
+      {!backpack && open?.kind === 'bed' && <BedPanel key={`bed-${open.slot}`} c={c} slot={open.slot} />}
+      {!backpack && open?.kind === 'forage' && <BushPanel key={`bush-${open.slot}`} c={c} slot={open.slot} />}
+      {!backpack && open?.kind === 'pond' && <PondPanel />}
+      {!backpack && open?.kind === 'pot' && <PotPanel c={c} />}
+      {!backpack && open?.kind === 'toybox' && <ToyBoxPanel c={c} />}
       {!backpack && open?.kind === 'pet' && <PetPanel key={open.id} c={c} id={open.id} />}
       {!backpack && report && (
         <WorldPanelFrame key={report.id} title={TRIP_REPORT}>

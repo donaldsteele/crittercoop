@@ -1379,3 +1379,63 @@ describe('WorldScreen: v0.19.0 final review fixes', () => {
     }
   });
 });
+
+describe('WorldScreen: the gathering spots', () => {
+  const keeperMade = () => runOp((c) => ({ ok: true, coop: { ...c, keeper: DEFAULT_KEEPER } }));
+
+  test('tapping a bed walks the keeper to its use tile and opens its panel', async () => {
+    await freshCoop();
+    await keeperMade();
+    show();
+    await frames(50);
+    layOut(canvas());
+    const k = keeper.value.pos;
+    const cam = { x: Math.min(768 - VIEW.w, Math.max(0, k.x - VIEW.w / 2)), y: (576 - VIEW.h) / 2 };
+    // Bed slot 0 stands on (17, 15): its art cell is x 528-592, y 448-512 (bed slot 1's starts at x 560).
+    fireEvent.click(canvas(), { clientX: 545 - cam.x, clientY: 480 - cam.y });
+    expect(panel.value).toBeNull();
+    await frames(8000);
+    expect(at()).toBe('17,16');
+    expect(panel.value).toEqual({ kind: 'bed', slot: 0 });
+    expect(screen.getByRole('region', { name: 'Garden bed' })).toBeTruthy();
+  });
+
+  test('Places lists Nest, Noticeboard, Garden, Pond, Bushes, Cooking pot, Toy box', async () => {
+    await freshCoop();
+    await keeperMade();
+    // Bed slot 1 is ripe; bushes 0 and 1 were just searched.
+    await runOp((c, e) => ({
+      ok: true,
+      coop: { ...c, garden: { 1: { planted: e.now() - 2 * 3_600_000, watered: e.now() - 2 * 3_600_000 } }, forage: { 0: e.now(), 1: e.now() } },
+    }));
+    show();
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    const list = within(screen.getByRole('region', { name: 'Places' }));
+    expect(list.getAllByRole('button').map((b) => b.textContent).filter((n) => n !== 'Close')).toEqual(
+      ['Nest', 'Noticeboard', 'Garden', 'Pond', 'Bushes', 'Cooking pot', 'Toy box'],
+    );
+    fireEvent.click(list.getByRole('button', { name: 'Garden' }));
+    expect(panel.value).toEqual({ kind: 'bed', slot: 1 });
+    expect(keeper.value.path).toEqual([]);
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bushes' }));
+    expect(panel.value).toEqual({ kind: 'forage', slot: 2 });
+    for (const [name, kind] of [['Pond', 'pond'], ['Cooking pot', 'pot'], ['Toy box', 'toybox']] as const) {
+      fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(panel.value).toEqual({ kind });
+      expect(screen.getByRole('heading', { level: 3, name })).toBeTruthy();
+    }
+  });
+
+  test('the canvas label says "You are by the garden" beside a bed', async () => {
+    await freshCoop();
+    await keeperMade();
+    show();
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Garden' }));
+    await frames(50);
+    expect(at()).toBe('17,16');
+    expect(canvas().getAttribute('aria-label')).toBe('The yard. You are by the garden.');
+  });
+});

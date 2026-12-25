@@ -5,6 +5,7 @@ import { kitchenBestOf, kitchenMedal } from '../../core/medals';
 import { seasonNow } from '../../core/season';
 import type { CoopState } from '../../core/types';
 import { DISHES, FOODS, KITCHEN_GAMES, seasonOfFood } from '../../data';
+import { kitchenExit } from '../kitchenReturn';
 import { missingText } from '../kitchenText';
 import { BEST_SCORES_HEADING, bestText, medalCountText } from '../playText';
 import { navigate } from '../router';
@@ -60,8 +61,11 @@ export function KitchenBests({ c }: { c: CoopState }) {
   );
 }
 
-/** Every dish, what it takes, and Cook (off, with why, while something is missing). */
-export function Cookbook({ c }: { c: CoopState }) {
+/**
+ * Every dish, what it takes, and Cook (off, with why, while something is missing). Cook leaves to `exitTo` when it is
+ * done (the yard, from the cooking pot), else to the Kitchen.
+ */
+export function Cookbook({ c, exitTo }: { c: CoopState; exitTo?: '#/' }) {
   return (
     <section class="panel notch" aria-labelledby="kitchen-book-head">
       <h3 id="kitchen-book-head">Cookbook</h3>
@@ -91,6 +95,7 @@ export function Cookbook({ c }: { c: CoopState }) {
                 aria-describedby={blocked ? why : undefined}
                 onClick={() => {
                   sfx.play('tap');
+                  kitchenExit.value = exitTo ?? '#/kitchen';
                   navigate(`#/kitchen/cook/${d.id}`);
                 }}
               >

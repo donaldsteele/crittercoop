@@ -9,7 +9,8 @@ import { prefersReducedMotion } from '../components/PixelCanvas';
 
 export type WorldPanel =
   | { kind: 'pet'; id: string } | { kind: 'nest' } | { kind: 'board' } | { kind: 'pets' } | { kind: 'places' }
-  | { kind: 'report'; id: string } | { kind: 'keeper' };
+  | { kind: 'report'; id: string } | { kind: 'keeper' }
+  | { kind: 'bed'; slot: number } | { kind: 'forage'; slot: number } | { kind: 'pond' } | { kind: 'pot' } | { kind: 'toybox' };
 
 /** Module state, so leaving to another screen and coming back keeps the keeper where it was. */
 export const keeper = signal<Walker>(walkerAt(KEEPER_START));
@@ -70,6 +71,15 @@ export const BOARD_THING: WorldThing = YARD_THINGS.find((t) => t.use === 'board'
 export function jumpTo(thing: WorldThing): void {
   const use = useTileOf(thing);
   jumpBeside({ tx: use.tx, ty: use.ty - 1 });
+}
+
+/** The panel a thing with a use opens: a bed's or bush's with its slot. */
+/** A thing the keeper walks to and uses. */
+export type UseThing = WorldThing & { use: NonNullable<WorldThing['use']> };
+
+export function panelOf(thing: UseThing): WorldPanel {
+  if (thing.use === 'bed' || thing.use === 'forage') return { kind: thing.use, slot: thing.slot ?? 0 };
+  return { kind: thing.use };
 }
 
 /** The keeper's tile as "tx,ty". */

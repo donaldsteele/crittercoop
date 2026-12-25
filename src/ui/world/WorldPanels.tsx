@@ -4,15 +4,17 @@ import { sfx } from '../../audio/sfx';
 import { petStatus } from '../../core/expeditionOps';
 import { timeLeft } from '../../core/expedition';
 import type { CoopState, PetEntry } from '../../core/types';
+import { bedState, spotReadyAt } from '../../core/worldGather';
 import { tileAt } from '../../world/grid';
+import { BED_THINGS, BUSH_THINGS, POND_THING, POT_THING, TOYBOX_THING, type WorldThing } from '../../world/yard';
 import { FestivalCard } from '../components/FestivalCard';
 import { GoalsCard } from '../components/GoalsCard';
 import { PixelButton } from '../components/PixelButton';
 import { countdown } from '../screens/Onboarding';
 import { now } from '../state';
 import { useClock } from '../useClock';
-import { CLOSE, NEST, NEST_EMPTY, NOTICEBOARD, NO_PETS, PETS, PLACES, basketText } from '../worldText';
-import { BOARD_THING, NEST_THING, jumpBeside, jumpTo, panel, petPose, worldReduced, type WorldPanel } from './worldState';
+import { BUSHES, CLOSE, GARDEN, NEST, NEST_EMPTY, NOTICEBOARD, NO_PETS, PETS, PLACES, POND, POT, TOY_BOX, basketText } from '../worldText';
+import { BOARD_THING, NEST_THING, jumpBeside, jumpTo, panel, panelOf, petPose, worldReduced, type UseThing, type WorldPanel } from './worldState';
 
 const close = (): void => {
   sfx.play('tap');
@@ -120,17 +122,40 @@ export function PetsList({ c }: { c: CoopState }) {
   );
 }
 
-/** The places in the yard: each jumps the keeper to it and opens its panel. */
-export function PlacesList() {
+/**
+ * The places in the yard: each jumps the keeper to it and opens its panel. Garden goes to the first ripe bed (else bed
+ * 0), Bushes to the first bush with food (else bush 0).
+ */
+export function PlacesList({ c }: { c: CoopState }) {
+  const go = (thing: WorldThing): void => {
+    jumpTo(thing);
+    open(panelOf(thing as UseThing)); // every place has a use
+  };
+  const garden = (): WorldThing => {
+    const t = now();
+    return BED_THINGS.find((b) => bedState(c, b.slot!, t).kind === 'ripe') ?? BED_THINGS[0]!;
+  };
+  const bushes = (): WorldThing => {
+    const t = now();
+    return BUSH_THINGS.find((b) => spotReadyAt(c, b.slot!) <= t) ?? BUSH_THINGS[0]!;
+  };
+  const places: readonly [string, () => WorldThing][] = [
+    [NEST, () => NEST_THING],
+    [NOTICEBOARD, () => BOARD_THING],
+    [GARDEN, garden],
+    [POND, () => POND_THING],
+    [BUSHES, bushes],
+    [POT, () => POT_THING],
+    [TOY_BOX, () => TOYBOX_THING],
+  ];
   return (
     <WorldPanelFrame title={PLACES}>
       <div class="world-places">
-        <PixelButton variant="plain" onClick={() => { jumpTo(NEST_THING); open({ kind: 'nest' }); }}>
-          {NEST}
-        </PixelButton>
-        <PixelButton variant="plain" onClick={() => { jumpTo(BOARD_THING); open({ kind: 'board' }); }}>
-          {NOTICEBOARD}
-        </PixelButton>
+        {places.map(([name, thing]) => (
+          <PixelButton key={name} variant="plain" onClick={() => go(thing())}>
+            {name}
+          </PixelButton>
+        ))}
       </div>
     </WorldPanelFrame>
   );

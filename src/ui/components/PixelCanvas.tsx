@@ -12,6 +12,10 @@ interface Props {
   /** Size in canvas pixels (the backing store is CANVAS_DENSITY times larger); CSS scales it up with crisp pixels. */
   width: number;
   height: number;
+  /** Backing pixels per canvas pixel. Default CANVAS_DENSITY. Pointer points stay in canvas pixels whatever it is. */
+  density?: number;
+  /** A soft-art canvas: smoothed drawing (class soft-canvas) instead of crisp pixels. Default false. */
+  smooth?: boolean;
   /** The canvas's accessible name. An empty label makes it decorative: hidden from assistive tech, with no role. */
   label: string;
   class?: string;
@@ -35,7 +39,7 @@ export function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onPointer, maxFps, tabIndex, onKeyDown }: Props) {
+export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth = false, label, class: cls, draw, onTap, onPointer, maxFps, tabIndex, onKeyDown }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef(draw);
   drawRef.current = draw;
@@ -52,8 +56,8 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
     canvas.addEventListener('contextrestored', restored);
     let frame = 0;
     const paint = (): void => {
-      ctx.setTransform(CANVAS_DENSITY, 0, 0, CANVAS_DENSITY, 0, 0);
-      ctx.imageSmoothingEnabled = false;
+      ctx.setTransform(density, 0, 0, density, 0, 0);
+      ctx.imageSmoothingEnabled = smooth;
       ctx.clearRect(0, 0, width, height);
       drawRef.current(ctx);
     };
@@ -102,7 +106,7 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
       canvas.removeEventListener('contextlost', lost);
       canvas.removeEventListener('contextrestored', restored);
     };
-  }, [width, height, maxFps]);
+  }, [width, height, maxFps, density, smooth]);
 
   /**
    * The event's point in canvas pixels, or null while the canvas has no size. Measured inside the border (a game
@@ -142,12 +146,12 @@ export function PixelCanvas({ width, height, label, class: cls, draw, onTap, onP
   return (
     <canvas
       ref={ref}
-      width={width * CANVAS_DENSITY}
-      height={height * CANVAS_DENSITY}
+      width={Math.round(width * density)}
+      height={Math.round(height * density)}
       role={label ? 'img' : undefined}
       aria-label={label || undefined}
       aria-hidden={label ? undefined : 'true'}
-      class={`pixel-canvas${cls ? ` ${cls}` : ''}`}
+      class={`pixel-canvas${smooth ? ' soft-canvas' : ''}${cls ? ` ${cls}` : ''}`}
       tabIndex={tabIndex}
       onKeyDown={onKeyDown}
       onClick={tap}

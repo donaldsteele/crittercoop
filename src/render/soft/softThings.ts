@@ -1,6 +1,8 @@
 import type { SeasonKey } from '../../data/seasons';
-import { drawPicture } from './softCache';
-import { fillCircle, fillEllipse, fillRoundRect, linear, radial, rgba, rng, roundRectPath, shade, softLook, type SoftLook } from './softKit';
+import { drawPicture, hasPicture, picture, pictureFailed } from './softCache';
+import {
+  fillCircle, fillEllipse, fillRoundRect, linear, radial, rgba, rng, roundRectPath, shade, softDensity, softLook, type SoftLook,
+} from './softKit';
 
 // Art, not frozen, never in a save: the soft things of the walkable world (soft art, phase 1). Each thing is one
 // picture, painted once per season it changes with and blitted with its feet-centre on the spot the world gives it.
@@ -923,9 +925,31 @@ export function paintSoftThing(g: G, art: SoftThing, season?: SeasonKey): void {
   g.restore();
 }
 
-/** Blits the thing's cached picture with its feet-centre at (cx, feetY), in the season's look (summer when none). */
-export function drawSoftThing(ctx: G, art: SoftThing, cx: number, feetY: number, season?: SeasonKey): void {
+const thingKey = (art: SoftThing, season?: SeasonKey): string => `thing:${art}:${ALL_YEAR.has(art) ? 'all' : season ?? 'summer'}`;
+
+/**
+ * Blits the thing's cached picture with its feet-centre at (cx, feetY), in the season's look (summer when none).
+ * `density` is the canvas's backing px per canvas px: the screen's soft density by default.
+ */
+export function drawSoftThing(ctx: G, art: SoftThing, cx: number, feetY: number, season?: SeasonKey, density: number = softDensity()): void {
   const box = THING_BOX[art];
-  const key = `thing:${art}:${ALL_YEAR.has(art) ? 'all' : season ?? 'summer'}`;
-  drawPicture(ctx, key, box.w, box.h, cx - box.w / 2, feetY - (box.h - box.foot), (g) => paintSoftThing(g, art, season));
+  drawPicture(ctx, thingKey(art, season), box.w, box.h, cx - box.w / 2, feetY - (box.h - box.foot), (g) => paintSoftThing(g, art, season), density);
+}
+
+/** The thing's cached picture in the season's look, as drawSoftThing blits it (painted now if it is not kept). */
+export function softThingPicture(art: SoftThing, season?: SeasonKey, density: number = softDensity()): HTMLCanvasElement | undefined {
+  const box = THING_BOX[art];
+  return picture(thingKey(art, season), box.w, box.h, (g) => paintSoftThing(g, art, season), density);
+}
+
+/** Whether the thing's picture in the season's look is kept at that density, or cannot be made just now (nothing to wait for). */
+export function softThingReady(art: SoftThing, season?: SeasonKey, density: number = softDensity()): boolean {
+  const key = thingKey(art, season);
+  return hasPicture(key, density) || pictureFailed(key, density);
+}
+
+/** The bytes the thing's picture holds at a density (its backing width × height × 4). */
+export function softThingBytes(art: SoftThing, density: number = softDensity()): number {
+  const box = THING_BOX[art];
+  return Math.ceil(box.w * density) * Math.ceil(box.h * density) * 4;
 }

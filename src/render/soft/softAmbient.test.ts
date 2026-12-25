@@ -228,3 +228,19 @@ describe('ground motion leaves the context as it found it', () => {
     }
   });
 });
+
+describe('snowflakes at a density whose backing is not a whole 8 px', () => {
+  afterEach(() => {
+    delete (window as { devicePixelRatio?: number }).devicePixelRatio;
+  });
+
+  it('are blitted at their picture size over the density (as drawPicture does), not squeezed to 8 x 8', () => {
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1.3 }); // ceil(8 x 1.3) = 11 backing px
+    setCanvasFactory(recordingCanvas);
+    const { ctx, ops } = recordingCtx();
+    for (const s of ambientSprites(AREAS.meadow, CAM, 5000, 'winter', true)) if (s.kind === 'snow') s.draw(ctx);
+    const blits = ops.filter((o) => o[0] === 'drawImage');
+    expect(blits.length).toBeGreaterThan(0);
+    for (const b of blits) expect([b[4], b[5]]).toEqual([11 / 1.3, 11 / 1.3]);
+  });
+});

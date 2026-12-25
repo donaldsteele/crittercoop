@@ -184,3 +184,93 @@ at both densities.
 Size after `npm run build` (`npm run size`): **896146 bytes** (gzip 378713, 70 files), **+5.97%** on the 845588 baseline
 (gzip +1.96% on 371417), under the 930146 gate. That is 33,999 bytes of room for phases 2 and 3 (the pet, egg and hat
 redraws), 31,151 bytes less than at Task 6, because the old sheets are gone.
+
+## Final review fixes (picture memory, lost contexts, area pre-paint)
+
+`scripts/perf-world.mjs` now also reports the hitches of getting somewhere: `open` (the world's first open: the page
+reloaded with the 4x throttle on), each area's `enterMaxMs` (longest frame callback from the tap on Places' "Go to …"
+until 1.5 s after the area shows), `enterMaxGapMs` (longest gap between frames over that span, which also catches work
+outside frames), `enterLongMs` (longest task the browser reported as long, 0 when none), `season` (the world reopened
+after the hemisphere is flipped in Settings, so every picture is new) and `offscreenMB` (memory of off-screen canvases,
+backing width × height × 4, after garbage collection; per area and at the end, after the season change). Areas are
+measured on the real clock in December (winter, northern hemisphere); motion on. 4x CPU throttle, `npm run preview`
+on 4173.
+
+### Before (HEAD `1723393`, the extended script, DPR 2, one run)
+
+| What    | maxMs | maxGapMs | longMs | workMeanMs / workP95Ms | offscreenMB |
+|---------|-------|----------|--------|------------------------|-------------|
+| open    | 5.1   | 198.8    | 151    |                        |             |
+| Yard    |       |          |        | 1.226 / 1.9            | 14.5        |
+| Meadow  | 71.1  | 71.9     | 86     | 0.905 / 1.3            | 22.1        |
+| Orchard | 54.8  | 55.3     | 69     | 0.776 / 1.1            | 29.7        |
+| season  | 1.6   | 122.9    | 109    |                        | 42.6 (end)  |
+
+The first open's paint ran outside an animation frame (in the canvas's mount effect), so its `maxMs` is small and the
+cost shows as a 199 ms gap and a 151 ms long task; the same holds for the season change.
+
+### After (median of 3 runs at DPR 2, 2 runs at DPR 1; spread in brackets)
+
+Each area's pictures (ground, things, light) are painted in short steps: the other areas' ahead in idle time after the
+world's first frame, and on a cache miss a few steps per frame while the canvas holds its last frame (or the keeper
+waits on the gate). The ground paint is 12 layers plus its area's geometry in pieces; the longest step measured at 4x is
+15.3 ms (the Yard pond's field), the rest under 11 ms.
+
+`DPR=2 npm run perf:world`:
+
+| What    | maxMs (enterMaxMs) | maxGapMs    | longMs | workMeanMs (spread) | workP95Ms | intervalP95Ms | longFrames | offscreenMB |
+|---------|--------------------|-------------|--------|---------------------|-----------|---------------|------------|-------------|
+| open    | 22.1 (1.3)         | 65.6 (17)   | 0      |                     |           |               |            |             |
+| Yard    |                    |             |        | 1.231 (0.14)        | 1.9 (0)   | 16.8          | 0          | 29.8        |
+| Meadow  | 4.1 (0.4)          | 17.4 (0.8)  | 0      | 0.942 (0.035)       | 1.4 (0)   | 17.1          | 0          | 29.9        |
+| Orchard | 1.6 (0.2)          | 17.5 (0.1)  | 0      | 0.862 (0.075)       | 1.3 (0.1) | 17.1          | 0          | 29.9        |
+| season  | 11.3 (3.2)         | 34.5 (2.3)  | 0      |                     |           |               |            | 47.0 (end)  |
+
+`npm run perf:world` (DPR 1):
+
+| What    | maxMs (enterMaxMs) | maxGapMs    | longMs | workMeanMs (spread) | workP95Ms | intervalP95Ms | longFrames | offscreenMB |
+|---------|--------------------|-------------|--------|---------------------|-----------|---------------|------------|-------------|
+| open    | 19.8 (1.6)         | 66 (5.4)    | 0      |                     |           |               |            |             |
+| Yard    |                    |             |        | 1.031 (0.004)       | 1.6 (0)   | 16.8          | 0          | 7.5         |
+| Meadow  | 4.4 (0.8)          | 17.4 (0)    | 0      | 0.768 (0.01)        | 1.3 (0.1) | 17.1          | 0          | 7.5         |
+| Orchard | 1.5 (0.4)          | 17.5 (0.1)  | 0      | 0.694 (0.007)       | 1.1 (0)   | 17.0          | 0          | 7.5         |
+| season  | 8.5 (0.3)          | 17.9 (0.7)  | 0      |                     |           |               |            | 13.6 (end)  |
+
+Entering an area: 71 / 55 ms before, 4.1 / 1.6 ms after (target under 50 ms: met, no long task). The first open and
+the season change no longer have a long task either (longest frame 22 ms and 11 ms at DPR 2). The open's largest gap
+between frames (66 ms) is the app starting up over several tasks, none of them long. Gate: PASSES at both densities
+(workMean, workP95, intervalP95 and longFrames at or under the baseline). Off-screen memory is higher from the Yard on
+(29.8 MB against 14.5) because the other two areas are painted ahead; the cache holds at most `SOFT_CACHE_BYTES`
+(48 MiB at density 2). After 40 window sizes in a row (DPR 2) it went from 29.8 MB to 32.2 MB (the review measured
+243 MB): only one light picture is kept.
+
+Size after `npm run build` (`npm run size`): **902025 bytes** (gzip 381685, 70 files), +6.67% on the baseline, under
+the 930146 gate.
+
+### Density 3 (measured, not adopted)
+
+`SOFT_DENSITY_MAX = 3` (and so `SOFT_CACHE_BYTES` 108 MiB), `DPR=3 npm run perf:world`, median of 3 runs. For
+comparison, the shipped cap of 2 at the same DPR 3:
+
+| Area    | cap 3: workMeanMs / workP95Ms | intervalP95Ms | longFrames | enterMaxMs | cap 2 at DPR 3: workMean / workP95 | intervalP95Ms |
+|---------|-------------------------------|---------------|------------|------------|------------------------------------|---------------|
+| Yard    | 1.267 / 1.9                   | 23.5          | 0          |            | 1.241 / 1.8                        | 16.8          |
+| Meadow  | 1.05 / 1.6                    | 30.7          | 0          | 4.8        | 0.902 / 1.3                        | 17.0          |
+| Orchard | 0.996 / 1.5                   | 30.3          | 0          | 1.9        | 0.828 / 1.2                        | 17.1          |
+
+At cap 3: off-screen memory 67.1 MB in the Yard, 67.3 MB after all three areas, 104.9 MB at the end (after the season
+change); the first open has a 73 ms long task and the season change a 54 ms one; frames per 10 s drop by about a
+quarter (Meadow 865 against 1201).
+
+Rule: adopt only if the speed gate passes, `enterMaxMs` stays under 50 ms and memory after all three areas stays under
+96 MB. `enterMaxMs` (4.8 / 1.9) and memory after three areas (67.3 MB) hold, and frame work is within the baseline, but
+**the speed gate fails on `intervalP95Ms`** (23.5-30.7 ms against 16.8-17.1): the browser no longer keeps up with the
+display at a 3x canvas, which the frame callback does not show. The cap stays 2. (After a season change the
+total would also be over 96 MB: 104.9 MB.)
+
+Pixel-art pets, eggs and hats at DPR above the cap: they are drawn crisp into the 2x canvas, which the browser then
+scales up smoothly (before this branch the world canvas was scaled nearest-neighbour). Keeping them crisp would need
+the world canvas backed at the device ratio. A scratch run with the canvas at 3x and the soft pictures still at 2x
+(DPR 3, 2 runs) was far worse than either: intervalP95Ms 65-72 ms and about 150 long frames per area (the scaled blits
+every frame). Drawing the pets on a separate pixelated layer would lose their depth order with trees, bushes and the
+house. Neither is cheap; phase 2 redraws pets, eggs and hats as soft art.

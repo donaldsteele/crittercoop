@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SeasonKey } from '../../data/seasons';
 import { recordingCtx } from '../../test/recordingCtx';
 import { clearPictures, pictureCount, setCanvasFactory } from './softCache';
-import { SMOKE_FROM, SOFT_THINGS, THING_BOX, drawSoftThing, type SoftThing } from './softThings';
+import { SMOKE_FROM, SOFT_THINGS, THING_BOX, drawSoftThing, softThingBytes, softThingPicture, softThingReady, type SoftThing } from './softThings';
 
 const SEASONS: readonly (SeasonKey | undefined)[] = [undefined, 'spring', 'summer', 'autumn', 'winter'];
 
@@ -127,6 +127,51 @@ describe('drawSoftThing', () => {
     expect(pictureCount()).toBe(1);
     for (const season of SEASONS) drawSoftThing(ctx, 'tree', 0, 0, season);
     expect(pictureCount()).toBe(5);
+  });
+});
+
+describe('the states players tell apart', () => {
+  /** The bush's berry red (paintBush). */
+  const BERRY = '#e2456f';
+  const fills = (art: SoftThing, season?: SeasonKey): unknown[] =>
+    painted(art, season).ops.filter((o) => o[0] === 'set' && o[1] === 'fillStyle').map((o) => o[2]);
+
+  it('a ripe bed is not a growing one, and a bare bush paints no berry colour', () => {
+    setCanvasFactory(noCanvas);
+    for (const season of SEASONS) {
+      expect(geometry(painted('bed-ripe', season).ops), `${season}`).not.toBe(geometry(painted('bed-growing', season).ops));
+      expect(fills('bush', season), `${season}`).toContain(BERRY);
+      expect(fills('bush-bare', season), `${season}`).not.toContain(BERRY);
+    }
+  });
+});
+
+describe('softThingPicture and a density of its own', () => {
+  it('drawSoftThing paints and blits at the density it is given, the screen soft density by default', () => {
+    setCanvasFactory(recordingCanvas);
+    const { ctx, ops } = recordingCtx();
+    drawSoftThing(ctx, 'ball', 100.2, 50, undefined, 3);
+    drawSoftThing(ctx, 'ball', 100.2, 50);
+    const [a, b] = ops.filter((o) => o[0] === 'drawImage') as [unknown[], unknown[]];
+    const box = THING_BOX.ball;
+    expect((a[1] as HTMLCanvasElement).width).toBe(box.w * 3);
+    expect(a.slice(2)).toEqual([Math.round((100.2 - box.w / 2) * 3) / 3, 50 - (box.h - box.foot), box.w, box.h]);
+    expect((b[1] as HTMLCanvasElement).width).toBe(box.w);
+  });
+
+  it('softThingPicture is the picture drawSoftThing blits, and softThingReady says when it is kept or cannot be made', () => {
+    setCanvasFactory(recordingCanvas);
+    expect(softThingReady('tree', 'winter', 2)).toBe(false);
+    const pic = softThingPicture('tree', 'winter', 2);
+    expect(softThingReady('tree', 'winter', 2)).toBe(true);
+    expect(softThingReady('tree', 'summer', 2)).toBe(false);
+    expect(softThingBytes('tree', 2)).toBe(pic!.width * pic!.height * 4);
+    const { ctx, ops } = recordingCtx();
+    drawSoftThing(ctx, 'tree', 0, 0, 'winter', 2);
+    expect(ops[0]![1]).toBe(pic);
+    setCanvasFactory(noCanvas);
+    expect(softThingPicture('bush', 'winter', 2)).toBeUndefined();
+    expect(softThingReady('bush', 'winter', 2)).toBe(true); // nothing to wait for
   });
 });
 

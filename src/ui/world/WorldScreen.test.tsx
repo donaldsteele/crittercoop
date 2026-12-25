@@ -14,6 +14,10 @@ import { drawKeeper } from '../../render/keeperArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
 import { decorSprites, drawWorldFrame } from '../../render/worldScene';
 import { softDensity } from '../../render/soft/softKit';
+import { clearPictures } from '../../render/soft/softCache';
+import { groundReady } from '../../render/soft/softGround';
+import { warmFrame } from '../../render/soft/softWarm';
+import { seasonLook } from '../../core/season';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { chebyshev, tileAt } from '../../world/grid';
 import { roamAt } from '../../world/roam';
@@ -21,7 +25,7 @@ import { KEEPER_START, ROAM_TILES, YARD_GRID, YARD_PX } from '../../world/yard';
 import { startWalk, walkerAt } from '../../world/walker';
 import { navigate, showTab } from '../router';
 import { App } from '../App';
-import { bondToast, boot, coop, createCoop, goalToast, onboarding, resetState, runOp, runTick, storage } from '../state';
+import { bondToast, boot, coop, createCoop, goalToast, now, onboarding, resetState, runOp, runTick, storage } from '../state';
 import { updateReady } from '../../platform/sw';
 import { cameraGoal, cameraGoalBand } from '../../world/camera';
 import { area, fetching, goToArea, keeper, panel, say, worldStatus, type WorldPanel } from './worldState';
@@ -41,6 +45,10 @@ vi.mock('../../render/petRenderer', async (orig) => {
 vi.mock('../../render/worldScene', async (orig) => {
   const m = await orig<typeof import('../../render/worldScene')>();
   return { ...m, drawWorldFrame: vi.fn(m.drawWorldFrame), decorSprites: vi.fn(m.decorSprites) };
+});
+vi.mock('../../render/soft/softWarm', async (orig) => {
+  const m = await orig<typeof import('../../render/soft/softWarm')>();
+  return { ...m, warmFrame: vi.fn(m.warmFrame) };
 });
 vi.mock('../router', async (orig) => {
   const m = await orig<typeof import('../router')>();
@@ -2072,5 +2080,115 @@ describe('WorldScreen: old routes open the world', () => {
     expect(world()).not.toBeNull();
     expect(panel.value).toBeNull();
     expect(location.hash).toBe('#/');
+  });
+});
+
+describe('WorldScreen: painting ahead (final review fixes)', () => {
+  const keeperMade = () => runOp((c) => ({ ok: true, coop: { ...c, keeper: DEFAULT_KEEPER } }));
+  const real = vi.mocked(warmFrame).getMockImplementation()!;
+
+  afterEach(() => {
+    vi.mocked(warmFrame).mockImplementation(real);
+    area.value = 'yard';
+  });
+
+  test("holds the canvas's last frame while the area's pictures are painted in slices, then draws it", async () => {
+    await freshCoop();
+    await keeperMade();
+    vi.mocked(warmFrame).mockReturnValueOnce(false).mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.mocked(drawWorldFrame).mockClear();
+    show();
+    expect(warmFrame).toHaveBeenCalledTimes(1);
+    expect(drawWorldFrame).not.toHaveBeenCalled();
+    await frames(16);
+    expect(warmFrame).toHaveBeenCalledTimes(2);
+    expect(drawWorldFrame).not.toHaveBeenCalled();
+    await frames(16);
+    expect(drawWorldFrame).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(warmFrame).mock.calls[0]![0]).toBe(AREAS.yard);
+  });
+
+  test("waits on a gate until the next area's pictures are painted, then goes", async () => {
+    await freshCoop();
+    await keeperMade();
+    keeper.value = walkerAt({ tx: 22, ty: 9 });
+    let held = 0;
+    const whileHeld: string[] = [];
+    vi.mocked(warmFrame).mockImplementation((a, ...rest) => {
+      if (a.key === 'meadow' && held < 3) {
+        held++;
+        const k = tileAt(keeper.peek().pos);
+        whileHeld.push(`${area.peek()} ${k.tx},${k.ty}`);
+        return false;
+      }
+      return real(a, ...rest);
+    });
+    show();
+    await frames(50);
+    keeper.value = startWalk(keeper.value, [{ tx: 23, ty: 9 }]);
+    await frames(1000);
+    expect(whileHeld).toEqual(['yard 23,9', 'yard 23,9', 'yard 23,9']);
+    expect(area.value).toBe('meadow');
+    expect(at()).toBe('1,9');
+  });
+
+  test('after the first frame, paints the other areas ahead in idle time; unmounting cancels it', async () => {
+    const queue: (() => void)[] = [];
+    vi.stubGlobal('requestIdleCallback', vi.fn((cb: () => void) => queue.push(cb)));
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
+    try {
+      await freshCoop();
+      await keeperMade();
+      clearPictures();
+      vi.mocked(warmFrame).mockReturnValueOnce(false).mockReturnValueOnce(true);
+      show();
+      expect(requestIdleCallback).not.toHaveBeenCalled(); // no frame drawn yet
+      await frames(16);
+      expect(requestIdleCallback).toHaveBeenCalledTimes(1);
+      const season = seasonLook(coop.value!.settings, now());
+      const d = softDensity();
+      expect(groundReady(AREAS.meadow, season, d)).toBe(false);
+      for (let i = 0; i < 100 && queue.length; i++) queue.shift()!();
+      expect(queue).toHaveLength(0); // ran out
+      expect(groundReady(AREAS.meadow, season, d)).toBe(true);
+      expect(groundReady(AREAS.orchard, season, d)).toBe(true);
+      // a new area kicks it again (the Yard is now the one to paint ahead); unmounting cancels the slice it waits for
+      clearPictures('ground:yard');
+      act(() => goToArea('meadow'));
+      await frames(50);
+      expect(queue).toHaveLength(1);
+      cleanup();
+      // Preact runs an unmounted component's effect cleanups after the next paint
+      await waitFor(() => expect(cancelIdleCallback).toHaveBeenCalled());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('draws at the new density when the device pixel ratio changes, and listens again at the new ratio', async () => {
+    const listeners: { query: string; fn: () => void }[] = [];
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+      matches: false, media: query,
+      addEventListener: (_: string, fn: () => void) => listeners.push({ query, fn }),
+      removeEventListener: (_: string, fn: () => void) => listeners.splice(listeners.findIndex((l) => l.fn === fn), 1),
+    })));
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 });
+    try {
+      await freshCoop();
+      await keeperMade();
+      show();
+      await frames(50);
+      expect(canvas().width).toBe(VIEW.w);
+      const watch = listeners.filter((l) => l.query.startsWith('(resolution'));
+      expect(watch.map((l) => l.query)).toEqual(['(resolution: 1dppx)']);
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+      act(() => watch[0]!.fn());
+      await frames(50);
+      expect(canvas().width).toBe(VIEW.w * 2);
+      expect(listeners.filter((l) => l.query.startsWith('(resolution')).map((l) => l.query)).toEqual(['(resolution: 2dppx)']);
+    } finally {
+      vi.unstubAllGlobals();
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 });
+    }
   });
 });

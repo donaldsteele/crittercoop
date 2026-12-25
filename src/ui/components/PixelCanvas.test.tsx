@@ -193,6 +193,27 @@ describe('PixelCanvas frame rate', () => {
     expect(n).toBeGreaterThan(before);
   });
 
+  it('ready: while it says no, the canvas keeps its last frame (no clear, no draw), asked again each animation frame', () => {
+    const cleared: number[] = [];
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation((() => ({ ...stubCtx(), clearRect: () => cleared.push(1) })) as never);
+    let ok = false;
+    let asked = 0;
+    let drawn = 0;
+    const ready = (): boolean => {
+      asked++;
+      return ok;
+    };
+    render(<PixelCanvas width={16} height={16} label="" maxFps={30} ready={ready} draw={() => drawn++} />);
+    expect([asked, drawn, cleared.length]).toEqual([1, 0, 0]);
+    vi.advanceTimersByTime(10); // the next animation frame, though no capped frame would be due yet
+    expect([asked, drawn]).toEqual([2, 0]);
+    ok = true;
+    vi.advanceTimersByTime(10);
+    expect([asked, drawn, cleared.length]).toEqual([3, 1, 1]);
+    vi.advanceTimersByTime(10); // capped again: 10 ms after a drawn frame is not due
+    expect([asked, drawn]).toEqual([3, 1]);
+  });
+
   it('passes tabIndex and onKeyDown to the canvas', () => {
     const keys: string[] = [];
     const { container } = render(<PixelCanvas width={16} height={16} label="Yard" tabIndex={0} onKeyDown={(e) => keys.push(e.key)} draw={() => {}} />);

@@ -5,7 +5,7 @@ import { drawSoftThing } from './soft/softThings';
 // soft/softThings.ts and the ground by soft/softGround.ts; nothing here loads a sheet. drawThing keeps its 64 px cell so
 // callers that place things by cell (the v0.20.0 and v0.21.0 marketing pages) still work.
 
-/** The yard's tile names, as the v0.21.0 marketing page still names them. */
+/** The tile names the maps' legends use (world/area.ts, world/yard.ts); the v0.21.0 marketing page names them too. */
 export type TileArt = 'grass' | 'tuft' | 'flowers' | 'path' | 'bank' | 'bank-edge' | 'fence-h' | 'fence-v' | 'water' | 'water-edge' | 'gate';
 
 /** A thing by its old name: house-l and house-r were the two halves of the house; the rest are soft things of that name. */

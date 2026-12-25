@@ -367,7 +367,7 @@ function flake(i: number, area: Area, cam: Pt, tMs: number, d: number, frame: (c
       const was = ctx.globalAlpha;
       ctx.globalAlpha = was * a;
       const pic = pics[k];
-      if (pic) ctx.drawImage(pic, x - 4, y - 4, 8, 8);
+      if (pic) ctx.drawImage(pic, x - 4, y - 4, pic.width / d, pic.height / d); // its backing 1:1, as drawPicture blits
       else {
         ctx.translate(x - 4, y - 4);
         paintFlake(FLAKE_R[k]!)(ctx);

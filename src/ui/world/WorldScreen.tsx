@@ -12,6 +12,7 @@ import { drawPet, spriteSize } from '../../render/petRenderer';
 import { fillEllipse, rgba, softDensity, softLook } from '../../render/soft/softKit';
 import { ambientSprites } from '../../render/soft/softAmbient';
 import { drawSoftThing } from '../../render/soft/softThings';
+import { nextWarmStep, warmFrame } from '../../render/soft/softWarm';
 import { decorSpotSprites, decorSprites, drawWorldFrame, thingSprites, type WorldSprite } from '../../render/worldScene';
 import { cameraGoal, cameraGoalBand, easeCamera, toWorld, type Band } from '../../world/camera';
 import { TILE, WORLD_P, chebyshev, isOpen, tileAt, type Box, type Facing, type Pt, type Tile, type View, type WalkGrid } from '../../world/grid';
@@ -39,6 +40,8 @@ import { PetPanel } from './PetPanel';
 import { DecorPanel, DecorateList, MeadowPetPanel, StallPanel, TreePanel, TripPetPanel, inMeadow, onOrchardTrip } from './AreaPanels';
 import { needyPets } from '../newsItems';
 import { useViewSize } from './useViewSize';
+import { useSoftDensity } from './useSoftDensity';
+import { idlePainter, type IdlePainter } from './idlePaint';
 import { WorldBar } from './WorldBar';
 import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';
 import { BedPanel, BushPanel, PondPanel, PotPanel, ToyBoxPanel, pondWindow } from './GatherPanels';
@@ -63,6 +66,13 @@ const DIP = 4;
 const ALERT_GAP = 2;
 /** Re-paths toward a pet that walked off before the panel opens anyway. */
 const PET_RETRIES = 3;
+
+/**
+ * A frame whose area's pictures are not painted yet (its ground, its things, the light) works on them for about this
+ * long (ms), a slice at a time, and draws once all are done; until then the canvas keeps its last frame (or the keeper
+ * waits on the gate), so no frame stalls on the paint.
+ */
+const WARM_MS = 8;
 
 /** At most this many Meadow pets are drawn; every one is still in the Pets list. */
 const MEADOW_DRAWN = 12;
@@ -213,6 +223,7 @@ const walk = (path: readonly { tx: number; ty: number }[]): void => {
  */
 export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: boolean; intent?: WorldIntent }) {
   const view: View = useViewSize();
+  const density = useSoftDensity();
   const latest = useRef(c);
   latest.current = c;
   const shownBackpack = useRef(backpack);
@@ -276,6 +287,27 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
     if (panel.peek()?.kind === 'keeper') panel.value = null;
   };
 
+  // After the first frame, the other areas' pictures for the season are painted ahead in idle time, so walking into
+  // one never waits on them. It starts again when the area, the season or the density changes.
+  const painter = useRef<IdlePainter | null>(null);
+  const paintedFor = useRef('');
+  useEffect(() => {
+    const p = idlePainter(() => {
+      const here = area.peek();
+      const others = (Object.keys(AREAS) as AreaKey[]).filter((k) => k !== here).map((k) => AREAS[k]);
+      return nextWarmStep(others, seasonLook(latest.current.settings, now()))?.run;
+    });
+    painter.current = p;
+    return () => {
+      p.stop();
+      painter.current = null;
+      paintedFor.current = '';
+    };
+  }, []);
+
+  /** Whether a frame can draw: the area's pictures are painted, or a few more slices of them are painted now. */
+  const ready = (): boolean => warmFrame(AREAS[area.peek()], seasonLook(latest.current.settings, now()), view, WARM_MS);
+
   const camNow = (): Pt => cam.current ?? cameraGoal(keeper.peek().pos, view, AREAS[area.peek()].px);
 
   /** A walk that ended: open what it was for, or walk again toward a pet that wandered off. */
@@ -325,9 +357,11 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
     const before = keeper.peek();
     const stepped = stepWalker(before, dt);
     if (stepped !== before) keeper.value = stepped;
-    // Stepping onto a gate (walking or by key) walks into the next area.
+    const season = seasonLook(coop.settings, t);
+    // Stepping onto a gate (walking or by key) walks into the next area, once its pictures are painted: a few frames
+    // at most (none when they were painted ahead), the keeper waiting on the gate meanwhile.
     const gate = gateAt(AREAS[area.peek()], tileAt(keeper.peek().pos));
-    if (gate) goToArea(gate.to);
+    if (gate && warmFrame(AREAS[gate.to], season, view, WARM_MS)) goToArea(gate.to);
     // A new area (a gate, Places' Go to, a Pets chip): the walk goal is for the old grid, and the camera snaps.
     if (drawnArea.current !== area.peek()) {
       drawnArea.current = area.peek();
@@ -356,7 +390,6 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
     const cm = { x: Math.round(eased.x * d) / d, y: Math.round(eased.y * d) / d };
 
     const incubating = coop.eggs.filter((e) => e.incubating);
-    const season = seasonLook(coop.settings, t);
     // Ambient motion (swaying crowns and tufts, shimmer, smoke, the season's drifters) is off with reduced motion.
     const moving = !reduced;
     const sprites: WorldSprite[] = [...thingSprites(A.things, cm, incubating, t, {
@@ -414,6 +447,11 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
     const frame = walkFrame(k);
     sprites.push({ feet: k.pos.y + FEET, draw: (g) => drawKeeper(g, look, kx, ky, WORLD_P, k.facing, frame) });
     drawWorldFrame(ctx, cm, view, season, sprites, A, t, moving);
+    const ahead = `${here}:${season}:${d}`;
+    if (painter.current && paintedFor.current !== ahead) {
+      paintedFor.current = ahead;
+      painter.current.kick();
+    }
 
     // Where the keeper is, for tests (as the pet page's data-art).
     const key = keeperKey(k);
@@ -567,13 +605,14 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
       <PixelCanvas
         width={view.w}
         height={view.h}
-        density={softDensity()}
+        density={density}
         smooth
         label={label}
         class="world-canvas"
         maxFps={30}
         tabIndex={0}
         draw={draw}
+        ready={ready}
         onTap={tap}
         onKeyDown={key}
       />

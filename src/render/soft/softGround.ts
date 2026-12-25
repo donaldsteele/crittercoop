@@ -1,7 +1,7 @@
 import type { SeasonKey } from '../../data/seasons';
 import type { Area } from '../../world/area';
 import { TILE, type Pt, type Tile, type View } from '../../world/grid';
-import { drawPicture, picture } from './softCache';
+import { drawPicture, hasPicture, picture, pictureFailed, pictureInSlices } from './softCache';
 import {
   fillCircle, fillEllipse, fillRoundRect, linear, mix, radial, rgba, rng, shade, softDensity, softLook, type SoftLook,
 } from './softKit';
@@ -71,6 +71,8 @@ interface Field { x0: number; y0: number; step: number; nx: number; ny: number; 
 const STEP = 2;
 /** Bumps per tile side in a warped field. */
 const SUB = 4;
+/** Samples along a row of a warped field that share one list of the bumps near them. */
+const WARP_RUN = 8;
 
 /**
  * The field of a run of tiles. With a `warp`, each sample is taken at its point moved by the warp, so every level set
@@ -91,15 +93,33 @@ function sampleField(tiles: readonly Tile[], sigma: number, warp?: (x: number, y
     // scaled so the field is about 1 deep inside the run and a half on its edge
     const norm = (TILE / SUB) ** 2 / (2 * Math.PI * sigma * sigma);
     const r2 = reach * reach;
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const w = warp(x0 + i * STEP, y0 + j * STEP);
-      const px = x0 + i * STEP + w.x, py = y0 + j * STEP + w.y;
-      let sum = 0;
-      for (const q of bumps) {
-        const dx = px - q.x, dy = py - q.y, d2 = dx * dx + dy * dy;
-        if (d2 < r2) sum += Math.exp(d2 * k);
+    // Each run of WARP_RUN samples along a row looks only at the bumps that can reach some point of it (in order, so
+    // every sum is the same as over them all): a bump `reach` or more away either way adds nothing.
+    const px = new Float64Array(nx), py = new Float64Array(nx);
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const w = warp(x0 + i * STEP, y0 + j * STEP);
+        px[i] = x0 + i * STEP + w.x;
+        py[i] = y0 + j * STEP + w.y;
       }
-      v[j * nx + i] = sum * norm;
+      for (let i0 = 0; i0 < nx; i0 += WARP_RUN) {
+        const i1 = Math.min(nx, i0 + WARP_RUN);
+        let xa = Infinity, xb = -Infinity, ya = Infinity, yb = -Infinity;
+        for (let i = i0; i < i1; i++) {
+          xa = Math.min(xa, px[i]!); xb = Math.max(xb, px[i]!);
+          ya = Math.min(ya, py[i]!); yb = Math.max(yb, py[i]!);
+        }
+        const near = bumps.filter((q) => q.x > xa - reach && q.x < xb + reach && q.y > ya - reach && q.y < yb + reach);
+        for (let i = i0; i < i1; i++) {
+          const x = px[i]!, y = py[i]!;
+          let sum = 0;
+          for (const q of near) {
+            const dx = x - q.x, dy = y - q.y, d2 = dx * dx + dy * dy;
+            if (d2 < r2) sum += Math.exp(d2 * k);
+          }
+          v[j * nx + i] = sum * norm;
+        }
+      }
     }
     return { x0, y0, step: STEP, nx, ny, v };
   }
@@ -224,21 +244,24 @@ function blobAt(f: Field, t: number): Poly | undefined {
 /** A drawn path: its field, and whether it runs out of the area through a gate (and so ends at the fence line there). */
 interface PathField { field: Field; outLeft: boolean; outRight: boolean }
 
-interface AreaFields {
-  /** One per run of path tiles: the blobs. */
-  path: Field[];
-  /** One per run of path tiles, carried on through any gate it meets (cut at the fence line when drawn): what is drawn. */
-  drawn: PathField[];
-  water: WaterField[];
-}
-
 /** A pond's field and the levels its rings are drawn at. */
 interface WaterField { field: Field; levels: WaterLevels }
 /** Levels of a pond's field: the dark grass rim, the sandy shore, the wet bank and the water itself (the blob). */
 interface WaterLevels { rim: number; shore: number; bank: number; water: number }
 
-/** The fields of each area, kept: the maps never change. */
-const fields = new WeakMap<Area, AreaFields>();
+/**
+ * `make` for an area, worked out on first use and kept (the maps never change); `has` says whether it is yet. The
+ * area's geometry is kept in pieces, so that working it out can be spread over short steps (nextGeometry).
+ */
+function keptPer<T>(make: (area: Area) => T): ((area: Area) => T) & { has(area: Area): boolean } {
+  const kept = new WeakMap<Area, T>();
+  return Object.assign((area: Area): T => {
+    if (kept.has(area)) return kept.get(area)!;
+    const v = make(area);
+    kept.set(area, v);
+    return v;
+  }, { has: (area: Area): boolean => kept.has(area) });
+}
 
 /** A warp of up to WATER_WARP px either way, a few waves along each side, so a pond's shore is not a rounded rectangle. */
 const WATER_WARP = 3;
@@ -293,10 +316,11 @@ const WATER_SIGMA = 9;
 /** Which of the warps the Yard's pond takes: the outline picked by eye. */
 const POND_SEED = 2;
 
-function fieldsOf(area: Area): AreaFields {
-  let f = fields.get(area);
-  if (f) return f;
-  const seed = seedOf(area.key);
+/** One field per run of path tiles: the blobs. */
+const pathFields = keptPer((area: Area): Field[] => runsOf(area, ['path']).map((run) => sampleField(run, PATH_SIGMA)));
+
+/** One field per run of path tiles, carried on through any gate it meets (cut at the fence line when drawn): what is drawn. */
+const drawnFields = keptPer((area: Area): PathField[] => {
   const cols = colsOf(area);
   const runs = runsOf(area, ['path']);
   const gates = runsOf(area, ['gate']);
@@ -322,34 +346,33 @@ function fieldsOf(area: Area): AreaFields {
     }
     return extra;
   };
-  const drawn = runs.map((run) => {
+  return runs.map((run) => {
     const gs = gates.filter((gt) => touches(run, gt));
     const tiles = [...run, ...gs.flatMap(through), ...flush(run, gs)];
     return { field: sampleField(tiles, PATH_SIGMA), ...out(tiles) };
   });
-  f = {
-    path: runs.map((run) => sampleField(run, PATH_SIGMA)),
-    drawn,
-    water: runsOf(area, ['water', 'water-edge']).map((run, i) => {
-      const field = sampleField(run, WATER_SIGMA, warpFor(seed + 101 * i + POND_SEED));
-      return { field, levels: pondLevels(run, field) };
-    }),
-  };
-  fields.set(area, f);
-  return f;
-}
+});
+
+/** One warped field per pond (connected group of water and water-edge tiles), with the levels of its rings. */
+const waterFields = keptPer((area: Area): WaterField[] => {
+  const seed = seedOf(area.key);
+  return runsOf(area, ['water', 'water-edge']).map((run, i) => {
+    const field = sampleField(run, WATER_SIGMA, warpFor(seed + 101 * i + POND_SEED));
+    return { field, levels: pondLevels(run, field) };
+  });
+});
 
 /** Levels of the path field: its soft shadow, edge, body (the blob) and lighter middle. */
 const PATH_LEVELS = { shadow: 0.56, edge: 0.7, body: 0.84, middle: 1.3 } as const;
 
 /** One closed, smooth polygon per connected run of path tiles. */
 export function pathBlobs(area: Area): Poly[] {
-  return fieldsOf(area).path.flatMap((f) => { const b = blobAt(f, PATH_LEVELS.body); return b ? [b] : []; });
+  return pathFields(area).flatMap((f) => { const b = blobAt(f, PATH_LEVELS.body); return b ? [b] : []; });
 }
 
 /** One closed polygon with an organic outline per connected group of water and water-edge tiles. */
 export function waterBlobs(area: Area): Poly[] {
-  return fieldsOf(area).water.flatMap(({ field, levels }) => { const b = blobAt(field, levels.water); return b ? [b] : []; });
+  return waterFields(area).flatMap(({ field, levels }) => { const b = blobAt(field, levels.water); return b ? [b] : []; });
 }
 
 type Circle = readonly [x: number, y: number, r: number];
@@ -408,7 +431,7 @@ export function pondRings(area: Area): PondRings[] {
   let out = rings.get(area);
   if (out) return out;
   const seed = seedOf(area.key);
-  out = fieldsOf(area).water.flatMap(({ field: f, levels: l }, idx) => {
+  out = waterFields(area).flatMap(({ field: f, levels: l }, idx) => {
     const rim = blobAt(f, l.rim), shore = blobAt(f, l.shore), bank = blobAt(f, l.bank);
     const water = blobAt(f, l.water);
     if (!rim || !shore || !bank || !water) return [];
@@ -574,13 +597,12 @@ function paintPatch(g: CanvasRenderingContext2D, look: SoftLook): void {
 const patchKey = (look: SoftLook): string => `grass:${look.grass.join('')}`;
 
 /**
- * The area's grass over its picture's box (the area and GROUND_MARGIN round it): the patch's own pixels where a patch
- * picture can be made, else the texture painted in place.
+ * The area's grass over its picture's box (the area and GROUND_MARGIN round it): the patch's own pixels (its picture
+ * at `d`, the density the ground is painted at) where a patch picture can be made, else the texture painted in place.
  */
-function paintBase(g: CanvasRenderingContext2D, area: Area, look: SoftLook): void {
+function paintBase(g: CanvasRenderingContext2D, area: Area, look: SoftLook, d: number): void {
   const S = GRASS_PATCH, M = GROUND_MARGIN;
   const box = { x0: -M, y0: -M, x1: area.px.w + M, y1: area.px.h + M };
-  const d = softDensity();
   const pic = picture(patchKey(look), S, S, (p) => paintPatch(p, look), d);
   if (pic) {
     for (let j = Math.floor(box.y0 / S); j * S < box.y1; j++) for (let i = Math.floor(box.x0 / S); i * S < box.x1; i++) {
@@ -726,8 +748,32 @@ function paintHill(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed
  * there in a clean square end between the posts, and nothing of it lies past the fence.
  */
 function pathLevel(area: Area, pf: PathField, t: number): Poly | undefined {
+  let kept = levels.get(pf);
+  if (!kept) levels.set(pf, (kept = new Map()));
+  if (kept.has(t)) return kept.get(t);
   const p = blobAt(pf.field, t);
-  return p && clipToBox(p, { x0: fenceX(area, 0), y0: 0, x1: fenceX(area, colsOf(area) - 1) + PICKET_W, y1: area.px.h });
+  const out = p && clipToBox(p, { x0: fenceX(area, 0), y0: 0, x1: fenceX(area, colsOf(area) - 1) + PICKET_W, y1: area.px.h });
+  kept.set(t, out);
+  return out;
+}
+
+/** Each drawn path's levels, kept (the maps never change). */
+const levels = new WeakMap<PathField, Map<number, Poly | undefined>>();
+
+/**
+ * The next piece of the area's geometry (its fields, path levels, pond rings and tuft spots) not worked out yet, as
+ * a step of its own, or none: working it all out at once is far longer than a slice of paint.
+ */
+function nextGeometry(area: Area): (() => void) | undefined {
+  if (!pathFields.has(area)) return () => void pathFields(area);
+  if (!drawnFields.has(area)) return () => void drawnFields(area);
+  if (!waterFields.has(area)) return () => void waterFields(area);
+  for (const pf of drawnFields(area)) {
+    for (const t of Object.values(PATH_LEVELS)) if (!levels.get(pf)?.has(t)) return () => void pathLevel(area, pf, t);
+  }
+  if (!rings.has(area)) return () => void pondRings(area);
+  if (!tufts.has(area)) return () => void tuftSpots(area);
+  return undefined;
 }
 
 const pathFill = (colour: string, alpha = 1): string => rgba(colour, alpha);
@@ -736,7 +782,7 @@ function paintPaths(g: CanvasRenderingContext2D, area: Area, look: SoftLook, see
   const r = rng(seed ^ 0x9a7);
   const snow = look.touch === 'snow';
   const W = area.px.w;
-  for (const pf of fieldsOf(area).drawn) {
+  for (const pf of drawnFields(area)) {
     const shadow = pathLevel(area, pf, PATH_LEVELS.shadow), edge = pathLevel(area, pf, PATH_LEVELS.edge);
     const body = pathLevel(area, pf, PATH_LEVELS.body), middle = pathLevel(area, pf, PATH_LEVELS.middle);
     if (!shadow || !edge || !body) continue;
@@ -766,7 +812,7 @@ function paintSteps(g: CanvasRenderingContext2D, area: Area, look: SoftLook, see
   const snow = look.touch === 'snow';
   const stone = snow ? '#c3ccd4' : mix('#c4c0b4', look.path[1], 0.25), top = shade(stone, 0.3);
   for (const run of gateRuns(area)) {
-    if (fieldsOf(area).drawn.some((pf) => (run.right ? pf.outRight : pf.outLeft))) continue;
+    if (drawnFields(area).some((pf) => (run.right ? pf.outRight : pf.outLeft))) continue;
     const cy = (run.yA + run.yB) / 2;
     const inward = run.right ? -1 : 1;
     const edge = run.right ? area.px.w : 0;
@@ -939,7 +985,7 @@ export function tuftSpots(area: Area): readonly TuftSpot[] {
   let out = tufts.get(area);
   if (out) return out;
   const r = rng(seedOf(area.key) ^ 0x7f1);
-  const paths = fieldsOf(area).drawn.flatMap((pf) => { const p = pathLevel(area, pf, PATH_LEVELS.edge); return p ? [p] : []; });
+  const paths = drawnFields(area).flatMap((pf) => { const p = pathLevel(area, pf, PATH_LEVELS.edge); return p ? [p] : []; });
   const onPath = (x: number, y: number): boolean => paths.some((p) => inPolygon({ x, y }, p));
   out = [];
   for (let ty = 0; ty < area.rows.length; ty++) for (let tx = 0; tx < colsOf(area); tx++) {
@@ -953,11 +999,12 @@ export function tuftSpots(area: Area): readonly TuftSpot[] {
   return out;
 }
 
-function paintPlants(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number): void {
+/** The tufts and flower clumps on the map's tuft and flower tiles, in rows `y0` up to `y1` (each tile has its own seed). */
+function paintTilePlants(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number, y0: number, y1: number): void {
   const flowers = look.flowers;
   const cols = colsOf(area);
   const at = new Map(tuftSpots(area).map((t) => [t.ty * cols + t.tx, t]));
-  area.rows.forEach((row, ty) => [...row].forEach((ch, tx) => {
+  area.rows.forEach((row, ty) => ty >= y0 && ty < y1 && [...row].forEach((ch, tx) => {
     const art = area.legend[ch]!.art;
     const pr = rng(seed + ty * 97 + tx * 13);
     const t = at.get(ty * cols + tx);
@@ -969,6 +1016,11 @@ function paintPlants(g: CanvasRenderingContext2D, area: Area, look: SoftLook, se
     }
     if (art === 'flowers' && !flowers.length && t) tuft(g, t.x, t.y, t.s, look);
   }));
+}
+
+/** Little flowers scattered over the open grass (none in winter). */
+function paintScatter(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number): void {
+  const flowers = look.flowers;
   if (!flowers.length) return;
   // little flowers scattered over the open grass; spring has the most
   const W = area.px.w, H = area.px.h;
@@ -1213,18 +1265,33 @@ function paintGates(g: CanvasRenderingContext2D, area: Area, look: SoftLook): vo
  * is the patch's own pixels, the same field as the grass beyond; everything else stays inside the area's box (the
  * fence and all within it), so nothing marks where the area's picture ends.
  */
-export function paintGround(g: CanvasRenderingContext2D, area: Area, look: SoftLook): void {
+export function paintGround(g: CanvasRenderingContext2D, area: Area, look: SoftLook, density: number = softDensity()): void {
+  for (const layer of groundLayers(area, look, density)) layer(g);
+}
+
+/**
+ * paintGround's layers, bottom first: each paints from its own seeds and leaves the context as it found it, so painting
+ * them one after another on one context, at once or a few at a time, is paintGround. The plants come in three (the top
+ * rows, the bottom rows, the scattered flowers) so that no layer is long: each is at most about 10 ms at density 2 on
+ * a phone-like CPU (4x throttle), the grass patch included.
+ */
+export function groundLayers(area: Area, look: SoftLook, density: number = softDensity()): readonly ((g: CanvasRenderingContext2D) => void)[] {
   const seed = seedOf(area.key);
-  paintBase(g, area, look);
-  paintHill(g, area, look, seed);
-  paintPaths(g, area, look, seed);
-  paintSteps(g, area, look, seed);
-  paintPonds(g, area, look, seed);
-  paintPlants(g, area, look, seed);
-  paintFallen(g, area, look, seed);
-  paintFences(g, area, look);
-  paintGates(g, area, look);
-  paintDrifts(g, area, look, seed);
+  const mid = area.rows.length >> 1;
+  return [
+    (g) => paintBase(g, area, look, density),
+    (g) => paintHill(g, area, look, seed),
+    (g) => paintPaths(g, area, look, seed),
+    (g) => paintSteps(g, area, look, seed),
+    (g) => paintPonds(g, area, look, seed),
+    (g) => paintTilePlants(g, area, look, seed, 0, mid),
+    (g) => paintTilePlants(g, area, look, seed, mid, area.rows.length),
+    (g) => paintScatter(g, area, look, seed),
+    (g) => paintFallen(g, area, look, seed),
+    (g) => paintFences(g, area, look),
+    (g) => paintGates(g, area, look),
+    (g) => paintDrifts(g, area, look, seed),
+  ];
 }
 
 /**
@@ -1244,19 +1311,64 @@ export function drawGround(ctx: CanvasRenderingContext2D, cam: Pt, view: View, s
       drawPicture(ctx, patchKey(look), S, S, i * S - cam.x, j * S - cam.y, (p) => paintPatch(p, look));
     }
   }
-  drawPicture(ctx, groundKey(area, season), W + 2 * M, H + 2 * M, -M - cam.x, -M - cam.y, groundPaint(area, season));
+  const d = softDensity();
+  drawPicture(ctx, groundKey(area, season), W + 2 * M, H + 2 * M, -M - cam.x, -M - cam.y, groundPaint(area, season, d), d);
 }
 
 const groundKey = (area: Area, season: SeasonKey | undefined): string => `ground:${area.key}:${season ?? 'summer'}`;
-const groundPaint = (area: Area, season: SeasonKey | undefined) => (g: CanvasRenderingContext2D): void => {
+const groundPaint = (area: Area, season: SeasonKey | undefined, density: number) => (g: CanvasRenderingContext2D): void => {
   g.translate(GROUND_MARGIN, GROUND_MARGIN);
-  paintGround(g, area, softLook(season));
+  paintGround(g, area, softLook(season), density);
 };
+/** groundPaint cut into slices: the first moves to the margin; the context keeps it for the rest. */
+const groundSlices = (area: Area, season: SeasonKey | undefined, density: number): readonly ((g: CanvasRenderingContext2D) => void)[] => {
+  const [base, ...rest] = groundLayers(area, softLook(season), density);
+  return [(g) => {
+    g.translate(GROUND_MARGIN, GROUND_MARGIN);
+    base!(g);
+  }, ...rest];
+};
+
+/** The bytes the area's ground picture holds at a density (its backing width × height × 4). */
+export function groundBytes(area: Area, density: number = softDensity()): number {
+  return Math.ceil((area.px.w + 2 * GROUND_MARGIN) * density) * Math.ceil((area.px.h + 2 * GROUND_MARGIN) * density) * 4;
+}
+
+/**
+ * Whether the area's ground picture for the season, and the season's grass patch drawn round it, are ready: each kept,
+ * or unable to be made just now (so there is nothing to wait for).
+ */
+export function groundReady(area: Area, season: SeasonKey | undefined, density: number = softDensity()): boolean {
+  const ready = (key: string): boolean => hasPicture(key, density) || pictureFailed(key, density);
+  return ready(groundKey(area, season)) && ready(patchKey(softLook(season)));
+}
+
+/**
+ * One short step toward the area's ground picture for the season (as drawGround blits it): the next piece of the
+ * area's geometry while any is left, then the season's grass patch when it is not made yet, then the ground's next
+ * slice. True when the ground picture is ready (or cannot be made, so there is nothing to wait for).
+ */
+export function groundStep(area: Area, season: SeasonKey | undefined, density: number = softDensity()): boolean {
+  if (hasPicture(groundKey(area, season), density)) return true;
+  const geometry = nextGeometry(area);
+  if (geometry) {
+    geometry();
+    return false;
+  }
+  const look = softLook(season);
+  const patch = patchKey(look);
+  if (!hasPicture(patch, density) && !pictureFailed(patch, density) && picture(patch, GRASS_PATCH, GRASS_PATCH, (p) => paintPatch(p, look), density)) {
+    return hasPicture(groundKey(area, season), density);
+  }
+  const M = GROUND_MARGIN;
+  return pictureInSlices(groundKey(area, season), area.px.w + 2 * M, area.px.h + 2 * M, groundSlices(area, season, density), density);
+}
 
 /**
  * The area's cached ground picture for the season, as drawGround blits it (painted on first use), at the screen's soft
  * density: its top-left is GROUND_MARGIN up and left of the area's. Undefined with no 2D context.
  */
 export function groundPicture(area: Area, season: SeasonKey | undefined): HTMLCanvasElement | undefined {
-  return picture(groundKey(area, season), area.px.w + 2 * GROUND_MARGIN, area.px.h + 2 * GROUND_MARGIN, groundPaint(area, season), softDensity());
+  const d = softDensity();
+  return picture(groundKey(area, season), area.px.w + 2 * GROUND_MARGIN, area.px.h + 2 * GROUND_MARGIN, groundPaint(area, season, d), d);
 }

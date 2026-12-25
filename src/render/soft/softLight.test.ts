@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SeasonKey } from '../../data/seasons';
 import { recordingCtx } from '../../test/recordingCtx';
-import { clearPictures, pictureCount, setCanvasFactory } from './softCache';
+import { clearPictures, pictureBytes, pictureCount, setCanvasFactory, SOFT_CACHE_BYTES } from './softCache';
 import { drawLight } from './softLight';
 
 const SEASONS: readonly (SeasonKey | undefined)[] = [undefined, 'spring', 'summer', 'autumn', 'winter'];
@@ -42,7 +42,7 @@ describe('drawLight', () => {
     });
   }
 
-  it('keeps one picture per view size and season, and leaves the blend mode as it found it', () => {
+  it('keeps one picture for the view size and season (a new one replaces it), and leaves the blend mode as it found it', () => {
     setCanvasFactory(recordingCanvas);
     const { ctx, ops } = recordingCtx();
     ctx.globalCompositeOperation = 'source-over';
@@ -53,8 +53,35 @@ describe('drawLight', () => {
     expect(pictureCount()).toBe(n);
     drawLight(ctx, { w: 360, h: 740 }, 'winter');
     drawLight(ctx, { w: 390, h: 844 }, 'summer');
-    expect(pictureCount()).toBe(n + 2);
+    expect(pictureCount()).toBe(n); // only one light picture is ever kept (final-review fix)
     expect(ctx.globalCompositeOperation).toBe('source-over');
     expect(ops.filter((o) => o[0] === 'drawImage')).toHaveLength(5);
+  });
+});
+
+describe('the light picture', () => {
+  it('is only ever one: 40 view sizes in a row leave one light picture, within the byte budget', async () => {
+    setDpr(2);
+    setCanvasFactory(recordingCanvas);
+    const { ctx } = recordingCtx();
+    for (let i = 0; i < 40; i++) {
+      drawLight(ctx, { w: 360 + i * 7, h: 740 + i * 3 }, 'winter');
+      await Promise.resolve(); // one frame each
+    }
+    expect(pictureCount()).toBe(1);
+    expect(pictureBytes()).toBe(Math.ceil((360 + 39 * 7) * 2) * Math.ceil((740 + 39 * 3) * 2) * 4);
+    expect(pictureBytes()).toBeLessThanOrEqual(SOFT_CACHE_BYTES);
+  });
+
+  it('is dropped for another season or density, and kept while nothing changes', () => {
+    setCanvasFactory(recordingCanvas);
+    const { ctx } = recordingCtx();
+    drawLight(ctx, { w: 360, h: 740 }, 'summer');
+    drawLight(ctx, { w: 360, h: 740 }, 'winter');
+    expect(pictureCount()).toBe(1);
+    setDpr(2);
+    drawLight(ctx, { w: 360, h: 740 }, 'winter');
+    expect(pictureCount()).toBe(1);
+    expect(pictureBytes()).toBe(720 * 1480 * 4);
   });
 });

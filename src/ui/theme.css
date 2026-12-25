@@ -136,7 +136,7 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   width: 128px;
   height: 128px;
 }
-/* Soft art: drawn smooth, not as pixels. Declared after .pixel-canvas, same specificity. */
+/* Soft art: drawn smooth, not as pixels. Two classes, so it wins over .pixel-canvas wherever either is declared. */
 .pixel-canvas.soft-canvas { image-rendering: auto; }
 
 .wobble { animation: wobble 1.2s steps(4) infinite; transform-origin: 50% 90%; }

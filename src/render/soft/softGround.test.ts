@@ -1,11 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SeasonKey } from '../../data/seasons';
 import { recordingCtx } from '../../test/recordingCtx';
 import { AREAS, type Area } from '../../world/area';
 import { TILE, type Pt } from '../../world/grid';
-import { clearPictures, setCanvasFactory } from './softCache';
+import { clearPictures, pictureCount, setCanvasFactory } from './softCache';
 import { rgba, shade, softLook } from './softKit';
-import { GRASS_PATCH, drawGround, groundPicture, inPolygon, paintGround, pathBlobs, pondRings, tuftSpots, waterBlobs } from './softGround';
+import {
+  GRASS_PATCH, drawGround, groundPicture, groundReady, groundStep, inPolygon, paintGround, pathBlobs, pondRings, tuftSpots, waterBlobs,
+} from './softGround';
 
 const AREA_LIST: readonly Area[] = [AREAS.yard, AREAS.meadow, AREAS.orchard];
 const SEASONS: readonly (SeasonKey | undefined)[] = [undefined, 'spring', 'summer', 'autumn', 'winter'];
@@ -48,6 +50,7 @@ function sharpestTurn(poly: readonly Pt[]): number {
 
 beforeEach(() => clearPictures());
 afterEach(() => {
+  vi.restoreAllMocks();
   setCanvasFactory(undefined);
   clearPictures();
 });
@@ -328,5 +331,60 @@ describe('drawGround', () => {
     const { ctx, ops } = recordingCtx();
     drawGround(ctx, { x: 0, y: -100 }, { w: 360, h: 900 }, 'autumn', AREAS.orchard);
     expect(ops.some((o) => o[0] === 'fill')).toBe(true);
+  });
+});
+
+describe('the ground painted in slices', () => {
+  /** A factory whose canvases record, and a way to find a canvas's calls. */
+  function recorder(): { factory: (w: number, h: number) => HTMLCanvasElement; opsOf: (c: HTMLCanvasElement | undefined) => unknown[][] } {
+    const made = new Map<HTMLCanvasElement, unknown[][]>();
+    return {
+      factory: (w, h) => {
+        const { ctx, ops } = recordingCtx();
+        const c = { width: w, height: h, getContext: () => ctx } as unknown as HTMLCanvasElement;
+        made.set(c, ops);
+        return c;
+      },
+      // what was drawn: the cache's asking whether a context was lost is not drawing
+      opsOf: (c) => made.get(c!)!.filter((o) => o[0] !== 'isContextLost'),
+    };
+  }
+
+  for (const area of AREA_LIST) {
+    for (const season of ['spring', 'winter'] as const) {
+      it(`${area.key} in ${season}: makes the very picture painted whole, over a dozen short steps`, () => {
+        Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+        const { factory, opsOf } = recorder();
+        setCanvasFactory(factory);
+        const whole = groundPicture(area, season)!;
+        const wholeOps = asData(opsOf(whole));
+        const size = [whole.width, whole.height];
+        clearPictures('ground:');
+        expect(groundReady(area, season)).toBe(false);
+        let steps = 1;
+        while (!groundStep(area, season)) steps++;
+        expect(groundReady(area, season)).toBe(true);
+        const sliced = groundPicture(area, season)!;
+        expect(sliced).not.toBe(whole);
+        expect([sliced.width, sliced.height]).toEqual(size);
+        expect(asData(opsOf(sliced))).toBe(wholeOps);
+        expect(steps).toBeGreaterThanOrEqual(12);
+        Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 });
+      });
+    }
+  }
+
+  it('paints the grass patch first, as a step of its own', () => {
+    const { factory } = recorder();
+    setCanvasFactory(factory);
+    groundStep(AREAS.meadow, 'summer');
+    expect(pictureCount()).toBe(1);
+    expect(groundReady(AREAS.meadow, 'summer')).toBe(false);
+  });
+
+  it('is ready at once when no picture can be made', () => {
+    setCanvasFactory(noCanvas);
+    expect(groundStep(AREAS.yard, 'summer')).toBe(true);
+    expect(groundReady(AREAS.yard, 'summer')).toBe(true);
   });
 });

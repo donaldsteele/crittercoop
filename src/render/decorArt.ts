@@ -9,9 +9,6 @@ import { softDensity } from './soft/softKit';
 // per DECOR row, with the piece's feet on the bottom edge of its square: 12 blocks square on the ground, 18 on the
 // hilltop (1.5x, so it reads above the pets' heads). `DECOR_SLOTS` says where each of the ten yard spots is.
 
-/** A decor cell's side in art px (the old pixel cell's; the gallery lays its decor sheet out by it). */
-export const DECOR_CELL = 24;
-
 /** A decor icon's side in canvas px: a piece drawn at p 1. `.decor-icon` shows it at 24 CSS px. */
 export const DECOR_ICON = 12;
 

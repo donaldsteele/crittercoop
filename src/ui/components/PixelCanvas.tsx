@@ -9,7 +9,7 @@ import { ART_SCALE } from '../../render/sprites';
 export const CANVAS_DENSITY = ART_SCALE;
 
 interface Props {
-  /** Size in canvas pixels (the backing store is CANVAS_DENSITY times larger); CSS scales it up with crisp pixels. */
+  /** Size in canvas pixels (the backing store is `density` times larger); CSS scales it to fit, crisp unless `smooth`. */
   width: number;
   height: number;
   /** Backing pixels per canvas pixel. Default CANVAS_DENSITY. Pointer points stay in canvas pixels whatever it is. */
@@ -21,6 +21,12 @@ interface Props {
   class?: string;
   /** Called every animation frame on a cleared canvas. */
   draw: (ctx: CanvasRenderingContext2D) => void;
+  /**
+   * Asked before each frame. While it answers false the canvas keeps its last frame (no clear, no draw) and it is
+   * asked again the next animation frame: room for work the frame needs first, done a little at a time (a picture
+   * painted in slices). Absent: every frame draws.
+   */
+  ready?: () => boolean;
   /** Called on a click or tap with the point in canvas pixels. */
   onTap?: (x: number, y: number) => void;
   /** Pointer down, move (while down) and up, with the point in canvas pixels. The canvas captures the pointer. */
@@ -39,10 +45,12 @@ export function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth = false, label, class: cls, draw, onTap, onPointer, maxFps, tabIndex, onKeyDown }: Props) {
+export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth = false, label, class: cls, draw, ready, onTap, onPointer, maxFps, tabIndex, onKeyDown }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef(draw);
   drawRef.current = draw;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
 
   useEffect(() => {
     const canvas = ref.current;
@@ -55,11 +63,14 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth = 
     canvas.addEventListener('contextlost', lost);
     canvas.addEventListener('contextrestored', restored);
     let frame = 0;
-    const paint = (): void => {
+    /** Draws a frame, unless the canvas is not ready for one (then false: the last frame stays). */
+    const paint = (): boolean => {
+      if (readyRef.current && !readyRef.current()) return false;
       ctx.setTransform(density, 0, 0, density, 0, 0);
       ctx.imageSmoothingEnabled = smooth;
       ctx.clearRect(0, 0, width, height);
       drawRef.current(ctx);
+      return true;
     };
     if (maxFps === undefined) {
       const loop = (): void => {
@@ -74,17 +85,14 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth = 
       };
     }
     // Capped: a frame is due once a whole interval has passed. The slack carries over, so a frame that comes a little
-    // early is drawn on the next one without the rate dropping.
+    // early is drawn on the next one without the rate dropping. A frame that was not ready stays due.
     const interval = 1000 / maxFps;
     let last = -Infinity;
     let running = false;
     const capped = (): void => {
       const at = performance.now();
       const elapsed = at - last;
-      if (elapsed >= interval) {
-        last = elapsed < 2 * interval ? at - (elapsed % interval) : at;
-        paint();
-      }
+      if (elapsed >= interval && paint()) last = elapsed < 2 * interval ? at - (elapsed % interval) : at;
       frame = requestAnimationFrame(capped);
     };
     const start = (): void => {

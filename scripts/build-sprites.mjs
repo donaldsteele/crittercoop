@@ -17,14 +17,8 @@
 //   in role key colours; the app turns each mask into that pattern's pixels.
 // - art/sprites/eggs/<key>.txt holds a hybrid's own egg: the egg.txt frames (egg0, egg1, crack), 32×32.
 //   Written to public/sprites/<key>-egg.png in role key colours and recoloured like egg.png.
-// - tiles.txt (32×32, one per yard tile, TILE_ART order in src/render/worldArt.ts), keeper.txt (48×48: down0-2, up0-2,
-//   side0-2) and keeper-hair.txt (48×48: <style>-down, -up, -side per KEEPER_HAIRSTYLES key, read from src/data/keeper.ts)
-//   are written in role key colours like egg.png: the app recolours tiles per season (the path and pond in fixed tables)
-//   and the keeper per look.
-// - world.txt (64×64, one per world thing, THING_ART order) is fixed-colour (WORLD_COLORS): the yard's house (two
-//   cells), tree, bush, nest and noticeboard, then (v0.20.0) the garden bed's four states, the bare bush, cooking pot,
-//   toy box, bobber and ball, then (v0.21.0) the fruit tree with and without fruit, the festival stall (two tiles
-//   wide, one 64 px cell), the decor spot's pebble ring and the alert mark. tiles.txt gains the gate (v0.21.0).
+// - The walkable world (its ground, things and keeper) and the yard's decor have no sheet: since soft art phase 1 they
+//   are drawn in code (src/render/soft/), so tiles.txt, world.txt, keeper.txt, keeper-hair.txt and decor.txt are gone.
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
 // If a PNG is later edited by hand in a pixel editor, delete its .txt so there is one source.

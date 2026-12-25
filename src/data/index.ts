@@ -110,3 +110,4 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
 };
 export { KEEPER_SKINS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS } from './keeper';
 export type { KeeperOption } from './keeper';
+export { GARDEN_BEDS, FORAGE_SPOTS, GARDEN_RIPEN_MS, GARDEN_YIELD, FORAGE_REGROW_MS, FORAGE_YIELD, POND_DIP_MS, POND_WINDOW_MS, POND_WINDOW_SLOW_MS } from './world';

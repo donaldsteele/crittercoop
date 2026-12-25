@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { useLayoutEffect } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { finishCook, finishGather, missingFor } from '../../core/kitchen';
 import { newSession } from '../../core/games/common';
@@ -18,6 +19,7 @@ import { cookedText, foundText, kitchenErrorText, missingText } from '../kitchen
 import { bestLines } from '../playText';
 import { navigate } from '../router';
 import { gameEnv, runOp } from '../state';
+import { kitchenExit } from '../kitchenReturn';
 
 const VIEWS: Record<GatherKey | 'stir', (v: KitchenViewProps) => JSX.Element> = {
   'berry-patch': (v) => <BerryPatchGame {...v} />,
@@ -28,10 +30,15 @@ const VIEWS: Record<GatherKey | 'stir', (v: KitchenViewProps) => JSX.Element> = 
 const gameName = (key: string): string => KITCHEN_GAMES.find((g) => g.key === key)?.name ?? 'Kitchen';
 const GATHER = KITCHEN_GAMES.filter((g) => g.key !== 'stir');
 
-const leave = (): void => navigate('#/kitchen');
+/** Back to where the game was opened from: the Kitchen, or the yard spot (its panel still open). */
+const leave = (): void => navigate(kitchenExit.peek());
 
 /** `#/kitchen`: the stash, the three gathering games, the Cookbook and the treats on hand. */
 export function KitchenScreen({ c }: { c: CoopState }) {
+  // Games opened from here come back here.
+  useLayoutEffect(() => {
+    kitchenExit.value = '#/kitchen';
+  }, []);
   return (
     <main class="screen">
       <header class="screen-head">

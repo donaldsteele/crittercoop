@@ -36,7 +36,15 @@ export function basketText(n: number): string {
 }
 
 /** What the keeper is "by", for worldLabel. */
-export const WHERE: Readonly<Record<'nest' | 'board', string>> = { nest: 'the nest', board: 'the noticeboard' };
+export const WHERE: Readonly<Record<'nest' | 'board' | 'bed' | 'pond' | 'forage' | 'pot' | 'toybox', string>> = {
+  nest: 'the nest',
+  board: 'the noticeboard',
+  bed: 'the garden',
+  pond: 'the pond',
+  forage: 'a bush',
+  pot: 'the cooking pot',
+  toybox: 'the toy box',
+};
 
 export const NEXT_NEWS = 'Next news';
 export const TRIP_REPORT = 'Trip report';
@@ -50,3 +58,49 @@ export function newsCount(n: number, of: number): string {
 export function patText(name: string): string {
   return `Pat ${name}`;
 }
+
+// Gathering in the yard (v0.20.0).
+
+export const GARDEN = 'Garden';
+export const POND = 'Pond';
+export const BUSHES = 'Bushes';
+export const POT = 'Cooking pot';
+export const TOY_BOX = 'Toy box';
+
+/** A long wait: "1 h 30 min", "2 min", "under a minute". */
+export function waitText(ms: number): string {
+  const mins = Math.floor(ms / 60_000);
+  if (!(mins >= 1)) return 'under a minute';
+  const h = Math.floor(mins / 60);
+  return h >= 1 ? `${h} h ${mins % 60} min` : `${mins} min`;
+}
+
+export const GARDEN_BED = 'Garden bed';
+export const BED_EMPTY = 'This bed is empty.';
+export const PLANT = 'Plant berries';
+export const BED_DRY = 'Seeds are in. They need water.';
+export const WATER = 'Water';
+export const bedGrowingText = (ms: number): string => `Growing. Ripe in ${waitText(ms)}.`;
+export const BED_RIPE = 'Ripe berries!';
+export const PICK = 'Pick';
+export const PLAY_BERRY_PATCH = 'Play Berry Patch';
+
+export const BUSH = 'Bush';
+export const BUSH_READY = 'Something might be hiding in here.';
+export const SEARCH = 'Search';
+export const bushBareText = (ms: number): string => `Nothing left. It grows back in ${waitText(ms)}.`;
+export const PLAY_FORAGE = 'Play Forage';
+
+export const POND_IDLE = 'Cast your line and wait for a bite.';
+export const CAST = 'Cast';
+export const POND_WAITING = 'Waiting for a bite…';
+export const REEL_IN = 'Reel in';
+export const POND_BITE = 'A bite! Reel in now!';
+export const POND_EARLY = 'Too soon. The fish swam off.';
+export const POND_LATE = 'It got away.';
+export const PLAY_POND = 'Play Pond';
+
+export const TOY_BOX_HINT = 'Who wants to play?';
+export const TOY_BOX_NAPPING = 'Everyone is napping right now.';
+
+export const TOSS = 'Toss a ball';

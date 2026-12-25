@@ -4,6 +4,9 @@ import { bondValue } from '../../core/bond';
 import { petStatus } from '../../core/expeditionOps';
 import { advance } from '../../core/needs';
 import type { CoopState, PetEntry } from '../../core/types';
+import { FETCH_MS, planFetch } from '../../world/fetch';
+import { tileAt } from '../../world/grid';
+import { ROAM_TILES, YARD_GRID } from '../../world/yard';
 import { AwayPanel } from '../components/AwayPanel';
 import { BondHearts } from '../components/BondHearts';
 import { FoodPicker } from '../components/FoodPicker';
@@ -13,15 +16,16 @@ import { SpeechBubble } from '../components/SpeechBubble';
 import { careSound, runCare, runTuck, useSpeech, type CareAction } from '../petCare';
 import { navigate } from '../router';
 import { now } from '../state';
-import { MORE, patText } from '../worldText';
+import { MORE, TOSS, patText } from '../worldText';
 import { WorldPanelFrame } from './WorldPanels';
+import { fetching, keeper, petPose, worldReduced } from './worldState';
 
 const more = (id: string): void => {
   sfx.play('tap');
   navigate(`#/pet/${id}`);
 };
 
-/** Care for a home pet: its speech, needs and Bond, and Feed, Pat, Play, Rest/Wake, Tuck in and More. */
+/** Care for a home pet: its speech, needs and Bond, and Feed, Pat, Play, Toss a ball, Rest/Wake, Tuck in and More. */
 function PetCare({ c, stored }: { c: CoopState; stored: PetEntry }) {
   const entry = advance(stored, now());
   const { pet, life } = entry;
@@ -43,6 +47,22 @@ function PetCare({ c, stored }: { c: CoopState; stored: PetEntry }) {
     if (!reaction) return;
     speak(reaction);
     sfx.play(careSound(action, reaction));
+  };
+
+  /**
+   * The ball toss: the same care as the Play screen's (carePet 'ball'). Unless the pet is too tired or motion is
+   * reduced, the pet runs for it in the yard; a toss during a fetch still counts, with no new run.
+   */
+  const toss = async (): Promise<void> => {
+    const reaction = await runCare(id, 'ball');
+    if (!reaction) return;
+    speak(reaction);
+    sfx.play(careSound('ball', reaction));
+    const t = now();
+    const live = fetching.peek();
+    if (reaction === 'too-tired' || worldReduced(c) || (live && t < live.startAt + FETCH_MS)) return;
+    const k = keeper.peek();
+    fetching.value = planFetch(YARD_GRID, ROAM_TILES, id, pet.seed, petPose(stored, t, false), k.pos, tileAt(k.pos), t, stored.life.sleeping);
   };
 
   const tuck = async (): Promise<void> => {
@@ -76,6 +96,9 @@ function PetCare({ c, stored }: { c: CoopState; stored: PetEntry }) {
           }}
         >
           Play
+        </PixelButton>
+        <PixelButton disabled={asleep} onClick={() => void toss()}>
+          {TOSS}
         </PixelButton>
         <PixelButton onClick={() => void care('rest')}>{asleep ? 'Wake' : 'Rest'}</PixelButton>
         <PixelButton variant="plain" onClick={() => more(id)}>

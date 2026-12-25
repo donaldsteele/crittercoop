@@ -16,7 +16,7 @@ import { now, runOp } from './state';
 
 const SPEAK_EVERY_MS = 20_000;
 
-export type CareAction = 'pat' | 'rest' | number | { treat: number };
+export type CareAction = 'pat' | 'ball' | 'rest' | number | { treat: number };
 
 /** Speech: a greeting on open, reaction lines on care, and a mood line every 20 s after the last line. */
 export function useSpeech(entry: PetEntry) {
@@ -34,7 +34,7 @@ export function useSpeech(entry: PetEntry) {
 }
 
 /**
- * Feeds a food (a number), a treat, pats or rests/wakes the pet. A refusal plays the error sound and returns null;
+ * Feeds a food (a number), a treat, pats, tosses a ball for or rests/wakes the pet. A refusal plays the error sound and returns null;
  * otherwise the reaction is returned, for the caller to speak and sound (see careSound).
  */
 export async function runCare(id: PetId, action: CareAction): Promise<Reaction | null> {

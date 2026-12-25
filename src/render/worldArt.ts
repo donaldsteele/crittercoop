@@ -12,14 +12,23 @@ import type { IndexedSprite } from './sprites';
 // key colours, recoloured per season from the yard's look; world.png (art/sprites/world.txt) holds one 64 px cell per
 // THING_ART key in fixed colours. Both are drawn one art px to one canvas px (ART_SCALE art px per WORLD_P block).
 
-export type TileArt = 'grass' | 'tuft' | 'flowers' | 'path' | 'bank' | 'bank-edge' | 'fence-h' | 'fence-v';
-/** tiles.png order. */
-export const TILE_ART: readonly TileArt[] = ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v'];
+export type TileArt = 'grass' | 'tuft' | 'flowers' | 'path' | 'bank' | 'bank-edge' | 'fence-h' | 'fence-v' | 'water' | 'water-edge';
+/** tiles.png order, append-only. water-edge is the bank row along the pond's top edge (v0.20.0). */
+export const TILE_ART: readonly TileArt[] = ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge'];
 
-/** house-l and house-r are the two halves of one 128 px wide house. */
-export type ThingArt = 'house-l' | 'house-r' | 'tree' | 'bush' | 'nest' | 'board';
-/** world.png order. */
-export const THING_ART: readonly ThingArt[] = ['house-l', 'house-r', 'tree', 'bush', 'nest', 'board'];
+/**
+ * house-l and house-r are the two halves of one 128 px wide house. From v0.20.0: a garden bed in each of its four states,
+ * the bush with no berries, the cooking pot and the toy box (each one tile wide), and the small bobber and ball (at most
+ * 12 px, at the bottom centre of the cell).
+ */
+export type ThingArt =
+  | 'house-l' | 'house-r' | 'tree' | 'bush' | 'nest' | 'board'
+  | 'bed-empty' | 'bed-dry' | 'bed-growing' | 'bed-ripe' | 'bush-bare' | 'pot' | 'toybox' | 'bobber' | 'ball';
+/** world.png order, append-only. */
+export const THING_ART: readonly ThingArt[] = [
+  'house-l', 'house-r', 'tree', 'bush', 'nest', 'board',
+  'bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush-bare', 'pot', 'toybox', 'bobber', 'ball',
+];
 
 /** A thing's cell side in art px (and canvas px). */
 const THING = 64;
@@ -62,15 +71,28 @@ export function tileColors(season?: SeasonKey): FormDef['colors'] {
  */
 export const PATH_COLORS: FormDef['colors'] = { outline: 0, main: 3, light: 3, accent: 4, eye: 3, shine: 7, pattern: 3, extra: 3 };
 
-/** Draws one tile, TILE px square, with its top-left at (x, y), in the season's colours (the path in PATH_COLORS). Nothing before the sheet loads. */
+/**
+ * The pond's own colours, the same in every season (the season roles have no blue): teal water (role main), mint ripples
+ * (role light), frost glints (role shine) in plum outlines; water-edge's lip is leaf (role accent) with sprout tufts (role
+ * pattern) over a dusk bank (role eye). As PALETTE indexes.
+ */
+export const WATER_COLORS: FormDef['colors'] = { outline: 0, main: 9, light: 10, accent: 11, eye: 14, shine: 15, pattern: 12, extra: 3 };
+
+/** Tiles painted from a fixed table instead of the season's colours. */
+const FIXED_TILES: Partial<Record<TileArt, FormDef['colors']>> = { path: PATH_COLORS, water: WATER_COLORS, 'water-edge': WATER_COLORS };
+
+/**
+ * Draws one tile, TILE px square, with its top-left at (x, y), in the season's colours (the path in PATH_COLORS, the pond in
+ * WATER_COLORS). Nothing before the sheet loads.
+ */
 export function drawTile(ctx: CanvasRenderingContext2D, art: TileArt, x: number, y: number, season?: SeasonKey): void {
   const i = TILE_ART.indexOf(art);
   if (!tiles || !tiles.frames[i]) return;
-  const fixed = art === 'path';
-  const key = fixed ? 'fixed:path' : `${season ?? 'summer'}:${art}`;
+  const fixed = FIXED_TILES[art];
+  const key = fixed ? `fixed:${art}` : `${season ?? 'summer'}:${art}`;
   let img = painted.get(key);
   if (!img) {
-    const form: FormDef = { id: 0, key: 'tile', name: 'Tile', rare: false, colors: fixed ? PATH_COLORS : tileColors(season) };
+    const form: FormDef = { id: 0, key: 'tile', name: 'Tile', rare: false, colors: fixed ?? tileColors(season) };
     img = paintFrame(tiles, i, form, NO_PATTERN);
     painted.set(key, img);
   }

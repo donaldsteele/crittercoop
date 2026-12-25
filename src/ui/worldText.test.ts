@@ -12,7 +12,9 @@ test('feedAllText, worldLabel joins and basketText read as listed; no world text
   expect(worldLabel(undefined, ['A', 'B', 'C'])).toBe('The yard. Near you: A, B and C.');
   expect(basketText(1)).toBe('Basket: 1 egg');
   expect(basketText(2)).toBe('Basket: 2 eggs');
-  expect(text.WHERE).toEqual({ nest: 'the nest', board: 'the noticeboard' });
+  expect(text.WHERE).toEqual({
+    nest: 'the nest', board: 'the noticeboard', bed: 'the garden', pond: 'the pond', forage: 'a bush', pot: 'the cooking pot', toybox: 'the toy box',
+  });
   expect(text.FEED_ALL).toBe('Feed all');
   expect([text.PETS, text.PLACES, text.BACKPACK, text.CLOSE, text.NEST, text.NOTICEBOARD]).toEqual(
     ['Pets', 'Places', 'Backpack', 'Close', 'Nest', 'Noticeboard'],

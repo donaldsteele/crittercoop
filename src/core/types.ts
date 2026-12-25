@@ -197,7 +197,14 @@ export interface CoopState {
   keeper?: KeeperLook;
   /** The local day the keeper creator was last put off with Later (v0.19.0). */
   keeperAsked?: number;
+  /** Garden beds (v0.20.0): bed slot (0 to GARDEN_BEDS - 1) → state. A missing bed is empty. */
+  garden?: Record<number, GardenBed>;
+  /** Bushes searched (v0.20.0): bush slot (0 to FORAGE_SPOTS - 1) → when it was searched. A missing bush has food. */
+  forage?: Record<number, number>;
 }
+
+/** A planted bed (v0.20.0): when it was planted, and when it was watered (absent: still dry). */
+export interface GardenBed { planted: number; watered?: number }
 /** The player's keeper: an option index into each table of data/keeper.ts. */
 export interface KeeperLook { skin: number; hair: number; hairColor: number; shirt: number }
 /** Why a pet can't explore, spar or play right now. All three share one check, in this order (see `readiness`). */

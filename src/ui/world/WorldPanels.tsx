@@ -5,30 +5,52 @@ import { petStatus } from '../../core/expeditionOps';
 import { timeLeft } from '../../core/expedition';
 import type { CoopState, PetEntry } from '../../core/types';
 import { tileAt } from '../../world/grid';
-import { YARD_THINGS, useTileOf } from '../../world/yard';
 import { FestivalCard } from '../components/FestivalCard';
 import { GoalsCard } from '../components/GoalsCard';
 import { PixelButton } from '../components/PixelButton';
 import { countdown } from '../screens/Onboarding';
 import { now } from '../state';
 import { useClock } from '../useClock';
-import { CLOSE, NEST, NOTICEBOARD, NO_PETS, PETS, PLACES, basketText } from '../worldText';
-import { jumpBeside, panel, petPose, worldReduced, type WorldPanel } from './worldState';
+import { CLOSE, NEST, NEST_EMPTY, NOTICEBOARD, NO_PETS, PETS, PLACES, basketText } from '../worldText';
+import { BOARD_THING, NEST_THING, jumpBeside, jumpTo, panel, petPose, worldReduced, type WorldPanel } from './worldState';
 
 const close = (): void => {
   sfx.play('tap');
   panel.value = null;
 };
 
+/** Each open panel's opener, so a panel opened from inside another (Places → Nest) goes back to that one's opener. */
+const openers = new WeakMap<Element, Element | null>();
+
+/** The opener of the panel last clicked in: a panel opened from inside it finds its button already gone. */
+let clickedIn: Element | null = null;
+
+/**
+ * What a panel opened from `active` returns focus to: `active`; inside another panel, that panel's opener; with focus
+ * lost (the button that opened it went with its panel), the opener of the panel last clicked in.
+ */
+function openerFor(active: Element | null): Element | null {
+  const host = active?.closest('.world-panel');
+  if (host && openers.has(host)) return openers.get(host)!;
+  if (!active || active === document.body || !active.isConnected) return clickedIn;
+  return active;
+}
+
 /**
  * A panel over the yard: a heading and a Close button. Focus moves to the heading on open, and back to whatever had
  * it before (the button that opened it) on close, unless focus has moved on elsewhere meanwhile (a tap on the yard).
+ * A panel opened from inside another panel (Places → Nest, a Pets chip) goes back to the button that opened that
+ * one (the bar's Places or Pets); with that gone too, to the yard.
  */
 export function WorldPanelFrame({ title, onClose = close, children }: { title: string; onClose?: () => void; children?: ComponentChildren }) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const opener = useRef<Element | null>(typeof document === 'undefined' ? null : document.activeElement);
-  const section = useRef<HTMLElement>(null);
+  const opener = useRef<Element | null>(typeof document === 'undefined' ? null : openerFor(document.activeElement));
+  const section = useRef<HTMLElement | null>(null);
+  const keep = (el: HTMLElement | null): void => {
+    section.current = el;
+    if (el) openers.set(el, opener.current); // at once, not after paint: a panel may open from this one straight away
+  };
   useEffect(() => {
     heading.current?.focus();
     const from = opener.current;
@@ -36,11 +58,15 @@ export function WorldPanelFrame({ title, onClose = close, children }: { title: s
     return () => {
       const active = document.activeElement;
       const lost = !active || active === document.body || !active.isConnected || (self?.contains(active) ?? false);
-      if (lost && from instanceof HTMLElement && from !== document.body && from.isConnected) from.focus();
+      if (!lost) return;
+      const back = from instanceof HTMLElement && from !== document.body && from.isConnected
+        ? from
+        : document.querySelector<HTMLElement>('canvas.world-canvas');
+      back?.focus();
     };
   }, []);
   return (
-    <section ref={section} class="panel notch world-panel stack" aria-labelledby={id}>
+    <section ref={keep} class="panel notch world-panel stack" aria-labelledby={id} onClickCapture={() => (clickedIn = opener.current)}>
       <div class="world-panel-head">
         <h3 id={id} ref={heading} tabIndex={-1}>
           {title}
@@ -94,15 +120,6 @@ export function PetsList({ c }: { c: CoopState }) {
   );
 }
 
-const NEST_THING = YARD_THINGS.find((t) => t.use === 'nest')!;
-const BOARD_THING = YARD_THINGS.find((t) => t.use === 'board')!;
-
-/** Beside a thing, in front of it: on its use tile, facing it. */
-function jumpTo(thing: typeof NEST_THING): void {
-  const use = useTileOf(thing);
-  jumpBeside({ tx: use.tx, ty: use.ty - 1 });
-}
-
 /** The places in the yard: each jumps the keeper to it and opens its panel. */
 export function PlacesList() {
   return (
@@ -126,13 +143,15 @@ export function NestPanel({ c }: { c: CoopState }) {
   const t = useClock(Math.min(...incubating.map((e) => e.hatchAt ?? Infinity)));
   return (
     <WorldPanelFrame title={NEST}>
-      {(incubating.length > 0 || waiting > 0) && (
+      {incubating.length > 0 || waiting > 0 ? (
         <div class="egg-status">
           {incubating.map((e) => (
             <p key={e.id}>Egg hatches in {countdown((e.hatchAt ?? t) - t)}</p>
           ))}
           {waiting > 0 && <span class="badge notch">{basketText(waiting)}</span>}
         </div>
+      ) : (
+        <p class="hint">{NEST_EMPTY}</p>
       )}
     </WorldPanelFrame>
   );

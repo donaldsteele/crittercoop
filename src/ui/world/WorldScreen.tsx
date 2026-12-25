@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { yardPlacements } from '../../core/decor';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
@@ -10,20 +10,21 @@ import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
 import { decorSprites, drawWorldFrame, thingSprites, type WorldSprite } from '../../render/worldScene';
-import { cameraGoal, easeCamera, toWorld } from '../../world/camera';
+import { cameraGoal, cameraGoalBand, easeCamera, toWorld, type Band } from '../../world/camera';
 import { TILE, WORLD_P, chebyshev, isOpen, tileAt, type Box, type Facing, type Pt, type Tile, type View } from '../../world/grid';
 import { hitAt, type Hittable } from '../../world/hit';
 import { findPath, findPathNear } from '../../world/path';
 import type { RoamPose } from '../../world/roam';
 import { startWalk, stepKey, stepWalker, walkFrame, type Walker } from '../../world/walker';
 import { NOTE_TILES, YARD_GRID, YARD_PX, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
+import { AppBanners, bannersInWorld } from '../components/AppBanners';
 import { EventToast } from '../components/EventToast';
 import { KeeperCreator } from '../components/KeeperCreator';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { ReportCard } from '../components/ReportCard';
 import { useEventToast } from '../eventToast';
 import { navigate } from '../router';
-import { SAVED, SETTINGS_HEAD } from '../keeperText';
+import { KEEPER_HEAD, SAVED } from '../keeperText';
 import { now, runOp } from '../state';
 import { useClock } from '../useClock';
 import { TRIP_REPORT, WHERE, worldLabel } from '../worldText';
@@ -33,7 +34,7 @@ import { PetPanel } from './PetPanel';
 import { useViewSize } from './useViewSize';
 import { WorldBar } from './WorldBar';
 import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';
-import { keeper, keeperKey, panel, petPose, worldReduced, worldStatus } from './worldState';
+import { STATUS_MS, keeper, keeperKey, panel, petPose, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
 
 /** Pets draw at base 2: babies 32 px, adults 48 px. */
 const PET_BASE = 2;
@@ -54,6 +55,27 @@ const KEYS: Readonly<Record<string, Facing>> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
   w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right',
 };
+
+interface CloseWatcherLike { destroy(): void; onclose: (() => void) | null }
+type CloseWatcherCtor = new () => CloseWatcherLike;
+
+/** Air between the top of the world (banners and news) and the status line moved up there. */
+const STATUS_GAP = 6;
+
+/**
+ * Where the world's DOM sits over the canvas (canvas px are CSS px): the bottom of its top (banners and news), and the
+ * band between that and an open panel's top. No band with no panel, or where nothing is laid out (tests).
+ */
+function measure(root: HTMLElement | null): { topEdge: number; band: Band | null } {
+  if (!root) return { topEdge: 0, band: null };
+  const box = root.getBoundingClientRect();
+  const top = root.querySelector('.world-top')?.getBoundingClientRect();
+  const topEdge = top && top.bottom > box.top ? top.bottom - box.top : 0;
+  const pane = root.querySelector('.world-panel')?.getBoundingClientRect();
+  if (!pane || pane.height <= 0) return { topEdge, band: null };
+  const bottom = pane.top - box.top;
+  return { topEdge, band: bottom > topEdge ? { top: topEdge, bottom } : null };
+}
 
 interface YardPet { e: PetEntry; pose: RoamPose; size: number; box: Box; feet: number }
 
@@ -116,6 +138,8 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
   const latest = useRef(c);
   latest.current = c;
   const cam = useRef<Pt | null>(null);
+  const root = useRef<HTMLElement>(null);
+  const [topEdge, setTopEdge] = useState(0);
   const lastAt = useRef<number | null>(null);
   const goal = useRef<Goal | null>(null);
   const [label, setLabel] = useState(() => labelOf(keeper.peek(), yardOf(c, now(), worldReduced(c)).pets));
@@ -124,6 +148,14 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
   const nextHatch = Math.min(...c.eggs.filter((e) => e.incubating).map((e) => e.hatchAt ?? Infinity));
   const nextReturn = Math.min(...Object.values(c.pets).map((e) => (e.life.place === 'coop' ? e.life.away?.endsAt ?? Infinity : Infinity)));
   const t = useClock(Math.min(nextHatch, nextReturn));
+
+  // The App's banners show inside the world, over the yard, while it is on screen.
+  useLayoutEffect(() => {
+    bannersInWorld.value = true;
+    return () => {
+      bannersInWorld.value = false;
+    };
+  }, []);
 
   // Once per mount: an existing coop with no keeper is asked to make one, unless the player chose Later today.
   useEffect(() => {
@@ -144,7 +176,7 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     const r = await runOp((s) => setKeeper(s, look));
     if (!r.ok) return;
     made.current = true;
-    worldStatus.value = SAVED;
+    say(SAVED);
     if (panel.peek()?.kind === 'keeper') panel.value = null;
   };
 
@@ -191,7 +223,10 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     const { pets, notes } = yardOf(coop, t, reduced);
     arrive(pets);
     const k = keeper.peek();
-    const goalCam = cameraGoal(k.pos, view, YARD_PX);
+    // With a panel open, the keeper (and the pet beside it) sit in the room left above the panel.
+    const { topEdge: edge, band } = measure(root.current);
+    setTopEdge(Math.round(edge));
+    const goalCam = band ? cameraGoalBand(k.pos, view, YARD_PX, band) : cameraGoal(k.pos, view, YARD_PX);
     const cm = cam.current ? easeCamera(cam.current, goalCam, dt, reduced) : goalCam;
     cam.current = cm;
 
@@ -218,6 +253,8 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     // Where the keeper is, for tests (as the pet page's data-art).
     const key = keeperKey(k);
     if (ctx.canvas.dataset.keeper !== key) ctx.canvas.dataset.keeper = key;
+    const camKey = `${cm.x},${cm.y}`;
+    if (ctx.canvas.dataset.camera !== camKey) ctx.canvas.dataset.camera = camKey;
     setLabel(labelOf(k, pets));
   };
 
@@ -260,6 +297,7 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
   };
 
   const key = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+S, Ctrl+A and the like stay the browser's
     if (panel.peek()) return;
     const dir = KEYS[e.key];
     if (!dir) return;
@@ -270,16 +308,76 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
 
   const open = panel.value;
   const status = worldStatus.value;
+  const statusAt = worldStatusAt.value;
   const report = open?.kind === 'report' ? unseenReports(c).find((r) => r.id === open.id) : undefined;
+  // Whether the open panel draws anything: a report seen meanwhile, or a pet that left, ran away or was let go, does not.
+  const petEntry = open?.kind === 'pet' ? c.pets[open.id] : undefined;
+  const renders = open === null ? false
+    : open.kind === 'report' ? report !== undefined
+    : open.kind === 'pet' ? petEntry !== undefined && petEntry.life.place === 'coop' && petStatus(petEntry) !== 'ran-away'
+    : true;
+  const shownKind = !backpack && open && renders ? open.kind : null;
+  const panelShows = backpack || shownKind !== null;
+
+  // A panel that draws nothing must not keep the arrow keys from the keeper.
+  useEffect(() => {
+    if (!backpack && open && !renders) panel.value = null;
+  }, [backpack, open, renders]);
+
+  // The status line says its piece for STATUS_MS, then clears (the same line said again shows for its full time).
+  useEffect(() => {
+    if (!status) return;
+    const id = setTimeout(() => {
+      worldStatus.value = '';
+    }, STATUS_MS);
+    return () => clearTimeout(id);
+  }, [status, statusAt]);
+
+  // Back (a CloseWatcher, where there is one) or Escape closes an open panel in place, with no navigation.
+  useEffect(() => {
+    if (!shownKind) return;
+    const closePanel = (): void => {
+      panel.value = null;
+    };
+    const Ctor = (window as unknown as { CloseWatcher?: CloseWatcherCtor }).CloseWatcher;
+    if (Ctor) {
+      try {
+        const w = new Ctor();
+        w.onclose = closePanel;
+        return () => {
+          w.onclose = null;
+          w.destroy();
+        };
+      } catch {
+        // no watcher: Escape below
+      }
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      closePanel();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [shownKind]);
+
   return (
-    <main class="world">
+    <main class="world" ref={root}>
       <h2 class="visually-hidden">{c.coopName}</h2>
-      {/* The world's own status line, first, then the news strip's needs-you line. */}
-      <p class={status ? 'hint world-status' : 'visually-hidden'} role="status" aria-live="polite">
+      {/* The world's own status line, first, then the news strip's needs-you line. With a panel open it moves up, under the news. */}
+      <p
+        class={status ? `hint world-status${panelShows ? ' at-top' : ''}` : 'visually-hidden'}
+        style={status && panelShows && topEdge > 0 ? { top: `${topEdge + STATUS_GAP}px` } : undefined}
+        role="status"
+        aria-live="polite"
+      >
         {status}
       </p>
-      {/* now(), not just the clock: with nothing due the clock stands still, yet a tick can bring news (the backup nudge). */}
-      <NewsStrip c={c} t={Math.max(t, now())} />
+      <div class="world-top">
+        <AppBanners />
+        {/* now(), not just the clock: with nothing due the clock stands still, yet a tick can bring news (the backup nudge). */}
+        <NewsStrip c={c} t={Math.max(t, now())} />
+      </div>
       <PixelCanvas
         width={view.w}
         height={view.h}
@@ -303,8 +401,8 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
         </WorldPanelFrame>
       )}
       {creatorShows && (
-        <WorldPanelFrame title={SETTINGS_HEAD}>
-          <KeeperCreator start={keeperOf(c)} onDone={(look) => void keeperDone(look)} onLater={() => (panel.value = null)} />
+        <WorldPanelFrame title={KEEPER_HEAD}>
+          <KeeperCreator heading={false} start={keeperOf(c)} onDone={(look) => void keeperDone(look)} onLater={() => (panel.value = null)} />
         </WorldPanelFrame>
       )}
       {toast && <EventToast role="status">{toast}</EventToast>}

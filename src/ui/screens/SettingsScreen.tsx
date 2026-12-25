@@ -262,8 +262,9 @@ function Keeper({ c }: { c: CoopState }) {
         <KeeperCreator
           start={look}
           onDone={(l) => {
-            void runOp((cur) => setKeeper(cur, l));
-            close();
+            void runOp((cur) => setKeeper(cur, l)).then((r) => {
+              if (r.ok) close(); // as in the world: a refused look keeps the creator open
+            });
           }}
           onLater={close}
           laterLabel={CANCEL}

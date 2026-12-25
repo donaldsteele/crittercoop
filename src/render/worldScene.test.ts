@@ -25,17 +25,40 @@ const egg = (id: string, incubating: boolean): Egg => ({ id, speciesId: 1, paren
 beforeEach(() => { log.length = 0; });
 
 describe('world scene', () => {
-  test('drawYardTiles draws only the tiles meeting a 360×640 view at camera (100, 0)', () => {
+  test('drawYardTiles draws only the tiles meeting a 360×640 view at camera (100, 0), with grass past the map', () => {
     drawYardTiles(stubCtx(), { x: 100, y: 0 }, { w: 360, h: 640 }, 'winter');
     const tiles = log.filter((c) => c[0] === 'tile');
-    expect(tiles).toHaveLength(12 * 18); // tx 3..14, all 18 rows
+    expect(tiles).toHaveLength(12 * 20); // tx 3..14, rows 0..19 (18 and 19 are past the bottom fence)
     const seen = new Set(tiles.map((c) => `${c[2]},${c[3]}`));
-    for (let ty = 0; ty < 18; ty++) for (let tx = 3; tx <= 14; tx++) {
+    for (let ty = 0; ty < 20; ty++) for (let tx = 3; tx <= 14; tx++) {
       const x = tx * 32 - 100, y = ty * 32;
       expect(seen.has(`${x},${y}`), `${tx},${ty}`).toBe(true);
       const call = tiles.find((c) => c[2] === x && c[3] === y)!;
-      expect(call[1]).toBe(YARD_LEGEND[YARD_ROWS[ty]![tx]!]!.art);
+      expect(call[1]).toBe(ty < 18 ? YARD_LEGEND[YARD_ROWS[ty]![tx]!]!.art : 'grass');
       expect(call[4]).toBe('winter');
+    }
+  });
+
+  test('drawYardTiles covers the whole view with grass beyond the fence when the camera looks past every edge', () => {
+    // A 360×740 phone over the 768×576 yard, centred: 82 px of view above the fence and below it.
+    const cam = { x: -100, y: -82 };
+    const view = { w: 1000, h: 740 };
+    drawYardTiles(stubCtx(), cam, view, 'summer');
+    const tiles = log.filter((c) => c[0] === 'tile');
+    const cols = Math.ceil((cam.x + view.w) / 32) - Math.floor(cam.x / 32);
+    const rows = Math.ceil((cam.y + view.h) / 32) - Math.floor(cam.y / 32);
+    expect(tiles).toHaveLength(cols * rows);
+    // Every view pixel row and column is under some tile.
+    const xs = tiles.map((c) => c[2] as number), ys = tiles.map((c) => c[3] as number);
+    expect(Math.min(...xs)).toBeLessThanOrEqual(0);
+    expect(Math.min(...ys)).toBeLessThanOrEqual(0);
+    expect(Math.max(...xs) + 32).toBeGreaterThanOrEqual(view.w);
+    expect(Math.max(...ys) + 32).toBeGreaterThanOrEqual(view.h);
+    for (const c of tiles) {
+      const tx = ((c[2] as number) + cam.x) / 32, ty = ((c[3] as number) + cam.y) / 32;
+      const inside = tx >= 0 && ty >= 0 && tx < 24 && ty < 18;
+      expect(c[1], `${tx},${ty}`).toBe(inside ? YARD_LEGEND[YARD_ROWS[ty]![tx]!]!.art : 'grass');
+      expect(c[4]).toBe('summer');
     }
   });
 

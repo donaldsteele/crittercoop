@@ -105,6 +105,9 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 
 .panel { padding: 12px; background: var(--panel); }
 
+/* The App's banners lay out as if unwrapped: in the column of #app, or in the world's top. */
+.app-banners { display: contents; }
+
 .navbar {
   position: sticky;
   bottom: 0;
@@ -826,7 +829,7 @@ a.family-card:active { transform: translateY(2px); }
 .pixel-canvas.world-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
 .pixel-canvas.world-canvas:focus-visible { outline: 3px solid var(--plum); outline-offset: -3px; }
 /* z-index 1: the canvas comes later in the DOM, so without it the canvas would paint over this DOM (DOM order then keeps panels over the status line). */
-.news-strip, .world-bar.navbar, .world-panel, .world-status {
+.world-top, .world-bar.navbar, .world-panel, .world-status {
   position: absolute;
   z-index: 1;
   left: 0;
@@ -834,21 +837,35 @@ a.family-card:active { transform: translateY(2px); }
   width: min(448px, calc(100% - 32px));
   margin: 0 auto;
 }
-.news-strip { top: calc(8px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; font-size: calc(16px * var(--text-scale)); }
-.world-bar.navbar { bottom: calc(16px + env(safe-area-inset-bottom)); grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.world-bar .pixel-btn { min-height: 44px; padding: 4px 2px; font-size: calc(15px * var(--text-scale)); line-height: 1.1; overflow-wrap: anywhere; }
+/* The top of the world: the App's banners (a new version, storage that can't be written, a save that can't be read), then the news. */
+.world-top { top: calc(8px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; }
+.news-strip { display: flex; flex-direction: column; gap: 6px; font-size: calc(16px * var(--text-scale)); }
+/* Four buttons whose labels never wrap: each as wide as its label, spread across the bar (about 300 of 344 px at 360). */
+.world-bar.navbar {
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: calc(100% - 16px);
+  max-width: 448px;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+}
+.world-bar .pixel-btn { min-height: 44px; padding: 4px 8px; font-size: calc(15px * var(--text-scale)); line-height: 1.1; white-space: nowrap; overflow-wrap: normal; }
 /* 16 px under the bar, 56 px of bar, 8 px of air. */
 .world-panel, .world-status { bottom: calc(80px + env(safe-area-inset-bottom)); }
-.world-panel { max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
+/* At most 42dvh, so the yard keeps room above it for the keeper and the pet (the camera aims them there). */
+.world-panel { max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain; }
 .world-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .world-panel-head h3 { font-size: calc(18px * var(--text-scale)); overflow-wrap: anywhere; }
 .world-panel-head h3:focus { outline: none; }
 .world-places { display: flex; flex-wrap: wrap; gap: 8px; }
 .world-places .pixel-btn { flex: 1 1 140px; }
 .world-status { padding: 6px 10px; text-align: center; font-weight: 700; color: var(--deep-plum); background: var(--butter); pointer-events: none; }
+/* With a panel open the line moves up under the news (its exact top is set from the news strip's bottom). */
+.world .world-status.at-top { top: calc(64px + env(safe-area-inset-top)); bottom: auto; z-index: 2; }
 /* One news line: the item (a link or a link-like button), then "1 of 3" and Next when there is more. */
 .news-line { display: flex; align-items: center; gap: 8px; }
 .news-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+/* The news item is a 44 px tap target, link or button. */
+.news-text a, .news-open { display: inline-flex; align-items: center; min-height: 44px; }
 .news-open { padding: 0; border: 0; font: inherit; color: inherit; text-align: left; text-decoration: underline; background: none; cursor: pointer; }
 .news-count { flex: none; font-size: calc(14px * var(--text-scale)); white-space: nowrap; }
 .pixel-btn.news-next { flex: none; min-height: 44px; padding: 4px 10px; font-size: calc(15px * var(--text-scale)); }
@@ -871,12 +888,13 @@ html.big-text .navbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.big-text .navbar a { font-size: calc(14.4px * var(--text-scale)); padding: 0; min-height: 48px; }
 html.big-text .journal-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 html.big-text .journal-tabs a { text-align: center; overflow-wrap: anywhere; }
-/* The world bar holds its normal 15px, as the nav bar does, and grows to 48 px; panels and the status line move up with it. */
-html.big-text .world-bar.navbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* The world bar holds its normal 15px, as the nav bar does, and grows to 48 px; panels and the status line move up with it.
+   Its four columns stay label-wide (the two-tab rule above would otherwise win on specificity). */
+html.big-text .world-bar.navbar { grid-template-columns: repeat(4, auto); }
 html.big-text .backpack-links .pixel-btn { flex-basis: 100%; }
 html.big-text .world-bar .pixel-btn { font-size: calc(12px * var(--text-scale)); min-height: 48px; }
 html.big-text .world-panel, html.big-text .world-status { bottom: calc(84px + env(safe-area-inset-bottom)); }
-html.big-text .world-panel { max-height: 55dvh; }
+html.big-text .world-panel { max-height: 48dvh; }
 html.big-text .news-strip { gap: 8px; }
 html.big-text .world-canvas:focus-visible { outline-width: 4px; }
 

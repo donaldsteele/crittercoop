@@ -10,6 +10,7 @@ export const NOTICEBOARD = 'Noticeboard';
 
 export const FEED_NONE = 'No one is hungry and awake right now.';
 
+export const NEST_EMPTY = 'No eggs in the nest right now.';
 export const NO_PETS = 'No pets in the coop right now. Bring some back from the Meadow.';
 
 export function feedAllText(n: number): string {

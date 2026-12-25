@@ -59,12 +59,16 @@ function Choice({ label, options, value, onPick }: { label: string; options: rea
   );
 }
 
-/** "Make your keeper": a walking preview and the four option rows, then Done (and Later, when given). */
-export function KeeperCreator({ start, onDone, onLater, laterLabel }: {
+/**
+ * "Make your keeper": a walking preview and the four option rows, then Done (and Later, when given). `heading` false
+ * drops its own heading, for a frame already titled "Make your keeper" (the world's panel).
+ */
+export function KeeperCreator({ start, onDone, onLater, laterLabel, heading = true }: {
   start: KeeperLook;
   onDone: (l: KeeperLook) => void;
   onLater?: () => void;
   laterLabel?: string;
+  heading?: boolean;
 }) {
   const [look, setLook] = useState<KeeperLook>(start);
   const pick = (k: keyof KeeperLook) => (i: number): void => {
@@ -78,7 +82,7 @@ export function KeeperCreator({ start, onDone, onLater, laterLabel }: {
   };
   return (
     <div class="keeper-creator stack">
-      <h3 class="keeper-head" tabIndex={-1}>{KEEPER_HEAD}</h3>
+      {heading && <h3 class="keeper-head" tabIndex={-1}>{KEEPER_HEAD}</h3>}
       <PixelCanvas width={SIZE} height={SIZE} label="Your keeper" class="keeper-preview" maxFps={30} draw={draw} />
       <p class="hint">{KEEPER_HINT}</p>
       {GROUPS.map((g) => (

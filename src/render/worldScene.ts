@@ -15,17 +15,22 @@ const CELL = 64;
 const NEST_EGGS = 4;
 const EGG_BASE = 2;
 
-/** Draws the yard tiles that meet the view, with the camera's top-left at `cam`. */
+/**
+ * Draws the tiles that meet the view, with the camera's top-left at `cam`: the yard's own, and the season's grass
+ * beyond the fence wherever the view reaches past the map, so no blank band ever shows.
+ */
 export function drawYardTiles(ctx: CanvasRenderingContext2D, cam: Pt, view: View, season?: SeasonKey): void {
   const rows = YARD_ROWS.length;
   const cols = YARD_ROWS[0]!.length;
-  const tx0 = Math.max(0, Math.floor(cam.x / TILE));
-  const ty0 = Math.max(0, Math.floor(cam.y / TILE));
-  const tx1 = Math.min(cols - 1, Math.ceil((cam.x + view.w) / TILE) - 1);
-  const ty1 = Math.min(rows - 1, Math.ceil((cam.y + view.h) / TILE) - 1);
+  const tx0 = Math.floor(cam.x / TILE);
+  const ty0 = Math.floor(cam.y / TILE);
+  const tx1 = Math.ceil((cam.x + view.w) / TILE) - 1;
+  const ty1 = Math.ceil((cam.y + view.h) / TILE) - 1;
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
-      drawTile(ctx, YARD_LEGEND[YARD_ROWS[ty]![tx]!]!.art, tx * TILE - cam.x, ty * TILE - cam.y, season);
+      const inside = tx >= 0 && ty >= 0 && tx < cols && ty < rows;
+      const art = inside ? YARD_LEGEND[YARD_ROWS[ty]![tx]!]!.art : 'grass';
+      drawTile(ctx, art, tx * TILE - cam.x, ty * TILE - cam.y, season);
     }
   }
 }

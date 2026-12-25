@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { cameraGoal, easeCamera, toWorld } from './camera';
+import { cameraGoal, cameraGoalBand, easeCamera, toWorld } from './camera';
 
 describe('camera', () => {
   const world = { w: 768, h: 576 };
@@ -41,5 +41,33 @@ describe('camera', () => {
 
   test('toWorld adds the camera offset', () => {
     expect(toWorld({ x: 10, y: 20 }, { x: 100, y: -32 })).toEqual({ x: 110, y: -12 });
+  });
+
+  test('cameraGoalBand sits the focus mid-band above an open panel, looking past the map edge, clamped to the band', () => {
+    const phone = { w: 360, h: 740 };
+    // News strip ends at 64, panel top at 349: a 285 px band whose middle is at 206.5.
+    const band = { top: 64, bottom: 349 };
+    const mid = (band.top + band.bottom) / 2;
+    const at = (f: { x: number; y: number }) => {
+      const cam = cameraGoalBand(f, phone, world, band);
+      return { cam, screenY: f.y - cam.y };
+    };
+    // The keeper mid-yard: in the middle of the band, though plain cameraGoal could not move down at all.
+    const mid400 = at({ x: 384, y: 400 });
+    expect(Math.abs(mid400.screenY - mid)).toBeLessThanOrEqual(1);
+    expect(cameraGoal({ x: 384, y: 400 }, phone, world).y).toBe(-82);
+    expect(mid400.cam.y).toBeGreaterThan(0); // the view now reaches past the bottom fence
+    expect(mid400.cam.x).toBe(cameraGoal({ x: 384, y: 400 }, phone, world).x);
+    // Near the top fence: the map top stays at the band top, the keeper still above the panel.
+    const top = at({ x: 384, y: 48 });
+    expect(top.cam.y).toBe(-band.top);
+    expect(top.screenY).toBeLessThan(band.bottom);
+    // Near the bottom fence: the map bottom stays at the panel top, the keeper above it.
+    const bottom = at({ x: 384, y: 560 });
+    expect(world.h - bottom.cam.y).toBe(band.bottom);
+    expect(bottom.screenY).toBeLessThan(band.bottom);
+    // A band taller than the map centres the map in it.
+    const tall = cameraGoalBand({ x: 384, y: 100 }, { w: 1200, h: 1400 }, world, { top: 50, bottom: 1050 });
+    expect(tall.y).toBe(Math.round((576 - 1000) / 2) - 50);
   });
 });

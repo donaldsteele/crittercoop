@@ -47,11 +47,33 @@ describe('theme.css', () => {
     for (const s of sizes) expect(s).toMatch(/^calc\(\d+(\.\d+)?px \* var\(--text-scale\)\)$/);
   });
 
-  it('the world\'s DOM layers (news strip, bar, panels, status line) sit above the yard canvas', () => {
-    const rule = /\.news-strip, \.world-bar\.navbar, \.world-panel, \.world-status \{([^}]*)\}/.exec(css);
+  it('the world\'s DOM layers (its top with banners and news, bar, panels, status line) sit above the yard canvas', () => {
+    const rule = /\.world-top, \.world-bar\.navbar, \.world-panel, \.world-status \{([^}]*)\}/.exec(css);
     expect(rule?.[1]).toMatch(/position: absolute;/);
     expect(rule?.[1]).toMatch(/z-index: 1;/);
     expect(css).not.toMatch(/\.world-canvas \{[^}]*z-index/);
+  });
+
+  it('world panels stop at 42dvh (48dvh with Big text), so the yard keeps room above them', () => {
+    expect(/\n\.world-panel \{[^}]*max-height: 42dvh;/.test(css)).toBe(true);
+    expect(/html\.big-text \.world-panel \{[^}]*max-height: 48dvh;/.test(css)).toBe(true);
+    expect(css).not.toMatch(/world-panel \{[^}]*max-height: (55|60)dvh/);
+  });
+
+  it('the world bar\'s labels never wrap: label-wide columns, nowrap, also with Big text', () => {
+    const bar = /\n\.world-bar\.navbar \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(bar).toMatch(/grid-template-columns: repeat\(4, auto\);/);
+    expect(bar).toMatch(/justify-content: space-between;/);
+    const btn = /\n\.world-bar \.pixel-btn \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(btn).toMatch(/white-space: nowrap;/);
+    expect(btn).not.toMatch(/overflow-wrap: anywhere/);
+    expect(/html\.big-text \.world-bar\.navbar \{[^}]*repeat\(4, auto\)/.test(css)).toBe(true);
+  });
+
+  it('news strip items are 44 px tap targets; the status line moves up with a panel open; App banners lay out unwrapped', () => {
+    expect(/\.news-text a, \.news-open \{[^}]*min-height: 44px;/.test(css)).toBe(true);
+    expect(/\.world \.world-status\.at-top \{[^}]*bottom: auto;[^}]*z-index: 2;/.test(css)).toBe(true);
+    expect(/\.app-banners \{ display: contents; \}/.test(css)).toBe(true);
   });
 
   it('html.big-text sets --text-scale to 1.25 and :root to 1', () => {

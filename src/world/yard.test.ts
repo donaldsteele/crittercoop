@@ -122,3 +122,15 @@ describe('the Yard', () => {
     }
   });
 });
+
+describe('the path', () => {
+  test('starts on the two tiles in front of the house door and runs straight down from them', () => {
+    const house = YARD_THINGS.find((t) => t.kind === 'house')!;
+    const below = house.ty + house.h;
+    const door = [house.tx + house.w / 2 - 1, house.tx + house.w / 2];
+    for (let ty = below; ty < below + 4; ty++) {
+      const cols = [...YARD_ROWS[ty]!].flatMap((ch, tx) => (ch === '=' ? [tx] : []));
+      expect(cols, `row ${ty}`).toEqual(door);
+    }
+  });
+});

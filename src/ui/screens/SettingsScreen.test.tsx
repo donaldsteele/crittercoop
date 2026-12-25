@@ -452,7 +452,7 @@ describe('SettingsScreen keeper', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     });
     await waitFor(() => expect(coop.value!.keeper).toEqual({ skin: 3, hair: 3, hairColor: 1, shirt: 1 }));
-    expect(screen.queryByRole('heading', { name: 'Make your keeper' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Make your keeper' })).toBeNull());
     const saved = await loadSave();
     expect(saved.status === 'ok' && saved.save.coop.keeper).toEqual({ skin: 3, hair: 3, hairColor: 1, shirt: 1 });
 

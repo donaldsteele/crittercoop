@@ -15,13 +15,15 @@ import { decorSprites, drawWorldFrame } from '../../render/worldScene';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { chebyshev, tileAt } from '../../world/grid';
 import { roamAt } from '../../world/roam';
-import { KEEPER_START, ROAM_TILES, YARD_GRID } from '../../world/yard';
+import { KEEPER_START, ROAM_TILES, YARD_GRID, YARD_PX } from '../../world/yard';
 import { walkerAt } from '../../world/walker';
 import { navigate, showTab } from '../router';
 import { App } from '../App';
 import { KitchenScreen } from '../screens/KitchenScreen';
-import { bondToast, boot, coop, createCoop, goalToast, onboarding, resetState, runOp, runTick } from '../state';
-import { keeper, panel, worldStatus } from './worldState';
+import { bondToast, boot, coop, createCoop, goalToast, onboarding, resetState, runOp, runTick, storage } from '../state';
+import { updateReady } from '../../platform/sw';
+import { cameraGoal, cameraGoalBand } from '../../world/camera';
+import { keeper, panel, say, worldStatus } from './worldState';
 import { WorldScreen } from './WorldScreen';
 
 // Pass through to the real drawing and routing, but let a test see the keeper's draw calls and the tab switch.
@@ -922,7 +924,7 @@ describe('WorldScreen: ported from the Coop screen', () => {
     await openAt('#/');
     expect(screen.queryByText(`${pet.name} needs you!`)).toBeNull();
     // The world's own status line comes first; the news strip's needs-you line is the second.
-    const live = document.querySelectorAll('main.world > .visually-hidden[role="status"]')[1]!;
+    const live = document.querySelectorAll('main.world .visually-hidden[role="status"]')[1]!;
     expect(live.textContent).toBe('');
     await act(async () => {
       env.advance(away.startedAt + away.encounters![0]!.at - env.now() + 1000);
@@ -1035,7 +1037,11 @@ describe('WorldScreen: the keeper creator', () => {
     show();
     expect(panel.value).toEqual({ kind: 'keeper' });
     expect(creator()).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Your keeper' })).toBeTruthy();
+    // One heading, the panel's own, which has focus.
+    expect(screen.getByRole('region', { name: 'Make your keeper' })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { name: 'Make your keeper' })).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: 'Your keeper' })).toBeNull();
+    expect(document.activeElement).toBe(creator());
     expect(screen.getByRole('button', { name: 'Later' })).toBeTruthy();
     await frames(50);
     expect(lastKeeper()[1]).toEqual(DEFAULT_KEEPER);
@@ -1120,5 +1126,256 @@ describe('WorldScreen: the keeper creator', () => {
     navigate('#/');
     render(<App />);
     expect(creator()).toBeTruthy();
+  });
+});
+
+describe('WorldScreen: v0.19.0 final review fixes', () => {
+  /** A keeper, so the creator does not open on mount. */
+  const keeperMade = () => runOp((c) => ({ ok: true, coop: { ...c, keeper: DEFAULT_KEEPER } }));
+
+  test('the App banners (cannot save, a new version) show inside the world, once, at its top', async () => {
+    await freshCoop();
+    await keeperMade();
+    await openAt('#/');
+    await frames(50);
+    expect(document.querySelector('main.world')).not.toBeNull();
+    await act(async () => {
+      storage.value = 'unavailable';
+      updateReady.value = true;
+    });
+    const top = document.querySelector('main.world .world-top')!;
+    const saveLine = screen.getAllByText(/Progress can't be saved in this browser/);
+    expect(saveLine).toHaveLength(1);
+    expect(top.contains(saveLine[0]!)).toBe(true);
+    const update = screen.getAllByText('A new version of Critter Coop is ready.');
+    expect(update).toHaveLength(1);
+    expect(top.contains(update[0]!)).toBe(true);
+    // Off the world, the App shows them again, once.
+    await act(async () => {
+      showTab('#/journal');
+    });
+    expect(document.querySelector('main.world')).toBeNull();
+    expect(screen.getAllByText(/Progress can't be saved in this browser/)).toHaveLength(1);
+    await act(async () => {
+      storage.value = 'ok';
+      updateReady.value = false;
+    });
+  });
+
+  test('with a panel open the camera puts the keeper in the band between the news and the panel top', async () => {
+    await freshCoop();
+    await keeperMade();
+    show();
+    const root = document.querySelector<HTMLElement>('main.world')!;
+    const rect = (top: number, bottom: number) => ({ left: 0, right: VIEW.w, x: 0, y: top, top, bottom, width: VIEW.w, height: bottom - top, toJSON: () => ({}) }) as DOMRect;
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === root) return rect(0, VIEW.h);
+      if (this.classList.contains('world-top')) return rect(8, 64);
+      if (this.classList.contains('world-panel')) return rect(330, 560);
+      return real.call(this);
+    });
+    await frames(50);
+    const camY = () => Number(canvas().dataset.camera!.split(',')[1]);
+    expect(camY()).toBe(cameraGoal(keeper.value.pos, VIEW, YARD_PX).y);
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    await frames(2000);
+    const goal = cameraGoalBand(keeper.value.pos, VIEW, YARD_PX, { top: 64, bottom: 330 });
+    expect(camY()).toBe(goal.y);
+    const keeperScreenY = keeper.value.pos.y - camY();
+    expect(keeperScreenY).toBeGreaterThan(64);
+    expect(keeperScreenY).toBeLessThan(330);
+    // The status line moves up, under the news.
+    act(() => say('Fed 1 pet some Chow.'));
+    await frames(50);
+    const status = document.querySelector<HTMLElement>('main.world .world-status')!;
+    expect(status.classList.contains('at-top')).toBe(true);
+    expect(status.style.top).toBe('70px');
+    // Closed: back to the plain camera, and the line back above the bar.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await frames(2000);
+    expect(camY()).toBe(cameraGoal(keeper.value.pos, VIEW, YARD_PX).y);
+    expect(status.classList.contains('at-top')).toBe(false);
+  });
+
+  test('Feed all with a pet panel open says so on a line moved above the panel', async () => {
+    await withPets();
+    await keeperMade();
+    const e = Object.values(coop.value!.pets)[0]!;
+    show();
+    fireEvent.click(bar().getByRole('button', { name: 'Pets' }));
+    fireEvent.click(screen.getByRole('button', { name: e.pet.name }));
+    await frames(50);
+    expect(screen.getByRole('region', { name: e.pet.name })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(bar().getByRole('button', { name: 'Feed all' }));
+    });
+    await vi.waitFor(() => expect(worldStatus.value).not.toBe(''));
+    const status = document.querySelector<HTMLElement>('main.world [role="status"]')!;
+    expect(status.textContent).toBe(worldStatus.value);
+    expect(status.className).toBe('hint world-status at-top');
+  });
+
+  test('the status line clears after 4 s; the same line said again shows its full 4 s again', async () => {
+    await freshCoop();
+    await keeperMade();
+    show();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+    act(() => say('Your keeper is ready.'));
+    const status = () => document.querySelector<HTMLElement>('main.world [role="status"]')!;
+    expect(status().textContent).toBe('Your keeper is ready.');
+    await frames(3000);
+    act(() => say('Your keeper is ready.'));
+    await frames(3999);
+    expect(status().textContent).toBe('Your keeper is ready.');
+    await frames(1);
+    expect(worldStatus.value).toBe('');
+    expect(status().textContent).toBe('');
+    expect(status().isConnected).toBe(true);
+  });
+
+  test('the empty nest says "No eggs in the nest right now."', async () => {
+    await freshCoop();
+    await runOp((c) => ({ ok: true, coop: { ...c, eggs: [] } }));
+    show();
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nest' }));
+    const nest = within(screen.getByRole('region', { name: 'Nest' }));
+    expect(nest.getByText('No eggs in the nest right now.')).toBeTruthy();
+  });
+
+  test('the egg news item jumps the keeper beside the nest, as Places → Nest does, and opens it', async () => {
+    await freshCoop();
+    await keeperMade();
+    show();
+    await frames(50);
+    expect(at()).toBe('12,9');
+    fireEvent.click(screen.getByRole('button', { name: /^Egg hatches in/ }));
+    expect(panel.value).toEqual({ kind: 'nest' });
+    await frames(50);
+    expect(at()).toBe('8,6');
+    expect(lastKeeper()[5]).toBe('up');
+    expect(screen.getByRole('region', { name: 'Nest' })).toBeTruthy();
+  });
+
+  test('Escape closes an open panel in place (no CloseWatcher here); focus goes back to the opener', async () => {
+    await freshCoop();
+    await keeperMade();
+    show();
+    const hash = location.hash;
+    const places = bar().getByRole('button', { name: 'Places' });
+    places.focus();
+    fireEvent.click(places);
+    expect(screen.getByRole('region', { name: 'Places' })).toBeTruthy();
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    });
+    expect(panel.value).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Places' })).toBeNull();
+    expect(location.hash).toBe(hash);
+    expect(document.activeElement).toBe(places);
+    // With nothing open, Escape does nothing here.
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+    });
+    expect(panel.value).toBeNull();
+  });
+
+  test('Back (a CloseWatcher) closes an open panel; the watcher goes when the panel does', async () => {
+    const made: { onclose: (() => void) | null; destroyed: boolean }[] = [];
+    class FakeWatcher {
+      onclose: (() => void) | null = null;
+      destroyed = false;
+      constructor() {
+        made.push(this);
+      }
+      destroy(): void {
+        this.destroyed = true;
+      }
+    }
+    (window as unknown as { CloseWatcher?: unknown }).CloseWatcher = FakeWatcher;
+    try {
+      await withPets();
+      await keeperMade();
+      const e = Object.values(coop.value!.pets)[0]!;
+      show();
+      fireEvent.click(bar().getByRole('button', { name: 'Pets' }));
+      await frames(16);
+      expect(made).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: e.pet.name }));
+      await frames(16);
+      expect(made[0]!.destroyed).toBe(true); // Pets closed; the pet panel has its own
+      expect(made).toHaveLength(2);
+      await act(async () => {
+        made[1]!.onclose?.();
+      });
+      expect(panel.value).toBeNull();
+      expect(screen.queryByRole('region', { name: e.pet.name })).toBeNull();
+      expect(made[1]!.destroyed).toBe(true);
+      // Escape is the watcher's job where there is one: no second listener.
+      fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+      await frames(16);
+      expect(made).toHaveLength(3);
+    } finally {
+      delete (window as unknown as { CloseWatcher?: unknown }).CloseWatcher;
+    }
+  });
+
+  test('a panel naming a pet that is gone (or a seen report) is dropped, so the arrow keys work again', async () => {
+    await freshCoop();
+    await runOp((c) => ({ ok: true, coop: { ...c, keeper: DEFAULT_KEEPER } }));
+    panel.value = { kind: 'pet', id: 'ffffffffffffffff' };
+    show();
+    await frames(50);
+    expect(panel.value).toBeNull();
+    canvas().focus();
+    fireEvent.keyDown(canvas(), { key: 'ArrowRight' });
+    await frames(1000);
+    expect(at()).toBe('13,9');
+    act(() => {
+      panel.value = { kind: 'report', id: 'no-such-report' };
+    });
+    await frames(50);
+    expect(panel.value).toBeNull();
+  });
+
+  test('Ctrl, Meta or Alt with w/a/s/d or an arrow is left to the browser', async () => {
+    await freshCoop();
+    await runOp((c) => ({ ok: true, coop: { ...c, keeper: DEFAULT_KEEPER } }));
+    show();
+    await frames(50);
+    canvas().focus();
+    for (const mod of ['ctrlKey', 'metaKey', 'altKey'] as const) {
+      const ev = new KeyboardEvent('keydown', { key: 'a', [mod]: true, bubbles: true, cancelable: true });
+      canvas().dispatchEvent(ev);
+      expect(ev.defaultPrevented, mod).toBe(false);
+    }
+    const s = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
+    canvas().dispatchEvent(s);
+    expect(s.defaultPrevented).toBe(false);
+    await frames(1000);
+    expect(at()).toBe('12,9');
+    const plain = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+    canvas().dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(true);
+  });
+
+  test('Nest or Noticeboard opened from Places gives focus back to the bar\'s Places on Close', async () => {
+    await freshCoop();
+    await keeperMade();
+    show();
+    for (const place of ['Nest', 'Noticeboard']) {
+      const places = bar().getByRole('button', { name: 'Places' });
+      places.focus();
+      fireEvent.click(places);
+      const pick = screen.getByRole('button', { name: place });
+      pick.focus();
+      fireEvent.click(pick);
+      await frames(16);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 3, name: place }));
+      fireEvent.click(within(screen.getByRole('region', { name: place })).getByRole('button', { name: 'Close' }));
+      await frames(16);
+      expect(document.activeElement, place).toBe(bar().getByRole('button', { name: 'Places' }));
+    }
   });
 });

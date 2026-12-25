@@ -5,7 +5,7 @@ import { PixelButton } from '../components/PixelButton';
 import { showTab } from '../router';
 import { runOp } from '../state';
 import { BACKPACK, FEED_ALL, FEED_NONE, PETS, PLACES, feedAllText } from '../worldText';
-import { panel, worldStatus } from './worldState';
+import { panel, say } from './worldState';
 
 /** The bar under the yard, always above every panel: Feed all, Pets, Places and Backpack. */
 export function WorldBar() {
@@ -13,7 +13,7 @@ export function WorldBar() {
     const r = await runOp((s, env) => feedAll(s, env));
     if (!r.ok) return;
     const n = r.fed.length;
-    worldStatus.value = n > 0 ? feedAllText(n) : FEED_NONE;
+    say(n > 0 ? feedAllText(n) : FEED_NONE);
     sfx.play(n > 0 ? REACTION_SOUNDS.yum : 'error');
   };
   const list = (kind: 'pets' | 'places') => (): void => {

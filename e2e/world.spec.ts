@@ -6,7 +6,7 @@ import { advance } from '../src/core/needs';
 import type { CoopState } from '../src/core/types';
 import { BACKPACK_LINKS } from '../src/ui/backpackText';
 import { sideScroll } from './comfort-checks';
-import { nameCoopAndHatch, onboard, openBackpack, openPlace } from './helpers';
+import { nameCoopAndHatch, onboard, openBackpack, openPets, openPlace } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 }, timezoneId: 'UTC' });
 
@@ -236,4 +236,106 @@ test('a code link is never blocked by the creator', async ({ browser }) => {
   await expect(fresh).toHaveURL(link);
   await expect(fresh.getByText('From Share barn')).toBeVisible();
   await expect(creator(fresh)).toHaveCount(0);
+});
+
+/** The camera's top-left, as the canvas reports it. */
+const cameraOf = async (page: Page): Promise<{ x: number; y: number }> => {
+  const [x, y] = (await canvasOf(page).getAttribute('data-camera'))!.split(',').map(Number);
+  return { x: x!, y: y! };
+};
+
+test('the world at 360 px, normal and Big text: bar labels on one line, ground past the fence, a pet panel leaves its pet in view, Escape closes it in place, 44 px news', async ({ browser }) => {
+  const time = baseSave.savedAt + 6 * 3_600_000;
+  const page = await deviceAt(browser, time);
+  const save = JSON.parse(JSON.stringify(baseSave)) as Save;
+  delete (save.coop as Partial<CoopState>).sitter;
+  save.coop.eggs[0]!.hatchAt = time + 3 * 3_600_000; // an egg in the nest, so the news strip has its item
+  await restored(page, save);
+
+  for (const big of [false, true]) {
+    // The fixture has Big text on: set it as this pass wants.
+    await page.goto('/#/settings');
+    const want = `Big text: ${big ? 'on' : 'off'}`;
+    const toggle = page.getByRole('button', { name: /^Big text: / });
+    if ((await toggle.textContent())?.trim() !== want) await toggle.click();
+    await expect(page.getByRole('button', { name: want })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('big-text'))).toBe(big);
+    await page.goto('/#/');
+    const canvas = canvasOf(page);
+    await expect(canvas).toHaveAttribute('data-camera', /^-?\d+,-?\d+$/);
+    const mode = big ? 'big text' : 'normal';
+
+    // #4: four labels, none wrapped or clipped, the bar one row high.
+    const buttons = page.getByRole('navigation', { name: 'Yard' }).getByRole('button');
+    await expect(buttons).toHaveCount(4);
+    for (const b of await buttons.all()) {
+      const m = await b.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, h: el.getBoundingClientRect().height, label: el.textContent }));
+      expect(m.sw, `${mode} ${m.label}`).toBeLessThanOrEqual(m.cw);
+      expect(m.h, `${mode} ${m.label}`).toBeLessThanOrEqual(48);
+    }
+    expect(await sideScroll(page)).toBeLessThanOrEqual(0);
+
+    // #8: the news item is a 44 px target.
+    const news = page.locator('.news-text a, .news-open').first();
+    await expect(news).toBeVisible();
+    expect((await news.boundingBox())!.height, mode).toBeGreaterThanOrEqual(44);
+
+    // #3: the top and bottom rows of the canvas are drawn (no blank band above or below the fence).
+    const blank = await canvas.evaluate((el: HTMLCanvasElement) => {
+      const ctx = el.getContext('2d')!;
+      const rows = [0, el.height - 1].map((y) => ctx.getImageData(0, y, el.width, 1).data);
+      return rows.some((d) => { for (let i = 3; i < d.length; i += 4) if (d[i] !== 255) return true; return false; });
+    });
+    expect(blank, mode).toBe(false);
+
+    // #2: a pet's panel leaves the keeper (and so the pet beside it) above the panel.
+    const navigations: string[] = [];
+    const onNav = (f: { url(): string }) => navigations.push(f.url());
+    page.on('framenavigated', onNav);
+    const url = page.url();
+    await openPets(page);
+    await page.locator('.pet-chip', { hasText: 'Rowan' }).click();
+    const pane = page.getByRole('region', { name: 'Rowan' });
+    await expect(pane).toBeVisible();
+    const paneTop = (await pane.boundingBox())!.y;
+    const newsBox = (await page.locator('.world-top').boundingBox())!;
+    // The keeper's feet on screen, once the camera has eased: between the news and the panel.
+    const feet = async (): Promise<number> => (await keeperAt(page)).ty * 32 + 16 + 8 - (await cameraOf(page)).y;
+    await expect.poll(feet, { message: mode }).toBeLessThan(paneTop);
+    expect(await feet(), mode).toBeGreaterThan(newsBox.y + newsBox.height);
+
+    // #7: Escape (Back) closes the panel in place.
+    await page.keyboard.press('Escape');
+    await expect(pane).toHaveCount(0);
+    expect(page.url()).toBe(url);
+    expect(navigations).toEqual([]);
+    await expect(canvas).toBeVisible();
+    page.off('framenavigated', onNav);
+  }
+});
+
+test('the cannot-save banner shows over the world, where a tap lands on it', async ({ browser }) => {
+  const page = await deviceAt(browser);
+  // Private browsing, as far as the app can tell: IndexedDB will not open.
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = function open(): IDBOpenDBRequest {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+  });
+  await page.goto('/');
+  await nameCoopAndHatch(page, 'Private barn');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page).toHaveURL(/#\/pet\//);
+  await page.getByRole('navigation').getByRole('link', { name: 'Yard', exact: true }).click();
+  await expect(canvasOf(page)).toBeVisible();
+  const banner = page.getByText(/Progress can't be saved in this browser/);
+  await expect(banner).toHaveCount(1);
+  await expect(banner).toBeVisible();
+  const box = (await banner.boundingBox())!;
+  const hit = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return el?.closest('.banner')?.textContent ?? el?.outerHTML.slice(0, 80) ?? null;
+  }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  expect(hit).toMatch(/Progress can't be saved in this browser/);
 });

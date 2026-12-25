@@ -3,7 +3,7 @@ import type { CoopState, PetEntry } from '../../core/types';
 import { isOpen, tileAt, type Facing, type Tile } from '../../world/grid';
 import { roamAt, type RoamPose } from '../../world/roam';
 import { walkerAt, type Walker } from '../../world/walker';
-import { KEEPER_START, ROAM_TILES, YARD_GRID } from '../../world/yard';
+import { KEEPER_START, ROAM_TILES, YARD_GRID, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
 import { comfortOf, readMedia } from '../comfort';
 import { prefersReducedMotion } from '../components/PixelCanvas';
 
@@ -15,8 +15,17 @@ export type WorldPanel =
 export const keeper = signal<Walker>(walkerAt(KEEPER_START));
 /** The open panel, if any. */
 export const panel = signal<WorldPanel | null>(null);
-/** The world's one status line, written by Feed all and the creator. */
+/** The world's one status line, written by Feed all and the creator. It clears itself after STATUS_MS. */
 export const worldStatus = signal('');
+/** Bumped on every say(), so the same line said twice shows for its full time again. */
+export const worldStatusAt = signal(0);
+export const STATUS_MS = 4000;
+
+/** Writes the world's status line. */
+export function say(text: string): void {
+  worldStatus.value = text;
+  worldStatusAt.value = worldStatusAt.peek() + 1;
+}
 
 /** Less motion: the phone's setting or Slower games. The camera snaps and pets keep still. */
 export function worldReduced(c: CoopState): boolean {
@@ -52,6 +61,15 @@ export function jumpBeside(target: Tile): void {
     keeper.value = walkerAt(t, facingTo(t, target));
     return;
   }
+}
+
+export const NEST_THING: WorldThing = YARD_THINGS.find((t) => t.use === 'nest')!;
+export const BOARD_THING: WorldThing = YARD_THINGS.find((t) => t.use === 'board')!;
+
+/** Beside a thing, in front of it: on its use tile, facing it. */
+export function jumpTo(thing: WorldThing): void {
+  const use = useTileOf(thing);
+  jumpBeside({ tx: use.tx, ty: use.ty - 1 });
 }
 
 /** The keeper's tile as "tx,ty". */

@@ -3,15 +3,13 @@ import type { ComponentType } from 'preact';
 import { sfx } from '../audio/sfx';
 import { sitterOn } from '../core/sitter';
 import type { CoopState } from '../core/types';
-import { Banner } from './components/Banner';
+import { AppBanners, bannersInWorld } from './components/AppBanners';
 import { BondToast } from './components/BondToast';
 import { TOAST_STACK_ID } from './components/EventToast';
 import { GoalToast } from './components/GoalToast';
 import { TitleToast } from './components/TitleToast';
 import { FestivalToast } from './components/FestivalToast';
 import { WelcomeToast } from './components/WelcomeToast';
-import { CorruptSaveBanner } from './components/SaveRescue';
-import { UpdatePrompt } from './components/UpdatePrompt';
 import { useRoute } from './router';
 import type { Route } from './router';
 import { GiftLinkScreen } from './screens/GiftLinkScreen';
@@ -50,7 +48,6 @@ import { useComfort } from './comfort';
 import { coop, onboarding, storage } from './state';
 import { WorldScreen } from './world/WorldScreen';
 
-const UNAVAILABLE = "Progress can't be saved in this browser. Install the app or leave private browsing to keep your pets.";
 
 /** Reachable while the pet sitter has the pets. Moving a coop is a Settings job, so its two screens count as Settings. */
 const SITTER_OK: Route['name'][] = ['settings', 'moveSend', 'moveReceive'];
@@ -114,7 +111,8 @@ export function App() {
   if (storage.value === 'newer') return <NewerSave />;
   return (
     <>
-      <UpdatePrompt />
+      {/* The world shows these itself, over the yard (its full-screen box would hide them here). */}
+      {!bannersInWorld.value && <AppBanners />}
       <div class="toast-stack" id={TOAST_STACK_ID}>
         <GoalToast />
         <TitleToast />
@@ -122,8 +120,6 @@ export function App() {
         <BondToast />
         <WelcomeToast />
       </div>
-      {storage.value === 'unavailable' && <Banner>{UNAVAILABLE}</Banner>}
-      {storage.value === 'corrupt' && <CorruptSaveBanner />}
       {c && !onboarding.value && sitterOn(c) && !SITTER_OK.includes(route.name) ? (
         // Every screen but Settings and the move screens (part of Settings) waits behind the sitter; an adopt or spar link stays in the address and opens after "I'm back".
         <SitterScreen c={c} route={route} />

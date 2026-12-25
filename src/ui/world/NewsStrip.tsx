@@ -3,12 +3,15 @@ import { sfx } from '../../audio/sfx';
 import type { CoopState } from '../../core/types';
 import { needyPets, newsItems, type NewsItem } from '../newsItems';
 import { NEXT_NEWS, newsCount } from '../worldText';
-import { panel } from './worldState';
+import { NEST_THING, jumpTo, panel } from './worldState';
 
 function openItem(item: NewsItem): void {
   sfx.play('tap');
   if (item.open.kind === 'report') panel.value = { kind: 'report', id: item.open.id };
-  else if (item.open.kind === 'nest') panel.value = { kind: 'nest' };
+  else if (item.open.kind === 'nest') {
+    jumpTo(NEST_THING); // beside the nest, as Places → Nest
+    panel.value = { kind: 'nest' };
+  }
 }
 
 /**

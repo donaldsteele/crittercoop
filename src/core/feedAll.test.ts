@@ -1,9 +1,16 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { BASIC_FOOD_ID, TUNING } from '../data';
 import { feedPet, newCoop, withEntry } from './coop';
 import { testEnv } from './env';
 import { feedAll, feedAllIds } from './feedAll';
+import { noteEvents } from './tally';
 import type { CoopState, Genes, Needs, Pet, PetEntry } from './types';
+
+// Passes through, so a test can count the events logged.
+vi.mock('./tally', async (orig) => {
+  const m = await orig<typeof import('./tally')>();
+  return { ...m, noteEvents: vi.fn(m.noteEvents) };
+});
 
 const T0 = Date.UTC(2026, 11, 24, 10, 0, 0);
 
@@ -79,8 +86,13 @@ describe('feedAll', () => {
 
   test('feedAll uses no stock, gives no treats, and each feed adds bondCare Bond and logs one feed event', () => {
     const c = coopOf([entry(1), entry(2)]);
+    vi.mocked(noteEvents).mockClear();
     const r = feedAll(c, testEnv(T0, 1));
     if (!r.ok) throw new Error(r.error);
+    // Exactly one 'feed' event per fed pet, and no other event.
+    const logged = vi.mocked(noteEvents).mock.calls.map((call) => call[1]);
+    expect(r.fed).toHaveLength(2);
+    expect(logged).toEqual(r.fed.map(() => ['feed']));
     expect(r.coop.inventory).toEqual(c.inventory);
     expect(r.coop.treats).toEqual(c.treats);
     for (const id of r.fed) {

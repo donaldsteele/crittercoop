@@ -97,10 +97,14 @@ function KeeperStep({ id }: { id: string }) {
   // The greeting's Continue is gone: focus moves to the creator's heading.
   useEffect(() => box.current?.querySelector<HTMLElement>('.keeper-head')?.focus(), []);
   const c = coop.value;
-  const finish = async (save: () => Promise<unknown>): Promise<void> => {
+  const finish = async (save: () => Promise<{ ok: boolean }>): Promise<void> => {
     if (busy) return;
     setBusy(true);
-    await save();
+    const r = await save();
+    if (!r.ok) {
+      setBusy(false); // as in the world: a refused look or snooze changes nothing, and the creator stays
+      return;
+    }
     lastEvents.value = []; // the greeting already announced the hatch; no world toast for it
     onboarding.value = false;
     navigate(`#/pet/${id}`);

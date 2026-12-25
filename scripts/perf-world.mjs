@@ -37,9 +37,11 @@ await page.addInitScript(() => {
   const now = performance.now.bind(performance);
   const raf = window.requestAnimationFrame.bind(window);
   window.__rafMs = [];
+  window.__rafAt = [];
   window.requestAnimationFrame = (cb) =>
     raf((t) => {
       const s = now();
+      window.__rafAt.push(s);
       try {
         cb(t);
       } finally {
@@ -67,14 +69,22 @@ for (const [area, go] of [['yard', null], ['meadow', 'Go to the Meadow'], ['orch
   }
   await page.waitForFunction((a) => document.querySelector('canvas.world-canvas')?.getAttribute('data-area') === a, area);
   await page.waitForTimeout(1500); // let the camera and panels settle
-  await page.evaluate(() => { window.__rafMs.length = 0; });
+  await page.evaluate(() => { window.__rafMs.length = 0; window.__rafAt.length = 0; });
   await page.waitForTimeout(seconds * 1000);
-  const ms = await page.evaluate(() => window.__rafMs.slice());
-  // Frames with real work: the capped canvas skips most animation frames, which cost almost nothing.
-  const sorted = [...ms].sort((a, b) => a - b);
-  const mean = ms.reduce((a, b) => a + b, 0) / (ms.length || 1);
-  const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
-  result[area] = { frames: ms.length, meanMs: +mean.toFixed(3), p95Ms: +p95.toFixed(3) };
+  const { ms, at } = await page.evaluate(() => ({ ms: window.__rafMs.slice(), at: window.__rafAt.slice() }));
+  const q95 = (xs) => {
+    const sorted = [...xs].sort((x, y) => x - y);
+    return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
+  };
+  const mean = (xs) => xs.reduce((x, y) => x + y, 0) / (xs.length || 1);
+  // Frames that drew: the capped canvas skips most animation frames, which cost almost nothing.
+  const work = ms.filter((m) => m >= 0.3);
+  const gaps = at.slice(1).map((t, i) => t - at[i]);
+  const f = (n) => +n.toFixed(3);
+  result[area] = {
+    frames: ms.length, meanMs: f(mean(ms)), p95Ms: f(q95(ms)),
+    workMeanMs: f(mean(work)), workP95Ms: f(q95(work)), intervalP95Ms: f(q95(gaps)), longFrames: gaps.filter((g) => g > 50).length,
+  };
 }
 console.log(JSON.stringify(result, null, 2));
 await browser.close();

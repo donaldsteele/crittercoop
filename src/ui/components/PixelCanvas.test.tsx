@@ -116,9 +116,9 @@ describe('PixelCanvas density and smooth', () => {
     expect(screen.getByRole('img', { name: 'S' }).classList.contains('soft-canvas')).toBe(true);
   });
 
-  it('keeps pointer points in canvas pixels whatever the density', () => {
+  it.each([1, 2])('keeps pointer points in canvas pixels at density %i', (density) => {
     const calls: Call[] = [];
-    render(<PixelCanvas width={120} height={96} label="P" density={1} draw={() => {}} onPointer={(...c) => calls.push(c)} />);
+    render(<PixelCanvas width={120} height={96} label="P" density={density} draw={() => {}} onPointer={(...c) => calls.push(c)} />);
     const el = screen.getByRole<HTMLCanvasElement>('img', { name: 'P' });
     const box = { left: 0, top: 0, width: 240, height: 192, right: 240, bottom: 192, x: 0, y: 0 };
     el.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect;
@@ -156,10 +156,12 @@ describe('PixelCanvas frame rate', () => {
   it('smooth paints with smoothing on and otherwise off', () => {
     const smoothing: boolean[] = [];
     const ctx = { setTransform: () => {}, clearRect: () => {}, set imageSmoothingEnabled(v: boolean) { smoothing.push(v); } };
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation((() => ctx) as never);
+    const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext);
+    getContext.mockImplementation((() => ctx) as never);
     render(<PixelCanvas width={10} height={10} label="" smooth draw={() => {}} />);
     render(<PixelCanvas width={10} height={10} label="" draw={() => {}} />);
     expect(smoothing).toEqual([true, false]);
+    getContext.mockImplementation((() => stubCtx()) as never); // back to the block's own stub
   });
 
   it('with maxFps 30, two frames 10 ms apart draw once; without it every frame draws', () => {

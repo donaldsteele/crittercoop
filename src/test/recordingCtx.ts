@@ -6,6 +6,13 @@
 type Matrix = [number, number, number, number, number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }
 
+/** Context properties (not methods): reading one before it is set gives undefined. */
+const PROPERTIES = new Set([
+  'canvas', 'fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'lineDashOffset', 'font', 'textAlign', 'textBaseline',
+  'direction', 'globalAlpha', 'globalCompositeOperation', 'imageSmoothingEnabled', 'imageSmoothingQuality', 'shadowBlur', 'shadowColor',
+  'shadowOffsetX', 'shadowOffsetY', 'filter', 'fontKerning', 'letterSpacing', 'textRendering', 'wordSpacing',
+]);
+
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
 function multiply(m: Matrix, n: Matrix): Matrix {
@@ -33,8 +40,12 @@ export function recordingCtx(): { ctx: CanvasRenderingContext2D; ops: unknown[][
     if (into === 'path') path = b;
     else total = b;
   };
-  const flush = (): void => {
-    if (path) total = total ? grow(grow(total, path.x0, path.y0), path.x1, path.y1) : path;
+  /** Half the line width in outermost pixels (the transform's scale applies to it). */
+  const halfLine = (): number => ((Number(target.lineWidth) || 1) / 2) * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+  const flush = (pad = 0): void => {
+    if (!path) return;
+    const b = { x0: path.x0 - pad, y0: path.y0 - pad, x1: path.x1 + pad, y1: path.y1 + pad };
+    total = total ? grow(grow(total, b.x0, b.y0), b.x1, b.y1) : b;
   };
 
   const gradient = (): unknown => ({ addColorStop: (...a: unknown[]) => void ops.push(['addColorStop', ...a]) });
@@ -67,11 +78,11 @@ export function recordingCtx(): { ctx: CanvasRenderingContext2D; ops: unknown[][
     }),
     rect: rec('rect', (x, y, w, h) => addRect(x, y, w, h, 'path')),
     roundRect: rec('roundRect', (x, y, w, h) => addRect(x, y, w, h, 'path')),
-    fill: rec('fill', flush),
-    stroke: rec('stroke', flush),
+    fill: rec('fill', () => flush()),
+    stroke: rec('stroke', () => flush(halfLine())),
     clip: rec('clip'),
     fillRect: rec('fillRect', (x, y, w, h) => addRect(x, y, w, h, 'total')),
-    strokeRect: rec('strokeRect', (x, y, w, h) => addRect(x, y, w, h, 'total')),
+    strokeRect: rec('strokeRect', (x, y, w, h) => { const p = halfLine(); addRect(x - p, y - p, w + 2 * p, h + 2 * p, 'total'); }),
     clearRect: rec('clearRect'),
     drawImage: (...a: unknown[]): void => {
       ops.push(['drawImage', ...a]);
@@ -84,6 +95,9 @@ export function recordingCtx(): { ctx: CanvasRenderingContext2D; ops: unknown[][
     createLinearGradient: (...a: unknown[]) => (ops.push(['createLinearGradient', ...a]), gradient()),
     createRadialGradient: (...a: unknown[]) => (ops.push(['createRadialGradient', ...a]), gradient()),
     fillText: rec('fillText'),
+    strokeText: rec('strokeText'),
+    setLineDash: rec('setLineDash'),
+    createPattern: (...a: unknown[]) => (ops.push(['createPattern', ...a]), {}),
     measureText: () => ({ width: 0 }),
     getTransform: () => ({ a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] }),
   };
@@ -96,7 +110,10 @@ export function recordingCtx(): { ctx: CanvasRenderingContext2D; ops: unknown[][
       return true;
     },
     get(t, key) {
-      return key in t ? t[key as string] : undefined;
+      if (key in t) return t[key as string];
+      // Any other method is recorded and does nothing; properties not yet set read as undefined.
+      if (typeof key !== 'string' || PROPERTIES.has(key)) return undefined;
+      return (...a: unknown[]): undefined => void ops.push([key, ...a]);
     },
   }) as unknown as CanvasRenderingContext2D;
 

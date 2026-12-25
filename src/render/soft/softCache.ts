@@ -17,6 +17,13 @@ let make: Factory = realCanvas;
 // Map keeps insertion order: the first key is the least recently used.
 const cache = new Map<string, HTMLCanvasElement>();
 
+/** Frees a dropped picture's backing store right away. */
+function release(c: HTMLCanvasElement | undefined): void {
+  if (!c) return;
+  c.width = 0;
+  c.height = 0;
+}
+
 /** Tests only: swap how backing canvases are made (jsdom has no 2D context). Undefined restores the real one. */
 export function setCanvasFactory(factory: Factory | undefined): void {
   make = factory ?? realCanvas;
@@ -42,6 +49,7 @@ export function picture(
     cache.set(k, hit);
     return hit;
   }
+  // Whole device pixels, so a blit at (backing size / density) never rescales.
   const canvas = make(Math.ceil(w * density), Math.ceil(h * density));
   const g = canvas?.getContext('2d');
   if (!canvas || !g) return undefined;
@@ -49,7 +57,11 @@ export function picture(
   g.imageSmoothingEnabled = true;
   paint(g);
   cache.set(k, canvas);
-  if (cache.size > SOFT_CACHE_MAX) cache.delete(cache.keys().next().value as string);
+  if (cache.size > SOFT_CACHE_MAX) {
+    const oldest = cache.keys().next().value as string;
+    release(cache.get(oldest));
+    cache.delete(oldest);
+  }
   return canvas;
 }
 
@@ -69,7 +81,7 @@ export function drawPicture(
   const d = softDensity();
   const pic = picture(key, w, h, paint, d);
   if (pic) {
-    ctx.drawImage(pic, Math.round(x * d) / d, Math.round(y * d) / d, w, h);
+    ctx.drawImage(pic, Math.round(x * d) / d, Math.round(y * d) / d, pic.width / d, pic.height / d);
     return;
   }
   ctx.save();
@@ -80,8 +92,11 @@ export function drawPicture(
 
 /** Forgets the pictures whose key starts with `prefix`, or all of them. */
 export function clearPictures(prefix?: string): void {
-  if (prefix === undefined) return void cache.clear();
-  for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k);
+  for (const k of [...cache.keys()]) {
+    if (prefix !== undefined && !k.startsWith(prefix)) continue;
+    release(cache.get(k));
+    cache.delete(k);
+  }
 }
 
 export function pictureCount(): number {

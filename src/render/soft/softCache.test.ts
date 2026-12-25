@@ -79,6 +79,24 @@ describe('drawPicture', () => {
   });
 });
 
+describe('whole device pixels', () => {
+  it('rounds the backing up and blits at its own size', () => {
+    setDpr(1.5);
+    const ctx = { drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    drawPicture(ctx, 'odd', 11, 7, 0, 0, vi.fn());
+    const call = (ctx.drawImage as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect([call[0].width, call[0].height]).toEqual([17, 11]);
+    expect(call[3]).toBeCloseTo(17 / 1.5);
+    expect(call[4]).toBeCloseTo(11 / 1.5);
+  });
+
+  it('zeroes an evicted canvas', () => {
+    const first = picture('first', 4, 4, vi.fn())!;
+    for (let i = 0; i < SOFT_CACHE_MAX; i++) picture(`e${i}`, 4, 4, vi.fn());
+    expect([first.width, first.height]).toEqual([0, 0]);
+  });
+});
+
 describe('the cache bound', () => {
   it('stays at or under the bound and still gives pictures', () => {
     for (let i = 0; i < SOFT_CACHE_MAX * 3; i++) expect(picture(`p${i}`, 4, 4, vi.fn())).toBeDefined();

@@ -29,7 +29,7 @@ describe('recordingCtx', () => {
     ctx.beginPath();
     ctx.ellipse(50, 50, 4, 2, 0, 0, 7);
     ctx.stroke();
-    expect(bounds()).toEqual({ x0: 5, y0: 5, x1: 54, y1: 52 });
+    expect(bounds()).toEqual({ x0: 5, y0: 5, x1: 54.5, y1: 52.5 });
   });
 
   it('handles setTransform, drawImage forms and gradient stubs', () => {
@@ -41,5 +41,29 @@ describe('recordingCtx', () => {
     expect(() => gr.addColorStop(0, '#000')).not.toThrow();
     ctx.fillStyle = gr;
     expect(ctx.fillStyle).toBe(gr);
+  });
+
+  it('records unknown methods as no-ops instead of throwing', () => {
+    const { ctx, ops } = recordingCtx();
+    ctx.setLineDash([2, 3]);
+    ctx.clip();
+    expect(ctx.createPattern({} as CanvasImageSource, 'repeat')).toBeTruthy();
+    ctx.fillText('a', 0, 0);
+    ctx.strokeText('a', 0, 0);
+    expect(ctx.measureText('a').width).toBe(0);
+    ctx.arcTo(0, 0, 1, 1, 2);
+    expect((ctx as unknown as { somethingNew(): unknown }).somethingNew()).toBeUndefined();
+    expect(ops.map((o) => o[0])).toEqual(expect.arrayContaining(['setLineDash', 'clip', 'createPattern', 'fillText', 'strokeText', 'arcTo', 'somethingNew']));
+    expect(ctx.fillStyle).toBeUndefined();
+  });
+
+  it('adds half the line width to a stroked path', () => {
+    const { ctx, bounds } = recordingCtx();
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(10, 10);
+    ctx.lineTo(20, 10);
+    ctx.stroke();
+    expect(bounds()).toEqual({ x0: 8, y0: 8, x1: 22, y1: 12 });
   });
 });

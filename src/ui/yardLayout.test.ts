@@ -18,7 +18,7 @@ vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
 const { preloadSprites } = await import('../render/petRenderer');
 const { PET_CANVASES, drawnSize, feetY, sceneLane } = await import('./layout');
-const { DECOR_SLOTS, editOrder, slotBox, slotFeet } = await import('../render/decorArt');
+const { DECOR_SLOTS, slotBox, slotFeet } = await import('../render/decorArt');
 const { ridgeTop } = await import('../render/scenery');
 
 beforeAll(async () => { await preloadSprites(); });
@@ -97,13 +97,5 @@ describe('the yard beside a full coop', () => {
       expect(s.box.x + s.box.w, `slot ${s.slot}`).toBeLessThanOrEqual(W);
       expect(s.box.y + s.box.h, `slot ${s.slot}`).toBeLessThanOrEqual(H);
     }
-  });
-
-  it('edit mode checks the spots nearest first (greater feet first, hilltop last)', () => {
-    const order = editOrder(W, G, P);
-    expect([...order].sort((a, b) => a - b)).toEqual(YARD_SLOTS.map((_, i) => i));
-    const feet = order.map((s) => slotFeet(s, W, G, P).feet);
-    for (let i = 1; i < feet.length; i++) expect(feet[i]!).toBeLessThanOrEqual(feet[i - 1]!);
-    expect(order.slice(-2).sort()).toEqual([0, 1]);
   });
 });

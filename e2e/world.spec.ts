@@ -205,7 +205,9 @@ test('the backpack: the coop, its links and the Pantry; Journal and Kitchen open
 
   await openBackpack(page);
   await pack.getByRole('link', { name: 'Kitchen', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Kitchen' })).toBeVisible();
+  // The Kitchen is the cooking pot's panel, in the world (v0.21.0).
+  await expect(page.getByRole('region', { name: 'Cooking pot' })).toBeVisible();
+  await expect(canvasOf(page)).toBeVisible();
   expect(navigations).toEqual([]);
 });
 

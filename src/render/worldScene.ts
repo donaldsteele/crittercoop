@@ -2,7 +2,8 @@ import type { Egg } from '../core/types';
 import type { BedState } from '../core/worldGather';
 import { YARD_SLOTS, type DecorPlacement, type SeasonKey } from '../data';
 import { TILE, WORLD_P, type Pt, type View } from '../world/grid';
-import { YARD_DECOR_TILES, YARD_LEGEND, YARD_ROWS, type WorldThing } from '../world/yard';
+import { AREAS, type Area } from '../world/area';
+import { YARD_DECOR_TILES, type WorldThing } from '../world/yard';
 import { drawDecor } from './decorArt';
 import { drawEgg } from './petRenderer';
 import { drawThing, drawTile, type ThingArt } from './worldArt';
@@ -17,12 +18,12 @@ const NEST_EGGS = 4;
 const EGG_BASE = 2;
 
 /**
- * Draws the tiles that meet the view, with the camera's top-left at `cam`: the yard's own, and the season's grass
- * beyond the fence wherever the view reaches past the map, so no blank band ever shows.
+ * Draws the tiles that meet the view, with the camera's top-left at `cam`: the area's own (the Yard's by default), and
+ * the season's grass beyond the fence wherever the view reaches past the map, so no blank band ever shows.
  */
-export function drawYardTiles(ctx: CanvasRenderingContext2D, cam: Pt, view: View, season?: SeasonKey): void {
-  const rows = YARD_ROWS.length;
-  const cols = YARD_ROWS[0]!.length;
+export function drawYardTiles(ctx: CanvasRenderingContext2D, cam: Pt, view: View, season?: SeasonKey, area: Area = AREAS.yard): void {
+  const rows = area.rows.length;
+  const cols = area.rows[0]!.length;
   const tx0 = Math.floor(cam.x / TILE);
   const ty0 = Math.floor(cam.y / TILE);
   const tx1 = Math.ceil((cam.x + view.w) / TILE) - 1;
@@ -30,23 +31,24 @@ export function drawYardTiles(ctx: CanvasRenderingContext2D, cam: Pt, view: View
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
       const inside = tx >= 0 && ty >= 0 && tx < cols && ty < rows;
-      const art = inside ? YARD_LEGEND[YARD_ROWS[ty]![tx]!]!.art : 'grass';
+      const art = inside ? area.legend[area.rows[ty]![tx]!]!.art : 'grass';
       drawTile(ctx, art, tx * TILE - cam.x, ty * TILE - cam.y, season);
     }
   }
 }
 
-/** What the yard's spots look like right now: each bed's state and whether each bush has food, by slot. */
-export interface ThingState { bed(slot: number): BedState['kind']; bushReady(slot: number): boolean }
+/** What the spots look like right now: each bed's state, and whether each bush and fruit tree has food, by slot. */
+export interface ThingState { bed(slot: number): BedState['kind']; bushReady(slot: number): boolean; treeReady?(slot: number): boolean }
 
-/** Every bed empty and every bush full: the yard as a fresh save shows it (and as the v0.19.0 marketing cards drew it). */
-const FRESH: ThingState = { bed: () => 'empty', bushReady: () => true };
+/** Every bed empty and every bush and tree full: the world as a fresh save shows it (and as the v0.19.0 marketing cards drew it). */
+const FRESH: ThingState = { bed: () => 'empty', bushReady: () => true, treeReady: () => true };
 
 /** The art a thing draws as, from its state; the pond (and the two-celled house) have none of their own. */
 function thingArt(t: WorldThing, state: ThingState): ThingArt | undefined {
   switch (t.kind) {
     case 'bed': return `bed-${state.bed(t.slot ?? 0)}`;
     case 'bush': return state.bushReady(t.slot ?? 0) ? 'bush' : 'bush-bare';
+    case 'fruit-tree': return (state.treeReady?.(t.slot ?? 0) ?? true) ? 'fruit-tree' : 'fruit-tree-bare';
     case 'pond': case 'house': return undefined;
     default: return t.kind;
   }
@@ -96,8 +98,24 @@ export function decorSprites(placements: readonly DecorPlacement[] | undefined, 
   });
 }
 
-/** One world frame: the tiles, then every sprite by feet y (a tie keeps list order). */
-export function drawWorldFrame(ctx: CanvasRenderingContext2D, cam: Pt, view: View, season: SeasonKey | undefined, sprites: readonly WorldSprite[]): void {
-  drawYardTiles(ctx, cam, view, season);
+/**
+ * A small pebble ring on each Yard decor spot with no piece placed, its bottom centre on the bottom centre of the spot's
+ * tile (a hilltop spot's on the bank). It lies flat, so it sorts at its tile's top: anyone standing on the spot draws
+ * over it. Drawing only: a spot never closes its tile.
+ */
+export function decorSpotSprites(placements: readonly DecorPlacement[] | undefined, cam: Pt): WorldSprite[] {
+  const taken = new Set((placements ?? []).map((pl) => pl.slot));
+  return YARD_DECOR_TILES.flatMap((tile, slot) => {
+    if (taken.has(slot)) return [];
+    const feet = (tile.ty + 1) * TILE;
+    const x = tile.tx * TILE + TILE / 2 - CELL / 2 - cam.x;
+    const y = feet - CELL - cam.y;
+    return [{ feet: tile.ty * TILE, draw: (ctx: CanvasRenderingContext2D) => drawThing(ctx, 'decor-spot', x, y) }];
+  });
+}
+
+/** One world frame: the area's tiles (the Yard's by default), then every sprite by feet y (a tie keeps list order). */
+export function drawWorldFrame(ctx: CanvasRenderingContext2D, cam: Pt, view: View, season: SeasonKey | undefined, sprites: readonly WorldSprite[], area: Area = AREAS.yard): void {
+  drawYardTiles(ctx, cam, view, season, area);
   for (const s of [...sprites].sort((a, b) => a.feet - b.feet)) s.draw(ctx);
 }

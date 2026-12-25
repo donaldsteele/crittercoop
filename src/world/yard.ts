@@ -1,4 +1,5 @@
 import type { TileArt } from '../render/worldArt';
+import type { Area } from './area';
 import { TILE, makeGrid, tileAt, type Tile, type View, type WalkGrid } from './grid';
 
 // Art data, not frozen, never in a save: the walkable Yard's layout (v0.19.0).
@@ -7,7 +8,7 @@ import { TILE, makeGrid, tileAt, type Tile, type View, type WalkGrid } from './g
 // centre with the nest on its left and the noticeboard on its right. A two-tile path leads from the door down to a
 // the middle of the yard, where it bends off toward the lower right. Trees and bushes frame the edges and leave the middle open for the pets.
 // From v0.20.0 a pond sits in the lower left, three garden beds in the lower right, and the cooking pot and toy box
-// stand either side of the house.
+// stand either side of the house. From v0.21.0 the right fence opens at rows 9–10: a gate into the Meadow.
 
 export const YARD_ROWS: readonly string[] = [
   '------------------------',
@@ -19,8 +20,8 @@ export const YARD_ROWS: readonly string[] = [
   '|....,.....==......,...|',
   '|..........==..........|',
   '|..,.......==.......,..|',
-  '|.....,....==..........|',
-  '|..........===.....,...|',
+  '|.....,....==..........>',
+  '|..........===.....,...>',
   '|.*,........===........|',
   '|............===....,..|',
   '|....,........==.......|',
@@ -41,18 +42,21 @@ export const YARD_LEGEND: Readonly<Record<string, { art: TileArt; open: boolean 
   '|': { art: 'fence-v', open: false },
   '~': { art: 'water', open: false },
   'w': { art: 'water-edge', open: false },
+  // v0.21.0: gate tiles in an area's left ('<') or right ('>') edge, open; the walk takes the keeper through.
+  '<': { art: 'gate', open: true },
+  '>': { art: 'gate', open: true },
 };
 
 /**
  * Something standing in the yard. Its footprint (tx, ty, w × h tiles) is closed; its art's bottom centre sits on the
  * footprint's bottom centre, so its feet y is `(ty + h) * TILE`. A thing with a `use` is a spot the keeper walks to;
- * beds (0 to 2) and bushes (0 to 4) carry their save slot, append-only. Which tile a slot sits on is art data.
+ * beds (0 to 2), bushes (0 to 4 in the Yard, 5 to 7 in the Meadow) and fruit trees (0 to 4) carry their save slot, append-only. Which tile a slot sits on is art data.
  */
 export interface WorldThing {
   id: string;
-  kind: 'house' | 'tree' | 'bush' | 'nest' | 'board' | 'bed' | 'pond' | 'pot' | 'toybox';
+  kind: 'house' | 'tree' | 'bush' | 'nest' | 'board' | 'bed' | 'pond' | 'pot' | 'toybox' | 'stall' | 'fruit-tree';
   tx: number; ty: number; w: number; h: number;
-  use?: 'nest' | 'board' | 'bed' | 'pond' | 'pot' | 'toybox' | 'forage';
+  use?: 'nest' | 'board' | 'bed' | 'pond' | 'pot' | 'toybox' | 'forage' | 'stall' | 'tree';
   slot?: number;
 }
 
@@ -75,7 +79,7 @@ export const YARD_THINGS: readonly WorldThing[] = [
   { id: 'tree-1', kind: 'tree', tx: 3, ty: 2, w: 1, h: 1 },
   { id: 'tree-2', kind: 'tree', tx: 20, ty: 2, w: 1, h: 1 },
   { id: 'tree-3', kind: 'tree', tx: 1, ty: 9, w: 1, h: 1 },
-  { id: 'tree-4', kind: 'tree', tx: 22, ty: 10, w: 1, h: 1 },
+  { id: 'tree-4', kind: 'tree', tx: 22, ty: 7, w: 1, h: 1 }, // v0.21.0: moved up from 22,10 to clear the gate
   { id: 'tree-5', kind: 'tree', tx: 1, ty: 16, w: 1, h: 1 },
   { id: 'tree-6', kind: 'tree', tx: 20, ty: 15, w: 1, h: 1 },
   ...BUSH_THINGS,
@@ -129,3 +133,10 @@ export const ROAM_TILES: readonly Tile[] = (() => {
   }
   return out;
 })();
+
+/** The gate in the right fence, rows 9–10, into the Meadow; coming back, the keeper lands just inside it (row 9, level with the path). */
+export const YARD_AREA: Area = {
+  key: 'yard', rows: YARD_ROWS, legend: YARD_LEGEND, things: YARD_THINGS, grid: YARD_GRID, px: YARD_PX, roam: ROAM_TILES,
+  gates: [{ tiles: [{ tx: 23, ty: 9 }, { tx: 23, ty: 10 }], to: 'meadow', arrive: { tx: 22, ty: 9 } }],
+  decorTiles: YARD_DECOR_TILES,
+};

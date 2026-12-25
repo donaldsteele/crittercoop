@@ -12,6 +12,9 @@ export const PLACES: readonly PlaceDef[] = [
   { id: 5, key: 'old-orchard', name: 'Old Orchard', hazards: ['heights', 'bugs'], trinkets: [17, 18, 19, 20] },
 ];
 
+/** The Old Orchard's place id (v0.21.0): coop pets on a trip there roam the Orchard. */
+export const ORCHARD_PLACE_ID: number = PLACES.find((p) => p.key === 'old-orchard')!.id;
+
 /** Places a runaway can hide in. Append-only: a new place joins only by a new entry, so existing hideouts never move. */
 export const HIDEOUT_PLACE_IDS: readonly number[] = [1, 2, 3, 4];
 

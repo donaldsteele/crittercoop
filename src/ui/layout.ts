@@ -13,7 +13,7 @@ import type { PetBounds } from '../render/petRenderer';
  */
 export interface PetCanvas { w: number; h: number; ground: number; base: number }
 
-export type PetCanvasKey = 'scene' | 'pet' | 'meadow' | 'preview' | 'sparFight' | 'sparResult';
+export type PetCanvasKey = 'scene' | 'pet' | 'preview' | 'sparFight' | 'sparResult';
 
 /** The single source of each pet canvas's geometry. */
 export const PET_CANVASES: Record<PetCanvasKey, PetCanvas> = {
@@ -23,8 +23,7 @@ export const PET_CANVASES: Record<PetCanvasKey, PetCanvas> = {
   // M3's width (shown at the column width, so babies look as they did), with headroom for a chonky adult (96 px)
   // and its heart or zzz 24 px above it. Its sway and sparkles are kept to the canvas (canvasBounds).
   pet: { w: 120, h: 128, ground: 114, base: 3 },
-  // The still and preview canvases are shown at 2 CSS px per canvas px, as in M3, and hold a chonky adult at base 3.
-  meadow: { w: 96, h: 96, ground: 96, base: 3 },
+  // The preview canvas is shown at 2 CSS px per canvas px, as in M3, and holds a chonky adult at base 3.
   // Feet 8 px above the bottom, so a peeking chonky's dip stays inside; 16 px either side for sway and sparkles.
   preview: { w: 128, h: 128, ground: 120, base: 3 },
   sparFight: { w: 144, h: 84, ground: 64, base: 2 },
@@ -48,12 +47,12 @@ export function feetY(key: PetCanvasKey, row = 0): number {
 }
 
 /** Canvases drawn with drawPet, whose hops, peeks and overlays reach outside the sprite. */
-const MOVES: Record<PetCanvasKey, boolean> = { scene: true, pet: true, meadow: false, preview: true, sparFight: false, sparResult: false };
+const MOVES: Record<PetCanvasKey, boolean> = { scene: true, pet: true, preview: true, sparFight: false, sparResult: false };
 /**
  * Moving canvases whose drawPet call is given bounds: the sprite's sway is kept to its room and the overlays to the
  * canvas (sceneBounds in the Scene, canvasBounds on the pet page), so only the sprite itself must fit across.
  */
-const CLAMPED: Record<PetCanvasKey, boolean> = { scene: true, pet: true, meadow: false, preview: false, sparFight: false, sparResult: false };
+const CLAMPED: Record<PetCanvasKey, boolean> = { scene: true, pet: true, preview: false, sparFight: false, sparResult: false };
 
 /** The widest a fitted pet may be: in the Scene, the narrowest lane (a full coop), so every pet fits its lane. */
 function roomW(key: PetCanvasKey): number {

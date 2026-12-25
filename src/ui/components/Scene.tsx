@@ -1,13 +1,12 @@
 import type { Egg, PetEntry } from '../../core/types';
 import { PALETTE } from '../../data';
 import type { DecorPlacement } from '../../data';
-import { drawBackDecor, drawSlotMarks, editOrder, groundDecor, slotBox } from '../../render/decorArt';
+import { drawBackDecor, groundDecor } from '../../render/decorArt';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawFestivalDeco } from '../../render/festivalArt';
 import { drawEgg, drawPet } from '../../render/petRenderer';
 import { drawClouds, drawGround, drawHills, drawSeasonHills, drawSeasonSky, drawSky, drawSun, yardLook } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
-import { EDIT_LABEL } from '../decorText';
 import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, tapBox } from '../layout';
 import type { Lane, PetScale } from '../layout';
 import { now } from '../state';
@@ -102,9 +101,6 @@ const noteY = GROUND_Y + 5 * BASE - ICON;
 const EGG_STEP = 20 * BASE;
 const NEST_Y = GROUND_Y + 4 * BASE;
 
-/** Edit mode checks the spots nearest first (greater feet first), so the hilltop comes last. */
-const EDIT_ORDER = editOrder(W, GROUND_Y, BASE);
-
 interface Props {
   /** Pets at home; away and ran-away pets are not drawn. */
   pets: PetEntry[];
@@ -122,12 +118,10 @@ interface Props {
   season?: SeasonKey;
   /** The coop's decorations (yardPlacements). Absent or empty draws the yard as before v0.18.0. */
   decor?: readonly DecorPlacement[];
-  /** The Decorate screen: spots are marked and a tap picks one (nearest first) instead of opening a pet or note. */
-  edit?: { selected?: number; onSlot: (slot: number) => void };
 }
 
 /** The Coop: a little meadow where up to 4 pets wander and eggs incubate. */
-export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, season, decor, edit }: Props) {
+export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, season, decor }: Props) {
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const t = now();
     const reduced = prefersReducedMotion();
@@ -151,18 +145,9 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
       ].sort((a, b) => a.feet - b.feet);
       for (const item of items) item.draw();
     }
-    if (edit) drawSlotMarks(ctx, W, GROUND_Y, BASE, edit.selected);
   };
 
   const tap = (x: number, y: number): void => {
-    if (edit) {
-      const slot = EDIT_ORDER.find((i) => {
-        const box = slotBox(i, W, GROUND_Y, BASE);
-        return x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h;
-      });
-      if (slot !== undefined) edit.onSlot(slot);
-      return;
-    }
     const hit = place(pets, now(), prefersReducedMotion())
       .reverse() // front-most first
       .find((p) => {
@@ -181,6 +166,6 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
   };
 
   const names = pets.map((p) => p.pet.name).join(', ');
-  const label = edit ? EDIT_LABEL : pets.length > 0 ? `The coop, with ${names}` : 'The coop';
+  const label = pets.length > 0 ? `The coop, with ${names}` : 'The coop';
   return <PixelCanvas width={W} height={H} label={label} class="scene notch" draw={draw} onTap={tap} />;
 }

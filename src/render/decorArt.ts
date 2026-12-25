@@ -1,4 +1,4 @@
-import { DECOR, PALETTE, YARD_SLOTS } from '../data';
+import { DECOR, YARD_SLOTS } from '../data';
 import type { DecorPlacement } from '../data';
 
 // Art data, not content: retunable, not frozen, never in a save. Spot indexes and kinds are frozen in data/decor.ts.
@@ -59,11 +59,6 @@ export function slotBox(slot: number, w: number, groundY: number, p: number): { 
   return { x: x - size / 2, y: feet - size, w: size, h: size };
 }
 
-/** The spot indexes nearest first (greater feet first; a tie keeps index order): the order edit-mode taps check them in. */
-export function editOrder(w: number, groundY: number, p: number): number[] {
-  return DECOR_SLOTS.map((_, i) => i).sort((a, b) => slotFeet(b, w, groundY, p).feet - slotFeet(a, w, groundY, p).feet);
-}
-
 /**
  * Draws piece `decorId`'s cell with its top-left at (x, y), `size` px square (12p by default). An unknown id, or no
  * sheet yet, draws nothing.
@@ -99,23 +94,4 @@ export function groundDecor(
     const box = slotBox(pl.slot, w, groundY, p);
     return { feet: slotFeet(pl.slot, w, groundY, p).feet, draw: (ctx) => drawDecor(ctx, pl.decorId, box.x, box.y, p) };
   });
-}
-
-/** Outlines every spot's box in half-block frost corners, and the `selected` one in gold. */
-export function drawSlotMarks(ctx: CanvasRenderingContext2D, w: number, groundY: number, p: number, selected: number | undefined): void {
-  const t = p / 2;
-  const arm = 2 * p;
-  const corners = (box: { x: number; y: number; w: number; h: number }): void => {
-    const r = box.x + box.w, b = box.y + box.h;
-    ctx.fillRect(box.x, box.y, arm, t); ctx.fillRect(box.x, box.y, t, arm);
-    ctx.fillRect(r - arm, box.y, arm, t); ctx.fillRect(r - t, box.y, t, arm);
-    ctx.fillRect(box.x, b - t, arm, t); ctx.fillRect(box.x, b - arm, t, arm);
-    ctx.fillRect(r - arm, b - t, arm, t); ctx.fillRect(r - t, b - arm, t, arm);
-  };
-  ctx.fillStyle = PALETTE[15]!;
-  DECOR_SLOTS.forEach((_, i) => { if (i !== selected) corners(slotBox(i, w, groundY, p)); });
-  if (selected !== undefined && selected >= 0 && selected < DECOR_SLOTS.length) {
-    ctx.fillStyle = PALETTE[7]!;
-    corners(slotBox(selected, w, groundY, p));
-  }
 }

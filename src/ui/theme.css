@@ -268,13 +268,6 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 .food-picker .pixel-btn { padding: 6px 8px; font-size: calc(15px * var(--text-scale)); }
 .food-picker .hint { grid-column: 1 / -1; }
 
-.meadow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.meadow-pet { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
-.meadow-pet .pixel-btn { width: 100%; padding: 8px 4px; font-size: calc(14px * var(--text-scale)); }
-/* The Meadow canvas at 2 CSS px per canvas px (96 → 192), as in M3. */
-.meadow-sprite { width: 192px; max-width: 100%; height: auto; image-rendering: pixelated; }
-/* Two 192 px sprites need 2 × (192 + 24) + 10 + 32 = 474 px; narrower, one column keeps babies at their M3 size. */
-@media (max-width: 473px) { .meadow-grid { grid-template-columns: 1fr; } }
 .actions.two { grid-template-columns: 1fr 1fr; }
 .actions.three { grid-template-columns: 1fr; width: 100%; }
 .actions.season-choice { grid-template-columns: repeat(3, 1fr); }
@@ -741,9 +734,8 @@ a.family-card:active { transform: translateY(2px); }
 .stir-btn { min-height: 64px; border: 0; padding: 8px; font: inherit; font-size: calc(28px * var(--text-scale)); cursor: pointer; background: var(--gold); color: var(--plum); touch-action: manipulation; }
 .stir-btn.locked { opacity: 0.5; }
 
-/* Kitchen: the stash row, the gather buttons, the Cookbook and the treats on hand. */
+/* The pantry (the cooking pot's panel and the backpack's): the stash row, the Cookbook and the treats on hand. */
 .kitchen-stash-list { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; }
-.kitchen-gather { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .kitchen-book, .kitchen-treats { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .kitchen-dish { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .kitchen-dish > div { flex: 1; }
@@ -814,7 +806,7 @@ a.family-card:active { transform: translateY(2px); }
 .decor-slots { display: flex; flex-wrap: wrap; gap: 6px; }
 .decor-slots .pixel-btn { flex: 1 1 140px; }
 /* One piece a line on a phone, so a name and its count never squeeze beside the picture. */
-.decor-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.decor-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 6px; }
 .decor-slots .pixel-btn, .decor-pick .pixel-btn { padding: 6px 10px; font-size: calc(15px * var(--text-scale)); overflow-wrap: anywhere; }
 .decor-pick .pixel-btn { display: flex; align-items: center; gap: 8px; text-align: left; }
 .decor-slots .pixel-btn[aria-pressed='true'], .decor-pick .pixel-btn[aria-pressed='true'] { color: var(--cream); background: var(--plum); }
@@ -856,6 +848,7 @@ a.family-card:active { transform: translateY(2px); }
 .world-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .world-panel-head h3 { font-size: calc(18px * var(--text-scale)); overflow-wrap: anywhere; }
 .world-panel-head h3:focus { outline: none; }
+.world-group h4 { margin: 4px 0 0; font-size: calc(14px * var(--text-scale)); }
 .world-places { display: flex; flex-wrap: wrap; gap: 8px; }
 .world-places .pixel-btn { flex: 1 1 140px; }
 /* A spot's scored game gets its own full-width row below the spot's action. */

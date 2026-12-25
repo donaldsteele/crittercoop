@@ -20,10 +20,10 @@ import type { SeasonKey } from '../../data/seasons';
 import { DECOR_CELL, drawDecor } from '../../render/decorArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { softDensity } from '../../render/soft/softKit';
-import { SOFT_THINGS, THING_BOX, paintSoftThing } from '../../render/soft/softThings';
+import { SOFT_THINGS, THING_BOX, drawSoftThing, paintSoftThing } from '../../render/soft/softThings';
 import { drawWorldFrame, thingSprites, type ThingState } from '../../render/worldScene';
 import { AREAS, type AreaKey } from '../../world/area';
-import type { Facing } from '../../world/grid';
+import { TILE, WORLD_P, type Facing } from '../../world/grid';
 import type { DecorPlacement } from '../../data';
 import { Scene, drawBackdrop } from '../components/Scene';
 import { PET_CANVASES } from '../layout';
@@ -35,7 +35,8 @@ import { PET_CANVASES } from '../layout';
 // the Coop backdrop. Seasons shows each season's yard, and one with a festival's bunting on top. World shows the keeper in
 // every option, facing and walk frame. Soft art stills (top) draws each area's soft ground, in every season and with seasons
 // off, as drawWorldFrame draws it, then with its soft things on it, then every soft thing in every season on a plain
-// ground; `?still=<name>` in the address shows just that one still (scripts/soft-stills.mjs).
+// ground, then the keeper (every hairstyle, hair colour, skin and shirt; every facing and walk frame; standing in the
+// Yard at phone size); `?still=<name>` in the address shows just that one still (scripts/soft-stills.mjs).
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -456,7 +457,7 @@ function KeeperStrip() {
     ctx.fillStyle = '#b4d98a';
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     looks.forEach(({ look }, r) => FACINGS.forEach((facing, j) => ([0, 1, 2] as const).forEach((f) => {
-      drawKeeper(ctx, look, ((j % 2) * 3 + f) * cell + 1, (r * 2 + Math.floor(j / 2)) * cell + 1, p, facing, f);
+      drawKeeper(ctx, look, ((j % 2) * 3 + f) * cell + 1, (r * 2 + Math.floor(j / 2)) * cell + 1, p, facing, f, 1);
     })));
   }, [cell]);
   return <figure style={SPAR_FIGURE}><canvas ref={ref} /><figcaption>Keeper rows, two each: {looks.map((l) => l.label).join(', ')}.</figcaption></figure>;
@@ -602,12 +603,161 @@ function ThingSheet({ spec, alone = false }: { spec: SheetSpec; alone?: boolean 
   );
 }
 
+
+// ---------- keeper stills ----------
+
+const KEEPER_GRASS = '#7ccf70';
+const KEEPER_GAP = 4;
+const KEEPER_LABEL = 14;
+const ALL_FACINGS: readonly Facing[] = ['down', 'up', 'right', 'left'];
+/** The mock-up's keeper: warm skin, ginger hair, a rose shirt. */
+const MOCKUP_LOOK: KeeperLook = { skin: 1, hair: 2, hairColor: 2, shirt: 0 };
+
+/** A keeper sheet at block size p (2 is the world's 48 px keeper): what each cell holds, row by row under its label. */
+interface KeeperCell { look: KeeperLook; facing: Facing; frame: 0 | 1 | 2 }
+interface KeeperSection { label: string; rows: readonly (readonly KeeperCell[])[] }
+const KEEPER_SECTIONS: readonly KeeperSection[] = [
+  {
+    label: 'hairstyles: down, up, right, left; frames 0 1 2',
+    rows: KEEPER_HAIRSTYLES.map((_, hair) => ALL_FACINGS.flatMap((facing) => ([0, 1, 2] as const).map((frame) => ({ look: { ...MOCKUP_LOOK, hair }, facing, frame })))),
+  },
+  {
+    label: 'hair colours, each down and right',
+    rows: KEEPER_HAIRSTYLES.map((_, hair) => KEEPER_HAIR_COLORS.flatMap((_c, hairColor) => (['down', 'right'] as const).map((facing) => ({ look: { skin: 0, hair, hairColor, shirt: 1 }, facing, frame: 0 as const })))),
+  },
+  {
+    label: 'skins (rows) and shirts, each down and up',
+    rows: KEEPER_SKINS.map((_, skin) => KEEPER_SHIRTS.flatMap((_s, shirt) => (['down', 'up'] as const).map((facing) => ({ look: { skin, hair: skin, hairColor: (skin + shirt) % KEEPER_HAIR_COLORS.length, shirt }, facing, frame: 0 as const })))),
+  },
+];
+/** The walk, big: each facing's frames in the order the keeper creator flips them (0, 1, 0, 2). */
+const WALK_ORDER: readonly (0 | 1 | 2)[] = [0, 1, 0, 2];
+const KEEPER_WALK_SECTIONS: readonly KeeperSection[] = [{
+  label: 'walk: frames 0 1 0 2',
+  rows: ALL_FACINGS.map((facing) => WALK_ORDER.map((frame) => ({ look: MOCKUP_LOOK, facing, frame }))),
+}];
+interface KeeperSheetSpec { name: string; p: number; sections: readonly KeeperSection[] }
+const KEEPER_SHEETS: readonly KeeperSheetSpec[] = [
+  { name: 'keeper', p: 2, sections: KEEPER_SECTIONS },
+  { name: 'keeper-x2', p: 4, sections: KEEPER_SECTIONS },
+  { name: 'keeper-walk', p: 6, sections: KEEPER_WALK_SECTIONS },
+];
+
+function KeeperSheet({ spec, alone = false }: { spec: KeeperSheetSpec; alone?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const size = KEEPER_BLOCKS * spec.p;
+  const cell = size + KEEPER_GAP;
+  const cols = Math.max(...spec.sections.flatMap((sec) => sec.rows.map((r) => r.length)));
+  const w = KEEPER_GAP + cols * cell;
+  const h = spec.sections.reduce((t, sec) => t + KEEPER_LABEL + sec.rows.length * cell, 0) + KEEPER_GAP;
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const d = softDensity();
+    canvas.width = Math.round(w * d);
+    canvas.height = Math.round(h * d);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.fillStyle = KEEPER_GRASS;
+    ctx.fillRect(0, 0, w, h);
+    ctx.font = '10px monospace';
+    let y = 0;
+    for (const sec of spec.sections) {
+      ctx.fillStyle = INK;
+      ctx.fillText(sec.label, KEEPER_GAP, y + KEEPER_LABEL - 4);
+      y += KEEPER_LABEL;
+      for (const row of sec.rows) {
+        row.forEach((c, i) => {
+          const x = KEEPER_GAP + i * cell;
+          // the keeper's box, faint, to see that nothing spills out of it
+          ctx.strokeStyle = 'rgba(61,43,64,0.14)';
+          ctx.lineWidth = 1 / d;
+          ctx.strokeRect(x, y, size, size);
+          drawKeeper(ctx, c.look, x, y, spec.p, c.facing, c.frame, d);
+        });
+        y += cell;
+      }
+    }
+    canvas.dataset.ready = '1';
+  }, [spec]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas
+        ref={ref}
+        data-still={spec.name}
+        style={alone ? { position: 'fixed', left: 0, top: 0, width: `${w}px`, height: `${h}px` } : { width: `${w}px`, maxWidth: '100%', height: 'auto', display: 'block' }}
+      />
+      <figcaption>{spec.name}: the keeper at block size {spec.p} ({size} px).</figcaption>
+    </figure>
+  );
+}
+
+/** Keepers placed in the Yard as the world places them: feet on a tile's centre plus 8 px, box KEEPER_BLOCKS · WORLD_P. */
+const YARD_KEEPERS: readonly { tx: number; ty: number; look: KeeperLook; facing: Facing; frame: 0 | 1 | 2 }[] = [
+  { tx: 12, ty: 6, look: MOCKUP_LOOK, facing: 'down', frame: 0 },
+  { tx: 17, ty: 6, look: { skin: 3, hair: 1, hairColor: 0, shirt: 1 }, facing: 'right', frame: 1 },
+  { tx: 15, ty: 9, look: { skin: 0, hair: 3, hairColor: 3, shirt: 3 }, facing: 'up', frame: 2 },
+  { tx: 18, ty: 12, look: { skin: 2, hair: 0, hairColor: 1, shirt: 5 }, facing: 'left', frame: 0 },
+  { tx: 14, ty: 13, look: { skin: 1, hair: 2, hairColor: 4, shirt: 4 }, facing: 'right', frame: 2 },
+];
+const KEEPER_YARD_STILLS: readonly { name: string; season: SeasonKey }[] = [
+  { name: 'keeper-yard-phone', season: 'summer' },
+  { name: 'keeper-yard-phone-winter', season: 'winter' },
+];
+
+/** The Yard at phone size with the house, a tree and its things, and keepers standing among them, to judge the scale. */
+function KeeperYardStill({ name, season, alone = false }: { name: string; season: SeasonKey; alone?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const A = AREAS.yard;
+  const view = PHONE;
+  // across: the house's right side and the tree at its right; down: centred on the area, as the phone stills
+  const cam = { x: 316, y: Math.round((A.px.h - PHONE.h) / 2) };
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const d = softDensity();
+    canvas.width = Math.round(view.w * d);
+    canvas.height = Math.round(view.h * d);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    const px = KEEPER_BLOCKS * WORLD_P;
+    const sprites = [
+      ...thingSprites(A.things, cam, STILL_EGGS, 0, stillState(season)),
+      ...YARD_KEEPERS.map((k) => {
+        const feet = k.ty * TILE + TILE / 2 + 8;
+        const x = k.tx * TILE + TILE / 2 - px / 2 - cam.x;
+        return { feet, draw: (g: CanvasRenderingContext2D) => drawKeeper(g, k.look, x, feet - px - cam.y, WORLD_P, k.facing, k.frame) };
+      }),
+      // a ball by the door, for size
+      { feet: 7 * TILE, draw: (g: CanvasRenderingContext2D) => drawSoftThing(g, 'ball', 13 * TILE + 20 - cam.x, 7 * TILE - cam.y) },
+    ];
+    drawWorldFrame(ctx, cam, view, season, sprites, A);
+    canvas.dataset.ready = '1';
+  }, [name]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas
+        ref={ref}
+        data-still={name}
+        style={alone ? { position: 'fixed', left: 0, top: 0, width: `${view.w}px`, height: `${view.h}px` } : { width: `${view.w}px`, maxWidth: '100%', height: 'auto', display: 'block' }}
+      />
+      <figcaption>{name}: keepers in the Yard by the house and a tree, at phone size.</figcaption>
+    </figure>
+  );
+}
+
 function SoftStillsSection() {
   return (
     <section data-soft-stills>
       <h2>Soft art stills</h2>
       {STILLS.map((spec) => <SoftStill key={stillName(spec)} spec={spec} />)}
       {SHEETS.map((spec) => <ThingSheet key={spec.name} spec={spec} />)}
+      {KEEPER_SHEETS.map((spec) => <KeeperSheet key={spec.name} spec={spec} />)}
+      {KEEPER_YARD_STILLS.map((s) => <KeeperYardStill key={s.name} name={s.name} season={s.season} />)}
     </section>
   );
 }
@@ -708,12 +858,17 @@ export function SpriteGallery() {
   const only = new URLSearchParams(location.search).get('still');
   const one = only === null ? undefined : STILLS.find((spec) => stillName(spec) === only);
   const sheet = only === null ? undefined : SHEETS.find((spec) => spec.name === only);
+  const keeperSheet = only === null ? undefined : KEEPER_SHEETS.find((spec) => spec.name === only);
+  const keeperYard = only === null ? undefined : KEEPER_YARD_STILLS.find((s) => s.name === only);
   if (only !== null) {
     return (
       <main style={{ background: '#fff4e0', color: INK, padding: '0', fontFamily: 'monospace' }}>
-        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name)])}</pre>
+        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name)])}</pre>
           : one ? sheets && <SoftStill spec={one} alone />
-            : sheet ? <ThingSheet spec={sheet} alone /> : <p role="alert">No still named {only}.</p>}
+            : sheet ? <ThingSheet spec={sheet} alone />
+              : keeperSheet ? <KeeperSheet spec={keeperSheet} alone />
+                : keeperYard ? sheets && <KeeperYardStill name={keeperYard.name} season={keeperYard.season} alone />
+                  : <p role="alert">No still named {only}.</p>}
       </main>
     );
   }

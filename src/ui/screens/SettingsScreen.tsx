@@ -11,7 +11,7 @@ import type { ComfortKey, CoopState } from '../../core/types';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { comfortOf, readMedia } from '../comfort';
 import { KeeperCreator } from '../components/KeeperCreator';
-import { PixelCanvas } from '../components/PixelCanvas';
+import { CANVAS_DENSITY, PixelCanvas } from '../components/PixelCanvas';
 import { RestoreBackup } from '../components/RestoreBackup';
 import { InstallCard } from '../components/InstallCard';
 import { offlineReady } from '../../platform/offline';
@@ -274,10 +274,11 @@ function Keeper({ c }: { c: CoopState }) {
           <PixelCanvas
             width={KEEPER_SIZE}
             height={KEEPER_SIZE}
+            smooth
             label="Your keeper"
             class="keeper-preview"
             maxFps={4}
-            draw={(ctx) => drawKeeper(ctx, look, 0, 0, KEEPER_P, 'down', 0)}
+            draw={(ctx) => drawKeeper(ctx, look, 0, 0, KEEPER_P, 'down', 0, CANVAS_DENSITY)}
           />
           <PixelButton
             variant="plain"

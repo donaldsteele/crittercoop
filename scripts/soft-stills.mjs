@@ -1,10 +1,12 @@
 // Stills of the soft art, for looking at: `node scripts/soft-stills.mjs <out-dir> [name-prefix ...]`. Starts vite on a
 // free port, saves each still the dev gallery offers (`/?still=<name>#/dev/sprites`, its names from `?still=list`) as
 // <name>.png, then opens the world itself at 360x740 (a fresh coop with tests/fixtures/backup.m21.json restored) and saves
-// world-<area>.png for each area. Each sheet of soft things (a still named things*) also gets a greyscale copy,
-// <name>-grey.png, to check that state pairs differ in shape and lightness, not only in hue. Name prefixes, when given,
-// keep only the gallery stills whose names start with one of them (`world` keeps the world shots). Stills are taken at a
-// device pixel ratio of STILLS_DPR (default 2, a phone's).
+// world-<area>.png for each area; before that, the keeper creator the world opens with (world-creator.png, and its
+// walking preview alone as world-creator-preview.png). The gallery's keeper stills (keeper*) are the keeper sheets at
+// true size, 2x and the walk at 6x, and keepers standing in the Yard at phone size. Each sheet of soft things (a still
+// named things*) also gets a greyscale copy, <name>-grey.png, to check that state pairs differ in shape and lightness,
+// not only in hue. Name prefixes, when given, keep only the gallery stills whose names start with one of them (`world`
+// keeps the world shots). Stills are taken at a device pixel ratio of STILLS_DPR (default 2, a phone's).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer as netServer } from 'node:net';
 import { join } from 'node:path';
@@ -95,7 +97,17 @@ try {
     await wp.goto(`${base}/#/`);
     const canvas = wp.locator('canvas.world-canvas');
     await canvas.waitFor();
-    // A restored coop has no keeper yet, so the world asks for one: close the creator (Later) to see the ground.
+    // A restored coop has no keeper yet, so the world asks for one: look at the creator, then close it to see the ground.
+    const preview = wp.locator('canvas.keeper-preview');
+    if (await preview.waitFor({ timeout: 10_000 }).then(() => true, () => false)) {
+      await wp.waitForTimeout(500);
+      const shot = join(out, 'world-creator.png');
+      await wp.screenshot({ path: shot });
+      saved.push(shot);
+      const alone = join(out, 'world-creator-preview.png');
+      await preview.screenshot({ path: alone });
+      saved.push(alone);
+    }
     const later = wp.getByRole('button', { name: 'Close', exact: true });
     if (await later.isVisible().catch(() => false)) await later.click();
     const places = async (name) => {

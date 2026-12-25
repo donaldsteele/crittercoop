@@ -7,7 +7,7 @@ import { comfortOf, readMedia } from '../comfort';
 import { DONE, HAIRSTYLE, HAIR_COLOR, KEEPER_HEAD, KEEPER_HINT, LATER, SHIRT, SKIN } from '../keeperText';
 import { coop } from '../state';
 import { PixelButton } from './PixelButton';
-import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
+import { CANVAS_DENSITY, PixelCanvas, prefersReducedMotion } from './PixelCanvas';
 
 /** The preview's block size: a 72 px keeper. */
 const P = 3;
@@ -78,12 +78,12 @@ export function KeeperCreator({ start, onDone, onLater, laterLabel, heading = tr
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const still = prefersReducedMotion() || comfortOf(coop.peek()?.settings, readMedia()).slow;
     const frame = still ? 0 : STEPS[Math.floor(performance.now() / STEP_MS) % STEPS.length]!;
-    drawKeeper(ctx, look, 0, 0, P, 'down', frame);
+    drawKeeper(ctx, look, 0, 0, P, 'down', frame, CANVAS_DENSITY);
   };
   return (
     <div class="keeper-creator stack">
       {heading && <h3 class="keeper-head" tabIndex={-1}>{KEEPER_HEAD}</h3>}
-      <PixelCanvas width={SIZE} height={SIZE} label="Your keeper" class="keeper-preview" maxFps={30} draw={draw} />
+      <PixelCanvas width={SIZE} height={SIZE} smooth label="Your keeper" class="keeper-preview" maxFps={30} draw={draw} />
       <p class="hint">{KEEPER_HINT}</p>
       {GROUPS.map((g) => (
         <Choice key={g.key} label={g.label} options={g.options} value={look[g.key]} onPick={pick(g.key)} />

@@ -28,6 +28,7 @@ import backupM17 from '../../tests/fixtures/backup.m17.json';
 import m18Json from '../../tests/fixtures/save.m18.json';
 import backupM18 from '../../tests/fixtures/backup.m18.json';
 import backupM19 from '../../tests/fixtures/backup.m19.json';
+import backupM20 from '../../tests/fixtures/backup.m20.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -352,6 +353,17 @@ describe('backup schema 2', () => {
     if (!r.ok) return;
     expect(r.save.coop.keeper).toEqual({ skin: 0, hair: 3, hairColor: 5, shirt: 0 });
     expect(r.save.coop).not.toHaveProperty('keeperAsked');
+    expect(exportBackup(r.save)).toBe(text);
+  });
+
+  it('backup.m20.json says schema 1 and restores to the same save', () => {
+    const text = JSON.stringify(backupM20);
+    expect(JSON.parse(text).schema).toBe(1);
+    const r = parseBackup(text);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.save.coop.garden).toEqual({ 0: { planted: 1000, watered: 2000 } });
+    expect(r.save.coop.forage).toEqual({ 0: 3000 });
     expect(exportBackup(r.save)).toBe(text);
   });
 

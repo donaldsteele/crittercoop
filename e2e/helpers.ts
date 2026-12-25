@@ -39,7 +39,7 @@ export async function openPets(page: Page): Promise<void> {
 }
 
 /** The Yard bar's Places, then one place: its panel opens with the keeper beside it. */
-export async function openPlace(page: Page, place: 'Nest' | 'Noticeboard'): Promise<void> {
+export async function openPlace(page: Page, place: 'Nest' | 'Noticeboard' | 'Garden' | 'Pond' | 'Bushes' | 'Cooking pot' | 'Toy box'): Promise<void> {
   await page.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Places', exact: true }).click();
   await page.getByRole('button', { name: place, exact: true }).click();
 }

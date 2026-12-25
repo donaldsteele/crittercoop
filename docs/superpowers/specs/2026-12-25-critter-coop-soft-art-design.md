@@ -139,7 +139,7 @@ Everything the walkable world draws, except pets, eggs and hats:
 
 ### Phase 2: the pets
 
-- All 25 species, baby and adult, in the six poses (two idle frames, eating, sleeping, happy, sad).
+- All 20 species, baby and adult, in the six poses (two idle frames, eating, sleeping, happy, sad).
 - Each species keeps the features that identify it today (ears, tail, horns, wings, frills and so on) and its
   proportions between baby and adult.
 - Each species is redrawn by hand in the new style, not traced from its pixel art: tracing gives lumpy shapes. A
@@ -150,7 +150,7 @@ Everything the walkable world draws, except pets, eggs and hats:
 - Colour forms use the form's eight colour roles, as now. The three patterns per species are redrawn as overlays in
   the pattern colour. Small, normal and big sizes scale as now.
 - Eggs: the plain egg's three frames and each hybrid's egg.
-- The 23 hats, in baby and adult fits, sitting where they sit now.
+- The 22 hats, in baby and adult fits, sitting where they sit now.
 - Everywhere pets appear: the world, the pet card, the Pets list, spars, mini-games, trips, the journal, postcards,
   share cards, silhouettes of undiscovered species.
 - The gallery page gains every species, stage, pose, form and pattern, so the owner can check every pet a player

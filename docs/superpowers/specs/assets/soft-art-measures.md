@@ -33,3 +33,30 @@ After `npm run build`: every file under `dist/` matching the service worker's `*
 | 845588  | 371417     | 75    |
 
 Size gate for the phase: at most 10% over 845588 bytes (930146).
+
+## Task 2 (soft ground and light)
+
+Measured on branch `art/soft-p1-world` on top of `ab4c9b9` with Task 2's changes (soft ground, light, density canvas),
+same machine and method as the baseline: `npm run build`, `npm run preview -- --port 4173`, `npm run perf:world`, three
+runs, median (spread in brackets). The script's browser is at device pixel ratio 1, so the soft canvas draws at density 1.
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.102  | 0.7   | 0.667 (0.018) | 1.1 (0)   | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.059  | 0.4   | 0.521 (0.044) | 0.9 (0.1) | 17.1 (0)      | 0 (0)      |
+| Orchard | 1201   | 0.063  | 0.4   | 0.55 (0.056)  | 1.0 (0.1) | 17.1 (0.1)    | 0 (0)      |
+
+The same run at device pixel ratio 2 (density 2, the phone case; a scratch copy of the script with
+`deviceScaleFactor: 2` on the measuring context, not committed):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1804   | 0.145  | 0.9   | 0.801 (0.052) | 1.2 (0)   | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1203   | 0.099  | 0.6   | 0.589 (0.015) | 0.9 (0)   | 17.1 (0.1)    | 0 (0)      |
+| Orchard | 1203   | 0.1    | 0.6   | 0.583 (0.023) | 0.9 (0)   | 17.1 (0.1)    | 0 (0)      |
+
+Gate: every area is within the baseline on `workMeanMs`, `workP95Ms`, `intervalP95Ms` and `longFrames`, at both
+densities (frame work roughly halved: one cached ground picture and one light picture per frame instead of a draw per tile).
+**No fallback was needed**; `SOFT_DENSITY_MAX` stays 2 and the light stays a soft-light picture.
+
+Size after `npm run build`: 870072 bytes (gzip 381504, 75 files), +2.9% on the baseline, within the 930146 gate.

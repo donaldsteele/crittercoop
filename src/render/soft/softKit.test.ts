@@ -65,3 +65,13 @@ describe('softDensity', () => {
     at(1);
   });
 });
+
+describe('colour helpers', () => {
+  it('rgba takes a hex or an rgba colour to a new alpha', async () => {
+    const { rgba, mix } = await import('./softKit');
+    expect(rgba('#102030', 0.5)).toBe('rgba(16,32,48,0.5)');
+    expect(rgba('rgba(1,2,3,0.22)', 0)).toBe('rgba(1,2,3,0)');
+    expect(mix('#000000', '#ffffff', 0.5)).toBe('#808080');
+    expect(mix('#102030', '#102030', 0.3)).toBe('#102030');
+  });
+});

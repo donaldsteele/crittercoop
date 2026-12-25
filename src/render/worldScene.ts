@@ -6,7 +6,9 @@ import { AREAS, type Area } from '../world/area';
 import { YARD_DECOR_TILES, type WorldThing } from '../world/yard';
 import { drawDecor } from './decorArt';
 import { drawEgg } from './petRenderer';
-import { drawThing, drawTile, type ThingArt } from './worldArt';
+import { drawGround } from './soft/softGround';
+import { drawLight } from './soft/softLight';
+import { drawThing, type ThingArt } from './worldArt';
 
 /** Something drawn in the world, in feet order. */
 export interface WorldSprite { feet: number; draw: (ctx: CanvasRenderingContext2D) => void }
@@ -16,26 +18,6 @@ const CELL = 64;
 /** How many eggs fit in the nest. */
 const NEST_EGGS = 4;
 const EGG_BASE = 2;
-
-/**
- * Draws the tiles that meet the view, with the camera's top-left at `cam`: the area's own (the Yard's by default), and
- * the season's grass beyond the fence wherever the view reaches past the map, so no blank band ever shows.
- */
-export function drawYardTiles(ctx: CanvasRenderingContext2D, cam: Pt, view: View, season?: SeasonKey, area: Area = AREAS.yard): void {
-  const rows = area.rows.length;
-  const cols = area.rows[0]!.length;
-  const tx0 = Math.floor(cam.x / TILE);
-  const ty0 = Math.floor(cam.y / TILE);
-  const tx1 = Math.ceil((cam.x + view.w) / TILE) - 1;
-  const ty1 = Math.ceil((cam.y + view.h) / TILE) - 1;
-  for (let ty = ty0; ty <= ty1; ty++) {
-    for (let tx = tx0; tx <= tx1; tx++) {
-      const inside = tx >= 0 && ty >= 0 && tx < cols && ty < rows;
-      const art = inside ? area.legend[area.rows[ty]![tx]!]!.art : 'grass';
-      drawTile(ctx, art, tx * TILE - cam.x, ty * TILE - cam.y, season);
-    }
-  }
-}
 
 /** What the spots look like right now: each bed's state, and whether each bush and fruit tree has food, by slot. */
 export interface ThingState { bed(slot: number): BedState['kind']; bushReady(slot: number): boolean; treeReady?(slot: number): boolean }
@@ -114,8 +96,16 @@ export function decorSpotSprites(placements: readonly DecorPlacement[] | undefin
   });
 }
 
-/** One world frame: the area's tiles (the Yard's by default), then every sprite by feet y (a tie keeps list order). */
+/**
+ * One world frame: the area's soft ground (the Yard's by default) and the grass past it, then every sprite by feet y (a
+ * tie keeps list order), then the light over it all. The sprites are still pixel art, so they draw unsmoothed on the
+ * smooth canvas; smoothing is given back for the light.
+ */
 export function drawWorldFrame(ctx: CanvasRenderingContext2D, cam: Pt, view: View, season: SeasonKey | undefined, sprites: readonly WorldSprite[], area: Area = AREAS.yard): void {
-  drawYardTiles(ctx, cam, view, season, area);
+  drawGround(ctx, cam, view, season, area);
+  const smooth = ctx.imageSmoothingEnabled ?? true;
+  ctx.imageSmoothingEnabled = false;
   for (const s of [...sprites].sort((a, b) => a.feet - b.feet)) s.draw(ctx);
+  ctx.imageSmoothingEnabled = smooth;
+  drawLight(ctx, view, season);
 }

@@ -13,6 +13,7 @@ import { TUNING, getGoal } from '../../data';
 import { drawKeeper } from '../../render/keeperArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
 import { decorSprites, drawWorldFrame } from '../../render/worldScene';
+import { softDensity } from '../../render/soft/softKit';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { chebyshev, tileAt } from '../../world/grid';
 import { roamAt } from '../../world/roam';
@@ -142,7 +143,8 @@ describe('WorldScreen', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Moon barn' }).classList.contains('visually-hidden')).toBe(true);
     expect(screen.getByRole('img', { name: 'The yard.' })).toBe(canvas());
     expect(canvas().tabIndex).toBe(0);
-    expect(canvas().width).toBe(VIEW.w * 2);
+    // The soft world canvas is backed at the soft art's density (the device pixel ratio, 1 to 2), not a fixed 2.
+    expect(canvas().width).toBe(VIEW.w * softDensity());
     expect(at()).toBe(`${KEEPER_START.tx},${KEEPER_START.ty}`);
     expect(bar().getAllByRole('button').map((b) => b.textContent)).toEqual(['Feed all', 'Pets', 'Places', 'Backpack']);
     const status = document.querySelector('main.world [role="status"]')!;

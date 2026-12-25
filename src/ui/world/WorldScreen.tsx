@@ -11,6 +11,7 @@ import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
 import { drawThing } from '../../render/worldArt';
+import { softDensity } from '../../render/soft/softKit';
 import { decorSpotSprites, decorSprites, drawWorldFrame, thingSprites, type WorldSprite } from '../../render/worldScene';
 import { cameraGoal, cameraGoalBand, easeCamera, toWorld, type Band } from '../../world/camera';
 import { TILE, WORLD_P, chebyshev, isOpen, tileAt, type Box, type Facing, type Pt, type Tile, type View, type WalkGrid } from '../../world/grid';
@@ -348,8 +349,11 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
     const { topEdge: edge, band } = measure(root.current);
     setTopEdge(Math.round(edge));
     const goalCam = band ? cameraGoalBand(k.pos, view, A.px, band) : cameraGoal(k.pos, view, A.px);
-    const cm = cam.current ? easeCamera(cam.current, goalCam, dt, reduced) : goalCam;
-    cam.current = cm;
+    const eased = cam.current ? easeCamera(cam.current, goalCam, dt, reduced) : goalCam;
+    cam.current = eased;
+    // The frame draws with the camera on a device pixel, so the soft ground is never resampled between pixels.
+    const d = softDensity();
+    const cm = { x: Math.round(eased.x * d) / d, y: Math.round(eased.y * d) / d };
 
     const incubating = coop.eggs.filter((e) => e.incubating);
     const sprites: WorldSprite[] = [...thingSprites(A.things, cm, incubating, t, {
@@ -405,7 +409,7 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
     const key = keeperKey(k);
     if (ctx.canvas.dataset.keeper !== key) ctx.canvas.dataset.keeper = key;
     if (ctx.canvas.dataset.area !== here) ctx.canvas.dataset.area = here;
-    const camKey = `${cm.x},${cm.y}`;
+    const camKey = `${eased.x},${eased.y}`; // whole px, as taps map through it
     if (ctx.canvas.dataset.camera !== camKey) ctx.canvas.dataset.camera = camKey;
     setLabel(labelOf(k, pets, here, meadowEmpty));
   };
@@ -553,6 +557,8 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
       <PixelCanvas
         width={view.w}
         height={view.h}
+        density={softDensity()}
+        smooth
         label={label}
         class="world-canvas"
         maxFps={30}

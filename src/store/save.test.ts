@@ -18,7 +18,8 @@ import m17Json from '../../tests/fixtures/save.m17.json';
 import m18Json from '../../tests/fixtures/save.m18.json';
 import m19Json from '../../tests/fixtures/save.m19.json';
 import m20Json from '../../tests/fixtures/save.m20.json';
-import { bedState, spotReadyAt } from '../core/worldGather';
+import m21Json from '../../tests/fixtures/save.m21.json';
+import { bedState, spotReadyAt, treeReadyAt } from '../core/worldGather';
 import { yardPlacements } from '../core/decor';
 import { dayIndex } from '../core/day';
 import { newCoop } from '../core/coop';
@@ -422,13 +423,35 @@ describe('save', () => {
     expect({ ...m20, coop: rest }).toEqual(JSON.parse(JSON.stringify(m19Json)));
   });
 
+  it('save.m21.json loads with tree 0 bare, bush 5 bare and Hush resting in the Meadow at savedAt', () => {
+    const raw = JSON.parse(JSON.stringify(m21Json)) as SaveFile;
+    const m21 = migrate(JSON.parse(JSON.stringify(raw)));
+    expect(m21).toEqual(raw);
+    const t = m21.savedAt;
+    expect(m21.coop.orchard).toEqual({ 0: t - 600_000 });
+    expect(m21.coop.forage).toEqual({ 2: t - 600_000, 5: t - 60_000 });
+    expect(treeReadyAt(m21.coop, 0)).toBeGreaterThan(t);
+    for (const slot of [1, 2, 3, 4]) expect(treeReadyAt(m21.coop, slot)).toBe(0);
+    expect(spotReadyAt(m21.coop, 5)).toBeGreaterThan(t);
+    expect(spotReadyAt(m21.coop, 6)).toBe(0);
+    expect(spotReadyAt(m21.coop, 7)).toBe(0);
+    const meadow = Object.values(m21.coop.pets).filter((e) => e.life.place === 'meadow').map((e) => e.pet.name);
+    expect(meadow).toEqual(['Hush']);
+    // Built from the frozen save.m20.json: the orchard, bush 5 and Hush's place are all that changed.
+    const m20 = JSON.parse(JSON.stringify(m20Json)) as SaveFile;
+    const { orchard: _o, forage: _f, ...rest } = m21.coop;
+    const hush = Object.keys(m20.coop.pets).find((id) => m20.coop.pets[id]!.pet.name === 'Hush')!;
+    const pets = { ...rest.pets, [hush]: { ...rest.pets[hush]!, life: { ...rest.pets[hush]!.life, place: 'coop' as const } } };
+    expect({ ...m21, coop: { ...rest, pets, forage: m20.coop.forage } }).toEqual(m20);
+  });
+
   it('every earlier save fixture still migrates to itself', () => {
     for (const j of [fixtureJson, m2Json, m3Json, m4Json, m5Json, m7Json, m8Json, m9Json, m11Json, m12Json, m13Json, m14Json, m15Json]) {
       const raw = JSON.parse(JSON.stringify(j));
       const once = migrate(JSON.parse(JSON.stringify(raw)));
       expect(migrate(JSON.parse(JSON.stringify(once)))).toEqual(once);
     }
-    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json, m18Json, m19Json, m20Json]) {
+    for (const j of [m11Json, m12Json, m13Json, m14Json, m15Json, m16Json, m17Json, m18Json, m19Json, m20Json, m21Json]) {
       const raw = JSON.parse(JSON.stringify(j)) as SaveFile;
       expect(migrate(JSON.parse(JSON.stringify(raw)))).toEqual(raw);
     }

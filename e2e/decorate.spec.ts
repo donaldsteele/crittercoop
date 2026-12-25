@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { sideScroll } from './comfort-checks';
-import { onboard, petIdFromUrl } from './helpers';
+import { onboard, openBackpack, petIdFromUrl } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 }, timezoneId: 'UTC' });
 
@@ -24,11 +24,13 @@ test('placing pieces in the yard, by touch and by keyboard, and the diary notes 
   const petId = await onboard(page, 'Cosy barn');
   await goOffline(page);
   await page.goto('/#/');
-  await expect(page.getByRole('button', { name: 'Decorate', exact: true })).toBeVisible();
+  await openBackpack(page);
+  await expect(page.locator('.backpack').getByRole('link', { name: 'Decorate', exact: true })).toBeVisible();
   await expect(page.locator('header').getByText('Decorate')).toHaveCount(0);
   expect(await sideScroll(page)).toBeLessThanOrEqual(0);
 
-  await page.getByRole('button', { name: 'Decorate', exact: true }).click();
+  // The backpack's link switches the screen in memory; the reload below needs the address, so go there.
+  await page.goto('/#/decorate');
   await expect(page).toHaveURL(/#\/decorate$/);
   expect(await sideScroll(page)).toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Yard 1: empty' }).click();

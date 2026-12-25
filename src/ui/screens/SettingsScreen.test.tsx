@@ -202,6 +202,8 @@ describe('backup nudge', () => {
     await act(async () => {
       await runTick();
     });
+    // The news strip shows one item at a time, most urgent first: Next news until the nudge shows.
+    for (let i = 0; i < 5 && !screen.queryByText(/back up/i); i++) fireEvent.click(screen.getByRole('button', { name: 'Next news' }));
     expect(screen.getByText(/back up/i)).toBeTruthy();
 
     URL.createObjectURL = vi.fn(() => 'blob:x');
@@ -312,6 +314,8 @@ describe('backup nudge', () => {
       await runTick();
     });
     expect(coop.value!.settings.lastBackupAt).toBeUndefined();
+    // The news strip shows one item at a time, most urgent first: Next news until the nudge shows.
+    for (let i = 0; i < 5 && !screen.queryByText(/back up/i); i++) fireEvent.click(screen.getByRole('button', { name: 'Next news' }));
     expect(screen.getByText(/back up/i)).toBeTruthy();
   });
 });
@@ -415,5 +419,45 @@ describe('SettingsScreen seasons', () => {
     expect(pressed('Off')).toBe('true');
     expect(screen.queryByText("It's summer at the coop.")).toBeNull();
     expect(coop.value!.settings.seasons).toMatchObject({ south: true, off: true });
+  });
+});
+
+describe('SettingsScreen keeper', () => {
+  it('Your keeper: Change how you look opens the creator; Done saves; Cancel changes nothing', async () => {
+    await setup();
+    navigate('#/settings');
+    render(<App />);
+    const heads = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(heads.indexOf('Your keeper')).toBe(heads.indexOf('Comfort') - 1);
+    const section = screen.getByRole('heading', { level: 3, name: 'Your keeper' }).closest('section')!;
+    expect(section.querySelector('canvas[aria-label="Your keeper"]')).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Make your keeper' })).toBeNull();
+
+    // Cancel changes nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Change how you look' }));
+    expect(screen.getByRole('heading', { level: 3, name: 'Make your keeper' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Later' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Warm' }).getAttribute('aria-checked')).toBe('true'); // the default keeper
+    fireEvent.click(screen.getByRole('radio', { name: 'Deep' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('heading', { name: 'Make your keeper' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change how you look' })).toBeTruthy();
+    expect(coop.value!.keeper).toBeUndefined();
+
+    // Done saves.
+    fireEvent.click(screen.getByRole('button', { name: 'Change how you look' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Deep' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Tied up' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    });
+    await waitFor(() => expect(coop.value!.keeper).toEqual({ skin: 3, hair: 3, hairColor: 1, shirt: 1 }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Make your keeper' })).toBeNull());
+    const saved = await loadSave();
+    expect(saved.status === 'ok' && saved.save.coop.keeper).toEqual({ skin: 3, hair: 3, hairColor: 1, shirt: 1 });
+
+    // The creator starts from the saved look next time.
+    fireEvent.click(screen.getByRole('button', { name: 'Change how you look' }));
+    expect(screen.getByRole('radio', { name: 'Tied up' }).getAttribute('aria-checked')).toBe('true');
   });
 });

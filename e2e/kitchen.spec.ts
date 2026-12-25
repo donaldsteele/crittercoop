@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { onboard } from './helpers';
+import { onboard, openBackpack, openPet } from './helpers';
 
 const FIXTURE = 'tests/fixtures/save.m5.json';
 const save = JSON.parse(readFileSync(FIXTURE, 'utf8')) as { savedAt: number; coop: { pets: Record<string, { pet: { name: string }; life: { needs: { energy: number } } }> } };
@@ -31,9 +31,9 @@ test('gather, cook and feed a treat to a tired pet offline', async ({ browser })
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Oak barn' })).toBeVisible();
 
-  // 3. The Kitchen from the Coop header: the stash, the three gathering games, no treats yet.
+  // 3. The Kitchen from the backpack: the stash, the three gathering games, no treats yet.
+  await openBackpack(page);
   await page.getByRole('link', { name: 'Kitchen' }).or(page.getByRole('button', { name: 'Kitchen' })).first().click();
-  await expect(page).toHaveURL(/#\/kitchen$/);
   await expect(page.getByRole('heading', { name: 'Kitchen' })).toBeVisible();
   for (const g of ['Berry Patch', 'Pond', 'Forage']) await expect(page.getByRole('link', { name: g })).toBeVisible();
   await expect(page.getByText('No treats yet. Cook one from the Cookbook.')).toBeVisible();
@@ -74,12 +74,12 @@ test('gather, cook and feed a treat to a tired pet offline', async ({ browser })
   // 6. Hoot is tired: the pet page says so and links to the Kitchen; Feed offers the treat with its Energy, and eating it raises the Energy bar.
   await page.clock.resume();
   await page.goto('/#/');
-  await page.locator('.pet-chip', { hasText: 'Hoot' }).click();
+  await openPet(page, 'Hoot');
   await expect(page.getByText('Hoot is too tired. Cook a treat in the Kitchen?').first()).toBeVisible();
   await page.getByRole('link', { name: 'Open the Kitchen' }).click();
   await expect(page).toHaveURL(/#\/kitchen$/);
   await page.goto('/#/');
-  await page.locator('.pet-chip', { hasText: 'Hoot' }).click();
+  await openPet(page, 'Hoot');
   const energy = page.getByRole('meter', { name: 'Energy' }).locator('.on');
   const before = await energy.count();
   await page.getByRole('button', { name: 'Feed' }).click();

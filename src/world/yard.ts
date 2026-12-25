@@ -1,0 +1,108 @@
+import type { TileArt } from '../render/worldArt';
+import { TILE, makeGrid, tileAt, type Tile, type View, type WalkGrid } from './grid';
+
+// Art data, not frozen, never in a save: the walkable Yard's layout (v0.19.0).
+//
+// A fenced yard, 24 × 18 tiles. A grassy bank runs along the back; the house stands just in front of it at the top
+// centre with the nest on its left and the noticeboard on its right. A two-tile path leads from the door down to a
+// the middle of the yard, where it bends off toward the lower right. Trees and bushes frame the edges and leave the middle open for the pets.
+
+export const YARD_ROWS: readonly string[] = [
+  '------------------------',
+  '|^^^^^^^^^^^^^^^^^^^^^^|',
+  '|^^^^^^^^^^^^^^^^^^^^^^|',
+  '|vvvvvvvvvvvvvvvvvvvvvv|',
+  '|..,..............,....|',
+  '|.........*....*.......|',
+  '|....,.....==......,...|',
+  '|..........==..........|',
+  '|..,.......==.......,..|',
+  '|.....,....==..........|',
+  '|..........===.....,...|',
+  '|.*,........===........|',
+  '|............===....,..|',
+  '|....,........==.......|',
+  '|.......,.......,....*.|',
+  '|..,...............,...|',
+  '|......................|',
+  '------------------------',
+];
+
+export const YARD_LEGEND: Readonly<Record<string, { art: TileArt; open: boolean }>> = {
+  '.': { art: 'grass', open: true },
+  ',': { art: 'tuft', open: true },
+  '*': { art: 'flowers', open: true },
+  '=': { art: 'path', open: true },
+  '^': { art: 'bank', open: false },
+  'v': { art: 'bank-edge', open: false },
+  '-': { art: 'fence-h', open: false },
+  '|': { art: 'fence-v', open: false },
+};
+
+/**
+ * Something standing in the yard. Its footprint (tx, ty, w × h tiles) is closed; its art's bottom centre sits on the
+ * footprint's bottom centre, so its feet y is `(ty + h) * TILE`.
+ */
+export interface WorldThing { id: string; kind: 'house' | 'tree' | 'bush' | 'nest' | 'board'; tx: number; ty: number; w: number; h: number; use?: 'nest' | 'board' }
+
+export const YARD_THINGS: readonly WorldThing[] = [
+  { id: 'house', kind: 'house', tx: 10, ty: 4, w: 4, h: 2 },
+  { id: 'nest', kind: 'nest', tx: 7, ty: 5, w: 2, h: 1, use: 'nest' },
+  { id: 'board', kind: 'board', tx: 15, ty: 5, w: 2, h: 1, use: 'board' },
+  { id: 'tree-1', kind: 'tree', tx: 3, ty: 2, w: 1, h: 1 },
+  { id: 'tree-2', kind: 'tree', tx: 20, ty: 2, w: 1, h: 1 },
+  { id: 'tree-3', kind: 'tree', tx: 1, ty: 9, w: 1, h: 1 },
+  { id: 'tree-4', kind: 'tree', tx: 22, ty: 10, w: 1, h: 1 },
+  { id: 'tree-5', kind: 'tree', tx: 3, ty: 15, w: 1, h: 1 },
+  { id: 'tree-6', kind: 'tree', tx: 20, ty: 15, w: 1, h: 1 },
+  { id: 'bush-1', kind: 'bush', tx: 5, ty: 4, w: 2, h: 1 },
+  { id: 'bush-2', kind: 'bush', tx: 17, ty: 4, w: 2, h: 1 },
+  { id: 'bush-3', kind: 'bush', tx: 7, ty: 16, w: 2, h: 1 },
+  { id: 'bush-4', kind: 'bush', tx: 15, ty: 16, w: 2, h: 1 },
+  { id: 'bush-5', kind: 'bush', tx: 1, ty: 12, w: 2, h: 1 },
+];
+
+/** One tile per YARD_SLOTS index: 0-1 on the bank (hilltop pieces), 2-9 on open ground. */
+export const YARD_DECOR_TILES: readonly Tile[] = [
+  { tx: 6, ty: 2 }, { tx: 17, ty: 2 },
+  { tx: 4, ty: 7 }, { tx: 19, ty: 7 }, { tx: 6, ty: 10 }, { tx: 17, ty: 10 },
+  { tx: 4, ty: 13 }, { tx: 19, ty: 13 }, { tx: 9, ty: 14 }, { tx: 14, ty: 14 },
+];
+
+/** Where notes appear, by the house. */
+export const NOTE_TILES: readonly Tile[] = [{ tx: 9, ty: 6 }, { tx: 14, ty: 6 }, { tx: 10, ty: 7 }, { tx: 13, ty: 7 }];
+
+export const KEEPER_START: Tile = { tx: 12, ty: 9 };
+
+export const YARD_PX: View = { w: 768, h: 576 };
+
+const inFootprint = (tx: number, ty: number): boolean =>
+  YARD_THINGS.some((f) => tx >= f.tx && tx < f.tx + f.w && ty >= f.ty && ty < f.ty + f.h);
+
+export const YARD_GRID: WalkGrid = makeGrid(24, 18, (tx, ty) => YARD_LEGEND[YARD_ROWS[ty]![tx]!]!.open && !inFootprint(tx, ty));
+
+/** The open tile below a thing's footprint's bottom centre, where the keeper stands to use it. */
+export function useTileOf(thing: WorldThing): Tile {
+  return tileAt({ x: (thing.tx + thing.w / 2) * TILE, y: (thing.ty + thing.h) * TILE });
+}
+
+const HOUSE = YARD_THINGS.find((t) => t.kind === 'house')!;
+/** The two tiles in front of the house door (the door is at the house's centre). */
+const DOOR_TILES: readonly Tile[] = [
+  { tx: HOUSE.tx + HOUSE.w / 2 - 1, ty: HOUSE.ty + HOUSE.h },
+  { tx: HOUSE.tx + HOUSE.w / 2, ty: HOUSE.ty + HOUSE.h },
+];
+
+/** Open tiles with all 8 neighbours open, less the note tiles and the tiles in front of the door: where pets roam. */
+export const ROAM_TILES: readonly Tile[] = (() => {
+  const skip = new Set([...NOTE_TILES, ...DOOR_TILES].map((t) => `${t.tx},${t.ty}`));
+  const out: Tile[] = [];
+  const open = (tx: number, ty: number): boolean => tx >= 0 && ty >= 0 && tx < YARD_GRID.w && ty < YARD_GRID.h && YARD_GRID.open[ty * YARD_GRID.w + tx] === 1;
+  for (let ty = 0; ty < YARD_GRID.h; ty++) for (let tx = 0; tx < YARD_GRID.w; tx++) {
+    if (skip.has(`${tx},${ty}`)) continue;
+    let all = true;
+    for (let dy = -1; dy <= 1 && all; dy++) for (let dx = -1; dx <= 1; dx++) if (!open(tx + dx, ty + dy)) { all = false; break; }
+    if (all) out.push({ tx, ty });
+  }
+  return out;
+})();

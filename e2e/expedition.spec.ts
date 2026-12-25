@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshPage, onboard, petHeader } from './helpers';
+import { freshPage, onboard, openPet, openPets, petHeader } from './helpers';
 
 test('an expedition works offline', async ({ browser }) => {
   // 1. A coop with a hatched pet.
@@ -19,7 +19,7 @@ test('an expedition works offline', async ({ browser }) => {
   await expect(page.getByRole('heading', { name: 'Trail barn' })).toBeVisible();
 
   // 3. From the pet page to the Quest screen.
-  await page.locator('.pet-chip', { hasText: name }).click();
+  await openPet(page, name);
   await page.getByRole('button', { name: 'Quest' }).click();
   await expect(page.getByRole('heading', { name: `Where should ${name} go?` })).toBeVisible();
 
@@ -59,6 +59,7 @@ test('a runaway leaves a note and a search brings it home', async ({ browser }) 
   // 72 hours without care: the pet runs away and leaves a note.
   await page.clock.fastForward((72 * 60 + 1) * 60_000);
   await page.goto('/#/');
+  await openPets(page);
   const chip = page.getByRole('link', { name: `${name}'s note` });
   await expect(chip).toBeVisible();
   await chip.click();
@@ -67,9 +68,10 @@ test('a runaway leaves a note and a search brings it home', async ({ browser }) 
 
   // Go looking; the search takes an hour.
   await page.getByRole('button', { name: /^Go looking in / }).click();
+  await openPets(page);
   await expect(page.locator('.pet-chip', { hasText: `${name} · back in` })).toBeVisible();
   await page.clock.fastForward(61 * 60_000);
-  await page.locator('.pet-chip', { hasText: name }).click();
+  await openPet(page, name);
   await expect(page.getByRole('heading', { name: `You found ${name}!` })).toBeVisible();
   await page.getByRole('button', { name: 'Nice!' }).click();
   await expect(page.getByRole('button', { name: 'Feed' })).toBeEnabled();

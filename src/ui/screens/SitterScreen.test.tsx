@@ -88,7 +88,7 @@ describe('Pet sitter screen', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy());
-    fireEvent.click(within(document.querySelector('nav.navbar') as HTMLElement).getByRole('link', { name: 'Coop' }));
+    fireEvent.click(within(document.querySelector('nav.navbar') as HTMLElement).getByRole('link', { name: 'Yard' }));
     expect(screen.getByRole('heading', { name: 'Pet sitter' })).toBeTruthy();
   });
 

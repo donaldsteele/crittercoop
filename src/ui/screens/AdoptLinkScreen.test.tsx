@@ -199,6 +199,7 @@ describe('AdoptLinkScreen', () => {
     env.advance(TUNING.hatchMs);
     await runTick();
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
     await waitFor(() => expect(location.hash).toMatch(/^#\/pet\//));
   });
 

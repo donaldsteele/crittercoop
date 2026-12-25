@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { onboard } from './helpers';
+import { onboard, openPet } from './helpers';
 
 const FIXTURE = 'tests/fixtures/save.m5.json';
 const save = JSON.parse(readFileSync(FIXTURE, 'utf8')) as { savedAt: number };
@@ -34,13 +34,13 @@ test('two adults find a secret recipe offline', async ({ browser }) => {
   // 4. Hoot combined 1 h before savedAt. Onboarding fast-forwarded 11 minutes on top of the 30, so 1 h 41 m have
   //    passed and 22 h 19 m are left, which rounds up to 23 hours. Restoring also hatched the save's incubating egg,
   //    so the Coop holds the three adults and a Baby.
-  await page.locator('.pet-chip', { hasText: 'Hoot' }).click();
+  await openPet(page, 'Hoot');
   await expect(page.getByRole('button', { name: 'Combine' })).toBeDisabled();
   await expect(page.getByText('Hoot needs a rest. Ready again in about 23 hours.')).toBeVisible();
 
   // 5. Sorrel's partner list: Cinder is ready, Hoot is resting.
   await page.goto('/#/');
-  await page.locator('.pet-chip', { hasText: 'Sorrel' }).click();
+  await openPet(page, 'Sorrel');
   await page.getByRole('button', { name: 'Combine' }).click();
   await expect(page.getByText('Secret recipes found: 1 of 8')).toBeVisible();
   const partners = page.getByRole('list', { name: 'Partners' });

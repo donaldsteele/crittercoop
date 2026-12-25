@@ -44,3 +44,23 @@ export function paintSilhouette(sprite: IndexedSprite, frame: number, color: str
   }
   return canvas;
 }
+
+/**
+ * Paints one frame to a new offscreen canvas with a colour per role index (index 0, transparent, is never painted):
+ * for art whose roles are not all PALETTE colours, such as the keeper's skin.
+ */
+export function paintColors(sprite: IndexedSprite, frame: number, colors: readonly (string | null)[]): HTMLCanvasElement {
+  const { w, h } = sprite;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const px = sprite.frames[frame]!;
+  for (let i = 0; i < w * h; i++) {
+    const c = px[i] ? colors[px[i]!] : null;
+    if (!c) continue;
+    ctx.fillStyle = c;
+    ctx.fillRect(i % w, Math.floor(i / w), 1, 1);
+  }
+  return canvas;
+}

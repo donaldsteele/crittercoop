@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { onboard } from './helpers';
+import { onboard, openPet, openPlace } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -23,6 +23,7 @@ test('a fresh coop shows this week\'s festival and its screen', async ({ browser
   const page = await deviceAt(browser, Date.UTC(2026, 11, 23, 12)); // Wed 2026-12-23, week 2973
   await onboard(page, 'Fair barn');
   await page.goto('/#/');
+  await openPlace(page, 'Noticeboard');
   await expect(page.getByText('This week: Snuggle Festival · 0/3')).toBeVisible();
   await page.getByRole('link', { name: 'See the festival' }).click();
   await expect(page).toHaveURL(/#\/festival$/);
@@ -50,7 +51,7 @@ test('finishing the festival pays the Flower Crown, which can be worn and shows 
   await expect(page.getByText('Backup restored.')).toBeVisible();
 
   await page.goto('/#/');
-  await page.locator('.pet-chip', { hasText: pet.pet.name }).click();
+  await openPet(page, pet.pet.name);
   await page.getByRole('button', { name: `Pat ${pet.pet.name}` }).click();
   await expect(page.getByText('You finished the Snuggle Festival! You got the Flower Crown!')).toBeVisible();
   await page.getByRole('button', { name: 'Nice!' }).click(); // a trip report is waiting
@@ -59,5 +60,6 @@ test('finishing the festival pays the Flower Crown, which can be worn and shows 
   await expect(page.getByText('Hat: Flower Crown')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Diary' }).getByText('We had the Snuggle Festival at the coop!')).toBeVisible();
   await page.goto('/#/');
+  await openPlace(page, 'Noticeboard');
   await expect(page.getByText('This week: Snuggle Festival · Done!')).toBeVisible();
 });

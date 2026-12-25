@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshPage, onboard, petHeader } from './helpers';
+import { freshPage, onboard, openPets, petHeader } from './helpers';
 
 test('care for the first pet, back up and restore on another device', async ({ browser }, testInfo) => {
   // 1. First launch → name the coop → the egg hatches.
@@ -31,5 +31,6 @@ test('care for the first pet, back up and restore on another device', async ({ b
   await expect(other.getByText('Backup restored.')).toBeVisible();
   await other.goto('/#/');
   await expect(other.getByRole('heading', { name: 'Moon barn' })).toBeVisible();
+  await openPets(other);
   await expect(other.locator('.pet-chip', { hasText: name })).toBeVisible();
 });

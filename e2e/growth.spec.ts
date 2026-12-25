@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshPage, onboard, petHeader } from './helpers';
+import { freshPage, onboard, openPet, petHeader } from './helpers';
 
 test('a pet grows up to an Adult offline', async ({ browser }) => {
   // 1. First launch: the starter egg hatches into a Baby.
@@ -36,7 +36,7 @@ test('a pet grows up to an Adult offline', async ({ browser }) => {
   await expect(page.getByRole('status').filter({ hasText: 'grew up!' })).toContainText(`${name} grew up!`);
 
   // 7. Its page says Adult, with no hint.
-  await page.locator('.pet-chip', { hasText: name }).click();
+  await openPet(page, name);
   await expect(page.locator('.pet-card .sub')).toContainText('Adult');
   await expect(page.getByText(/Grows up in about/)).toHaveCount(0);
   // The canvas paints the 24 px adult sheet; a sheet that failed to load would paint the baby art instead.

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshPage, nameCoopAndHatch, onboard, petHeader, petIdFromUrl } from './helpers';
+import { freshPage, nameCoopAndHatch, onboard, openPets, petHeader, petIdFromUrl } from './helpers';
 
 test('share a copy and an egg between two devices', async ({ browser, baseURL }) => {
   // 1. A creates a coop and its starter pet hatches.
@@ -15,7 +15,7 @@ test('share a copy and an egg between two devices', async ({ browser, baseURL })
   expect(copyLink).toMatch(/#\/adopt\/[A-Za-z0-9_-]{20,}$/);
   await expect(a.getByRole('img', { name: /QR code/ })).toBeVisible();
 
-  // 3. B opens the link, goes through onboarding and adopts.
+  // 3. B opens the link, goes through onboarding (no keeper step on a code link) and adopts.
   const b = await freshPage(browser);
   await b.goto(copyLink);
   await nameCoopAndHatch(b, 'Moon barn');
@@ -40,9 +40,11 @@ test('share a copy and an egg between two devices', async ({ browser, baseURL })
   await b.clock.fastForward('11:00');
   await expect(b.getByText(/^Egg hatches in/)).toHaveCount(0);
   // Chips follow arrival order: B's starter, A's copy, then the hatchling.
+  await openPets(b);
   const chips = b.locator('.pet-chip');
   await expect(chips).toHaveCount(3);
   await chips.last().click();
+  await b.getByRole('button', { name: 'More', exact: true }).click();
   await expect(b).toHaveURL(/#\/pet\//);
   expect(petIdFromUrl(b)).not.toBe(aPetId);
   await expect(b.getByText('From Sunny barn')).toBeVisible();

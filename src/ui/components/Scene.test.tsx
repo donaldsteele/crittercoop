@@ -17,7 +17,6 @@ vi.mock('../../render/decorArt', async (importActual) => {
     ...actual,
     drawBackDecor: (...a: Parameters<typeof actual.drawBackDecor>) => { if (a[1] && a[1].length > 0) log.push('backDecor'); actual.drawBackDecor(...a); },
     groundDecor: (...a: Parameters<typeof actual.groundDecor>) => actual.groundDecor(...a).map((piece) => ({ ...piece, draw: (ctx: CanvasRenderingContext2D) => { log.push(`decor:${piece.feet}`); piece.draw(ctx); } })),
-    drawSlotMarks: (...a: Parameters<typeof actual.drawSlotMarks>) => { log.push('marks'); actual.drawSlotMarks(...a); },
   };
 });
 vi.mock('../../render/petRenderer', async (importActual) => ({

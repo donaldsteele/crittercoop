@@ -11,7 +11,7 @@ export const PAUSE_MS = 400;
 /** px per second. */
 export const RUN_PX_PER_S = 96;
 
-export interface Fetch { petId: string; startAt: number; from: Pt; ball: Pt; out: readonly Pt[]; back: readonly Pt[] }
+export interface Fetch { petId: string; startAt: number; facing: 'left' | 'right'; from: Pt; ball: Pt; out: readonly Pt[]; back: readonly Pt[] }
 
 const OFFSETS: readonly Tile[] = [{ tx: 0, ty: -3 }, { tx: -3, ty: 0 }, { tx: 3, ty: 0 }, { tx: 0, ty: 3 }];
 
@@ -41,7 +41,7 @@ export function planFetch(
   const out = [petPose.pos, ...leg(grid, tileAt(petPose.pos), bt)];
   const endPos = roamAt(petSeed, startAt + FETCH_MS, sleeping, grid, roam).pos;
   const back = [ball, ...leg(grid, bt, tileAt(endPos)), endPos];
-  return { petId, startAt, from: keeperPos, ball, out, back };
+  return { petId, startAt, facing: petPose.facing, from: keeperPos, ball, out, back };
 }
 
 const lengthOf = (pts: readonly Pt[]): number => {
@@ -95,11 +95,11 @@ function timeline(f: Fetch): Timeline {
   return { outMs, backMs, pauseEnd: THROW_MS + outMs + PAUSE_MS };
 }
 
-/** The pet's pose over a fetch: watches the throw, runs out, pauses, runs back, waits. Null once the fetch is over. Start facing is 'right' (Fetch carries no facing). */
+/** The pet's pose over a fetch: watches the throw, runs out, pauses, runs back, waits. Null once the fetch is over. */
 export function fetchPose(f: Fetch, t: number): RoamPose | null {
   const e = t - f.startAt;
   if (e >= FETCH_MS) return null;
-  const start: 'right' = 'right';
+  const start = f.facing;
   const first = f.out[0]!;
   if (e < THROW_MS) return { pos: first, facing: start, moving: false };
   const { outMs, backMs, pauseEnd } = timeline(f);

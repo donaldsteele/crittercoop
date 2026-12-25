@@ -40,6 +40,9 @@ describe('fetch', () => {
     const f = planFetch(grid, roam, 'p', seed, pet, tileCentre(keeperAt), keeperAt, startAt, false);
     near(fetchPose(f, startAt)!.pos, pet.pos);
     near(fetchPose(f, startAt + THROW_MS - 1)!.pos, pet.pos);
+    expect(fetchPose(f, startAt + THROW_MS - 1)!.facing).toBe(pet.facing);
+    const lf = planFetch(grid, roam, 'p', seed, { ...pet, facing: 'left' }, tileCentre(keeperAt), keeperAt, startAt, false);
+    expect(fetchPose(lf, startAt)!.facing).toBe('left');
     const end = roamAt(seed, startAt + FETCH_MS, false, grid, roam).pos;
     near(fetchPose(f, startAt + FETCH_MS - 1)!.pos, end, 1);
     expect(fetchPose(f, startAt + FETCH_MS)).toBeNull();

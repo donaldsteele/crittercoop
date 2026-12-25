@@ -1696,6 +1696,10 @@ describe('WorldScreen: out of the yard', () => {
     expect(drawn.size).toBe(12);
     expect(drawn.has(starter.pet.id)).toBe(false);
     for (const d of drawn) expect(coop.value!.pets[d]!.life.place).toBe('meadow');
+    // Every one of the 14 is still in the Pets list.
+    fireEvent.click(bar().getByRole('button', { name: 'Pets' }));
+    const group = within(screen.getByRole('group', { name: 'Resting in the Meadow' }));
+    expect(group.getAllByRole('button').map((b) => b.textContent)).toEqual(names);
   });
 
   test('the orchard draws pets on an Orchard trip only', async () => {

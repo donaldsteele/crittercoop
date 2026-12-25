@@ -35,6 +35,8 @@ import { TRIP_REPORT, WHERE, worldLabel } from '../worldText';
 import { Backpack } from './Backpack';
 import { NewsStrip } from './NewsStrip';
 import { PetPanel } from './PetPanel';
+import { MeadowPetPanel, StallPanel, TreePanel, TripPetPanel, inMeadow, onOrchardTrip } from './AreaPanels';
+import { needyPets } from '../newsItems';
 import { useViewSize } from './useViewSize';
 import { WorldBar } from './WorldBar';
 import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';
@@ -56,14 +58,13 @@ const BOBBER_DROP = 6;
 const BOB = 2;
 const BOB_MS = 1000;
 const DIP = 4;
+/** The "!" over a pet with a waiting choice sits this far above its sprite. */
+const ALERT_GAP = 2;
 /** Re-paths toward a pet that walked off before the panel opens anyway. */
 const PET_RETRIES = 3;
 
 /** At most this many Meadow pets are drawn; every one is still in the Pets list. */
 const MEADOW_DRAWN = 12;
-/** The Old Orchard's place id: coop pets on a trip there roam the Orchard. */
-const ORCHARD_PLACE = 5;
-
 /** Every spot the keeper walks to in each area: tappable, and (where WHERE names it) named in the canvas label. */
 const USE_THINGS: Readonly<Record<AreaKey, readonly UseThing[]>> = {
   yard: AREAS.yard.things.filter((t): t is UseThing => t.use !== undefined),
@@ -119,7 +120,7 @@ function yardOf(c: CoopState, t: number, reduced: boolean, where: AreaKey = area
   const resting = Object.values(c.pets).filter((e) => e.life.place === 'meadow');
   const here = where === 'yard' ? inCoop.filter((e) => petStatus(e) === 'home').slice(0, TUNING.coopSlots)
     : where === 'meadow' ? resting.slice(0, MEADOW_DRAWN)
-    : inCoop.filter((e) => petStatus(e) === 'away' && e.life.away?.placeId === ORCHARD_PLACE);
+    : inCoop.filter((e) => petStatus(e) === 'away' && onOrchardTrip(e));
   const pets = here
     .map((e) => {
       const f = fetching.peek();
@@ -312,6 +313,16 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       const y = p.box.y - cm.y;
       sprites.push({ feet: p.feet, draw: (g) => drawPet(g, p.e, x, y, PET_BASE, t, reduced, undefined, p.pose.facing === 'left') });
     }
+    // A "!" over each Orchard pet whose trip choice is waiting, centred over its sprite.
+    if (here === 'orchard') {
+      const needy = new Set(needyPets(coop, t).map((e) => e.pet.id));
+      for (const p of pets) {
+        if (!needy.has(p.e.pet.id)) continue;
+        const ax = Math.round(p.box.x + p.box.w / 2 - THING_CELL / 2 - cm.x);
+        const ay = Math.round(p.box.y - ALERT_GAP - THING_CELL - cm.y);
+        sprites.push({ feet: p.feet + 1, draw: (g) => drawThing(g, 'alert', ax, ay) });
+      }
+    }
     const ball = fetching.peek() ? ballPos(fetching.peek()!, t) : null;
     if (ball) {
       // Just in front of a pet at the same spot, so the ball it carries shows.
@@ -399,10 +410,15 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
   const statusAt = worldStatusAt.value;
   const report = open?.kind === 'report' ? unseenReports(c).find((r) => r.id === open.id) : undefined;
   // Whether the open panel draws anything: a report seen meanwhile, or a pet that left, ran away or was let go, does not.
-  const petEntry = open?.kind === 'pet' ? c.pets[open.id] : undefined;
+  // A Meadow pet brought home, or an Orchard pet back from its trip, closes its panel (the pet moves area next frame).
+  // The decor spot and Decorate panels draw nothing until v0.21.0's Task 6.
+  const petEntry = open?.kind === 'pet' || open?.kind === 'meadow-pet' || open?.kind === 'trip-pet' ? c.pets[open.id] : undefined;
   const renders = open === null ? false
     : open.kind === 'report' ? report !== undefined
     : open.kind === 'pet' ? petEntry !== undefined && petEntry.life.place === 'coop' && petStatus(petEntry) !== 'ran-away'
+    : open.kind === 'meadow-pet' ? inMeadow(petEntry)
+    : open.kind === 'trip-pet' ? onOrchardTrip(petEntry)
+    : open.kind === 'decor' || open.kind === 'decorate' ? false
     : true;
   const shownKind = !backpack && open && renders ? open.kind : null;
   const panelShows = backpack || shownKind !== null;
@@ -488,9 +504,10 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       {!backpack && open?.kind === 'pot' && <PotPanel c={c} />}
       {!backpack && open?.kind === 'toybox' && <ToyBoxPanel c={c} />}
       {!backpack && open?.kind === 'pet' && <PetPanel key={open.id} c={c} id={open.id} />}
-      {/* v0.21.0: the Meadow pet, Orchard trip pet, fruit tree, stall, decor spot and Decorate panels arrive in Tasks 5 and 6. */}
-      {!backpack && (open?.kind === 'meadow-pet' || open?.kind === 'trip-pet' || open?.kind === 'tree' || open?.kind === 'stall'
-        || open?.kind === 'decor' || open?.kind === 'decorate') && null}
+      {!backpack && open?.kind === 'meadow-pet' && <MeadowPetPanel key={open.id} c={c} id={open.id} />}
+      {!backpack && open?.kind === 'trip-pet' && <TripPetPanel key={open.id} c={c} id={open.id} />}
+      {!backpack && open?.kind === 'tree' && <TreePanel key={`tree-${open.slot}`} c={c} slot={open.slot} />}
+      {!backpack && open?.kind === 'stall' && <StallPanel c={c} />}
       {!backpack && report && (
         <WorldPanelFrame key={report.id} title={TRIP_REPORT}>
           <ReportCard report={report} onSeen={() => (panel.value = null)} />

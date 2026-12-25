@@ -44,7 +44,7 @@ export function basketText(n: number): string {
 }
 
 /** What the keeper is "by", for worldLabel. */
-export const WHERE: Readonly<Record<'nest' | 'board' | 'bed' | 'pond' | 'forage' | 'pot' | 'toybox', string>> = {
+export const WHERE: Readonly<Record<'nest' | 'board' | 'bed' | 'pond' | 'forage' | 'pot' | 'toybox' | 'stall' | 'tree', string>> = {
   nest: 'the nest',
   board: 'the noticeboard',
   bed: 'the garden',
@@ -52,6 +52,8 @@ export const WHERE: Readonly<Record<'nest' | 'board' | 'bed' | 'pond' | 'forage'
   forage: 'a bush',
   pot: 'the cooking pot',
   toybox: 'the toy box',
+  stall: 'the festival stall',
+  tree: 'a fruit tree',
 };
 
 export const NEXT_NEWS = 'Next news';
@@ -122,3 +124,8 @@ export const RESTING = 'Resting in the Meadow';
 export const TREES = 'Fruit trees';
 export const STALL = 'Festival stall';
 export const DECORATE = 'Decorate';
+
+export const TREE = 'Fruit tree';
+export const TREE_READY = 'Ripe fruit hangs from the branches.';
+export const SHAKE = 'Shake';
+export const treeBareText = (ms: number): string => `Nothing left. It grows back in ${waitText(ms)}.`;

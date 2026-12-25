@@ -14,6 +14,7 @@ test('feedAllText, worldLabel joins and basketText read as listed; no world text
   expect(basketText(2)).toBe('Basket: 2 eggs');
   expect(text.WHERE).toEqual({
     nest: 'the nest', board: 'the noticeboard', bed: 'the garden', pond: 'the pond', forage: 'a bush', pot: 'the cooking pot', toybox: 'the toy box',
+    stall: 'the festival stall', tree: 'a fruit tree',
   });
   expect(text.FEED_ALL).toBe('Feed all');
   expect([text.PETS, text.PLACES, text.BACKPACK, text.CLOSE, text.NEST, text.NOTICEBOARD]).toEqual(

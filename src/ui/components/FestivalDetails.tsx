@@ -3,10 +3,9 @@ import type { CoopState } from '../../core/types';
 import { ACHIEVEMENTS, getDecor, getHat } from '../../data';
 import { drawDecor } from '../../render/decorArt';
 import { drawHatIcon } from '../../render/hats';
-import { NavBar } from '../components/NavBar';
-import { PixelCanvas } from '../components/PixelCanvas';
+import { PixelCanvas } from './PixelCanvas';
 import { partyPrizeText } from '../decorText';
-import { countText, endsText, finishedText, nextText, prizeText, stepText, THIS_WEEKS } from '../festivalText';
+import { countText, finishedText, nextText, prizeText, stepText } from '../festivalText';
 import { now } from '../state';
 
 /** Party Planner (v0.18.0): the festivals title that pays out a decoration, the festival's second prize. */
@@ -14,24 +13,17 @@ const PARTY_PLANNER = ACHIEVEMENTS.find((a) => a.metric === 'festivals' && a.dec
 
 /**
  * This week's festival: its three steps with progress, the hat prize, and what comes next. Until Party Planner is
- * earned, a second prize line counts festivals toward its decoration.
+ * earned, a second prize line counts festivals toward its decoration. The festival screen's body (v0.21.0: shared with
+ * the festival stall's panel in the Meadow).
  */
-export function FestivalScreen({ c }: { c: CoopState }) {
+export function FestivalDetails({ c }: { c: CoopState }) {
   const f = festivalNow(c, now());
   const hat = getHat(f.def.hat);
   const owned = c.hats?.includes(f.def.hat) === true;
   const planner = PARTY_PLANNER;
   const piece = planner?.decor === undefined || c.achievements?.[planner.id] !== undefined ? undefined : getDecor(planner.decor);
   return (
-    <main class="screen">
-      <header class="screen-head">
-        <div>
-          <h2>{f.def.name}</h2>
-          <p class="sub">
-            {THIS_WEEKS} · {endsText(f.daysLeft)}
-          </p>
-        </div>
-      </header>
+    <>
       <section class="panel notch stack">
         <p>{f.def.blurb}</p>
         <ul class="festival-steps">
@@ -61,7 +53,6 @@ export function FestivalScreen({ c }: { c: CoopState }) {
       </section>
       <p class="hint">{nextText(festivalFor(f.week + 1).name)}</p>
       <p class="hint">{countText(c.tally?.festival ?? 0)}</p>
-      <NavBar current="home" />
-    </main>
+    </>
   );
 }

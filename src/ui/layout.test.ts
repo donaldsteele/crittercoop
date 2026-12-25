@@ -34,8 +34,8 @@ function pet(stage: Stage, size: Size, key = 'fox'): Pet {
 const SIZES: Size[] = ['small', 'normal', 'chonky'];
 const KEYS = Object.keys(PET_CANVASES) as Key[];
 const MOVING: Key[] = ['scene', 'pet', 'preview']; // drawn with drawPet: hops, peeks and overlays
-const CENTRED: Key[] = ['pet', 'preview', 'meadow', 'sparResult'];
-const NOT_LANE_CAPPED: Key[] = ['pet', 'meadow', 'preview', 'sparResult'];
+const CENTRED: Key[] = ['pet', 'preview', 'sparResult'];
+const NOT_LANE_CAPPED: Key[] = ['pet', 'preview', 'sparResult'];
 const chonkyAdult = pet('adult', 'chonky');
 // The fit tests run for every species with art, hybrids included as their art lands (PF4).
 const ART_KEYS = SPECIES.filter((s) => !ART_PENDING.has(s.key)).map((s) => s.key);
@@ -255,11 +255,11 @@ describe('babies look the same as before', () => {
 
   it('babies keep their M3 size on every canvas (in the Coop, all but chonky)', () => {
     // M3 bases. The Scene doubled its resolution in the same CSS width, the pet page keeps M3's width, and the
-    // Meadow, preview and spar result canvases are shown at the same CSS px per canvas px as in M3 (2), so each is
+    // preview and spar result canvases are shown at the same CSS px per canvas px as in M3 (2), so each is
     // the M3 size on screen. PF1 is relaxed
     // for the Coop only, where a chonky baby must fit its lane and stay no bigger than its adult self.
     const m3: Record<Key, { base: number; res: number }> = {
-      scene: { base: 2, res: 2 }, pet: { base: 3, res: 1 }, meadow: { base: 3, res: 1 },
+      scene: { base: 2, res: 2 }, pet: { base: 3, res: 1 },
       preview: { base: 3, res: 1 }, sparFight: { base: 2, res: 1 }, sparResult: { base: 3, res: 1 },
     };
     for (const key of KEYS) {

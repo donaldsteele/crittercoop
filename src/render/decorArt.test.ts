@@ -99,16 +99,4 @@ describe('decor spots', () => {
     const mod = await import('./decorArt');
     await expect(mod.preloadDecorArt()).resolves.toBeUndefined();
   });
-
-  it('drawSlotMarks frames every spot in frost corners, and the selected one in gold', async () => {
-    const { DECOR_SLOTS, drawSlotMarks } = await load(false);
-    const { ctx, fills } = fakeCtx();
-    drawSlotMarks(ctx, 288, 156, 4, 7);
-    expect(fills.filter((f) => f.startsWith('#e6eef2'))).toHaveLength(8 * (DECOR_SLOTS.length - 1));
-    expect(fills.filter((f) => f.startsWith('#f7c84a'))).toHaveLength(8);
-    const none = fakeCtx();
-    drawSlotMarks(none.ctx, 288, 156, 4, undefined);
-    expect(none.fills.filter((f) => f.startsWith('#f7c84a'))).toHaveLength(0);
-    expect(none.fills).toHaveLength(8 * DECOR_SLOTS.length);
-  });
 });

@@ -12,32 +12,37 @@ export type DuoGameKey = 'match' | 'copy' | 'bop';
 const DUO_GAMES: readonly string[] = ['match', 'copy', 'bop'] satisfies DuoGameKey[];
 const GAME_NIGHT_SCREENS = { join: 'gameNightJoin', host: 'gameNightHost', trophy: 'gameNightTrophy' } as const;
 
+/** Where an old screen's address opens the world (v0.21.0): its area, the keeper's spot and the panel. */
+export type WorldIntent = 'meadow' | 'kitchen' | 'decorate' | 'festival';
+const INTENTS: readonly string[] = ['meadow', 'kitchen', 'decorate', 'festival'] satisfies WorldIntent[];
+
 export type Route =
-  | { name: 'home' } | { name: 'pet'; id: string } | { name: 'meadow' } | { name: 'adopt' }
+  | { name: 'home'; intent?: WorldIntent } | { name: 'pet'; id: string } | { name: 'adopt' }
   | { name: 'adoptCode'; code: string } | { name: 'share'; id: string } | { name: 'settings' }
   | { name: 'spar'; petId: string } | { name: 'sparCode'; code: string } | { name: 'quest'; id: string } | { name: 'note'; id: string }
   | { name: 'diary'; id: string } | { name: 'postcard'; id: string; entry?: number }
   | { name: 'play'; id: string } | { name: 'combine'; id: string }
   | { name: 'journal'; tab: JournalTab; focus?: string }
-  | { name: 'kitchen' } | { name: 'kitchenGame'; game: GatherKey } | { name: 'cook'; dishId: number }
+  | { name: 'kitchenGame'; game: GatherKey } | { name: 'cook'; dishId: number }
   | { name: 'moveSend' } | { name: 'moveReceive' }
   | { name: 'gameNight' } | { name: 'gameNightJoin' } | { name: 'gameNightHost' } | { name: 'gameNightTrophy' }
   | { name: 'joinCode'; code: string } | { name: 'trophyCode'; code: string } | { name: 'duoGame'; game: DuoGameKey }
   | { name: 'gift' } | { name: 'giftThanks'; reportId: string } | { name: 'giftCode'; code: string } | { name: 'teamCode'; code: string }
-  | { name: 'festival' } | { name: 'decorate' } | { name: 'backpack' } | { name: 'devSprites' };
+  | { name: 'backpack' } | { name: 'devSprites' };
 
 /**
- * Hash routes: `#/pet/<id>`, `#/meadow`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`,
+ * Hash routes: `#/pet/<id>`, `#/adopt`, `#/adopt/<code>`, `#/share/<id>`, `#/settings`,
  * `#/spar/pet/<petId>`, `#/spar/<code>`, `#/quest/<id>`, `#/note/<id>`, `#/play/<id>`, `#/combine/<id>`,
  * `#/journal` (Species), `#/journal/recipes`, `#/journal/trinkets`, `#/journal/family`, `#/journal/family/<shortId>`, `#/journal/titles`,
  * `#/pet/<id>/diary`, `#/pet/<id>/postcard` and `#/pet/<id>/postcard/<index>`.
- * `#/kitchen`, `#/kitchen/<berry-patch|pond|forage>` and `#/kitchen/cook/<dishId>`.
+ * `#/kitchen/<berry-patch|pond|forage>` and `#/kitchen/cook/<dishId>`.
  * `#/move/send` and `#/move/receive` (moving a coop to a new phone).
  * Game night: `#/gamenight`, `#/gamenight/<join|host|trophy>`, `#/gamenight/play/<match|copy|bop>`, `#/join/<code>` and
  * `#/trophy/<code>`.
  * Gifts: `#/gift`, `#/gift/thanks/<reportId>`, `#/gift/<code>` and `#/team/<code>`.
- * `#/festival` (this week's festival), `#/decorate` (decorating the coop yard) and `#/backpack` (the world with its
- * backpack open). Anything else is home: the walkable yard.
+ * `#/backpack` (the world with its backpack open). The old screens' addresses `#/meadow`, `#/kitchen`, `#/decorate` and
+ * `#/festival` are home with an intent: the world opens at that place once (see applyIntent). Anything else is home: the
+ * walkable yard.
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/');
@@ -75,15 +80,12 @@ export function parseRoute(hash: string): Route {
   const [first = '', second, ...rest] = parts;
   if (rest.length > 0 || second === '') return { name: 'home' };
   if (second === undefined) {
-    if (first === 'meadow') return { name: 'meadow' };
+    if (INTENTS.includes(first)) return { name: 'home', intent: first as WorldIntent };
     if (first === 'adopt') return { name: 'adopt' };
     if (first === 'settings') return { name: 'settings' };
     if (first === 'journal') return { name: 'journal', tab: 'species' };
-    if (first === 'kitchen') return { name: 'kitchen' };
     if (first === 'gamenight') return { name: 'gameNight' };
     if (first === 'gift') return { name: 'gift' };
-    if (first === 'festival') return { name: 'festival' };
-    if (first === 'decorate') return { name: 'decorate' };
     if (first === 'backpack') return { name: 'backpack' };
     return { name: 'home' };
   }
@@ -122,10 +124,29 @@ export function useRoute(): Route {
   return route.value;
 }
 
-export function navigate(hash: string): void {
+/**
+ * Goes to `hash`, as a new history entry. With `replace`, the current entry becomes `hash` instead (no hashchange), so
+ * Back never lands on the address being left.
+ */
+export function navigate(hash: string, opts: { replace?: boolean } = {}): void {
   dropBackWatcher();
-  if (location.hash !== hash) location.hash = hash;
+  if (opts.replace) {
+    if (location.hash !== hash) history.replaceState(history.state, '', hash);
+  } else if (location.hash !== hash) location.hash = hash;
   route.value = parseRoute(hash);
+}
+
+/**
+ * Forgets the world intent once it has been applied, so a later `#/` never applies it again. An address naming one
+ * (`#/kitchen`, landed on cold or by a link) is replaced by `#/`, so Back never comes back to it and loops; one shown in
+ * memory (a backpack link) becomes plain home in memory, the address left as it was.
+ */
+export function intentApplied(): void {
+  const r = route.peek();
+  if (r.name !== 'home' || r.intent === undefined) return;
+  const address = parseRoute(location.hash);
+  if (address.name === 'home' && address.intent !== undefined) navigate('#/', { replace: true });
+  else route.value = { name: 'home' };
 }
 
 /**

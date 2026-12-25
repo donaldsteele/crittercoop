@@ -26,7 +26,9 @@ test('a fresh coop shows this week\'s festival and its screen', async ({ browser
   await openPlace(page, 'Noticeboard');
   await expect(page.getByText('This week: Snuggle Festival · 0/3')).toBeVisible();
   await page.getByRole('link', { name: 'See the festival' }).click();
-  await expect(page).toHaveURL(/#\/festival$/);
+  // #/festival opens the Meadow's festival stall (v0.21.0); the address settles on #/.
+  await expect(page.getByRole('region', { name: 'Snuggle Festival' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/$/);
   await expect(page.locator('.festival-steps li')).toHaveCount(3);
   await expect(page.getByText('Prize: the Flower Crown')).toBeVisible();
   await expect(page.getByText(/Ends in 4 days/)).toBeVisible();

@@ -29,6 +29,7 @@ import m18Json from '../../tests/fixtures/save.m18.json';
 import backupM18 from '../../tests/fixtures/backup.m18.json';
 import backupM19 from '../../tests/fixtures/backup.m19.json';
 import backupM20 from '../../tests/fixtures/backup.m20.json';
+import backupM21 from '../../tests/fixtures/backup.m21.json';
 import type { SaveFile } from './save';
 
 const r = newCoop('Moon barn', testEnv(Date.UTC(2026, 2, 14), 1));
@@ -367,6 +368,16 @@ describe('backup schema 2', () => {
     expect(exportBackup(r.save)).toBe(text);
   });
 
+  it('backup.m21.json says schema 1 and restores to the same save', () => {
+    const text = JSON.stringify(backupM21);
+    expect(JSON.parse(text).schema).toBe(1);
+    const r = parseBackup(text);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.save.coop.orchard).toEqual({ 0: 1000 });
+    expect(exportBackup(r.save)).toBe(text);
+  });
+
   it('the M12 save (v0.12.0, a Game night record) is not readable by v0.1.0, backs up as schema 2 and restores unchanged', () => {
     const m12 = load(m12Json);
     expect(Object.values(m12.coop.pets).some((e) => e.life.gameNight !== undefined)).toBe(true);
@@ -572,6 +583,12 @@ describe('keeper and backups', () => {
 });
 
 describe('garden and forage and backups', () => {
+  it('orchard alone keeps a backup at schema 1', () => {
+    const c: CoopState = { ...m4Coop(), orchard: { 0: 100, 3: 200 } };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+
   it('garden and forage alone keep a v0.1.0-readable backup at schema 1', () => {
     const c: CoopState = { ...m4Coop(), garden: { 0: { planted: 5, watered: 6 } }, forage: { 1: 100 } };
     expect(readableByV010(c)).toBe(true);

@@ -25,7 +25,8 @@
 //   and the keeper per look.
 // - world.txt (64×64, one per world thing, THING_ART order) is fixed-colour (WORLD_COLORS): the yard's house (two
 //   cells), tree, bush, nest and noticeboard, then (v0.20.0) the garden bed's four states, the bare bush, cooking pot,
-//   toy box, bobber and ball.
+//   toy box, bobber and ball, then (v0.21.0) the fruit tree with and without fruit, the festival stall (two tiles
+//   wide, one 64 px cell), the decor spot's pebble ring and the alert mark. tiles.txt gains the gate (v0.21.0).
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
 // If a PNG is later edited by hand in a pixel editor, delete its .txt so there is one source.
@@ -59,8 +60,8 @@ export const SPECIAL = {
   hats: { frames: HATS.map((h) => h.key), size: 16 }, // HATS order (src/data/hats.ts): drawn over 32 px baby art
   'hats-adult': { frames: HATS.map((h) => h.key), size: 24 }, // the same hats, drawn over 48 px adult art
   decor: { frames: DECOR.map((d) => d.key), size: 24 }, // DECOR order (src/data/decor.ts): the yard's decorations
-  tiles: { frames: ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge'], size: 32 }, // TILE_ART order (src/render/worldArt.ts)
-  world: { frames: ['house-l', 'house-r', 'tree', 'bush', 'nest', 'board', 'bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush-bare', 'pot', 'toybox', 'bobber', 'ball'], size: 64 }, // THING_ART order
+  tiles: { frames: ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge', 'gate'], size: 32 }, // TILE_ART order (src/render/worldArt.ts)
+  world: { frames: ['house-l', 'house-r', 'tree', 'bush', 'nest', 'board', 'bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush-bare', 'pot', 'toybox', 'bobber', 'ball', 'fruit-tree', 'fruit-tree-bare', 'stall', 'decor-spot', 'alert'], size: 64 }, // THING_ART order
   keeper: { frames: ['down0', 'down1', 'down2', 'up0', 'up1', 'up2', 'side0', 'side1', 'side2'], size: 48 }, // body frames (src/render/keeperArt.ts)
   'keeper-hair': { frames: KEEPER_HAIRSTYLES.flatMap((h) => [`${h.key}-down`, `${h.key}-up`, `${h.key}-side`]), size: 48 }, // KEEPER_HAIRSTYLES order
   icon: { frames: ['icon'], size: 32 },

@@ -4,29 +4,30 @@ import { yardPlacements } from '../../core/decor';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
 import { keeperDue, keeperOf, setKeeper, snoozeKeeper } from '../../core/keeper';
 import { seasonLook } from '../../core/season';
-import { bedState, pondDipAt, spotReadyAt } from '../../core/worldGather';
+import { bedState, pondDipAt, spotReadyAt, treeReadyAt } from '../../core/worldGather';
 import type { CoopState, PetEntry } from '../../core/types';
-import { TUNING } from '../../data';
+import { TUNING, YARD_SLOTS } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
 import { drawThing } from '../../render/worldArt';
-import { decorSprites, drawWorldFrame, thingSprites, type WorldSprite } from '../../render/worldScene';
+import { decorSpotSprites, decorSprites, drawWorldFrame, thingSprites, type WorldSprite } from '../../render/worldScene';
 import { cameraGoal, cameraGoalBand, easeCamera, toWorld, type Band } from '../../world/camera';
-import { TILE, WORLD_P, chebyshev, isOpen, tileAt, type Box, type Facing, type Pt, type Tile, type View } from '../../world/grid';
+import { TILE, WORLD_P, chebyshev, isOpen, tileAt, type Box, type Facing, type Pt, type Tile, type View, type WalkGrid } from '../../world/grid';
 import { hitAt, type Hittable } from '../../world/hit';
 import { FETCH_MS, ballPos, fetchPose } from '../../world/fetch';
 import { findPath, findPathNear } from '../../world/path';
 import type { RoamPose } from '../../world/roam';
 import { startWalk, stepKey, stepWalker, walkFrame, type Walker } from '../../world/walker';
-import { NOTE_TILES, POND_THING, YARD_GRID, YARD_PX, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
+import { AREAS, gateAt, type AreaKey } from '../../world/area';
+import { NOTE_TILES, POND_THING, useTileOf, type WorldThing } from '../../world/yard';
 import { AppBanners, bannersInWorld } from '../components/AppBanners';
 import { EventToast } from '../components/EventToast';
 import { KeeperCreator } from '../components/KeeperCreator';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { ReportCard } from '../components/ReportCard';
 import { useEventToast } from '../eventToast';
-import { navigate } from '../router';
+import { intentApplied, navigate, type WorldIntent } from '../router';
 import { KEEPER_HEAD, SAVED } from '../keeperText';
 import { now, runOp } from '../state';
 import { useClock } from '../useClock';
@@ -34,11 +35,13 @@ import { TRIP_REPORT, WHERE, worldLabel } from '../worldText';
 import { Backpack } from './Backpack';
 import { NewsStrip } from './NewsStrip';
 import { PetPanel } from './PetPanel';
+import { DecorPanel, DecorateList, MeadowPetPanel, StallPanel, TreePanel, TripPetPanel, inMeadow, onOrchardTrip } from './AreaPanels';
+import { needyPets } from '../newsItems';
 import { useViewSize } from './useViewSize';
 import { WorldBar } from './WorldBar';
 import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';
 import { BedPanel, BushPanel, PondPanel, PotPanel, ToyBoxPanel, pondWindow } from './GatherPanels';
-import { STATUS_MS, fetching, fishing, keeper, keeperKey, panel, panelOf, petPose, type UseThing, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
+import { STATUS_MS, applyIntent, area, decorStand, facingTo, fetching, fishing, goToArea, holdPet, keeper, keeperKey, panel, panelOf, petPose, resetHolds, type UseThing, type WorldPanel, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
 
 /** Pets draw at base 2: babies 32 px, adults 48 px. */
 const PET_BASE = 2;
@@ -55,11 +58,26 @@ const BOBBER_DROP = 6;
 const BOB = 2;
 const BOB_MS = 1000;
 const DIP = 4;
+/** The "!" over a pet with a waiting choice sits this far above its sprite. */
+const ALERT_GAP = 2;
 /** Re-paths toward a pet that walked off before the panel opens anyway. */
 const PET_RETRIES = 3;
 
-/** Every spot the keeper walks to: tappable, and named in the canvas label. */
-const USE_THINGS = YARD_THINGS.filter((t): t is UseThing => t.use !== undefined);
+/** At most this many Meadow pets are drawn; every one is still in the Pets list. */
+const MEADOW_DRAWN = 12;
+/** Every spot the keeper walks to in each area: tappable, and (where WHERE names it) named in the canvas label. */
+const USE_THINGS: Readonly<Record<AreaKey, readonly UseThing[]>> = {
+  yard: AREAS.yard.things.filter((t): t is UseThing => t.use !== undefined),
+  meadow: AREAS.meadow.things.filter((t): t is UseThing => t.use !== undefined),
+  orchard: AREAS.orchard.things.filter((t): t is UseThing => t.use !== undefined),
+};
+
+/** The panel a pet tapped in each area opens. */
+const PET_PANEL: Readonly<Record<AreaKey, (id: string) => WorldPanel>> = {
+  yard: (id) => ({ kind: 'pet', id }),
+  meadow: (id) => ({ kind: 'meadow-pet', id }),
+  orchard: (id) => ({ kind: 'trip-pet', id }),
+};
 
 const KEYS: Readonly<Record<string, Facing>> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
@@ -89,28 +107,31 @@ function measure(root: HTMLElement | null): { topEdge: number; band: Band | null
 
 interface YardPet { e: PetEntry; pose: RoamPose; size: number; box: Box; feet: number }
 
-/** What a walk is for: a pet's panel (re-pathing if it wandered off) or a thing's. */
-type Goal = { kind: 'pet'; id: string; tries: number } | { kind: 'thing'; thing: UseThing };
+/** What a walk is for: a pet's panel (re-pathing if it wandered off), a thing's, or a Yard decor spot's. */
+type Goal = { kind: 'pet'; id: string; tries: number } | { kind: 'thing'; thing: UseThing } | { kind: 'decor'; slot: number };
 
 /**
- * The home pets drawn in the yard (up to the coop's slots) and the ran-away notes (one per note tile), at `t`. A pet
- * with a live fetch (awake, motion not reduced) stands where the fetch puts it, and its tap box goes with it.
+ * The pets drawn in an area at `t`, and the ran-away notes (one per note tile, Yard only). The Yard has the home pets
+ * (up to the coop's slots), the Meadow its resting pets (up to MEADOW_DRAWN), the Orchard the coop pets on a trip
+ * there. A pet with a live fetch (awake, motion not reduced) stands where the fetch puts it, and its tap box goes with it.
  */
-function yardOf(c: CoopState, t: number, reduced: boolean): { pets: YardPet[]; notes: PetEntry[] } {
+function yardOf(c: CoopState, t: number, reduced: boolean, where: AreaKey = area.peek()): { pets: YardPet[]; notes: PetEntry[]; meadowEmpty: boolean } {
   const inCoop = Object.values(c.pets).filter((e) => e.life.place === 'coop');
-  const pets = inCoop
-    .filter((e) => petStatus(e) === 'home')
-    .slice(0, TUNING.coopSlots)
+  const resting = Object.values(c.pets).filter((e) => e.life.place === 'meadow');
+  const here = where === 'yard' ? inCoop.filter((e) => petStatus(e) === 'home').slice(0, TUNING.coopSlots)
+    : where === 'meadow' ? resting.slice(0, MEADOW_DRAWN)
+    : inCoop.filter((e) => petStatus(e) === 'away' && onOrchardTrip(e));
+  const pets = here
     .map((e) => {
       const f = fetching.peek();
       const fetched = f && f.petId === e.pet.id && !reduced && !e.life.sleeping ? fetchPose(f, t) : null;
-      const pose = fetched ?? petPose(e, t, reduced);
+      const pose = fetched ?? petPose(e, t, reduced, where);
       const size = spriteSize(e.pet, PET_BASE);
       const feet = pose.pos.y + FEET;
       return { e, pose, size, feet, box: { x: Math.round(pose.pos.x - size / 2), y: Math.round(feet - size), w: size, h: size } };
     });
-  const notes = inCoop.filter((e) => petStatus(e) === 'ran-away').slice(0, NOTE_TILES.length);
-  return { pets, notes };
+  const notes = where === 'yard' ? inCoop.filter((e) => petStatus(e) === 'ran-away').slice(0, NOTE_TILES.length) : [];
+  return { pets, notes, meadowEmpty: resting.length === 0 };
 }
 
 const footDistance = (t: Tile, thing: WorldThing): number => {
@@ -119,20 +140,22 @@ const footDistance = (t: Tile, thing: WorldThing): number => {
   return chebyshev(t, { tx, ty });
 };
 
-/** The canvas name: the nearest thing with a use within 2 tiles, and the pets within 3. */
-function labelOf(k: Walker, pets: readonly YardPet[]): string {
+const named = (t: UseThing): t is UseThing & { use: keyof typeof WHERE } => t.use in WHERE;
+
+/** The canvas name: the area, the nearest named thing with a use within 2 tiles, and the pets within 3. */
+function labelOf(k: Walker, pets: readonly YardPet[], where: AreaKey, meadowEmpty: boolean): string {
   const at = tileAt(k.pos);
-  let where: string | undefined;
+  let by: string | undefined;
   let best = Infinity;
-  for (const thing of USE_THINGS) {
+  for (const thing of USE_THINGS[where].filter(named)) {
     const d = footDistance(at, thing);
     if (d <= BY_RANGE && d < best) {
       best = d;
-      where = WHERE[thing.use];
+      by = WHERE[thing.use];
     }
   }
   const near = pets.filter((p) => chebyshev(at, tileAt(p.pose.pos)) <= NEAR_RANGE).map((p) => p.e.pet.name);
-  return worldLabel(where, near);
+  return worldLabel(by, near, where, meadowEmpty);
 }
 
 /**
@@ -146,29 +169,80 @@ const thingBox = (t: WorldThing): Box => {
   return { x: (t.tx + t.w / 2) * TILE - w / 2, y: feet - h, w, h };
 };
 
+/**
+ * A Yard decor spot's tap box: its tile, or its placed piece's art where that is bigger (a hilltop piece), bottom-centred
+ * on the tile. Its feet are the tile's bottom.
+ */
+const decorBox = (slot: number, placed: boolean): Box => {
+  const tile = AREAS.yard.decorTiles[slot]!;
+  const side = placed ? Math.max(TILE, (YARD_SLOTS[slot] === 'back' ? 18 : 12) * WORLD_P) : TILE;
+  return { x: tile.tx * TILE + TILE / 2 - side / 2, y: (tile.ty + 1) * TILE - side, w: side, h: side };
+};
+
+/** Whether `at` is just left or right of `pet`: where the keeper stands to visit a pet, never covering it. */
+const atSide = (at: Tile, pet: Tile): boolean => at.ty === pet.ty && Math.abs(at.tx - pet.tx) === 1;
+
+/** A path to the open tile at the pet's side nearer the keeper; with neither side reachable, to any tile beside it. */
+function pathToPet(grid: WalkGrid, from: Tile, pet: Tile): Tile[] | null {
+  const sides = [{ tx: pet.tx - 1, ty: pet.ty }, { tx: pet.tx + 1, ty: pet.ty }]
+    .filter((t) => isOpen(grid, t))
+    .sort((a, b) => chebyshev(a, from) - chebyshev(b, from));
+  for (const side of sides) {
+    if (side.tx === from.tx && side.ty === from.ty) return [];
+    const path = findPath(grid, from, side);
+    if (path) return path;
+  }
+  return findPathNear(grid, from, pet);
+}
+
+/** The pet whose panel is open, if any: it holds still while the panel is open. */
+const heldOf = (p: WorldPanel | null): string | null =>
+  p?.kind === 'pet' || p?.kind === 'meadow-pet' || p?.kind === 'trip-pet' ? p.id : null;
+
 const walk = (path: readonly { tx: number; ty: number }[]): void => {
   keeper.value = startWalk(keeper.peek(), path);
 };
 
 /**
- * The walkable Yard: one full-screen canvas with the keeper, the roaming pets and the spots (nest, board, garden,
- * bushes, pond, pot, toy box), and DOM over it: the status line, the open panel and the world bar. At `#/backpack` the backpack is the open panel.
+ * The walkable world: one full-screen canvas with the keeper, the roaming pets and the spots of the current area (the
+ * Yard's nest, board, garden, bushes, pond, pot and toy box; the Meadow's bushes and festival stall; the Orchard's
+ * fruit trees), and DOM over it: the status line, the open panel and the world bar. Stepping onto a gate walks into the
+ * next area. At `#/backpack` the backpack is the open panel. An old screen's address (`intent`) opens the world at its
+ * place once, then is forgotten.
  */
-export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }) {
+export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: boolean; intent?: WorldIntent }) {
   const view: View = useViewSize();
   const latest = useRef(c);
   latest.current = c;
+  const shownBackpack = useRef(backpack);
+  shownBackpack.current = backpack;
+  // A fresh world: no pet is held, and every pet roams on its own clock.
+  useState(() => resetHolds());
   const cam = useRef<Pt | null>(null);
   const root = useRef<HTMLElement>(null);
   const [topEdge, setTopEdge] = useState(0);
   const lastAt = useRef<number | null>(null);
   const goal = useRef<Goal | null>(null);
-  const [label, setLabel] = useState(() => labelOf(keeper.peek(), yardOf(c, now(), worldReduced(c)).pets));
+  const [label, setLabel] = useState(() => {
+    const here = yardOf(c, now(), worldReduced(c));
+    return labelOf(keeper.peek(), here.pets, area.peek(), here.meadowEmpty);
+  });
+  /** The area the last frame drew: a change clears the walk goal and snaps the camera. */
+  const drawnArea = useRef<AreaKey>(area.peek());
   const toast = useEventToast(c);
   // Ticks while an egg is due or a pet is out, so the news strip counts down and sees a waiting choice open.
   const nextHatch = Math.min(...c.eggs.filter((e) => e.incubating).map((e) => e.hatchAt ?? Infinity));
   const nextReturn = Math.min(...Object.values(c.pets).map((e) => (e.life.place === 'coop' ? e.life.away?.endsAt ?? Infinity : Infinity)));
   const t = useClock(Math.min(nextHatch, nextReturn));
+
+  // An old screen's address: open its place, before the first paint and the keeper prompt, then forget it, so a later
+  // `#/` (or Back) never opens it again.
+  useLayoutEffect(() => {
+    if (!intent) return;
+    goal.current = null;
+    applyIntent(intent);
+    intentApplied();
+  }, [intent]);
 
   // The App's banners show inside the world, over the yard, while it is on screen.
   useLayoutEffect(() => {
@@ -201,7 +275,7 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     if (panel.peek()?.kind === 'keeper') panel.value = null;
   };
 
-  const camNow = (): Pt => cam.current ?? cameraGoal(keeper.peek().pos, view, YARD_PX);
+  const camNow = (): Pt => cam.current ?? cameraGoal(keeper.peek().pos, view, AREAS[area.peek()].px);
 
   /** A walk that ended: open what it was for, or walk again toward a pet that wandered off. */
   const arrive = (pets: readonly YardPet[]): void => {
@@ -213,6 +287,14 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       panel.value = panelOf(g.thing);
       return;
     }
+    if (g.kind === 'decor') {
+      goal.current = null;
+      const at = tileAt(keeper.peek().pos);
+      const spot = AREAS.yard.decorTiles[g.slot]!;
+      if (at.tx !== spot.tx || at.ty !== spot.ty) keeper.value = { ...keeper.peek(), facing: facingTo(at, spot) };
+      panel.value = { kind: 'decor', slot: g.slot };
+      return;
+    }
     const pet = pets.find((p) => p.e.pet.id === g.id);
     if (!pet) {
       goal.current = null; // it left the yard meanwhile
@@ -220,10 +302,11 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     }
     const from = tileAt(keeper.peek().pos);
     const target = tileAt(pet.pose.pos);
-    const path = chebyshev(from, target) <= BY_RANGE || g.tries >= PET_RETRIES ? null : findPathNear(YARD_GRID, from, target);
+    // Walk on to the pet's side (it may have wandered meanwhile), so the keeper never stands in front of it.
+    const path = atSide(from, target) || g.tries >= PET_RETRIES ? null : pathToPet(AREAS[area.peek()].grid, from, target);
     if (!path || path.length === 0) {
       goal.current = null;
-      panel.value = { kind: 'pet', id: g.id };
+      panel.value = PET_PANEL[area.peek()](g.id);
       return;
     }
     goal.current = { ...g, tries: g.tries + 1 };
@@ -241,7 +324,20 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     const before = keeper.peek();
     const stepped = stepWalker(before, dt);
     if (stepped !== before) keeper.value = stepped;
-    const { pets, notes } = yardOf(coop, t, reduced);
+    // Stepping onto a gate (walking or by key) walks into the next area.
+    const gate = gateAt(AREAS[area.peek()], tileAt(keeper.peek().pos));
+    if (gate) goToArea(gate.to);
+    // A new area (a gate, Places' Go to, a Pets chip): the walk goal is for the old grid, and the camera snaps.
+    if (drawnArea.current !== area.peek()) {
+      drawnArea.current = area.peek();
+      goal.current = null;
+      cam.current = null;
+    }
+    const here = area.peek();
+    const A = AREAS[here];
+    // The pet whose panel is open holds still, so it never wanders under the keeper.
+    holdPet(shownBackpack.current ? null : heldOf(panel.peek()), t);
+    const { pets, notes, meadowEmpty } = yardOf(coop, t, reduced, here);
     // A fetch ends on time, or as soon as its pet is not running it: asleep, gone from the yard, or motion reduced.
     const f = fetching.peek();
     const fetcher = f ? pets.find((p) => p.e.pet.id === f.petId) : undefined;
@@ -251,15 +347,16 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     // With a panel open, the keeper (and the pet beside it) sit in the room left above the panel.
     const { topEdge: edge, band } = measure(root.current);
     setTopEdge(Math.round(edge));
-    const goalCam = band ? cameraGoalBand(k.pos, view, YARD_PX, band) : cameraGoal(k.pos, view, YARD_PX);
+    const goalCam = band ? cameraGoalBand(k.pos, view, A.px, band) : cameraGoal(k.pos, view, A.px);
     const cm = cam.current ? easeCamera(cam.current, goalCam, dt, reduced) : goalCam;
     cam.current = cm;
 
     const incubating = coop.eggs.filter((e) => e.incubating);
-    const sprites: WorldSprite[] = [...thingSprites(YARD_THINGS, cm, incubating, t, {
+    const sprites: WorldSprite[] = [...thingSprites(A.things, cm, incubating, t, {
       bed: (slot) => bedState(coop, slot, t).kind,
       bushReady: (slot) => spotReadyAt(coop, slot) <= t,
-    }), ...decorSprites(yardPlacements(coop), cm)];
+      treeReady: (slot) => treeReadyAt(coop, slot) <= t,
+    }), ...(here === 'yard' ? [...decorSpotSprites(yardPlacements(coop), cm), ...decorSprites(yardPlacements(coop), cm)] : [])];
     notes.forEach((_, i) => {
       const tile = NOTE_TILES[i]!;
       const x = tile.tx * TILE - cm.x;
@@ -271,6 +368,16 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       const y = p.box.y - cm.y;
       sprites.push({ feet: p.feet, draw: (g) => drawPet(g, p.e, x, y, PET_BASE, t, reduced, undefined, p.pose.facing === 'left') });
     }
+    // A "!" over each Orchard pet whose trip choice is waiting, centred over its sprite.
+    if (here === 'orchard') {
+      const needy = new Set(needyPets(coop, t).map((e) => e.pet.id));
+      for (const p of pets) {
+        if (!needy.has(p.e.pet.id)) continue;
+        const ax = Math.round(p.box.x + p.box.w / 2 - THING_CELL / 2 - cm.x);
+        const ay = Math.round(p.box.y - ALERT_GAP - THING_CELL - cm.y);
+        sprites.push({ feet: p.feet + 1, draw: (g) => drawThing(g, 'alert', ax, ay) });
+      }
+    }
     const ball = fetching.peek() ? ballPos(fetching.peek()!, t) : null;
     if (ball) {
       // Just in front of a pet at the same spot, so the ball it carries shows.
@@ -279,7 +386,7 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       sprites.push({ feet: ball.pos.y + FEET + 1, draw: (g) => drawThing(g, 'ball', bx, by) });
     }
     const cast = fishing.peek();
-    if (cast) {
+    if (cast && here === 'yard') {
       const dip = pondDipAt(cast.castAt);
       const down = t >= dip && t < dip + pondWindow(coop) ? DIP : 0;
       const bob = reduced ? 0 : Math.round((BOB / 2) * (1 - Math.cos((2 * Math.PI * (t % BOB_MS)) / BOB_MS)));
@@ -292,14 +399,15 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     const look = keeperOf(coop);
     const frame = walkFrame(k);
     sprites.push({ feet: k.pos.y + FEET, draw: (g) => drawKeeper(g, look, kx, ky, WORLD_P, k.facing, frame) });
-    drawWorldFrame(ctx, cm, view, seasonLook(coop.settings, t), sprites);
+    drawWorldFrame(ctx, cm, view, seasonLook(coop.settings, t), sprites, A);
 
     // Where the keeper is, for tests (as the pet page's data-art).
     const key = keeperKey(k);
     if (ctx.canvas.dataset.keeper !== key) ctx.canvas.dataset.keeper = key;
+    if (ctx.canvas.dataset.area !== here) ctx.canvas.dataset.area = here;
     const camKey = `${cm.x},${cm.y}`;
     if (ctx.canvas.dataset.camera !== camKey) ctx.canvas.dataset.camera = camKey;
-    setLabel(labelOf(k, pets));
+    setLabel(labelOf(k, pets, here, meadowEmpty));
   };
 
   const tap = (x: number, y: number): void => {
@@ -308,9 +416,17 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     goal.current = null;
     const coop = latest.current;
     const p = toWorld({ x, y }, camNow());
-    const { pets, notes } = yardOf(coop, now(), worldReduced(coop));
+    const here = area.peek();
+    const grid = AREAS[here].grid;
+    const { pets, notes } = yardOf(coop, now(), worldReduced(coop), here);
+    const taken = new Set(here === 'yard' ? yardPlacements(coop).map((pl) => pl.slot) : []);
     const items: Hittable[] = [
-      ...USE_THINGS.map((t) => ({ id: `use:${t.id}`, box: thingBox(t), feet: (t.ty + t.h) * TILE })),
+      ...USE_THINGS[here].map((t) => ({ id: `use:${t.id}`, box: thingBox(t), feet: (t.ty + t.h) * TILE })),
+      // Each Yard decor spot, empty (its pebble ring) or with its piece; none outside the Yard. Feet as each draws: a
+      // flat ring at its tile's top (a pet standing on the spot is in front of it), a standing piece at its tile's bottom.
+      ...AREAS[here].decorTiles.map((tile, slot) => ({
+        id: `decor:${slot}`, box: decorBox(slot, taken.has(slot)), feet: (taken.has(slot) ? tile.ty + 1 : tile.ty) * TILE,
+      })),
       ...notes.map((e, i) => {
         const tile = NOTE_TILES[i]!;
         return { id: `note:${e.pet.id}`, box: { x: tile.tx * TILE, y: tile.ty * TILE, w: TILE, h: TILE }, feet: (tile.ty + 1) * TILE };
@@ -326,17 +442,24 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     if (hit?.startsWith('pet:')) {
       const pet = pets.find((q) => q.e.pet.id === hit.slice(4))!;
       goal.current = { kind: 'pet', id: pet.e.pet.id, tries: 0 };
-      walk(findPathNear(YARD_GRID, from, tileAt(pet.pose.pos)) ?? []);
+      walk(pathToPet(grid, from, tileAt(pet.pose.pos)) ?? []);
+      return;
+    }
+    if (hit?.startsWith('decor:')) {
+      // To where the keeper stands for it: a hilltop spot's first open tile below it, a ground spot's side.
+      const slot = Number(hit.slice(6));
+      goal.current = { kind: 'decor', slot };
+      walk(findPath(grid, from, decorStand(slot)) ?? []);
       return;
     }
     if (hit?.startsWith('use:')) {
-      const thing = USE_THINGS.find((t) => `use:${t.id}` === hit)!;
+      const thing = USE_THINGS[here].find((t) => `use:${t.id}` === hit)!;
       goal.current = { kind: 'thing', thing };
-      walk(findPath(YARD_GRID, from, useTileOf(thing)) ?? []);
+      walk(findPath(grid, from, useTileOf(thing)) ?? []);
       return;
     }
     const tile = tileAt(p);
-    const path = isOpen(YARD_GRID, tile) ? findPath(YARD_GRID, from, tile) : findPathNear(YARD_GRID, from, tile, 1);
+    const path = isOpen(grid, tile) ? findPath(grid, from, tile) : findPathNear(grid, from, tile, 1);
     if (path) walk(path);
   };
 
@@ -347,7 +470,7 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     if (!dir) return;
     e.preventDefault();
     goal.current = null;
-    keeper.value = stepKey(YARD_GRID, keeper.peek(), dir);
+    keeper.value = stepKey(AREAS[area.peek()].grid, keeper.peek(), dir);
   };
 
   const open = panel.value;
@@ -355,10 +478,15 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
   const statusAt = worldStatusAt.value;
   const report = open?.kind === 'report' ? unseenReports(c).find((r) => r.id === open.id) : undefined;
   // Whether the open panel draws anything: a report seen meanwhile, or a pet that left, ran away or was let go, does not.
-  const petEntry = open?.kind === 'pet' ? c.pets[open.id] : undefined;
+  // A Meadow pet brought home, or an Orchard pet back from its trip, closes its panel (the pet moves area next frame).
+  const petEntry = open?.kind === 'pet' || open?.kind === 'meadow-pet' || open?.kind === 'trip-pet' ? c.pets[open.id] : undefined;
   const renders = open === null ? false
     : open.kind === 'report' ? report !== undefined
     : open.kind === 'pet' ? petEntry !== undefined && petEntry.life.place === 'coop' && petStatus(petEntry) !== 'ran-away'
+    : open.kind === 'meadow-pet' ? inMeadow(petEntry)
+    : open.kind === 'trip-pet' ? onOrchardTrip(petEntry)
+    // Decor spots are the Yard's: their panels show only there.
+    : open.kind === 'decor' || open.kind === 'decorate' ? area.value === 'yard'
     : true;
   const shownKind = !backpack && open && renders ? open.kind : null;
   const panelShows = backpack || shownKind !== null;
@@ -444,6 +572,12 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       {!backpack && open?.kind === 'pot' && <PotPanel c={c} />}
       {!backpack && open?.kind === 'toybox' && <ToyBoxPanel c={c} />}
       {!backpack && open?.kind === 'pet' && <PetPanel key={open.id} c={c} id={open.id} />}
+      {!backpack && open?.kind === 'meadow-pet' && <MeadowPetPanel key={open.id} c={c} id={open.id} />}
+      {!backpack && open?.kind === 'trip-pet' && <TripPetPanel key={open.id} c={c} id={open.id} />}
+      {!backpack && open?.kind === 'tree' && <TreePanel key={`tree-${open.slot}`} c={c} slot={open.slot} />}
+      {!backpack && open?.kind === 'stall' && <StallPanel c={c} />}
+      {!backpack && open?.kind === 'decor' && <DecorPanel key={`decor-${open.slot}`} c={c} slot={open.slot} />}
+      {!backpack && open?.kind === 'decorate' && <DecorateList c={c} />}
       {!backpack && report && (
         <WorldPanelFrame key={report.id} title={TRIP_REPORT}>
           <ReportCard report={report} onSeen={() => (panel.value = null)} />

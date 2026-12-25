@@ -22,8 +22,8 @@ import {
 import { WorldPanelFrame } from './WorldPanels';
 import { fishing } from './worldState';
 
-type SpotOp = (c: CoopState, slot: number, now: number) => OpResult<{ found?: Record<number, number> }>;
-type Action = { label: string; op: SpotOp };
+export type SpotOp = (c: CoopState, slot: number, now: number) => OpResult<{ found?: Record<number, number> }>;
+export type Action = { label: string; op: SpotOp };
 
 /** Opens a spot's scored game; leaving it comes back to the yard, this panel still open. */
 const play = (game: GatherKey): void => {
@@ -35,10 +35,10 @@ const play = (game: GatherKey): void => {
 /**
  * A spot's line, its one action and its result: the action runs `op` on `slot`. A find is said in the status line
  * (always rendered, so it is announced) with 'win'; a refusal plays 'error'. When the action button goes (the bed is
- * now growing, the bush bare), focus moves to the line saying so.
+ * now growing, the bush bare), focus moves to the line saying so. A spot with a scored game (`game`) has its Play button.
  */
-function Spot({ title, line, action, slot, game, playLabel }: {
-  title: string; line: string; action?: Action; slot: number; game: GatherKey; playLabel: string;
+export function Spot({ title, line, action, slot, game, playLabel }: {
+  title: string; line: string; action?: Action; slot: number; game?: GatherKey; playLabel?: string;
 }) {
   const [result, setResult] = useState('');
   const lineRef = useRef<HTMLParagraphElement>(null);
@@ -73,11 +73,13 @@ function Spot({ title, line, action, slot, game, playLabel }: {
           <PixelButton onClick={() => void run(action.op)}>{action.label}</PixelButton>
         </div>
       )}
-      <div class="spot-play">
-        <PixelButton variant="plain" onClick={() => play(game)}>
-          {playLabel}
-        </PixelButton>
-      </div>
+      {game && (
+        <div class="spot-play">
+          <PixelButton variant="plain" onClick={() => play(game)}>
+            {playLabel}
+          </PixelButton>
+        </div>
+      )}
       <Result text={result} />
     </WorldPanelFrame>
   );

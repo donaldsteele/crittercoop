@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DECOR, getDecor } from '../data';
 import * as text from './decorText';
 import {
-  DECORATE, DECORATE_HEAD, DECORATE_HINT, DONE, EDIT_LABEL, NONE_FITS, REMOVE, STILL_TO_FIND,
+  DECORATE, DECORATE_HEAD, DECORATE_HINT, NONE_FITS, REMOVE, STILL_TO_FIND,
   decorSnackText, leftText, partyPrizeText, pickHead, refusalText, slotLabel, slotName, sourceText,
 } from './decorText';
 
@@ -14,8 +14,6 @@ describe('decorText', () => {
     expect(REMOVE).toBe('Take it away');
     expect(NONE_FITS).toBe('No pieces for this spot yet.');
     expect(STILL_TO_FIND).toBe('Still to find');
-    expect(DONE).toBe('Done');
-    expect(EDIT_LABEL).toBe('The coop yard. Pick a spot with the buttons below.');
     expect(Array.from({ length: 10 }, (_, i) => slotName(i))).toEqual([
       'Hilltop 1', 'Hilltop 2', 'Yard 1', 'Yard 2', 'Yard 3', 'Yard 4', 'Yard 5', 'Yard 6', 'Yard 7', 'Yard 8',
     ]);

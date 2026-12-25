@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { FORAGE_REGROW_MS, FORAGE_SPOTS, GARDEN_BEDS, GARDEN_RIPEN_MS, POND_DIP_MS, POND_WINDOW_MS, POND_WINDOW_SLOW_MS } from '../data';
+import { FORAGE_REGROW_MS, FORAGE_SPOTS, GARDEN_BEDS, GARDEN_RIPEN_MS, POND_DIP_MS, POND_WINDOW_MS, POND_WINDOW_SLOW_MS, ORCHARD_DROPS, TREE_REGROW_MS } from '../data';
 import { newCoop } from './coop';
 import { testEnv } from './env';
 import type { CoopState } from './types';
-import { bedState, pickBed, plantBed, pondDipAt, reelIn, reelOutcome, searchSpot, spotReadyAt, waterBed } from './worldGather';
+import { bedState, pickBed, plantBed, pondDipAt, reelIn, reelOutcome, searchSpot, shakeTree, spotReadyAt, treeReadyAt, waterBed } from './worldGather';
 
 const T = 1_700_000_000_000;
 const coop = (): CoopState => ok(newCoop('W', testEnv(T, 1))).coop;
@@ -134,5 +134,55 @@ describe('pond', () => {
     const late = ok(reelIn(c, T, dip + POND_WINDOW_MS, false, dip));
     expect(late.outcome).toBe('late');
     expect(late.coop).toBe(c);
+  });
+});
+
+describe('orchard and meadow bushes (v0.21.0)', () => {
+  const APRIL = new Date(2026, 3, 10, 12).getTime();
+  const off = (c: CoopState): CoopState => ({ ...c, settings: { ...c.settings, seasons: { off: true } } });
+
+  it('shake gives 2 from the orchard table and is bare for TREE_REGROW_MS', () => {
+    const c = off(coop());
+    expect(treeReadyAt(c, 0)).toBe(0);
+    const s = ok(shakeTree(c, 0, T));
+    expect(sum(s.found)).toBe(2);
+    for (const id of Object.keys(s.found)) expect(ORCHARD_DROPS.map((d) => d[0])).toContain(Number(id));
+    expect(s.coop.tally?.gather).toBe((c.tally?.gather ?? 0) + 1);
+    expect(treeReadyAt(s.coop, 0)).toBe(T + TREE_REGROW_MS);
+    expect(shakeTree(s.coop, 0, T + TREE_REGROW_MS - 1)).toEqual({ ok: false, error: 'not-ready' });
+    expect(ok(shakeTree(s.coop, 0, T + TREE_REGROW_MS)).coop.orchard?.[0]).toBe(T + TREE_REGROW_MS);
+    expect(shakeTree(c, 5, T)).toEqual({ ok: false, error: 'bad-slot' });
+    expect(shakeTree(c, -1, T)).toEqual({ ok: false, error: 'bad-slot' });
+    expect(shakeTree(c, 0.5, T)).toEqual({ ok: false, error: 'bad-slot' });
+    expect(ok(shakeTree(c, 1, T))).toEqual(ok(shakeTree(c, 1, T)));
+  });
+
+  it("pins the frozen hash label 'orchard-shake': fixed finds for fixed (slot, T), seasons off", () => {
+    const c = off(coop());
+    expect(ok(shakeTree(c, 3, T)).found).toEqual({ 3: 1, 10: 1 });
+    expect(ok(shakeTree(c, 4, T)).found).toEqual({ 1: 1, 3: 1 });
+  });
+
+  it('in spring the strawberry (11) can drop; with seasons off it never does', () => {
+    const on = coop();
+    let seen = 0, seenOff = 0;
+    for (let i = 0; i < 200; i++) {
+      seen += ok(shakeTree(on, i % 5, APRIL + i * 7919)).found[11] ?? 0;
+      seenOff += ok(shakeTree(off(on), i % 5, APRIL + i * 7919)).found[11] ?? 0;
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(seenOff).toBe(0);
+  });
+
+  it('meadow bush slots 5–7 search and regrow like yard bushes; slot 8 refuses', () => {
+    expect(FORAGE_SPOTS).toBe(8);
+    for (const slot of [5, 6, 7]) {
+      const s = ok(searchSpot(coop(), slot, T));
+      expect(sum(s.found)).toBe(2);
+      expect(spotReadyAt(s.coop, slot)).toBe(T + FORAGE_REGROW_MS);
+      expect(searchSpot(s.coop, slot, T + FORAGE_REGROW_MS - 1)).toEqual({ ok: false, error: 'not-ready' });
+      expect(ok(searchSpot(s.coop, slot, T + FORAGE_REGROW_MS)).coop.forage?.[slot]).toBe(T + FORAGE_REGROW_MS);
+    }
+    expect(searchSpot(coop(), 8, T)).toEqual({ ok: false, error: 'bad-slot' });
   });
 });

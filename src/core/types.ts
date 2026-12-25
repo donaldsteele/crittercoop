@@ -201,6 +201,8 @@ export interface CoopState {
   garden?: Record<number, GardenBed>;
   /** Bushes searched (v0.20.0): bush slot (0 to FORAGE_SPOTS - 1) → when it was searched. A missing bush has food. */
   forage?: Record<number, number>;
+  /** Fruit trees shaken (v0.21.0): tree slot (0 to ORCHARD_TREES - 1) → when it was shaken. A missing tree has fruit. */
+  orchard?: Record<number, number>;
 }
 
 /** A planted bed (v0.20.0): when it was planted, and when it was watered (absent: still dry). */

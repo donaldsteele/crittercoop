@@ -66,7 +66,7 @@ export type { SpeechKey, SpeechStyleDef } from './speech';
 export { NAME_SUGGESTIONS } from './names';
 export { TUNING, DRIFT_TRAITS, PLACE_TUNING, EXP_TRAIT_EFFECTS, GAME_TUNING, SNACK_RULES, HOP_RULES, MATCH_RULES, DANCE_RULES, VISITORS_RULES, COPY_RULES, BOP_RULES, BERRY_RULES, POND_RULES, FORAGE_RULES, STACK_RULES, PLAY_TRAIT_EFFECTS, STIR_RULES, TELL_TUNING } from './tuning';
 export type { DriftKind, PlaceTuning, ExpTraitEffect, GameTuning, PlayTraitEffect } from './tuning';
-export { PLACES, HIDEOUT_PLACE_IDS, getPlace } from './places';
+export { PLACES, HIDEOUT_PLACE_IDS, ORCHARD_PLACE_ID, getPlace } from './places';
 export type { PlaceDef, PlaceKey } from './places';
 export { TRINKETS } from './trinkets';
 export { TRINKET_PERKS, getTrinketPerk } from './trinketPerks';
@@ -110,4 +110,4 @@ export const CONTENT_TABLES: Record<string, readonly { id: number; key: string }
 };
 export { KEEPER_SKINS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS } from './keeper';
 export type { KeeperOption } from './keeper';
-export { GARDEN_BEDS, FORAGE_SPOTS, GARDEN_RIPEN_MS, GARDEN_YIELD, FORAGE_REGROW_MS, FORAGE_YIELD, POND_DIP_MS, POND_WINDOW_MS, POND_WINDOW_SLOW_MS } from './world';
+export { GARDEN_BEDS, FORAGE_SPOTS, ORCHARD_TREES, TREE_YIELD, TREE_REGROW_MS, ORCHARD_DROPS, GARDEN_RIPEN_MS, GARDEN_YIELD, FORAGE_REGROW_MS, FORAGE_YIELD, POND_DIP_MS, POND_WINDOW_MS, POND_WINDOW_SLOW_MS } from './world';

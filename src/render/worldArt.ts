@@ -12,22 +12,30 @@ import type { IndexedSprite } from './sprites';
 // key colours, recoloured per season from the yard's look; world.png (art/sprites/world.txt) holds one 64 px cell per
 // THING_ART key in fixed colours. Both are drawn one art px to one canvas px (ART_SCALE art px per WORLD_P block).
 
-export type TileArt = 'grass' | 'tuft' | 'flowers' | 'path' | 'bank' | 'bank-edge' | 'fence-h' | 'fence-v' | 'water' | 'water-edge';
-/** tiles.png order, append-only. water-edge is the bank row along the pond's top edge (v0.20.0). */
-export const TILE_ART: readonly TileArt[] = ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge'];
+export type TileArt = 'grass' | 'tuft' | 'flowers' | 'path' | 'bank' | 'bank-edge' | 'fence-h' | 'fence-v' | 'water' | 'water-edge' | 'gate';
+/**
+ * tiles.png order, append-only. water-edge is the bank row along the pond's top edge (v0.20.0). 'gate' (v0.21.0) is the gap
+ * in a side fence where one area opens into the next, painted in the season's colours like the fence.
+ */
+export const TILE_ART: readonly TileArt[] = ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge', 'gate'];
 
 /**
  * house-l and house-r are the two halves of one 128 px wide house. From v0.20.0: a garden bed in each of its four states,
  * the bush with no berries, the cooking pot and the toy box (each one tile wide), and the small bobber and ball (at most
- * 12 px, at the bottom centre of the cell).
+ * 12 px, at the bottom centre of the cell). From v0.21.0: the Orchard's fruit tree, with fruit and shaken bare (one
+ * silhouette, the size of `tree`), the festival stall (two tiles wide, filling its 64 px cell), the pebble ring drawn on an
+ * empty decor spot (at most 24 px) and the "!" alert drawn over a pet (at most 16 px), both at the bottom centre of the cell.
  */
 export type ThingArt =
   | 'house-l' | 'house-r' | 'tree' | 'bush' | 'nest' | 'board'
-  | 'bed-empty' | 'bed-dry' | 'bed-growing' | 'bed-ripe' | 'bush-bare' | 'pot' | 'toybox' | 'bobber' | 'ball';
+  | 'bed-empty' | 'bed-dry' | 'bed-growing' | 'bed-ripe' | 'bush-bare' | 'pot' | 'toybox' | 'bobber' | 'ball'
+  // v0.21.0
+  | 'stall' | 'fruit-tree' | 'fruit-tree-bare' | 'decor-spot' | 'alert';
 /** world.png order, append-only. */
 export const THING_ART: readonly ThingArt[] = [
   'house-l', 'house-r', 'tree', 'bush', 'nest', 'board',
   'bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush-bare', 'pot', 'toybox', 'bobber', 'ball',
+  'fruit-tree', 'fruit-tree-bare', 'stall', 'decor-spot', 'alert',
 ];
 
 /** A thing's cell side in art px (and canvas px). */

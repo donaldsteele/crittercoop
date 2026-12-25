@@ -59,6 +59,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  area.value = 'yard'; // a #/kitchen landing (or a test that left the Yard) must not leak into the next case
   vi.useRealTimers();
   vi.restoreAllMocks();
   resetState();
@@ -204,7 +205,6 @@ describe('GatherPanels', () => {
     expect(area.value).toBe('yard');
     expect(screen.getByRole('region', { name: 'Cooking pot' })).toBeTruthy();
     expect(location.hash).toBe('#/');
-    area.value = 'yard';
   });
 
   test('the toy box lists awake home pets only and opens #/play/<id>', async () => {

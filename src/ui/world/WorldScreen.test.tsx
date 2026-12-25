@@ -1035,9 +1035,33 @@ describe('WorldScreen: ported from the Coop screen', () => {
     const link = screen.getByRole('link', { name: 'See the festival' });
     expect(link.getAttribute('href')).toBe('#/festival');
     fireEvent.click(link);
-    location.hash = '#/festival';
-    // The festival screen is the Meadow's stall now (v0.21.0).
+    // The festival screen is the Meadow's stall now (v0.21.0), opened in memory.
     await waitFor(() => expect(screen.getByRole('region', { name: 'Snuggle Festival' })).toBeTruthy());
+  });
+
+  test('the noticeboard festival link applies the stall intent with no hashchange and no new history entry', async () => {
+    await fairCoop();
+    await openAt('#/');
+    noticeboard();
+    const changes = vi.fn();
+    window.addEventListener('hashchange', changes);
+    const entries = history.length;
+    fireEvent.click(screen.getByRole('link', { name: 'See the festival' }));
+    await frames(50);
+    expect(area.value).toBe('meadow');
+    expect(panel.value).toEqual({ kind: 'stall' });
+    expect(screen.getByRole('region', { name: 'Snuggle Festival' })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 10));
+    window.removeEventListener('hashchange', changes);
+    expect(changes).not.toHaveBeenCalled();
+    expect(history.length).toBe(entries);
+    expect(location.hash).toBe('#/');
+    // Applied once: the route is plain home again.
+    act(() => {
+      panel.value = null;
+    });
+    await frames(50);
+    expect(panel.value).toBeNull();
   });
 
   test('Coop card shows the step count from stored progress and "Done!" when done', async () => {

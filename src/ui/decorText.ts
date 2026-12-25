@@ -9,9 +9,6 @@ export const DECORATE_HINT = 'Tap a spot, then pick a piece. Decorations are jus
 export const REMOVE = 'Take it away';
 export const NONE_FITS = 'No pieces for this spot yet.';
 export const STILL_TO_FIND = 'Still to find';
-export const DONE = 'Done';
-/** The Scene's accessible name in edit mode. */
-export const EDIT_LABEL = 'The coop yard. Pick a spot with the buttons below.';
 
 /** "Hilltop 1", "Hilltop 2", then "Yard 1" to "Yard 8". */
 export function slotName(slot: number): string {

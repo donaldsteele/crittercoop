@@ -14,6 +14,7 @@ import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { AREAS } from '../../world/area';
 import { isOpen, type Tile } from '../../world/grid';
+import { roamAt } from '../../world/roam';
 import { walkerAt } from '../../world/walker';
 import { KEEPER_START } from '../../world/yard';
 import { DECORATE_HINT, slotLabel } from '../decorText';
@@ -375,18 +376,23 @@ describe('AreaPanels: decor in the yard', () => {
     const each = vi.mocked(drawDecor).mock.calls.filter((a) => a[4] === 2).map((a) => JSON.stringify([a[1], (a[2] as number) + cx!, (a[3] as number) + cy!, a[5]]));
     return [...new Set(each)].map((j) => JSON.parse(j) as number[]);
   };
-  const rings = async (): Promise<number> => {
+  /** The spots a pebble ring is drawn on, by the tile its 64 px cell's bottom centre sits on, sorted "tx,ty". */
+  const rings = async (): Promise<string[]> => {
     vi.mocked(drawThing).mockClear();
     await frames(100);
-    return vi.mocked(drawThing).mock.calls.filter((a) => a[1] === 'decor-spot').length;
+    const [cx, cy] = canvas().dataset.camera!.split(',').map(Number);
+    const at = vi.mocked(drawThing).mock.calls.filter((a) => a[1] === 'decor-spot')
+      .map((a) => `${((a[2] as number) + cx! + 32 - 16) / 32},${((a[3] as number) + cy! + 64) / 32 - 1}`);
+    return [...new Set(at)].sort();
   };
+  const spotKeys = (except: number[] = []): string[] =>
+    tiles.filter((_, slot) => !except.includes(slot)).map((t) => `${t.tx},${t.ty}`).sort();
 
   test('tapping an empty spot walks there and opens its picker', async () => {
     await withPets();
     await phone({ tx: 9, ty: 10 });
     // Ten empty spots, each a pebble ring.
-    expect(await rings()).toBeGreaterThanOrEqual(10);
-    expect((await rings()) % 10).toBe(0);
+    expect(await rings()).toEqual(spotKeys());
     tapTile(tiles[4]!); // Yard 3, at 6,10
     await frames(6000);
     expect(panel.value).toEqual({ kind: 'decor', slot: 4 });
@@ -419,7 +425,8 @@ describe('AreaPanels: decor in the yard', () => {
     expect(placed.getByRole('button', { name: 'Take it away' })).toBeTruthy();
     // Drawn bottom-centre on its tile (4,7), 12 blocks at scale 2; its spot draws no ring now.
     expect(await piecesDrawn()).toEqual([[3, 4 * 32 + 16 - 12, 8 * 32 - 24, 24]]);
-    expect((await rings()) % 9).toBe(0);
+    expect(await rings()).toEqual(spotKeys([2]));
+    expect(await rings()).not.toContain('4,7');
     // Walking is never blocked: its tile stays open, and the keeper steps right onto it.
     expect(isOpen(AREAS.yard.grid, tiles[2]!)).toBe(true);
     act(() => {
@@ -510,19 +517,46 @@ describe('AreaPanels: decor in the yard', () => {
       expect(keeperAt()).toBe(stands[slot]);
       expect(screen.getByRole('region', { name: label })).toBeTruthy();
     }
-    // From the Meadow, the list jumps back into the Yard; the Meadow's own Places has no Decorate.
+    // The Meadow's own Places has no Decorate, and a decor panel opened outside the Yard draws nothing and is dropped.
     act(() => goToArea('meadow'));
     await frames(30);
     fireEvent.click(bar().getByRole('button', { name: 'Places' }));
     expect(within(screen.getByRole('region', { name: 'Places' })).queryByRole('button', { name: 'Decorate' })).toBeNull();
-    act(() => {
-      panel.value = { kind: 'decorate' };
-    });
-    fireEvent.click(list().getByRole('button', { name: 'Hilltop 2: empty' }));
-    expect(area.value).toBe('yard');
-    expect(panel.value).toEqual({ kind: 'decor', slot: 1 });
-    await frames(100);
-    expect(keeperAt()).toBe('17,4');
+    for (const p of [{ kind: 'decorate' }, { kind: 'decor', slot: 1 }] as const) {
+      act(() => {
+        panel.value = p;
+      });
+      await frames(50);
+      expect(panel.value).toBeNull();
+      expect(screen.queryByRole('region', { name: /^Decorate$|^Hilltop 2/ })).toBeNull();
+    }
+  });
+
+  test('a pet standing on a ground spot is tapped, not the spot', async () => {
+    await withPets();
+    const starter = Object.values(coop.value!.pets)[0]!;
+    // A sleeping pet stands still on its rest tile: find a seed whose rest tile is a ground spot.
+    const ground = tiles.filter((_, slot) => YARD_SLOTS[slot] === 'ground');
+    let seed = 1;
+    const onSpot = (sd: number) => {
+      const t = roamAt(sd, 0, true, AREAS.yard.grid, AREAS.yard.roam).pos;
+      return ground.find((g) => g.tx === Math.floor(t.x / 32) && g.ty === Math.floor(t.y / 32));
+    };
+    while (!onSpot(seed)) seed++;
+    const spot = onSpot(seed)!;
+    await runOp((c) => ({
+      ok: true,
+      coop: { ...c, pets: { [starter.pet.id]: { ...starter, pet: { ...starter.pet, seed }, life: { ...starter.life, sleeping: true } } } },
+    }));
+    await phone({ tx: spot.tx + 3 > 22 ? spot.tx - 3 : spot.tx + 3, ty: spot.ty });
+    // Tap the middle of the pet's body, which the spot's grown tap box also holds.
+    const size = spriteSize(starter.pet, 2);
+    const [cx, cy] = canvas().dataset.camera!.split(',').map(Number);
+    const px = spot.tx * 32 + 16;
+    const py = spot.ty * 32 + 16 + 8 - size / 2;
+    fireEvent.click(canvas(), { clientX: px - cx!, clientY: py - cy! });
+    await frames(6000);
+    expect(panel.value).toEqual({ kind: 'pet', id: starter.pet.id });
   });
 
   test('still to find lists unowned pieces', async () => {

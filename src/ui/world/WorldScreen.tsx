@@ -412,8 +412,11 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     const taken = new Set(here === 'yard' ? yardPlacements(coop).map((pl) => pl.slot) : []);
     const items: Hittable[] = [
       ...USE_THINGS[here].map((t) => ({ id: `use:${t.id}`, box: thingBox(t), feet: (t.ty + t.h) * TILE })),
-      // Each Yard decor spot, empty (its pebble ring) or with its piece; none outside the Yard.
-      ...AREAS[here].decorTiles.map((tile, slot) => ({ id: `decor:${slot}`, box: decorBox(slot, taken.has(slot)), feet: (tile.ty + 1) * TILE })),
+      // Each Yard decor spot, empty (its pebble ring) or with its piece; none outside the Yard. Feet as each draws: a
+      // flat ring at its tile's top (a pet standing on the spot is in front of it), a standing piece at its tile's bottom.
+      ...AREAS[here].decorTiles.map((tile, slot) => ({
+        id: `decor:${slot}`, box: decorBox(slot, taken.has(slot)), feet: (taken.has(slot) ? tile.ty + 1 : tile.ty) * TILE,
+      })),
       ...notes.map((e, i) => {
         const tile = NOTE_TILES[i]!;
         return { id: `note:${e.pet.id}`, box: { x: tile.tx * TILE, y: tile.ty * TILE, w: TILE, h: TILE }, feet: (tile.ty + 1) * TILE };
@@ -472,6 +475,8 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     : open.kind === 'pet' ? petEntry !== undefined && petEntry.life.place === 'coop' && petStatus(petEntry) !== 'ran-away'
     : open.kind === 'meadow-pet' ? inMeadow(petEntry)
     : open.kind === 'trip-pet' ? onOrchardTrip(petEntry)
+    // Decor spots are the Yard's: their panels show only there.
+    : open.kind === 'decor' || open.kind === 'decorate' ? area.value === 'yard'
     : true;
   const shownKind = !backpack && open && renders ? open.kind : null;
   const panelShows = backpack || shownKind !== null;

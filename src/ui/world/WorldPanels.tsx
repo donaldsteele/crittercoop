@@ -156,7 +156,8 @@ const GO_TO: readonly (readonly [AreaKey, string])[] = [['yard', GO_YARD], ['mea
  * The places in the current area: each jumps the keeper to it and opens its panel. In the Yard, Garden goes to the first
  * ripe bed, else the first dry bed, else the first empty bed, else bed 0, and Bushes to the first bush with food (else
  * bush 0); the Meadow's Bushes likewise among its own, and the Orchard's Fruit trees to the first tree with fruit (else
- * tree 0). The Yard's ends its own places with Decorate, the list of decor spots. Each list ends with the other two areas' Go to buttons, which put the keeper on that area's arrival tile.
+ * tree 0). The Yard's ends its own places with Decorate, the list of decor spots. Each list ends with the other two
+ * areas' Go to buttons, which put the keeper on that area's arrival tile.
  */
 export function PlacesList({ c }: { c: CoopState }) {
   const here = area.value;

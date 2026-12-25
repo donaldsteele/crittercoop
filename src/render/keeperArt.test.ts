@@ -146,14 +146,19 @@ describe('keeper art', () => {
     drawKeeper(rec.ctx, LOOK, 30, 40, 2, 'right', 1);
     expect(made).toEqual([[96, 96]]);
     expect(rec.ops.filter((o) => o[0] === 'drawImage').map((o) => o.slice(2))).toEqual([[10, 20, 48, 48], [30, 40, 48, 48]]);
-    // the keeper creator: p 3 on a canvas of density 2, whatever the screen
+    // the keeper previews (creator, Settings): p 6, 144 CSS px, at the screen's soft density: 288 backing px on a
+    // dpr-2 phone, blitted at 144, so the browser never scales it
+    drawKeeper(rec.ctx, LOOK, 0, 0, 6, 'down', 2, 2);
+    expect(made[1]).toEqual([288, 288]);
+    expect(rec.ops.filter((o) => o[0] === 'drawImage').at(-1)!.slice(2)).toEqual([0, 0, 144, 144]);
+    // and 144 backing px on a dpr-1 screen
     vi.stubGlobal('devicePixelRatio', 1);
-    drawKeeper(rec.ctx, LOOK, 0, 0, 3, 'down', 2, 2);
-    expect(made[1]).toEqual([144, 144]);
-    expect(rec.ops.filter((o) => o[0] === 'drawImage').at(-1)!.slice(2)).toEqual([0, 0, 72, 72]);
+    drawKeeper(rec.ctx, LOOK, 0, 0, 6, 'down', 2);
+    expect(made[2]).toEqual([144, 144]);
+    expect(rec.ops.filter((o) => o[0] === 'drawImage').at(-1)!.slice(2)).toEqual([0, 0, 144, 144]);
     // a gallery canvas of density 1
     drawKeeper(rec.ctx, LOOK, 0, 0, 2, 'right', 1, 1);
-    expect(made[2]).toEqual([48, 48]);
-    expect(pictureCount()).toBe(3);
+    expect(made[3]).toEqual([48, 48]);
+    expect(pictureCount()).toBe(4);
   });
 });

@@ -137,10 +137,10 @@ describe('drawSoftKeeper', () => {
     drawSoftKeeper(rec.ctx, LOOK, 40, 40, 48, 'right', 1, 2);
     expect(made).toHaveLength(1);
     expect(pictureCount()).toBe(1);
-    // a creator-sized keeper on a density-2 canvas: its own picture, 144 backing px, drawn at 72
-    drawSoftKeeper(rec.ctx, LOOK, 0, 0, 72, 'down', 0, 2);
-    expect(made[1]).toEqual([144, 144]);
-    expect(rec.ops.filter((o) => o[0] === 'drawImage').at(-1)!.slice(2)).toEqual([0, 0, 72, 72]);
+    // a preview-sized keeper (144 CSS px) at density 2: its own picture, 288 backing px, drawn at 144
+    drawSoftKeeper(rec.ctx, LOOK, 0, 0, 144, 'down', 0, 2);
+    expect(made[1]).toEqual([288, 288]);
+    expect(rec.ops.filter((o) => o[0] === 'drawImage').at(-1)!.slice(2)).toEqual([0, 0, 144, 144]);
     // another density, facing, frame or look: another picture each
     drawSoftKeeper(rec.ctx, LOOK, 0, 0, 48, 'right', 1, 1);
     expect(made[2]).toEqual([48, 48]);

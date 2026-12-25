@@ -3,14 +3,18 @@ import { sfx } from '../../audio/sfx';
 import type { KeeperLook } from '../../core/types';
 import { KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS, KEEPER_SKINS, type KeeperOption } from '../../data';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
+import { softDensity } from '../../render/soft/softKit';
 import { comfortOf, readMedia } from '../comfort';
 import { DONE, HAIRSTYLE, HAIR_COLOR, KEEPER_HEAD, KEEPER_HINT, LATER, SHIRT, SKIN } from '../keeperText';
 import { coop } from '../state';
 import { PixelButton } from './PixelButton';
-import { CANVAS_DENSITY, PixelCanvas, prefersReducedMotion } from './PixelCanvas';
+import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
 
-/** The preview's block size: a 72 px keeper. */
-const P = 3;
+/**
+ * The preview's block size: a 144 px keeper, in CSS px (.keeper-preview is 144 CSS px wide). Like the world's canvas, it
+ * is backed at the screen's soft density, so the keeper's picture is shown 1:1, never scaled by the browser.
+ */
+const P = 6;
 const SIZE = KEEPER_BLOCKS * P;
 /** Walking in place: a step, stand, the other step, stand; one frame every STEP_MS. */
 const STEPS: readonly (0 | 1 | 2)[] = [1, 0, 2, 0];
@@ -75,15 +79,16 @@ export function KeeperCreator({ start, onDone, onLater, laterLabel, heading = tr
     sfx.play('tap');
     setLook((l) => ({ ...l, [k]: i }));
   };
+  const density = softDensity();
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const still = prefersReducedMotion() || comfortOf(coop.peek()?.settings, readMedia()).slow;
     const frame = still ? 0 : STEPS[Math.floor(performance.now() / STEP_MS) % STEPS.length]!;
-    drawKeeper(ctx, look, 0, 0, P, 'down', frame, CANVAS_DENSITY);
+    drawKeeper(ctx, look, 0, 0, P, 'down', frame, density);
   };
   return (
     <div class="keeper-creator stack">
       {heading && <h3 class="keeper-head" tabIndex={-1}>{KEEPER_HEAD}</h3>}
-      <PixelCanvas width={SIZE} height={SIZE} smooth label="Your keeper" class="keeper-preview" maxFps={30} draw={draw} />
+      <PixelCanvas width={SIZE} height={SIZE} density={density} smooth label="Your keeper" class="keeper-preview" maxFps={30} draw={draw} />
       <p class="hint">{KEEPER_HINT}</p>
       {GROUPS.map((g) => (
         <Choice key={g.key} label={g.label} options={g.options} value={look[g.key]} onPick={pick(g.key)} />

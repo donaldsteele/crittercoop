@@ -460,4 +460,19 @@ describe('SettingsScreen keeper', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change how you look' }));
     expect(screen.getByRole('radio', { name: 'Tied up' }).getAttribute('aria-checked')).toBe('true');
   });
+
+  it('Your keeper preview is drawn at screen sharpness: 144 CSS px backed by 144 × the soft density', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    try {
+      await setup();
+      navigate('#/settings');
+      render(<App />);
+      const section = screen.getByRole('heading', { level: 3, name: 'Your keeper' }).closest('section')!;
+      const canvas = section.querySelector<HTMLCanvasElement>('canvas[aria-label="Your keeper"]')!;
+      expect([canvas.width, canvas.height]).toEqual([288, 288]);
+      expect(canvas.classList.contains('soft-canvas')).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

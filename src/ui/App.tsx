@@ -17,9 +17,7 @@ import { GiftScreen } from './screens/GiftScreen';
 import { AdoptLinkScreen } from './screens/AdoptLinkScreen';
 import { AdoptScreen } from './screens/AdoptScreen';
 import { CombineScreen } from './screens/CombineScreen';
-import { FestivalScreen } from './screens/FestivalScreen';
-import { DecorateScreen } from './screens/DecorateScreen';
-import { CookScreen, GatherScreen, KitchenScreen } from './screens/KitchenScreen';
+import { CookScreen, GatherScreen } from './screens/KitchenGames';
 import { DuoGameScreen } from './screens/DuoGameScreen';
 import { GameNightScreen } from './screens/GameNightScreen';
 import { HostGameNightScreen } from './screens/HostGameNightScreen';
@@ -29,7 +27,6 @@ import { MoveReceiveScreen } from './screens/MoveReceiveScreen';
 import { MoveSendScreen } from './screens/MoveSendScreen';
 import { NewerSave } from './screens/NewerSave';
 import { Onboarding } from './screens/Onboarding';
-import { MeadowScreen } from './screens/MeadowScreen';
 import { NoteScreen } from './screens/NoteScreen';
 import { DiaryScreen } from './screens/DiaryScreen';
 import { PostcardScreen } from './screens/PostcardScreen';
@@ -66,7 +63,6 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'pet') return <PetScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'diary') return <DiaryScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'postcard') return <PostcardScreen key={`${route.id}/${route.entry ?? ''}`} c={c} id={route.id} entry={route.entry} />;
-  if (route.name === 'meadow') return <MeadowScreen c={c} />;
   if (route.name === 'settings') return <SettingsScreen c={c} />;
   if (route.name === 'share') return <ShareScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'moveSend') return <MoveSendScreen c={c} />;
@@ -77,7 +73,6 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'note') return <NoteScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'combine') return <CombineScreen key={route.id} c={c} id={route.id} />;
   if (route.name === 'journal') return <JournalScreen c={c} tab={route.tab} focus={route.focus} />;
-  if (route.name === 'kitchen') return <KitchenScreen c={c} />;
   if (route.name === 'kitchenGame') return <GatherScreen key={route.game} game={route.game} />;
   if (route.name === 'cook') return <CookScreen key={route.dishId} c={c} dishId={route.dishId} />;
   if (route.name === 'spar') return <SparScreen key={route.petId} c={c} petId={route.petId} />;
@@ -88,12 +83,11 @@ function Screen({ route, c }: { route: Route; c: CoopState }) {
   if (route.name === 'gameNightTrophy') return <TrophyScreen />;
   if (route.name === 'trophyCode') return <TrophyLinkScreen key={route.code} code={route.code} />;
   if (route.name === 'joinCode') return <JoinLinkScreen />;
-  if (route.name === 'festival') return <FestivalScreen c={c} />;
-  if (route.name === 'decorate') return <DecorateScreen c={c} />;
   if (route.name === 'gift') return <GiftScreen c={c} />;
   if (route.name === 'giftThanks') return <GiftScreen key={route.reportId} c={c} thanksFor={route.reportId} />;
   // Home and the backpack share this one place, so the world (and its keeper) is kept when the backpack opens or closes.
-  return <WorldScreen c={c} backpack={route.name === 'backpack'} />;
+  // The old Meadow, Kitchen, Decorate and Festival addresses are home with an intent: the world opens at that place.
+  return <WorldScreen c={c} backpack={route.name === 'backpack'} intent={route.name === 'home' ? route.intent : undefined} />;
 }
 
 export function App() {

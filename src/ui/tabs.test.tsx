@@ -56,7 +56,7 @@ describe('bottom-nav tabs', () => {
   it('Back returns to the screen the address names, once', () => {
     render(<Shown />);
     act(() => {
-      showTab('#/meadow');
+      showTab('#/journal');
       showTab('#/settings');
     });
     expect(screen.getByTestId('shown').textContent).toBe('settings');
@@ -67,22 +67,22 @@ describe('bottom-nav tabs', () => {
   });
 
   it('a tab for the screen the address names lets Back take its usual course', () => {
-    showTab('#/meadow');
+    showTab('#/journal');
     showTab('#/');
     expect(FakeWatcher.live).toHaveLength(0);
   });
 
   it('a link to the address after a tab switch still shows that screen', () => {
     render(<><Shown /><a href="#/">Back to the coop</a></>);
-    act(() => showTab('#/meadow'));
-    expect(screen.getByTestId('shown').textContent).toBe('meadow');
+    act(() => showTab('#/journal'));
+    expect(screen.getByTestId('shown').textContent).toBe('journal');
     fireEvent.click(screen.getByRole('link', { name: 'Back to the coop' }));
     expect(screen.getByTestId('shown').textContent).toBe('home');
     expect(FakeWatcher.live).toHaveLength(0);
   });
 
   it('a real navigation drops the Back watcher', () => {
-    showTab('#/meadow');
+    showTab('#/journal');
     navigate('#/settings');
     expect(FakeWatcher.live).toHaveLength(0);
   });
@@ -98,7 +98,7 @@ describe('bottom-nav tabs', () => {
   it('works where CloseWatcher is missing', () => {
     delete (window as unknown as { CloseWatcher?: unknown }).CloseWatcher;
     render(<Shown />);
-    act(() => showTab('#/meadow'));
-    expect(screen.getByTestId('shown').textContent).toBe('meadow');
+    act(() => showTab('#/journal'));
+    expect(screen.getByTestId('shown').textContent).toBe('journal');
   });
 });

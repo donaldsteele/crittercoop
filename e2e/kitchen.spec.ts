@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { onboard, openBackpack, openPet } from './helpers';
+import { onboard, openBackpack, openPet, openPlace } from './helpers';
 
 const FIXTURE = 'tests/fixtures/save.m5.json';
 const save = JSON.parse(readFileSync(FIXTURE, 'utf8')) as { savedAt: number; coop: { pets: Record<string, { pet: { name: string }; life: { needs: { energy: number } } }> } };
@@ -31,15 +31,21 @@ test('gather, cook and feed a treat to a tired pet offline', async ({ browser })
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Oak barn' })).toBeVisible();
 
-  // 3. The Kitchen from the backpack: the stash, the three gathering games, no treats yet.
+  // 3. The Kitchen from the backpack: the cooking pot's panel (v0.21.0), with the stash and no treats yet. The three
+  //    gathering games are at their spots: the garden bed's, the pond's and the bush's Play buttons.
   await openBackpack(page);
   await page.getByRole('link', { name: 'Kitchen' }).or(page.getByRole('button', { name: 'Kitchen' })).first().click();
-  await expect(page.getByRole('heading', { name: 'Kitchen' })).toBeVisible();
-  for (const g of ['Berry Patch', 'Pond', 'Forage']) await expect(page.getByRole('link', { name: g })).toBeVisible();
-  await expect(page.getByText('No treats yet. Cook one from the Cookbook.')).toBeVisible();
+  const pot = page.getByRole('region', { name: 'Cooking pot' });
+  await expect(pot).toBeVisible();
+  await expect(pot.getByRole('heading', { name: 'Stash' })).toBeVisible();
+  await expect(pot.getByText('No treats yet. Cook one from the Cookbook.')).toBeVisible();
+  for (const [place, g] of [['Garden', 'Berry Patch'], ['Bushes', 'Forage'], ['Pond', 'Pond']] as const) {
+    await openPlace(page, place);
+    await expect(page.getByRole('button', { name: `Play ${g}`, exact: true })).toBeVisible();
+  }
 
   // 4. Pond with the keyboard. Only runFor moves time from here, so the round can't end between a check and a key.
-  await page.getByRole('link', { name: 'Pond' }).click();
+  await page.getByRole('button', { name: 'Play Pond', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Start' })).toBeFocused();
   const t = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(t + 1000);
@@ -56,7 +62,10 @@ test('gather, cook and feed a treat to a tired pet offline', async ({ browser })
   await expect(page.getByText(/^You gathered /)).toBeVisible();
   await page.clock.runFor(500);
   await page.getByRole('button', { name: 'Done' }).click();
-  await expect(page).toHaveURL(/#\/kitchen$/);
+  // Back to the yard, the pond's panel still open; then to the pot.
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole('region', { name: 'Pond' })).toBeVisible();
+  await openPlace(page, 'Cooking pot');
 
   // 5. Cook Berry Tart (2 Glowberry, 1 Honeycomb are in the stash) and play Stir out.
   await page.getByRole('button', { name: 'Cook Berry Tart' }).click();
@@ -77,7 +86,9 @@ test('gather, cook and feed a treat to a tired pet offline', async ({ browser })
   await openPet(page, 'Hoot');
   await expect(page.getByText('Hoot is too tired. Cook a treat in the Kitchen?').first()).toBeVisible();
   await page.getByRole('link', { name: 'Open the Kitchen' }).click();
-  await expect(page).toHaveURL(/#\/kitchen$/);
+  // The Kitchen is the cooking pot's panel now (v0.21.0); the address settles on #/.
+  await expect(page.getByRole('region', { name: 'Cooking pot' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/$/);
   await page.goto('/#/');
   await openPet(page, 'Hoot');
   const energy = page.getByRole('meter', { name: 'Energy' }).locator('.on');

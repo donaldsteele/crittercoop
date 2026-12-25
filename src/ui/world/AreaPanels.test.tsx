@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clear } from 'idb-keyval';
+import { sfx } from '../../audio/sfx';
 import { testEnv } from '../../core/env';
+import { noteFestival } from '../../core/festival';
 import { DEFAULT_KEEPER } from '../../core/keeper';
 import { startExpedition } from '../../core/expeditionOps';
 import { treeReadyAt } from '../../core/worldGather';
@@ -22,6 +24,7 @@ import { foundText } from '../kitchenText';
 import { newsItems } from '../newsItems';
 import { navigate } from '../router';
 import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
+import { StallPanel } from './AreaPanels';
 import { waitText } from '../worldText';
 import { area, fetching, goToArea, keeper, panel, worldStatus, type WorldPanel } from './worldState';
 import { WorldScreen } from './WorldScreen';
@@ -657,5 +660,284 @@ describe('AreaPanels: visiting a pet', () => {
       await frames(100);
       expect(drawnAt(starter.pet.id)).toEqual(start);
     }
+  });
+});
+
+// Ported from the retired Meadow, Decorate and Festival screens' tests (v0.21.0): each case keeps its assertions; only
+// the way to reach the element changed (a panel in the world, not a screen). Retired assertions are noted where they fall.
+describe('AreaPanels: ported from the Meadow screen', () => {
+  const canvas = (): HTMLCanvasElement => document.querySelector<HTMLCanvasElement>('canvas.world-canvas')!;
+
+  test('lists resting pets and Bring to Coop moves one home', async () => {
+    await withPets([], toMeadow([0]));
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    act(() => goToArea('meadow'));
+    render(<Live />);
+    await frames(50);
+    // Resting pets are listed in Pets, under "Resting in the Meadow".
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Yard' })).getByRole('button', { name: 'Pets' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Resting in the Meadow' })).getByRole('button', { name: pet.name }));
+    expect(screen.getByRole('heading', { name: pet.name })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('region', { name: pet.name })).getByRole('button', { name: 'Bring to Coop' }));
+    });
+    await waitFor(() => expect(coop.value!.pets[pet.id]!.life.place).toBe('coop'));
+    // The Meadow's empty line is in the canvas label now.
+    await frames(50);
+    expect(canvas().getAttribute('aria-label')).toMatch(/Nobody is resting/);
+  });
+
+  // Retired: "Bring to Coop is disabled when the coop is full". Covered verbatim (disabled, "Your coop is full (4/4)") by
+  // 'Bring to Coop moves the pet home and closes the panel; disabled when the coop is full' above.
+
+  test('Visit opens Pat, Brush and Toss a ball; a used one shows "done today" and Bond rises', async () => {
+    await withPets([], toMeadow([0]));
+    const pet = Object.values(coop.value!.pets)[0]!.pet;
+    await showPanel('meadow', { kind: 'meadow-pet', id: pet.id });
+    // Retired: the Visit disclosure (aria-expanded). The panel is the visit: its three buttons show at once.
+    const el = screen.getByRole('region', { name: pet.name });
+    expect(within(el).getByRole('group', { name: `Visit ${pet.name}` })).toBeTruthy();
+    // The status line is there, empty, before the visit, so filling it is announced.
+    const region = statusLine(el);
+    expect(region.textContent).toBe('');
+    await act(async () => {
+      fireEvent.click(within(el).getByRole('button', { name: 'Pat' }));
+    });
+    await waitFor(() => expect(coop.value!.pets[pet.id]!.life.bond).toMatchObject({ value: TUNING.bondVisit, visits: 1 }));
+    const line = await within(el).findByText(`${pet.name} leans into the pat.`);
+    expect(line.getAttribute('role')).toBe('status');
+    // The Pat button is disabled now, so focus moves to the line.
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    const used = within(el).getByRole<HTMLButtonElement>('button', { name: /Pat.*done today/ });
+    expect(used.disabled).toBe(true);
+    expect(used.textContent).toMatch(/done today/);
+    expect(within(el).getByRole<HTMLButtonElement>('button', { name: 'Brush' }).disabled).toBe(false);
+    expect(within(el).getByRole<HTMLButtonElement>('button', { name: 'Toss a ball' }).disabled).toBe(false);
+  });
+});
+
+describe('AreaPanels: ported from the Decorate screen', () => {
+  const pieceButtons = (): HTMLButtonElement[] => {
+    const group = screen.queryByRole('group', { name: /^Pick a piece for/ });
+    return group ? within(group).queryAllByRole<HTMLButtonElement>('button') : [];
+  };
+  const press = async (el: HTMLElement): Promise<void> => {
+    await act(async () => {
+      fireEvent.click(el);
+    });
+  };
+  const listSpot = (name: string): HTMLButtonElement =>
+    within(within(screen.getByRole('region', { name: 'Decorate' })).getByRole('group', { name: 'Spots' }))
+      .getByRole<HTMLButtonElement>('button', { name });
+  /** Opens Places → Decorate's list and picks spot `name` from it. */
+  const fromList = async (name: string): Promise<void> => {
+    act(() => {
+      panel.value = { kind: 'decorate' };
+    });
+    await press(listSpot(name));
+  };
+
+  test('a new coop lists ten spots, all empty, and the three starters as pieces with 1 left once a yard spot is chosen', async () => {
+    await withPets();
+    await showPanel('yard', { kind: 'decorate' });
+    // Retired: the screen's "Decorate the coop" h2, its edit-mode canvas label, and aria-pressed on the spot buttons
+    // (each now jumps to its spot's panel). The list keeps the hint and the ten spots.
+    const list = within(screen.getByRole('region', { name: 'Decorate' }));
+    expect(list.getByText('Tap a spot, then pick a piece. Decorations are just for looks.')).toBeTruthy();
+    const spots = within(list.getByRole('group', { name: 'Spots' })).getAllByRole('button');
+    expect(spots.map((b) => b.textContent)).toEqual([
+      'Hilltop 1: empty', 'Hilltop 2: empty', 'Yard 1: empty', 'Yard 2: empty', 'Yard 3: empty',
+      'Yard 4: empty', 'Yard 5: empty', 'Yard 6: empty', 'Yard 7: empty', 'Yard 8: empty',
+    ]);
+    expect(pieceButtons()).toHaveLength(0);
+    await press(listSpot('Yard 3: empty'));
+    expect(panel.value).toEqual({ kind: 'decor', slot: 4 });
+    expect(screen.getByRole('heading', { name: 'Pick a piece for Yard 3' })).toBeTruthy();
+    expect(pieceButtons().map((b) => b.textContent)).toEqual(['Flower Pot (1 left)', 'Little Fence (1 left)', 'Hay Bale (1 left)']);
+    expect(pieceButtons().every((b) => !b.disabled)).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Take it away' })).toBeNull();
+  });
+
+  test('choosing Yard 1, then Flower Pot, saves yard {2: 1} and shows "Yard 1: Flower Pot"; the Flower Pot shows 0 left and is disabled for other spots', async () => {
+    await withPets();
+    await showPanel('yard', { kind: 'decorate' });
+    const play = vi.spyOn(sfx, 'play');
+    // Retired: choosing a spot by canvas tap on the old Scene. The world's tap on a spot is
+    // 'tapping an empty spot walks there and opens its picker' above.
+    await press(listSpot('Yard 5: empty'));
+    expect(panel.value).toEqual({ kind: 'decor', slot: 6 });
+    await fromList('Yard 1: empty');
+    expect(panel.value).toEqual({ kind: 'decor', slot: 2 });
+    await press(screen.getByRole('button', { name: 'Flower Pot (1 left)' }));
+    await waitFor(() => expect(coop.value!.yard).toEqual({ 2: 1 }));
+    expect(screen.getByRole('region', { name: 'Yard 1: Flower Pot' })).toBeTruthy();
+    // Its own piece stays pickable on its own spot.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Flower Pot (0 left)' }).disabled).toBe(false);
+    await fromList('Yard 2: empty');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Flower Pot (0 left)' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Hay Bale (1 left)' }).disabled).toBe(false);
+    expect(play.mock.calls.every((c) => c[0] === 'tap')).toBe(true);
+    expect(play.mock.calls.length).toBeGreaterThanOrEqual(4);
+    // The first piece placed writes the cosy line for every pet at home.
+    expect(coop.value!.decorUsed).toEqual([1]);
+  });
+
+  test('a hilltop spot offers only back pieces and says "No pieces for this spot yet." for a new coop', async () => {
+    await withPets();
+    await showPanel('yard', { kind: 'decor', slot: 0 });
+    expect(screen.getByRole('heading', { name: 'Pick a piece for Hilltop 1' })).toBeTruthy();
+    expect(pieceButtons()).toHaveLength(0);
+    expect(screen.getByText('No pieces for this spot yet.')).toBeTruthy();
+    cleanup();
+    resetState();
+    await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, decor: { 6: 1, 4: 1 } } }));
+    await showPanel('yard', { kind: 'decor', slot: 1 });
+    expect(pieceButtons().map((b) => b.textContent)).toEqual(['Kite (1 left)']);
+    expect(screen.queryByText('No pieces for this spot yet.')).toBeNull();
+    await press(screen.getByRole('button', { name: 'Kite (1 left)' }));
+    await waitFor(() => expect(coop.value!.yard).toEqual({ 1: 6 }));
+    expect(screen.getByRole('region', { name: 'Hilltop 2: Kite' })).toBeTruthy();
+  });
+
+  test('"Take it away" empties the spot; placing over a filled spot swaps', async () => {
+    await withPets();
+    await showPanel('yard', { kind: 'decor', slot: 5 });
+    await press(screen.getByRole('button', { name: 'Flower Pot (1 left)' }));
+    await waitFor(() => expect(coop.value!.yard).toEqual({ 5: 1 }));
+    await press(screen.getByRole('button', { name: 'Hay Bale (1 left)' }));
+    await waitFor(() => expect(coop.value!.yard).toEqual({ 5: 3 }));
+    expect(screen.getByRole('region', { name: 'Yard 4: Hay Bale' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Flower Pot (1 left)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hay Bale (0 left)' })).toBeTruthy();
+    await press(screen.getByRole('button', { name: 'Take it away' }));
+    await waitFor(() => expect(coop.value!.yard).toBeUndefined());
+    expect(screen.getByRole('region', { name: 'Yard 4: empty' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Take it away' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Hay Bale (1 left)' })).toBeTruthy();
+  });
+
+  test('a refused placement plays the error sound and changes nothing', async () => {
+    await withPets();
+    const play = vi.spyOn(sfx, 'play');
+    act(() => goToArea('yard'));
+    panel.value = { kind: 'decor', slot: 0 };
+    // The world thinks a Kite is owned; the saved coop has none.
+    render(<WorldScreen c={{ ...coop.value!, decor: { 6: 1 } }} backpack={false} />);
+    await frames(50);
+    await press(screen.getByRole('button', { name: 'Kite (1 left)' }));
+    await waitFor(() => expect(play).toHaveBeenLastCalledWith('error'));
+    expect(coop.value!.yard).toBeUndefined();
+    const note = await screen.findByText('You have none of those left to place. Take one away first.');
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.classList.contains('hint')).toBe(true);
+    // The next spot opened starts clean.
+    act(() => {
+      panel.value = { kind: 'decor', slot: 1 };
+    });
+    expect(screen.getByRole('region', { name: 'Hilltop 2: empty' })).toBeTruthy();
+    expect(screen.queryByText('You have none of those left to place. Take one away first.')).toBeNull();
+  });
+
+  test('Still to find lists every unowned piece with its source line', async () => {
+    await withPets();
+    await runOp((c) => ({ ok: true, coop: { ...c, decor: { 6: 1 } } }));
+    await showPanel('yard', { kind: 'decor', slot: 2 });
+    const list = screen.getByRole('list', { name: 'Still to find' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(16);
+    expect(rows.map((r) => r.querySelector('strong')!.textContent)).toEqual(DECOR.filter((d) => d.id > 3 && d.id !== 6).map((d) => d.name));
+    expect(rows[0]!.textContent).toContain('Found on trips to Mossy Woods');
+    expect(rows.find((r) => r.textContent?.includes('Snowman'))!.textContent).toContain('Comes with the daily snack in winter');
+    expect(rows.find((r) => r.textContent?.includes('Pennant String'))!.textContent).toContain('Earn the Party Planner title');
+    expect(list.textContent).not.toContain('Kite');
+    expect(list.textContent).not.toContain('Every coop has one');
+  });
+
+  test('every control is a button reachable by Tab', async () => {
+    await withPets();
+    await showPanel('yard', { kind: 'decor', slot: 2 });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Flower Pot (1 left)' }));
+    });
+    await waitFor(() => expect(coop.value!.yard).toEqual({ 2: 1 }));
+    const check = (region: HTMLElement, n: number): void => {
+      const controls = Array.from(region.querySelectorAll<HTMLElement>('button, a, input, select, textarea, [tabindex]'))
+        .filter((el) => el.tagName !== 'H3' && el.getAttribute('role') !== 'status'); // the heading and line take focus by script only
+      expect(controls.length).toBe(n);
+      for (const el of controls) {
+        expect(el.tagName).toBe('BUTTON');
+        expect(el.tabIndex).toBe(0);
+        expect((el as HTMLButtonElement).type).toBe('button');
+      }
+    };
+    check(screen.getByRole('region', { name: 'Yard 1: Flower Pot' }), 1 + 3 + 1); // Close, pieces, Take it away
+    act(() => {
+      panel.value = { kind: 'decorate' };
+    });
+    check(screen.getByRole('region', { name: 'Decorate' }), 1 + 10); // Close, spots
+    // Retired: "Done navigates home". The panel's Close (or Back) closes it in place, in the world.
+    fireEvent.click(within(screen.getByRole('region', { name: 'Decorate' })).getByRole('button', { name: 'Close' }));
+    expect(panel.value).toBeNull();
+    // Retired: "the canvas is not a separate stop". The world's canvas is a Tab stop by design (arrow keys walk).
+  });
+});
+
+describe('AreaPanels: ported from the Festival screen', () => {
+  async function festivalCoop(): Promise<void> {
+    await boot(testEnv(WED, 3));
+    await createCoop('Moon barn');
+  }
+  const here = (): CoopState => coop.value!;
+
+  test('lists three steps with progress, the hat prize, days left, next week and festivals finished', async () => {
+    await festivalCoop();
+    const c = noteFestival(here(), [...Array.from({ length: 3 }, () => 'feed' as const), 'tuck', 'tuck'], WED);
+    render(<StallPanel c={c} />);
+    // The screen's h2 is the stall panel's heading.
+    expect(screen.getByRole('heading', { name: 'Snuggle Festival', level: 3 })).toBeTruthy();
+    expect(screen.getByText("This week's festival · Ends in 4 days")).toBeTruthy();
+    expect(screen.getByText('A slow, cozy week of cuddles, snacks and early nights.')).toBeTruthy();
+    const rows = within(document.querySelector('ul.festival-steps') as HTMLElement).getAllByRole('listitem');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Feed your pets 8 times3 / 8', 'Pat your pets 10 times0 / 10', 'Tuck in a sleeping pet 2 timesDone',
+    ]);
+    expect(screen.getByText('Prize: the Flower Crown')).toBeTruthy();
+    expect(document.querySelector('canvas.hat-icon')).toBeTruthy();
+    expect(screen.getByText('Next week: Kitchen Fair')).toBeTruthy();
+    expect(screen.getByText('Festivals finished: 0')).toBeTruthy();
+    expect(screen.queryByText('You finished the Snuggle Festival!')).toBeNull();
+    // Retired: the screen's NavBar "Yard" link. The panel's Close returns to the world.
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+
+  test('says the prize is a cooked treat when the hat is owned, and that it is finished when done', async () => {
+    await festivalCoop();
+    const c = noteFestival(
+      { ...here(), hats: [17] },
+      [...Array.from({ length: 8 }, () => 'feed' as const), ...Array.from({ length: 10 }, () => 'pat' as const), 'tuck', 'tuck'],
+      WED,
+    );
+    render(<StallPanel c={c} />);
+    expect(screen.getByText('You have the Flower Crown. This time the prize is a cooked treat.')).toBeTruthy();
+    expect(screen.getByText('You finished the Snuggle Festival!')).toBeTruthy();
+    expect(screen.getByText('Festivals finished: 1')).toBeTruthy();
+  });
+
+  test('the festival screen shows the Pennant String line with progress until Party Planner is earned, and the hat prize line unchanged', async () => {
+    await festivalCoop();
+    render(<StallPanel c={{ ...here(), tally: { festival: 3 } }} />);
+    expect(screen.getByText('Prize: the Flower Crown')).toBeTruthy();
+    const line = screen.getByText('Finish 5 festivals to win the Pennant String: 3 / 5');
+    const hatLine = screen.getByText('Prize: the Flower Crown');
+    expect(hatLine.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.closest('.festival-prize')?.querySelector('canvas.decor-icon')).not.toBeNull();
+    cleanup();
+    render(<StallPanel c={{ ...here(), tally: { festival: 7 } }} />);
+    expect(screen.getByText('Finish 5 festivals to win the Pennant String: 5 / 5')).toBeTruthy();
+    cleanup();
+    render(<StallPanel c={{ ...here(), tally: { festival: 5 }, achievements: { 28: WED } }} />);
+    expect(screen.queryByText(/Pennant String/)).toBeNull();
+    expect(screen.getByText('Prize: the Flower Crown')).toBeTruthy();
   });
 });

@@ -29,15 +29,16 @@ test('placing pieces in the yard, by touch and by keyboard, and the diary notes 
   await expect(page.locator('header').getByText('Decorate')).toHaveCount(0);
   expect(await sideScroll(page)).toBeLessThanOrEqual(0);
 
-  // The backpack's link switches the screen in memory; the reload below needs the address, so go there.
+  // #/decorate opens the world's list of decor spots (v0.21.0); the address then settles on #/.
   await page.goto('/#/decorate');
-  await expect(page).toHaveURL(/#\/decorate$/);
+  await expect(page).toHaveURL(/#\/$/);
   expect(await sideScroll(page)).toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Yard 1: empty' }).click();
   await page.getByRole('button', { name: 'Flower Pot (1 left)' }).click();
-  await expect(page.getByRole('button', { name: 'Yard 1: Flower Pot' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Yard 1: Flower Pot' })).toBeVisible();
 
   await page.reload();
+  await page.goto('/#/decorate');
   await expect(page.getByRole('button', { name: 'Yard 1: Flower Pot' })).toBeVisible();
 
   await page.goto(`/#/pet/${petId}/diary`);
@@ -51,7 +52,7 @@ test('placing pieces in the yard, by touch and by keyboard, and the diary notes 
   const fence = page.getByRole('button', { name: 'Little Fence (1 left)' });
   await fence.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Yard 2: Little Fence' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Yard 2: Little Fence' })).toBeVisible();
 });
 
 async function deviceAt(browser: Parameters<Parameters<typeof test>[2]>[0]['browser'], time: number): Promise<Page> {

@@ -147,13 +147,16 @@ test('a scored game from a spot comes back to the yard; from the Kitchen it stay
   await expect(page).toHaveURL(/#\/$/);
   await expect(panelOf(page, 'Garden bed')).toBeVisible();
 
+  // The Kitchen is the cooking pot now (v0.21.0): a game left to #/kitchen (its exit when not opened from a spot, as
+  // after a reload) comes back to the yard at the pot, its panel open.
   await openBackpack(page);
   await page.getByRole('link', { name: 'Kitchen' }).or(page.getByRole('button', { name: 'Kitchen' })).first().click();
-  await expect(page.getByRole('heading', { name: 'Kitchen' })).toBeVisible();
-  await page.getByRole('link', { name: 'Berry Patch' }).click();
+  await expect(panelOf(page, 'Cooking pot')).toBeVisible();
+  await page.reload();
+  await page.goto('/#/kitchen/berry-patch');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page).toHaveURL(/#\/kitchen$/);
-  await expect(page.getByRole('heading', { name: 'Kitchen' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(panelOf(page, 'Cooking pot')).toBeVisible();
 });
 
 test('toss a ball from the pet panel, and the new panels fit at 360 px with Big text', async ({ browser }) => {

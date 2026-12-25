@@ -6,17 +6,18 @@ import { testEnv } from '../../core/env';
 import { DEFAULT_KEEPER } from '../../core/keeper';
 import { startExpedition } from '../../core/expeditionOps';
 import type { CoopState, PetEntry } from '../../core/types';
-import { GARDEN_RIPEN_MS, TUNING } from '../../data';
+import { GARDEN_RIPEN_MS, SEASONS, TUNING, getDish } from '../../data';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { KEEPER_START } from '../../world/yard';
 import { walkerAt } from '../../world/walker';
 import { kitchenExit } from '../kitchenReturn';
 import { navigate } from '../router';
-import { CookScreen, GatherScreen, KitchenScreen } from '../screens/KitchenScreen';
+import { App } from '../App';
+import { CookScreen, GatherScreen } from '../screens/KitchenGames';
 import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
 import { waitText } from '../worldText';
-import { fishing, keeper, panel, worldStatus, type WorldPanel } from './worldState';
+import { area, fishing, keeper, panel, worldStatus, type WorldPanel } from './worldState';
 import { pondDipAt } from '../../core/worldGather';
 import { POND_WINDOW_MS } from '../../data';
 import { WorldScreen } from './WorldScreen';
@@ -189,15 +190,21 @@ describe('GatherPanels', () => {
     expect(panel.value).toEqual({ kind: 'pot' });
   });
 
-  test('opening the Kitchen screen resets the exit to #/kitchen', async () => {
+  // Was "opening the Kitchen screen resets the exit to #/kitchen": there is no Kitchen screen to open now (v0.21.0).
+  // The backpack's Pantry sets the exit to #/kitchen, which opens the world at the cooking pot with its panel.
+  test('a game left to #/kitchen lands at the cooking pot with its panel', async () => {
     await freshCoop();
-    kitchenExit.value = '#/';
-    render(<KitchenScreen c={coop.value!} />);
-    expect(kitchenExit.peek()).toBe('#/kitchen');
-    cleanup();
-    render(<GatherScreen game="forage" />);
+    area.value = 'meadow';
+    kitchenExit.value = '#/kitchen';
+    navigate('#/kitchen/forage');
+    render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(navigate).toHaveBeenLastCalledWith('#/kitchen');
+    expect(navigate).toHaveBeenCalledWith('#/kitchen');
+    await waitFor(() => expect(panel.value).toEqual({ kind: 'pot' }));
+    expect(area.value).toBe('yard');
+    expect(screen.getByRole('region', { name: 'Cooking pot' })).toBeTruthy();
+    expect(location.hash).toBe('#/');
+    area.value = 'yard';
   });
 
   test('the toy box lists awake home pets only and opens #/play/<id>', async () => {
@@ -250,6 +257,94 @@ describe('GatherPanels', () => {
     expect(waitText(30_000)).toBe('under a minute');
     expect(waitText(-5)).toBe('under a minute');
     expect(waitText(NaN)).toBe('under a minute');
+  });
+});
+
+// Ported from the retired Kitchen screen's tests (v0.21.0): its pantry is the cooking pot's panel, and its three
+// gathering games are the garden bed's, the pond's and the bush's Play buttons.
+describe('GatherPanels: ported from the Kitchen screen', () => {
+  const pot = () => within(screen.getByRole('region', { name: 'Cooking pot' }));
+
+  test('enables Cook for a dish with every ingredient', async () => {
+    await freshCoop((c) => ({ ...c, inventory: { 1: 2, 3: 1 }, treats: {} }));
+    showPanel({ kind: 'pot' });
+    expect(pot().getByRole<HTMLButtonElement>('button', { name: 'Cook Berry Tart' }).disabled).toBe(false);
+  });
+
+  test('disables Cook with the reason when ingredients are missing', async () => {
+    await freshCoop((c) => ({ ...c, inventory: { 1: 2, 3: 1 }, treats: {} }));
+    showPanel({ kind: 'pot' });
+    expect(pot().getByRole<HTMLButtonElement>('button', { name: 'Cook Fish Crisp' }).disabled).toBe(true);
+    expect(pot().getByText('Need 2 Sunfish, 1 Sea Kelp')).toBeTruthy();
+  });
+
+  test('shows the stash, the gather games and no word "recipe"', async () => {
+    await freshCoop((c) => ({ ...c, inventory: { 1: 2, 3: 1 }, treats: {} }));
+    showPanel({ kind: 'pot' });
+    const stash = pot().getByRole('list', { name: 'Stash' });
+    expect(within(stash).getByText('Glowberry 2')).toBeTruthy();
+    expect(within(stash).getByText('Sea Kelp 0')).toBeTruthy();
+    expect(pot().getByRole('heading', { name: 'Cookbook' })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/recipe/i);
+    // The three gathering games: each at its spot.
+    const games: [WorldPanel, string, string][] = [
+      [{ kind: 'bed', slot: 0 }, 'Play Berry Patch', '#/kitchen/berry-patch'],
+      [{ kind: 'pond' }, 'Play Pond', '#/kitchen/pond'],
+      [{ kind: 'forage', slot: 0 }, 'Play Forage', '#/kitchen/forage'],
+    ];
+    for (const [p, label, hash] of games) {
+      cleanup();
+      showPanel(p);
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      expect(navigate).toHaveBeenLastCalledWith(hash);
+      expect(document.body.textContent).not.toMatch(/recipe/i);
+    }
+  });
+
+  test('lists the treats on hand with counts', async () => {
+    await freshCoop((c) => ({ ...c, inventory: {}, treats: { 1: 2, 6: 1 } }));
+    showPanel({ kind: 'pot' });
+    expect(pot().getByText('Berry Tart ×2')).toBeTruthy();
+    expect(pot().getByText('Ember Stew ×1')).toBeTruthy();
+  });
+
+  test('Cook opens the cook route', async () => {
+    await freshCoop((c) => ({ ...c, inventory: { 1: 2, 3: 1 }, treats: {} }));
+    showPanel({ kind: 'pot' });
+    fireEvent.click(pot().getByRole('button', { name: 'Cook Berry Tart' }));
+    await waitFor(() => expect(location.hash).toBe('#/kitchen/cook/1'));
+  });
+
+  describe('seasons', () => {
+    const DEC = Date.UTC(2026, 11, 23, 12);
+    async function openDec(inventory: Record<number, number>): Promise<void> {
+      await boot(testEnv(DEC, 3));
+      await createCoop('Moon barn');
+      onboarding.value = false;
+      await runOp((c) => ({ ok: true, coop: { ...c, keeper: DEFAULT_KEEPER, inventory, treats: {} } }));
+      showPanel({ kind: 'pot' });
+    }
+
+    test('Kitchen shows "In season: Chestnut" in December, lists Chestnut in the Stash, and hides Strawberry until one is held', async () => {
+      await openDec({ 1: 2 });
+      expect(pot().getByText('In season: Chestnut')).toBeTruthy();
+      const stash = pot().getByRole('list', { name: 'Stash' });
+      expect(within(stash).getByText('Chestnut 0')).toBeTruthy();
+      expect(within(stash).queryByText(/Strawberry/)).toBeNull();
+      expect(within(stash).queryByText(/Watermelon/)).toBeNull();
+      cleanup();
+      resetState();
+      await openDec({ 1: 2, 11: 3 });
+      expect(within(pot().getByRole('list', { name: 'Stash' })).getByText('Strawberry 3')).toBeTruthy();
+    });
+
+    test('the Cookbook lists the seasonal dishes and never says "recipe"', async () => {
+      await openDec({});
+      const book = within(document.querySelector<HTMLElement>('.kitchen-book')!);
+      expect(book.getAllByRole('listitem')).toHaveLength(11);
+      for (const s of SEASONS) expect(book.getByText(getDish(s.dish)!.name)).toBeTruthy();
+      expect(document.body.textContent!.toLowerCase()).not.toContain('recipe');
+    });
   });
 });
 

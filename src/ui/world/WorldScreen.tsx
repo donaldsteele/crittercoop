@@ -27,7 +27,7 @@ import { KeeperCreator } from '../components/KeeperCreator';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { ReportCard } from '../components/ReportCard';
 import { useEventToast } from '../eventToast';
-import { navigate } from '../router';
+import { intentApplied, navigate, type WorldIntent } from '../router';
 import { KEEPER_HEAD, SAVED } from '../keeperText';
 import { now, runOp } from '../state';
 import { useClock } from '../useClock';
@@ -41,7 +41,7 @@ import { useViewSize } from './useViewSize';
 import { WorldBar } from './WorldBar';
 import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';
 import { BedPanel, BushPanel, PondPanel, PotPanel, ToyBoxPanel, pondWindow } from './GatherPanels';
-import { STATUS_MS, area, decorStand, facingTo, fetching, fishing, goToArea, holdPet, keeper, keeperKey, panel, panelOf, petPose, resetHolds, type UseThing, type WorldPanel, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
+import { STATUS_MS, applyIntent, area, decorStand, facingTo, fetching, fishing, goToArea, holdPet, keeper, keeperKey, panel, panelOf, petPose, resetHolds, type UseThing, type WorldPanel, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
 
 /** Pets draw at base 2: babies 32 px, adults 48 px. */
 const PET_BASE = 2;
@@ -207,9 +207,10 @@ const walk = (path: readonly { tx: number; ty: number }[]): void => {
  * The walkable world: one full-screen canvas with the keeper, the roaming pets and the spots of the current area (the
  * Yard's nest, board, garden, bushes, pond, pot and toy box; the Meadow's bushes and festival stall; the Orchard's
  * fruit trees), and DOM over it: the status line, the open panel and the world bar. Stepping onto a gate walks into the
- * next area. At `#/backpack` the backpack is the open panel.
+ * next area. At `#/backpack` the backpack is the open panel. An old screen's address (`intent`) opens the world at its
+ * place once, then is forgotten.
  */
-export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }) {
+export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: boolean; intent?: WorldIntent }) {
   const view: View = useViewSize();
   const latest = useRef(c);
   latest.current = c;
@@ -233,6 +234,15 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
   const nextHatch = Math.min(...c.eggs.filter((e) => e.incubating).map((e) => e.hatchAt ?? Infinity));
   const nextReturn = Math.min(...Object.values(c.pets).map((e) => (e.life.place === 'coop' ? e.life.away?.endsAt ?? Infinity : Infinity)));
   const t = useClock(Math.min(nextHatch, nextReturn));
+
+  // An old screen's address: open its place, before the first paint and the keeper prompt, then forget it, so a later
+  // `#/` (or Back) never opens it again.
+  useLayoutEffect(() => {
+    if (!intent) return;
+    goal.current = null;
+    applyIntent(intent);
+    intentApplied();
+  }, [intent]);
 
   // The App's banners show inside the world, over the yard, while it is on screen.
   useLayoutEffect(() => {

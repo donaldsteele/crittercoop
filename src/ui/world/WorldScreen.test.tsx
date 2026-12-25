@@ -20,12 +20,11 @@ import { KEEPER_START, ROAM_TILES, YARD_GRID, YARD_PX } from '../../world/yard';
 import { startWalk, walkerAt } from '../../world/walker';
 import { navigate, showTab } from '../router';
 import { App } from '../App';
-import { KitchenScreen } from '../screens/KitchenScreen';
 import { bondToast, boot, coop, createCoop, goalToast, onboarding, resetState, runOp, runTick, storage } from '../state';
 import { updateReady } from '../../platform/sw';
 import { cameraGoal, cameraGoalBand } from '../../world/camera';
-import { area, fetching, goToArea, keeper, panel, say, worldStatus } from './worldState';
-import { AREAS } from '../../world/area';
+import { area, fetching, goToArea, keeper, panel, say, worldStatus, type WorldPanel } from './worldState';
+import { AREAS, arrivalFrom } from '../../world/area';
 import { FETCH_MS, THROW_MS, fetchPose } from '../../world/fetch';
 import { WorldScreen } from './WorldScreen';
 
@@ -73,6 +72,8 @@ beforeEach(async () => {
   // Frames come from the fake requestAnimationFrame (16 ms apart) and a fake clock; other timers stay real for storage.
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
   keeper.value = walkerAt(KEEPER_START);
+  // An old address (#/festival, #/meadow) may have left the keeper in the Meadow.
+  area.value = 'yard';
   panel.value = null;
   worldStatus.value = '';
   resetState();
@@ -667,8 +668,9 @@ describe('WorldScreen: the backpack and the NavBar', () => {
 
   test('every backpack link switches the screen without a hashchange, and Back returns to the yard', async () => {
     await withPets();
+    // Kitchen, Meadow and Decorate jump into the world instead (the next case).
     const headings: Record<string, string> = {
-      Journal: 'Journal', Kitchen: 'Kitchen', Meadow: 'Meadow', Decorate: 'Decorate the coop', 'Game night': 'Game night',
+      Journal: 'Journal', 'Game night': 'Game night',
       'Send a gift': 'Send a gift', 'Adopt or paste a code': 'Adopt', 'Move to a new phone': 'Move to a new phone', Settings: 'Settings',
     };
     await openAt('#/');
@@ -685,6 +687,47 @@ describe('WorldScreen: the backpack and the NavBar', () => {
       expect(world()).not.toBeNull();
       expect(screen.queryByRole('region', { name: 'Backpack' })).toBeNull();
       expect(FakeWatcher.live).toHaveLength(0);
+    }
+    await new Promise((r) => setTimeout(r, 10));
+    window.removeEventListener('hashchange', changes);
+    expect(changes).not.toHaveBeenCalled();
+    expect(location.hash).toBe('#/');
+  });
+
+  test('backpack Kitchen, Meadow, Decorate jump into the world', async () => {
+    await withPets();
+    await openAt('#/');
+    const changes = vi.fn();
+    window.addEventListener('hashchange', changes);
+    const jumps: [string, string, WorldPanel | null, string | null][] = [
+      ['Kitchen', 'yard', { kind: 'pot' }, 'Cooking pot'],
+      ['Meadow', 'meadow', null, null],
+      ['Decorate', 'yard', { kind: 'decorate' }, 'Decorate'],
+    ];
+    for (const [label, where, open, region] of jumps) {
+      fireEvent.click(bar().getByRole('button', { name: 'Backpack' }));
+      const link = backpack().getByRole('link', { name: label });
+      expect(link.className).toBe('pixel-btn notch plain');
+      fireEvent.click(link);
+      await frames(50);
+      // The world stays, the backpack closes, and the keeper is at the place with its panel.
+      expect(world()).not.toBeNull();
+      expect(screen.queryByRole('region', { name: 'Backpack' })).toBeNull();
+      expect(area.value).toBe(where);
+      expect(canvas().dataset.area).toBe(where);
+      expect(panel.value).toEqual(open);
+      if (region) expect(screen.getByRole('region', { name: region })).toBeTruthy();
+      if (label === 'Meadow') {
+        const arrive = arrivalFrom('meadow', 'yard');
+        expect(at()).toBe(`${arrive.tx},${arrive.ty}`);
+      }
+      // Back closes the panel in place; it never opens the jump again.
+      if (open) {
+        act(() => FakeWatcher.back());
+        expect(panel.value).toBeNull();
+      }
+      expect(FakeWatcher.live).toHaveLength(0);
+      act(() => goToArea('yard'));
     }
     await new Promise((r) => setTimeout(r, 10));
     window.removeEventListener('hashchange', changes);
@@ -733,9 +776,32 @@ describe('WorldScreen: the backpack and the NavBar', () => {
     // In the Pantry's order.
     const inBag = [...document.getElementById(pantry.getAttribute('aria-controls')!)!.querySelectorAll('section')].map((s) => s.getAttribute('aria-labelledby'));
     expect(inBag).toEqual(heads);
+    // The Kitchen is the cooking pot's panel now (v0.21.0): its Stash, Treats on hand and Cookbook are the Pantry's.
     cleanup();
-    render(<KitchenScreen c={coop.value!} />);
-    expect(heads.map((id) => document.querySelector(`section[aria-labelledby="${id}"]`)!.outerHTML)).toEqual(shown);
+    panel.value = null;
+    await openAt('#/kitchen');
+    const pot = ['kitchen-stash-head', 'kitchen-treats-head', 'kitchen-book-head'];
+    expect(pot.map((id) => document.querySelector(`section[aria-labelledby="${id}"]`)!.outerHTML)).toEqual(pot.map((id) => shown[heads.indexOf(id)]));
+  });
+
+  // Ported from the retired Kitchen screen (v0.21.0): its best scores are the backpack Pantry's.
+  test('shows Kitchen bests rounded down with their medals, and none where there is no best', async () => {
+    await withPets();
+    const openPantry = async () => {
+      await openAt('#/backpack');
+      fireEvent.click(backpack().getByRole('button', { name: 'Pantry' }));
+    };
+    await openPantry();
+    expect(screen.queryByText(/Best \d/)).toBeNull();
+    expect(screen.queryByRole('img', { name: /medal$/ })).toBeNull();
+    expect(screen.getByText('Medals 0 of 4')).toBeTruthy();
+    cleanup();
+    await runOp((c) => ({ ok: true, coop: { ...c, kitchenBest: { pond: 999.7 } } }));
+    await openPantry();
+    const list = within(within(screen.getByRole('heading', { name: 'Best scores' }).closest('section')!).getByRole('list'));
+    expect(list.getByText(/Best 999$/)).toBeTruthy();
+    expect(list.getByRole('img', { name: 'Gold medal' })).toBeTruthy();
+    expect(screen.getByText('Medals 1 of 4')).toBeTruthy();
   });
 
   test('the NavBar on #/journal shows Yard and Backpack, Backpack current; Yard returns to the world in memory', async () => {
@@ -970,7 +1036,8 @@ describe('WorldScreen: ported from the Coop screen', () => {
     expect(link.getAttribute('href')).toBe('#/festival');
     fireEvent.click(link);
     location.hash = '#/festival';
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Snuggle Festival', level: 2 })).toBeTruthy());
+    // The festival screen is the Meadow's stall now (v0.21.0).
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Snuggle Festival' })).toBeTruthy());
   });
 
   test('Coop card shows the step count from stored progress and "Done!" when done', async () => {
@@ -1014,7 +1081,8 @@ describe('WorldScreen: ported from the Coop screen', () => {
     expect(button.getAttribute('href')).toBe('#/decorate');
     fireEvent.click(button);
     expect(showTab).toHaveBeenCalledWith('#/decorate');
-    expect(await screen.findByRole('heading', { name: 'Decorate the coop' })).toBeTruthy();
+    // The Decorate screen is the world's list of decor spots now (v0.21.0).
+    expect(await screen.findByRole('region', { name: 'Decorate' })).toBeTruthy();
   });
 
   // Retired: "Coop passes yardPlacements to Scene". Replaced by the next case.
@@ -1797,5 +1865,167 @@ describe('WorldScreen: out of the yard', () => {
     act(() => goToArea('meadow'));
     await frames(50);
     expect(canvas().getAttribute('aria-label')).toMatch(/^The meadow\.( Near you: Bean\.)?$/);
+  });
+});
+
+// v0.21.0: the Meadow, Kitchen, Decorate and Festival screens folded into the world; their old addresses open it there.
+describe('WorldScreen: old routes open the world', () => {
+  const keeperMade = () => runOp((c) => ({ ok: true, coop: { ...c, keeper: DEFAULT_KEEPER } }));
+  const hashTo = (hash: string): Promise<void> => new Promise<void>((r) => {
+    const on = (e: HashChangeEvent): void => {
+      if (!e.newURL.endsWith(hash)) return;
+      window.removeEventListener('hashchange', on);
+      r();
+    };
+    window.addEventListener('hashchange', on);
+  });
+  /** Where Places → `name` (in the current area) puts the keeper, from anywhere else. */
+  const placesStand = async (name: string): Promise<string> => {
+    act(() => {
+      panel.value = null;
+      keeper.value = walkerAt(KEEPER_START);
+    });
+    await frames(30);
+    fireEvent.click(bar().getByRole('button', { name: 'Places' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Places' })).getByRole('button', { name }));
+    await frames(50);
+    return at();
+  };
+
+  beforeEach(() => {
+    area.value = 'yard';
+  });
+  afterEach(() => {
+    area.value = 'yard';
+  });
+
+  test('#/meadow opens the world in the meadow at the yard-gate arrival', async () => {
+    await freshCoop();
+    await keeperMade();
+    await openAt('#/meadow');
+    await frames(50);
+    expect(world()).not.toBeNull();
+    expect(area.value).toBe('meadow');
+    expect(canvas().dataset.area).toBe('meadow');
+    const arrive = arrivalFrom('meadow', 'yard');
+    expect(at()).toBe(`${arrive.tx},${arrive.ty}`);
+    expect(keeper.value.path).toEqual([]);
+    expect(panel.value).toBeNull();
+    // The address settles on the world's own.
+    expect(location.hash).toBe('#/');
+  });
+
+  test('#/kitchen opens the yard at the pot with its panel', async () => {
+    await freshCoop();
+    await keeperMade();
+    area.value = 'meadow';
+    await openAt('#/kitchen');
+    await frames(50);
+    expect(area.value).toBe('yard');
+    expect(canvas().dataset.area).toBe('yard');
+    expect(panel.value).toEqual({ kind: 'pot' });
+    const pot = within(screen.getByRole('region', { name: 'Cooking pot' }));
+    expect(pot.getByRole('heading', { name: 'Stash' })).toBeTruthy();
+    expect(pot.getByRole('heading', { name: 'Cookbook' })).toBeTruthy();
+    const stand = at();
+    expect(location.hash).toBe('#/');
+    // The same spot Places → Cooking pot jumps to.
+    expect(await placesStand('Cooking pot')).toBe(stand);
+    expect(panel.value).toEqual({ kind: 'pot' });
+  });
+
+  test('#/decorate opens the decorate list', async () => {
+    await freshCoop();
+    await keeperMade();
+    area.value = 'meadow';
+    await openAt('#/decorate');
+    await frames(50);
+    expect(area.value).toBe('yard');
+    expect(panel.value).toEqual({ kind: 'decorate' });
+    const list = within(screen.getByRole('region', { name: 'Decorate' }));
+    expect(within(list.getByRole('group', { name: 'Spots' })).getAllByRole('button')).toHaveLength(10);
+    // From the Meadow the keeper came in by the gate, on the Yard's arrival tile.
+    const arrive = arrivalFrom('yard', 'meadow');
+    expect(at()).toBe(`${arrive.tx},${arrive.ty}`);
+    expect(location.hash).toBe('#/');
+  });
+
+  test('#/festival opens the stall', async () => {
+    await boot(testEnv(WED, 3));
+    await createCoop('Moon barn');
+    onboarding.value = false;
+    await keeperMade();
+    await openAt('#/festival');
+    await frames(50);
+    expect(area.value).toBe('meadow');
+    expect(canvas().dataset.area).toBe('meadow');
+    expect(panel.value).toEqual({ kind: 'stall' });
+    const stall = screen.getByRole('region', { name: 'Snuggle Festival' });
+    expect(stall.querySelectorAll('ul.festival-steps li')).toHaveLength(3);
+    const stand = at();
+    expect(location.hash).toBe('#/');
+    // The same spot Places → Festival stall jumps to.
+    expect(await placesStand('Festival stall')).toBe(stand);
+    expect(panel.value).toEqual({ kind: 'stall' });
+  });
+
+  test('the intent applies once: a later #/ opens the yard as left', async () => {
+    await freshCoop();
+    await keeperMade();
+    await openAt('#/kitchen');
+    await frames(50);
+    expect(panel.value).toEqual({ kind: 'pot' });
+    fireEvent.click(within(screen.getByRole('region', { name: 'Cooking pot' })).getByRole('button', { name: 'Close' }));
+    expect(panel.value).toBeNull();
+    // Walk off somewhere, leave the world, and come back to #/.
+    act(() => {
+      keeper.value = walkerAt(KEEPER_START);
+    });
+    await frames(30);
+    const left = at();
+    act(() => navigate('#/settings'));
+    expect(world()).toBeNull();
+    act(() => navigate('#/'));
+    await frames(50);
+    expect(world()).not.toBeNull();
+    expect(panel.value).toBeNull();
+    expect(area.value).toBe('yard');
+    expect(at()).toBe(left);
+    // A fresh mount at #/ (a reload of the address) does not apply it either.
+    cleanup();
+    render(<App />);
+    await frames(50);
+    expect(panel.value).toBeNull();
+    expect(at()).toBe(left);
+  });
+
+  test('Back after an intent route does not reapply it', async () => {
+    await freshCoop();
+    await keeperMade();
+    await openAt('#/settings');
+    expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toBeTruthy();
+    // A link (or bookmark) to the old Kitchen address.
+    const landed = hashTo('#/kitchen');
+    location.hash = '#/kitchen';
+    await landed;
+    await frames(50);
+    expect(panel.value).toEqual({ kind: 'pot' });
+    // The old address was replaced, not stacked: Back from here leaves the world.
+    expect(location.hash).toBe('#/');
+    fireEvent.click(within(screen.getByRole('region', { name: 'Cooking pot' })).getByRole('button', { name: 'Close' }));
+    const back = hashTo('#/settings');
+    history.back();
+    await back;
+    await frames(50);
+    expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toBeTruthy();
+    expect(panel.value).toBeNull();
+    // Forward again lands on the world as it was left, with no panel reopened.
+    const forward = hashTo('#/');
+    history.forward();
+    await forward;
+    await frames(50);
+    expect(world()).not.toBeNull();
+    expect(panel.value).toBeNull();
+    expect(location.hash).toBe('#/');
   });
 });

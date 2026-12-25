@@ -21,14 +21,14 @@ describe('parseRoute', () => {
     expect(parseRoute('#/adopt/).')).toEqual({ name: 'home' });
   });
 
-  it('#/decorate parses to decorate; #/decorate/x is home', () => {
-    expect(parseRoute('#/decorate')).toEqual({ name: 'decorate' });
+  it('#/decorate parses to home with the decorate intent; #/decorate/x is home', () => {
+    expect(parseRoute('#/decorate')).toEqual({ name: 'home', intent: 'decorate' });
     expect(parseRoute('#/decorate/x')).toEqual({ name: 'home' });
     expect(parseRoute('#/decorate/')).toEqual({ name: 'home' });
   });
 
-  it('#/festival is the festival screen; #/festival/x is home', () => {
-    expect(parseRoute('#/festival')).toEqual({ name: 'festival' });
+  it('#/festival is home with the festival intent; #/festival/x is home', () => {
+    expect(parseRoute('#/festival')).toEqual({ name: 'home', intent: 'festival' });
     expect(parseRoute('#/festival/x')).toEqual({ name: 'home' });
   });
 
@@ -90,7 +90,8 @@ describe('parseRoute', () => {
   });
 
   it('reads the plain routes', () => {
-    expect(parseRoute('#/meadow')).toEqual({ name: 'meadow' });
+    expect(parseRoute('#/meadow')).toEqual({ name: 'home', intent: 'meadow' });
+    expect(parseRoute('#/meadow/x')).toEqual({ name: 'home' });
     expect(parseRoute('#/adopt')).toEqual({ name: 'adopt' });
     expect(parseRoute('#/settings')).toEqual({ name: 'settings' });
     expect(parseRoute('#/share/x1')).toEqual({ name: 'share', id: 'x1' });
@@ -111,7 +112,7 @@ describe('parseRoute', () => {
 
 describe('Kitchen routes', () => {
   it('reads the kitchen, gather game and cook routes', () => {
-    expect(parseRoute('#/kitchen')).toEqual({ name: 'kitchen' });
+    expect(parseRoute('#/kitchen')).toEqual({ name: 'home', intent: 'kitchen' });
     expect(parseRoute('#/kitchen/pond')).toEqual({ name: 'kitchenGame', game: 'pond' });
     expect(parseRoute('#/kitchen/berry-patch')).toEqual({ name: 'kitchenGame', game: 'berry-patch' });
     expect(parseRoute('#/kitchen/cook/3')).toEqual({ name: 'cook', dishId: 3 });

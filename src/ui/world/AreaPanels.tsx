@@ -27,7 +27,7 @@ import { Spot } from './GatherPanels';
 import { WorldPanelFrame } from './WorldPanels';
 import { fetching, jumpToDecor, keeper, panel, petPose, startFetch, worldReduced } from './worldState';
 
-/** The Meadow screen's visits (v0.7.0), with their lines. */
+/** The Meadow's visits (v0.7.0), with their lines: the one copy, since the Meadow screen folded into this panel. */
 const VISITS: { action: VisitAction; label: string; line: string; sound: 'love' | 'play' }[] = [
   { action: 'pat', label: 'Pat', line: '{name} leans into the pat.', sound: 'love' },
   { action: 'brush', label: 'Brush', line: '{name} shines like new.', sound: 'love' },

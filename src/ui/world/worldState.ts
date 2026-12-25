@@ -6,7 +6,9 @@ import { isOpen, tileAt, type Facing, type Tile } from '../../world/grid';
 import { roamAt, type RoamPose } from '../../world/roam';
 import { walkerAt, type Walker } from '../../world/walker';
 import { AREAS, arrivalFrom, type AreaKey } from '../../world/area';
-import { KEEPER_START, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
+import { STALL_THING } from '../../world/meadow';
+import { KEEPER_START, POT_THING, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
+import type { WorldIntent } from '../router';
 import { comfortOf, readMedia } from '../comfort';
 import { prefersReducedMotion } from '../components/PixelCanvas';
 
@@ -192,4 +194,25 @@ export function jumpToDecor(slot: number): void {
   const stand = decorStand(slot);
   enter('yard');
   keeper.value = walkerAt(stand, facingTo(stand, AREAS.yard.decorTiles[slot]!));
+}
+
+/**
+ * Opens the world where an old screen's address points (v0.21.0), once: `meadow` puts the keeper in the Meadow on its
+ * Yard-gate arrival tile; `kitchen` at the Yard's cooking pot with its panel open; `decorate` in the Yard (where it was,
+ * or on the Yard's arrival tile from another area) with the list of decor spots; `festival` at the Meadow's stall with
+ * its panel open. The pot and the stall are reached as Places reaches them.
+ */
+export function applyIntent(intent: WorldIntent): void {
+  if (intent === 'meadow') {
+    goToArea('meadow', 'yard');
+  } else if (intent === 'kitchen') {
+    jumpTo(POT_THING, 'yard');
+    panel.value = { kind: 'pot' };
+  } else if (intent === 'festival') {
+    jumpTo(STALL_THING, 'meadow');
+    panel.value = { kind: 'stall' };
+  } else {
+    if (area.peek() !== 'yard') goToArea('yard');
+    panel.value = { kind: 'decorate' };
+  }
 }

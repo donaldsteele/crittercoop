@@ -1,13 +1,12 @@
+// The Kitchen's scored games: a gathering round (`#/kitchen/<game>`) and Stir to cook a dish (`#/kitchen/cook/<id>`).
+// The Kitchen screen itself folded into the world in v0.21.0: its pantry is the cooking pot's panel and the backpack's.
 import type { JSX } from 'preact';
-import { useLayoutEffect } from 'preact/hooks';
 import { sfx } from '../../audio/sfx';
 import { finishCook, finishGather, missingFor } from '../../core/kitchen';
 import { newSession } from '../../core/games/common';
 import type { CoopState } from '../../core/types';
 import { KITCHEN_GAMES, KITCHEN_TUNING, getDish } from '../../data';
 import type { GatherKey } from '../../data';
-import { NavBar } from '../components/NavBar';
-import { Cookbook, KitchenBests, KitchenStash, TreatsOnHand } from '../components/Pantry';
 import { PixelButton } from '../components/PixelButton';
 import { BerryPatchGame } from '../games/BerryPatchGame';
 import { ForageGame } from '../games/ForageGame';
@@ -28,37 +27,9 @@ const VIEWS: Record<GatherKey | 'stir', (v: KitchenViewProps) => JSX.Element> = 
   stir: (v) => <StirGame {...v} />,
 };
 const gameName = (key: string): string => KITCHEN_GAMES.find((g) => g.key === key)?.name ?? 'Kitchen';
-const GATHER = KITCHEN_GAMES.filter((g) => g.key !== 'stir');
 
-/** Back to where the game was opened from: the Kitchen, or the yard spot (its panel still open). */
+/** Back to where the game was opened from: the yard spot (its panel still open), or the cooking pot (`#/kitchen`). */
 const leave = (): void => navigate(kitchenExit.peek());
-
-/** `#/kitchen`: the stash, the three gathering games, the Cookbook and the treats on hand. */
-export function KitchenScreen({ c }: { c: CoopState }) {
-  // Games opened from here come back here.
-  useLayoutEffect(() => {
-    kitchenExit.value = '#/kitchen';
-  }, []);
-  return (
-    <main class="screen">
-      <header class="screen-head">
-        <h2>Kitchen</h2>
-      </header>
-      <KitchenStash c={c} />
-      <div class="actions kitchen-gather">
-        {GATHER.map((g) => (
-          <a key={g.key} href={`#/kitchen/${g.key}`} class="pixel-btn notch" onClick={() => sfx.play('tap')}>
-            {g.name}
-          </a>
-        ))}
-      </div>
-      <KitchenBests c={c} />
-      <Cookbook c={c} />
-      <TreatsOnHand c={c} />
-      <NavBar current="kitchen" />
-    </main>
-  );
-}
 
 /** `#/kitchen/<gather key>`: a gathering round. Finishing adds what was found to the stash. */
 export function GatherScreen({ game }: { game: GatherKey }) {

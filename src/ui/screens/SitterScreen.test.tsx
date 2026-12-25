@@ -96,7 +96,7 @@ describe('Pet sitter screen', () => {
     const env = await setup();
     await runOp(startSitter);
     env.advance(3 * DAY + 5);
-    navigate('#/meadow');
+    navigate('#/journal'); // any screen but the Coop (#/meadow is the world now, v0.21.0)
     render(<App />);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: "I'm back" }));

@@ -109,7 +109,7 @@ describe('GatherPanels', () => {
   });
 
   test('a ripe bed picks and says what was found', async () => {
-    const env = await freshCoop((c) => ({ ...c, garden: { 0: { planted: T0 - GARDEN_RIPEN_MS - 10, watered: T0 - GARDEN_RIPEN_MS - 5 } } }));
+    await freshCoop((c) => ({ ...c, garden: { 0: { planted: T0 - GARDEN_RIPEN_MS - 10, watered: T0 - GARDEN_RIPEN_MS - 5 } } }));
     const before = total(coop.value!.inventory);
     showPanel({ kind: 'bed', slot: 0 });
     const region = screen.getByRole('region', { name: 'Garden bed' });
@@ -120,7 +120,6 @@ describe('GatherPanels', () => {
     await waitFor(() => expect(statusLine(region).textContent).toMatch(/^You gathered /));
     expect(total(coop.value!.inventory)).toBe(before + 3);
     expect(within(region).getByText('This bed is empty.')).toBeTruthy();
-    void env;
   });
 
   test('a bare bush shows when it grows back', async () => {
@@ -223,6 +222,21 @@ describe('GatherPanels', () => {
     expect(box.getAllByRole('button').filter((b) => b.classList.contains('pet-chip')).map((b) => b.textContent)).toEqual([starter.name, 'Bean']);
     fireEvent.click(box.getByRole('button', { name: 'Bean' }));
     expect(navigate).toHaveBeenLastCalledWith(`#/play/${ids[0]}`);
+  });
+
+  test('the toy box says everyone is napping when every home pet is asleep', async () => {
+    const env = await freshCoop();
+    env.advance(TUNING.hatchMs);
+    await runTick();
+    await runOp((c) => ({
+      ok: true,
+      coop: { ...c, pets: Object.fromEntries(Object.entries(c.pets).map(([id, e]) => [id, { ...e, life: { ...e.life, sleeping: true } }])) },
+    }));
+    showPanel({ kind: 'toybox' });
+    const box = within(screen.getByRole('region', { name: 'Toy box' }));
+    expect(box.getByText('Everyone is napping right now.')).toBeTruthy();
+    expect(box.queryByText('No pets in the coop right now. Bring some back from the Meadow.')).toBeNull();
+    expect(box.queryByText('Who wants to play?')).toBeNull();
   });
 
   test('waitText: 3_600_000 → "1 h 0 min", 5_400_000 → "1 h 30 min", 120_000 → "2 min", 30_000 → "under a minute", −5 → "under a minute"', () => {

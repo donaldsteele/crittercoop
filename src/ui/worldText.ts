@@ -101,5 +101,6 @@ export const POND_LATE = 'It got away.';
 export const PLAY_POND = 'Play Pond';
 
 export const TOY_BOX_HINT = 'Who wants to play?';
+export const TOY_BOX_NAPPING = 'Everyone is napping right now.';
 
 export const TOSS = 'Toss a ball';

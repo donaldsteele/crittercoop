@@ -123,10 +123,13 @@ function labelOf(k: Walker, pets: readonly YardPet[]): string {
   return worldLabel(where, near);
 }
 
-/** A thing's tap box: its art cell, or its footprint where that is bigger (the pond, which has no art of its own). */
+/**
+ * A thing's tap box: its footprint's width (so side-by-side beds each keep their own tile; the tap box grows a narrow
+ * one to MIN_WORLD_TAP), and its art cell's height, or the footprint's where that is taller.
+ */
 const thingBox = (t: WorldThing): Box => {
   const feet = (t.ty + t.h) * TILE;
-  const w = Math.max(THING_CELL, t.w * TILE);
+  const w = t.w * TILE;
   const h = Math.max(THING_CELL, t.h * TILE);
   return { x: (t.tx + t.w / 2) * TILE - w / 2, y: feet - h, w, h };
 };

@@ -73,10 +73,10 @@ export function jumpTo(thing: WorldThing): void {
   jumpBeside({ tx: use.tx, ty: use.ty - 1 });
 }
 
-/** The panel a thing with a use opens: a bed's or bush's with its slot. */
 /** A thing the keeper walks to and uses. */
 export type UseThing = WorldThing & { use: NonNullable<WorldThing['use']> };
 
+/** The panel a thing with a use opens: a bed's or bush's with its slot. */
 export function panelOf(thing: UseThing): WorldPanel {
   if (thing.use === 'bed' || thing.use === 'forage') return { kind: thing.use, slot: thing.slot ?? 0 };
   return { kind: thing.use };

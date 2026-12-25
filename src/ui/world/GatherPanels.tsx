@@ -16,7 +16,7 @@ import { now, runOp } from '../state';
 import { useClock } from '../useClock';
 import {
   BED_DRY, BED_EMPTY, BED_RIPE, BUSH, BUSH_READY, GARDEN_BED, NO_PETS, PICK, PLANT, PLAY_BERRY_PATCH, PLAY_FORAGE,
-  PLAY_POND, POND, POND_IDLE, POT, SEARCH, TOY_BOX, TOY_BOX_HINT, WATER, bedGrowingText, bushBareText,
+  PLAY_POND, POND, POND_IDLE, POT, SEARCH, TOY_BOX, TOY_BOX_HINT, TOY_BOX_NAPPING, WATER, bedGrowingText, bushBareText,
 } from '../worldText';
 import { WorldPanelFrame } from './WorldPanels';
 
@@ -141,13 +141,13 @@ export function PotPanel({ c }: { c: CoopState }) {
   );
 }
 
-/** The toy box: a chip per home, awake pet in the yard, each opening its Play screen. */
+/** The toy box: a chip per home, awake pet in the yard, each opening its Play screen; with all of them asleep, a nap line. */
 export function ToyBoxPanel({ c }: { c: CoopState }) {
   const t = now();
-  const awake = Object.values(c.pets)
+  const home = Object.values(c.pets)
     .filter((e) => e.life.place === 'coop' && petStatus(e) === 'home')
-    .slice(0, TUNING.coopSlots)
-    .filter((e) => !advance(e, t).life.sleeping);
+    .slice(0, TUNING.coopSlots);
+  const awake = home.filter((e) => !advance(e, t).life.sleeping);
   return (
     <WorldPanelFrame title={TOY_BOX}>
       {awake.length > 0 ? (
@@ -170,7 +170,7 @@ export function ToyBoxPanel({ c }: { c: CoopState }) {
           </div>
         </>
       ) : (
-        <p class="hint">{NO_PETS}</p>
+        <p class="hint">{home.length > 0 ? TOY_BOX_NAPPING : NO_PETS}</p>
       )}
     </WorldPanelFrame>
   );

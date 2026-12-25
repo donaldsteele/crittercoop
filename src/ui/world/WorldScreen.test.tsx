@@ -1400,6 +1400,21 @@ describe('WorldScreen: the gathering spots', () => {
     expect(screen.getByRole('region', { name: 'Garden bed' })).toBeTruthy();
   });
 
+  test("a tap at the right edge of each bed's own tile opens that bed, not its neighbour", async () => {
+    await freshCoop();
+    await keeperMade();
+    show();
+    await frames(50);
+    layOut(canvas());
+    for (const [slot, tx] of [17, 18, 19].entries()) {
+      const [cx, cy] = canvas().dataset.camera!.split(',').map(Number);
+      fireEvent.click(canvas(), { clientX: (tx + 1) * 32 - 2 - cx!, clientY: 15 * 32 + 16 - cy! });
+      await frames(8000);
+      expect(panel.value).toEqual({ kind: 'bed', slot });
+      expect(at()).toBe(`${tx},16`);
+    }
+  });
+
   test('Places lists Nest, Noticeboard, Garden, Pond, Bushes, Cooking pot, Toy box', async () => {
     await freshCoop();
     await keeperMade();

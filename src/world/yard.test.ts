@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { YARD_SLOTS } from '../data';
 import { isOpen, type Tile } from './grid';
 import {
-  BED_THINGS, BUSH_THINGS, KEEPER_START, POND_THING, POT_THING, TOYBOX_THING, NOTE_TILES, ROAM_TILES, YARD_DECOR_TILES, YARD_GRID, YARD_LEGEND, YARD_PX, YARD_ROWS, YARD_THINGS,
+  BED_THINGS, BUSH_THINGS, KEEPER_START, YARD_AREA, POND_THING, POT_THING, TOYBOX_THING, NOTE_TILES, ROAM_TILES, YARD_DECOR_TILES, YARD_GRID, YARD_LEGEND, YARD_PX, YARD_ROWS, YARD_THINGS,
   useTileOf, type WorldThing,
 } from './yard';
 
@@ -35,7 +35,7 @@ describe('the Yard', () => {
       [...row].forEach((ch, tx) => {
         expect(YARD_LEGEND[ch], `${ch} at ${tx},${ty}`).toBeDefined();
         const edge = tx === 0 || ty === 0 || tx === 23 || ty === 17;
-        if (edge) expect(['fence-h', 'fence-v'], `${tx},${ty}`).toContain(YARD_LEGEND[ch]!.art);
+        if (edge) expect(tx === 23 && (ty === 9 || ty === 10) ? ['gate'] : ['fence-h', 'fence-v'], `${tx},${ty}`).toContain(YARD_LEGEND[ch]!.art);
       });
     });
     for (const ch of ['.', ',', '*', '=']) expect(YARD_LEGEND[ch]!.open).toBe(true);
@@ -120,6 +120,20 @@ describe('the Yard', () => {
       for (const d of door) expect(key(t)).not.toBe(key(d));
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) expect(isOpen(YARD_GRID, { tx: t.tx + dx, ty: t.ty + dy })).toBe(true);
     }
+  });
+});
+
+describe('the gate (v0.21.0)', () => {
+  test('the right fence opens at rows 9–10 into the Meadow, open tiles in YARD_GRID; YARD_AREA is the Yard', () => {
+    expect(YARD_ROWS[9]![23]).toBe('>');
+    expect(YARD_ROWS[10]![23]).toBe('>');
+    expect(YARD_LEGEND['>']).toEqual({ art: 'gate', open: true });
+    expect(YARD_LEGEND['<']).toEqual({ art: 'gate', open: true });
+    expect(isOpen(YARD_GRID, { tx: 23, ty: 9 })).toBe(true);
+    expect(isOpen(YARD_GRID, { tx: 23, ty: 10 })).toBe(true);
+    expect(YARD_ROWS.join('').replace(/[^<>]/g, '')).toBe('>>');
+    expect(YARD_AREA.gates).toEqual([{ tiles: [{ tx: 23, ty: 9 }, { tx: 23, ty: 10 }], to: 'meadow', arrive: { tx: 22, ty: 9 } }]);
+    expect([YARD_AREA.key, YARD_AREA.rows, YARD_AREA.grid, YARD_AREA.roam, YARD_AREA.decorTiles]).toEqual(['yard', YARD_ROWS, YARD_GRID, ROAM_TILES, YARD_DECOR_TILES]);
   });
 });
 

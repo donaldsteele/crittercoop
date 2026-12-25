@@ -12,8 +12,11 @@ import type { IndexedSprite } from './sprites';
 // key colours, recoloured per season from the yard's look; world.png (art/sprites/world.txt) holds one 64 px cell per
 // THING_ART key in fixed colours. Both are drawn one art px to one canvas px (ART_SCALE art px per WORLD_P block).
 
-export type TileArt = 'grass' | 'tuft' | 'flowers' | 'path' | 'bank' | 'bank-edge' | 'fence-h' | 'fence-v' | 'water' | 'water-edge';
-/** tiles.png order, append-only. water-edge is the bank row along the pond's top edge (v0.20.0). */
+export type TileArt = 'grass' | 'tuft' | 'flowers' | 'path' | 'bank' | 'bank-edge' | 'fence-h' | 'fence-v' | 'water' | 'water-edge' | 'gate';
+/**
+ * tiles.png order, append-only. water-edge is the bank row along the pond's top edge (v0.20.0). 'gate' (v0.21.0) is in the
+ * type ahead of its frame: until it is appended here, drawTile draws nothing for it.
+ */
 export const TILE_ART: readonly TileArt[] = ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge'];
 
 /**
@@ -23,7 +26,9 @@ export const TILE_ART: readonly TileArt[] = ['grass', 'tuft', 'flowers', 'path',
  */
 export type ThingArt =
   | 'house-l' | 'house-r' | 'tree' | 'bush' | 'nest' | 'board'
-  | 'bed-empty' | 'bed-dry' | 'bed-growing' | 'bed-ripe' | 'bush-bare' | 'pot' | 'toybox' | 'bobber' | 'ball';
+  | 'bed-empty' | 'bed-dry' | 'bed-growing' | 'bed-ripe' | 'bush-bare' | 'pot' | 'toybox' | 'bobber' | 'ball'
+  // v0.21.0, in the type ahead of their frames: until they are appended to THING_ART, drawThing draws nothing for them.
+  | 'stall' | 'fruit-tree';
 /** world.png order, append-only. */
 export const THING_ART: readonly ThingArt[] = [
   'house-l', 'house-r', 'tree', 'bush', 'nest', 'board',

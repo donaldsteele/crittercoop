@@ -78,8 +78,8 @@ export function jumpTo(thing: WorldThing): void {
   jumpBeside({ tx: use.tx, ty: use.ty - 1 });
 }
 
-/** A thing the keeper walks to and uses. */
-export type UseThing = WorldThing & { use: NonNullable<WorldThing['use']> };
+/** A Yard thing the keeper walks to and uses. The Meadow's stall and the Orchard's trees (v0.21.0) get their panels later. */
+export type UseThing = WorldThing & { use: Exclude<NonNullable<WorldThing['use']>, 'stall' | 'tree'> };
 
 /** The panel a thing with a use opens: a bed's or bush's with its slot. */
 export function panelOf(thing: UseThing): WorldPanel {

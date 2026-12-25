@@ -21,7 +21,7 @@ import { DECOR_CELL, drawDecor } from '../../render/decorArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { softDensity } from '../../render/soft/softKit';
 import { SOFT_THINGS, THING_BOX, drawSoftThing, paintSoftThing } from '../../render/soft/softThings';
-import { drawWorldFrame, thingSprites, type ThingState } from '../../render/worldScene';
+import { decorSprites, drawWorldFrame, thingSprites, type ThingState } from '../../render/worldScene';
 import { AREAS, type AreaKey } from '../../world/area';
 import { TILE, WORLD_P, type Facing } from '../../world/grid';
 import type { DecorPlacement } from '../../data';
@@ -36,7 +36,9 @@ import { PET_CANVASES } from '../layout';
 // every option, facing and walk frame. Soft art stills (top) draws each area's soft ground, in every season and with seasons
 // off, as drawWorldFrame draws it, then with its soft things on it, then every soft thing in every season on a plain
 // ground, then the keeper (every hairstyle, hair colour, skin and shirt; every facing and walk frame; standing in the
-// Yard at phone size); `?still=<name>` in the address shows just that one still (scripts/soft-stills.mjs).
+// Yard at phone size), then the decor (every piece at its true icon size on grass, a button and a pressed button; at 72
+// px; and all ten Yard spots filled, at phone scale); `?still=<name>` in the address shows just that one still
+// (scripts/soft-stills.mjs).
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -424,7 +426,7 @@ function DecorSection() {
     if (!ctx) return;
     ctx.fillStyle = '#b4d98a';
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    DECOR.forEach((d, i) => drawDecor(ctx, d.id, (i % per) * cell + 2, Math.floor(i / per) * cell + 2, 4));
+    DECOR.forEach((d, i) => drawDecor(ctx, d.id, (i % per) * cell + 2, Math.floor(i / per) * cell + 2, 4, 48, 1));
   }, [cell]);
   const seasons = Object.keys(SEASON_LOOKS) as SeasonKey[];
   return (
@@ -750,6 +752,114 @@ function KeeperYardStill({ name, season, alone = false }: { name: string; season
   );
 }
 
+// ---------- decor stills ----------
+
+/**
+ * A decor sheet: every piece at `size` px, `per` to a row, once on each background. The 24 px sheet is the pieces at
+ * their true size in lists and in the world (an icon draws the same picture), on the Yard's grass, a list button
+ * (--sand) and a pressed button (--plum).
+ */
+interface DecorSheetSpec { name: string; size: number; per: number; grounds: readonly string[] }
+const DECOR_SHEETS: readonly DecorSheetSpec[] = [
+  { name: 'decor', size: 24, per: 10, grounds: [KEEPER_GRASS, '#f3e2c4', '#3d2b40'] },
+  { name: 'decor-x3', size: 72, per: 5, grounds: [SHEET_BG] },
+];
+const DECOR_GAP = 8;
+
+function DecorSheet({ spec, alone = false }: { spec: DecorSheetSpec; alone?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const cell = spec.size + DECOR_GAP;
+  const rows = Math.ceil(DECOR.length / spec.per);
+  const band = rows * cell + DECOR_GAP;
+  const w = DECOR_GAP + spec.per * cell;
+  const h = band * spec.grounds.length;
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const d = softDensity();
+    canvas.width = Math.round(w * d);
+    canvas.height = Math.round(h * d);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    spec.grounds.forEach((ground, b) => {
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, b * band, w, band);
+      DECOR.forEach((piece, i) => {
+        const x = DECOR_GAP + (i % spec.per) * cell;
+        const y = b * band + DECOR_GAP + Math.floor(i / spec.per) * cell;
+        if (spec.size > 24) {
+          // the piece's square, faint, to see that nothing spills out of it
+          ctx.strokeStyle = 'rgba(61,43,64,0.14)';
+          ctx.lineWidth = 1 / d;
+          ctx.strokeRect(x, y, spec.size, spec.size);
+        }
+        drawDecor(ctx, piece.id, x, y, spec.size / 12, spec.size, d);
+      });
+    });
+    canvas.dataset.ready = '1';
+  }, [spec]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas
+        ref={ref}
+        data-still={spec.name}
+        style={alone ? { position: 'fixed', left: 0, top: 0, width: `${w}px`, height: `${h}px` } : { width: `${w}px`, maxWidth: '100%', height: 'auto', display: 'block' }}
+      />
+      <figcaption>{spec.name}: {DECOR.map((d) => d.name).join(', ')}, at {spec.size} px.</figcaption>
+    </figure>
+  );
+}
+
+/** The Yard with all ten spots filled (DECOR ids by spot), its things and the keeper, at phone scale (1 CSS px per world px). */
+interface DecorYardSpec { name: string; season: SeasonKey; ids: readonly number[]; phone: boolean }
+const DECOR_YARD_STILLS: readonly DecorYardSpec[] = [
+  { name: 'decor-yard', season: 'summer', ids: [6, 15, 1, 2, 3, 4, 5, 7, 8, 9], phone: false },
+  { name: 'decor-yard-autumn', season: 'autumn', ids: [16, 6, 10, 11, 12, 13, 14, 17, 18, 19], phone: false },
+  { name: 'decor-yard-winter', season: 'winter', ids: [15, 16, 20, 12, 11, 1, 3, 5, 18, 9], phone: false },
+  { name: 'decor-yard-phone', season: 'summer', ids: [16, 15, 20, 19, 13, 10, 11, 14, 17, 18], phone: true },
+];
+
+function DecorYardStill({ spec, alone = false }: { spec: DecorYardSpec; alone?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const A = AREAS.yard;
+  const view = spec.phone ? PHONE : A.px;
+  const cam = spec.phone ? { x: Math.round((A.px.w - PHONE.w) / 2), y: Math.round((A.px.h - PHONE.h) / 2) } : { x: 0, y: 0 };
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const d = softDensity();
+    canvas.width = Math.round(view.w * d);
+    canvas.height = Math.round(view.h * d);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    const placements = spec.ids.map((decorId, slot) => ({ slot, decorId }));
+    const px = KEEPER_BLOCKS * WORLD_P;
+    const k = { tx: 12, ty: 9 };
+    const feet = k.ty * TILE + TILE / 2 + 8;
+    const sprites = [
+      ...thingSprites(A.things, cam, STILL_EGGS, 0, stillState(spec.season)),
+      ...decorSprites(placements, cam),
+      { feet, draw: (g: CanvasRenderingContext2D) => drawKeeper(g, MOCKUP_LOOK, k.tx * TILE + TILE / 2 - px / 2 - cam.x, feet - px - cam.y, WORLD_P, 'down', 0) },
+    ];
+    drawWorldFrame(ctx, cam, view, spec.season, sprites, A);
+    canvas.dataset.ready = '1';
+  }, [spec]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas
+        ref={ref}
+        data-still={spec.name}
+        style={alone ? { position: 'fixed', left: 0, top: 0, width: `${view.w}px`, height: `${view.h}px` } : { width: `${view.w}px`, maxWidth: '100%', height: 'auto', display: 'block' }}
+      />
+      <figcaption>{spec.name}: every Yard spot filled ({spec.ids.map((id) => DECOR.find((d) => d.id === id)?.name).join(', ')}), {spec.season}.</figcaption>
+    </figure>
+  );
+}
+
 function SoftStillsSection() {
   return (
     <section data-soft-stills>
@@ -758,6 +868,8 @@ function SoftStillsSection() {
       {SHEETS.map((spec) => <ThingSheet key={spec.name} spec={spec} />)}
       {KEEPER_SHEETS.map((spec) => <KeeperSheet key={spec.name} spec={spec} />)}
       {KEEPER_YARD_STILLS.map((s) => <KeeperYardStill key={s.name} name={s.name} season={s.season} />)}
+      {DECOR_SHEETS.map((spec) => <DecorSheet key={spec.name} spec={spec} />)}
+      {DECOR_YARD_STILLS.map((spec) => <DecorYardStill key={spec.name} spec={spec} />)}
     </section>
   );
 }
@@ -860,15 +972,19 @@ export function SpriteGallery() {
   const sheet = only === null ? undefined : SHEETS.find((spec) => spec.name === only);
   const keeperSheet = only === null ? undefined : KEEPER_SHEETS.find((spec) => spec.name === only);
   const keeperYard = only === null ? undefined : KEEPER_YARD_STILLS.find((s) => s.name === only);
+  const decorSheet = only === null ? undefined : DECOR_SHEETS.find((spec) => spec.name === only);
+  const decorYard = only === null ? undefined : DECOR_YARD_STILLS.find((spec) => spec.name === only);
   if (only !== null) {
     return (
       <main style={{ background: '#fff4e0', color: INK, padding: '0', fontFamily: 'monospace' }}>
-        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name)])}</pre>
+        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name)])}</pre>
           : one ? sheets && <SoftStill spec={one} alone />
             : sheet ? <ThingSheet spec={sheet} alone />
               : keeperSheet ? <KeeperSheet spec={keeperSheet} alone />
                 : keeperYard ? sheets && <KeeperYardStill name={keeperYard.name} season={keeperYard.season} alone />
-                  : <p role="alert">No still named {only}.</p>}
+                  : decorSheet ? <DecorSheet spec={decorSheet} alone />
+                    : decorYard ? sheets && <DecorYardStill spec={decorYard} alone />
+                      : <p role="alert">No still named {only}.</p>}
       </main>
     );
   }

@@ -10,7 +10,8 @@ import { Scene, drawBackdrop } from './Scene';
 
 const log = vi.hoisted((): string[] => []);
 
-// Decor and pet drawing log by name; the real decorArt does the work (it has no sheet here, so it paints nothing).
+// Decor and pet drawing log by name; the real decorArt does the work (its soft pieces paint on the stand-in below, which
+// logs none of their calls).
 vi.mock('../../render/decorArt', async (importActual) => {
   const actual = await importActual<typeof import('../../render/decorArt')>();
   return {
@@ -37,7 +38,10 @@ vi.mock('../../render/scenery', async (importActual) => {
   };
 });
 
-/** A context stand-in: every fillRect between the scenery calls is logged as 'fill'. */
+/**
+ * A context stand-in: every fillRect between the scenery calls is logged as 'fill'. The path and gradient calls the soft
+ * decor paints with (soft art, Task 5) do nothing and are not logged.
+ */
 function fakeCtx(): CanvasRenderingContext2D {
   const noop = () => {};
   return {
@@ -45,6 +49,9 @@ function fakeCtx(): CanvasRenderingContext2D {
     fillRect: () => { log.push('fill'); },
     setTransform: noop, clearRect: noop, save: noop, restore: noop, scale: noop, translate: noop, drawImage: noop,
     imageSmoothingEnabled: false,
+    beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, quadraticCurveTo: noop, bezierCurveTo: noop, arc: noop,
+    arcTo: noop, ellipse: noop, fill: noop, stroke: noop, clip: noop,
+    createLinearGradient: () => ({ addColorStop: noop }), createRadialGradient: () => ({ addColorStop: noop }),
   } as unknown as CanvasRenderingContext2D;
 }
 

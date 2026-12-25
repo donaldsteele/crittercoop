@@ -89,11 +89,11 @@ function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: n
     drawClouds(ctx, PIC.w, P, CLOUDS, 0, true);
   }
   if (!scene) drawSeasonSky(ctx, yard, PIC.w, GROUND_Y, P, 0, true);
-  if (!scene) drawBackDecor(ctx, decor, PIC.w, GROUND_Y, P);
+  if (!scene) drawBackDecor(ctx, decor, PIC.w, GROUND_Y, P, 1);
   drawHills(ctx, PIC.w, GROUND_Y, P, colors);
   if (!scene) drawSeasonHills(ctx, yard, PIC.w, GROUND_Y, P);
   drawGround(ctx, PIC.w, PIC.h, GROUND_Y, P, TUFTS, colors);
-  if (!scene) for (const row of ['back', 'front'] as const) for (const piece of groundDecor(decor, PIC.w, GROUND_Y, P, row)) piece.draw(ctx);
+  if (!scene) for (const row of ['back', 'front'] as const) for (const piece of groundDecor(decor, PIC.w, GROUND_Y, P, row, 1)) piece.draw(ctx);
   if (scene?.dark) drawGlow(ctx, PIC.w / 2, FEET_Y - petSize * 0.4, petSize * 0.75, petSize * 0.66);
   if (place) for (const [x, bottom, scale] of PROPS) drawExpeditionIcon(ctx, place.key as ExpeditionIcon, x, bottom - 16 * scale, scale);
 }

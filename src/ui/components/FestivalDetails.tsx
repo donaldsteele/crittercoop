@@ -1,8 +1,8 @@
 import { festivalFor, festivalNow } from '../../core/festival';
 import type { CoopState } from '../../core/types';
 import { ACHIEVEMENTS, getDecor, getHat } from '../../data';
-import { drawDecor } from '../../render/decorArt';
 import { drawHatIcon } from '../../render/hats';
+import { DecorIcon } from './DecorSpotPicker';
 import { PixelCanvas } from './PixelCanvas';
 import { partyPrizeText } from '../decorText';
 import { countText, finishedText, nextText, prizeText, stepText } from '../festivalText';
@@ -45,7 +45,7 @@ export function FestivalDetails({ c }: { c: CoopState }) {
         )}
         {planner && piece && (
           <p class="festival-prize">
-            <PixelCanvas width={12} height={12} label="" class="decor-icon" draw={(ctx) => drawDecor(ctx, piece.id, 0, 0, 1)} />
+            <DecorIcon id={piece.id} />
             <span>{partyPrizeText(c.tally?.festival ?? 0, planner.need, piece.name)}</span>
           </p>
         )}

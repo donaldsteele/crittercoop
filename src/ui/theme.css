@@ -812,7 +812,7 @@ a.family-card:active { transform: translateY(2px); }
 .decor-slots .pixel-btn, .decor-pick .pixel-btn { padding: 6px 10px; font-size: calc(15px * var(--text-scale)); overflow-wrap: anywhere; }
 .decor-pick .pixel-btn { display: flex; align-items: center; gap: 8px; text-align: left; }
 .decor-slots .pixel-btn[aria-pressed='true'], .decor-pick .pixel-btn[aria-pressed='true'] { color: var(--cream); background: var(--plum); }
-.decor-icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.decor-icon { width: 24px; height: 24px; flex: none; } /* 12 canvas px, backed at 24 x the soft density (smooth) */
 .decor-find { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .decor-find li { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 

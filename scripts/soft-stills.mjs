@@ -1,12 +1,17 @@
 // Stills of the soft art, for looking at: `node scripts/soft-stills.mjs <out-dir> [name-prefix ...]`. Starts vite on a
 // free port, saves each still the dev gallery offers (`/?still=<name>#/dev/sprites`, its names from `?still=list`) as
-// <name>.png, then opens the world itself at 360x740 (a fresh coop with tests/fixtures/backup.m21.json restored) and saves
-// world-<area>.png for each area; before that, the keeper creator the world opens with (world-creator.png, and its
-// walking preview alone as world-creator-preview.png). The gallery's keeper stills (keeper*) are the keeper sheets at
-// true size, 2x and the walk at 6x, and keepers standing in the Yard at phone size. Each sheet of soft things (a still
-// named things*) also gets a greyscale copy, <name>-grey.png, to check that state pairs differ in shape and lightness,
-// not only in hue. Name prefixes, when given, keep only the gallery stills whose names start with one of them (`world`
-// keeps the world shots). Stills are taken at a device pixel ratio of STILLS_DPR (default 2, a phone's).
+// <name>.png, then opens the world itself at 360x740 (a fresh coop with tests/fixtures/backup.m21.json restored) and
+// saves world-<area>.png for each area; before that, the keeper creator the world opens with (world-creator.png, and
+// its walking preview alone as world-creator-preview.png); after them, the decor picker (Places → Decorate → Yard 3:
+// world-decor-picker.png, its icons alone as world-decor-icons.png), the Yard with the Hay Bale placed there
+// (world-decor-placed.png) and the picker again with it chosen (world-decor-pressed.png, its icons as
+// world-decor-pressed-icons.png). The gallery's keeper stills (keeper*) are the keeper sheets at true size, 2x and the
+// walk at 6x, and keepers standing in the Yard at phone size; its decor stills (decor*) are every piece at its true 24
+// px icon size on grass, a button and a pressed button, at 72 px, and the Yard with all ten spots filled. Each sheet of
+// soft things (a still named things*) also gets a greyscale copy, <name>-grey.png, to check that state pairs differ in
+// shape and lightness, not only in hue. Name prefixes, when given, keep only the stills whose names start with one of
+// them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
+// of STILLS_DPR (default 2, a phone's).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer as netServer } from 'node:net';
 import { join } from 'node:path';
@@ -70,7 +75,7 @@ try {
   }
   await gallery.close();
 
-  if (wanted('world')) {
+  if (['world-creator', 'world-yard', 'world-meadow', 'world-orchard', 'world-decor'].some(wanted)) {
     // The world itself: onboard on a fake clock (the egg must hatch), restore the fixture, then look with the real clock.
     const viewport = { width: 360, height: 740 };
     const setupContext = await browser.newContext({ viewport, timezoneId: 'UTC' });
@@ -99,7 +104,7 @@ try {
     await canvas.waitFor();
     // A restored coop has no keeper yet, so the world asks for one: look at the creator, then close it to see the ground.
     const preview = wp.locator('canvas.keeper-preview');
-    if (await preview.waitFor({ timeout: 10_000 }).then(() => true, () => false)) {
+    if (wanted('world-creator') && await preview.waitFor({ timeout: 10_000 }).then(() => true, () => false)) {
       await wp.waitForTimeout(500);
       const shot = join(out, 'world-creator.png');
       await wp.screenshot({ path: shot });
@@ -109,12 +114,14 @@ try {
       saved.push(alone);
     }
     const later = wp.getByRole('button', { name: 'Close', exact: true });
+    await later.waitFor({ timeout: 10_000 }).catch(() => {});
     if (await later.isVisible().catch(() => false)) await later.click();
     const places = async (name) => {
       await wp.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Places', exact: true }).click();
       await wp.getByRole('region', { name: 'Places', exact: true }).getByRole('button', { name, exact: true }).click();
     };
     for (const [area, go] of [['yard', null], ['meadow', 'Go to the Meadow'], ['orchard', 'Go to the Orchard']]) {
+      if (!wanted(`world-${area}`)) continue;
       if (go) {
         if ((await canvas.getAttribute('data-area')) !== 'yard') await places('Go to the Yard');
         await places(go);
@@ -124,6 +131,33 @@ try {
       const path = join(out, `world-${area}.png`);
       await wp.screenshot({ path });
       saved.push(path);
+    }
+    if (wanted('world-decor')) {
+      if ((await canvas.getAttribute('data-area')) !== 'yard') await places('Go to the Yard');
+      await wp.waitForFunction(() => document.querySelector('canvas.world-canvas')?.getAttribute('data-area') === 'yard');
+      const shot = async (name, what = wp) => {
+        const path = join(out, `${name}.png`);
+        await what.screenshot({ path });
+        saved.push(path);
+      };
+      const openSpot = async (label) => {
+        await places('Decorate');
+        await wp.getByRole('group', { name: 'Spots' }).getByRole('button', { name: label, exact: true }).click();
+        await wp.locator('.decor-pick canvas.decor-icon').first().waitFor();
+        // the restore's toasts (5 s each) would cover the panel
+        await wp.waitForFunction(() => !document.querySelector('.toast-stack .toast'), null, { timeout: 30_000 }).catch(() => {});
+        await wp.waitForTimeout(800);
+      };
+      await openSpot('Yard 3: empty');
+      await shot('world-decor-picker');
+      await shot('world-decor-icons', wp.locator('.decor-pick'));
+      await wp.locator('.decor-pick').getByRole('button', { name: /^Hay Bale/ }).click();
+      await wp.getByRole('button', { name: 'Close', exact: true }).click();
+      await wp.waitForTimeout(1500);
+      await shot('world-decor-placed');
+      await openSpot('Yard 3: Hay Bale');
+      await shot('world-decor-pressed');
+      await shot('world-decor-pressed-icons', wp.locator('.decor-pick'));
     }
     await world.close();
   }

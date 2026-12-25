@@ -5,16 +5,22 @@ import { placeDecor } from '../../core/decorOps';
 import type { CoopState, OpResult } from '../../core/types';
 import { DECOR, YARD_SLOTS, getDecor } from '../../data';
 import type { DecorSpot } from '../../data';
-import { drawDecor } from '../../render/decorArt';
+import { DECOR_ICON, decorIconDensity, drawDecor } from '../../render/decorArt';
 import { NONE_FITS, REMOVE, STILL_TO_FIND, leftText, pickHead, refusalText, sourceText } from '../decorText';
 import { now, runOp } from '../state';
 import { PixelButton } from './PixelButton';
 import { PixelCanvas } from './PixelCanvas';
 
-/** A piece's picture, 12 blocks square; decorative, as the text beside it names the piece. */
-const DecorIcon = ({ id }: { id: number }) => (
-  <PixelCanvas width={12} height={12} label="" class="decor-icon" draw={(ctx) => drawDecor(ctx, id, 0, 0, 1)} />
-);
+/**
+ * A piece's picture, 12 blocks square, drawn smooth at screen sharpness (24 CSS px backed at the soft density, so it is
+ * never upscaled); decorative, as the text beside it names the piece.
+ */
+export function DecorIcon({ id }: { id: number }) {
+  const density = decorIconDensity();
+  return (
+    <PixelCanvas width={DECOR_ICON} height={DECOR_ICON} density={density} smooth label="" class="decor-icon" draw={(ctx) => drawDecor(ctx, id, 0, 0, 1, DECOR_ICON, density)} />
+  );
+}
 
 /** The pieces the coop has yet to find, each with where it comes from. Nothing when every piece is owned. */
 export function StillToFind({ c }: { c: CoopState }) {

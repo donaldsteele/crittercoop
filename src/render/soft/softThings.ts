@@ -43,6 +43,9 @@ export const THING_BOX: Readonly<Record<SoftThing, { w: number; h: number; foot:
   note: { w: 30, h: 26, foot: 4 },
 };
 
+/** Where smoke rises from a thing, from its feet-centre: the house's chimney top and the cooking pot's brim. */
+export const SMOKE_FROM: Readonly<Partial<Record<SoftThing, { x: number; y: number }>>> = { house: { x: 32, y: -131 }, pot: { x: 0, y: -25 } };
+
 /** Things that look the same in every season: one picture serves them all year. */
 const ALL_YEAR: ReadonlySet<SoftThing> = new Set(['pot', 'bobber', 'ball', 'decor-spot', 'alert', 'note']);
 

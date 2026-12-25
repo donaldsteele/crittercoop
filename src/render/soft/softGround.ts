@@ -22,7 +22,7 @@ type Poly = Pt[];
 const TAU = Math.PI * 2;
 
 /** A small stable number for a string, to seed an area's scatter. */
-function seedOf(s: string): number {
+export function seedOf(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
@@ -69,8 +69,14 @@ function runsOf(area: Area, arts: readonly Art[]): Tile[][] {
 interface Field { x0: number; y0: number; step: number; nx: number; ny: number; v: Float32Array }
 
 const STEP = 2;
+/** Bumps per tile side in a warped field. */
+const SUB = 4;
 
-function sampleField(tiles: readonly Tile[], sigma: number, wobble?: (x: number, y: number) => number): Field {
+/**
+ * The field of a run of tiles. With a `warp`, each sample is taken at its point moved by the warp, so every level set
+ * is pushed about by at most the warp's reach: an organic outline whose rings keep their widths.
+ */
+function sampleField(tiles: readonly Tile[], sigma: number, warp?: (x: number, y: number) => Pt): Field {
   const reach = Math.ceil(3 * sigma);
   const xs = tiles.map((t) => t.tx * TILE), ys = tiles.map((t) => t.ty * TILE);
   const x0 = Math.min(...xs) - reach - 2 * STEP, y0 = Math.min(...ys) - reach - 2 * STEP;
@@ -78,6 +84,25 @@ function sampleField(tiles: readonly Tile[], sigma: number, wobble?: (x: number,
   const ny = Math.ceil((Math.max(...ys) + TILE + reach + 2 * STEP - y0) / STEP) + 1;
   const v = new Float32Array(nx * ny);
   const k = -1 / (2 * sigma * sigma);
+  if (warp) {
+    // a bump at each of SUB x SUB points in every tile: a smooth field even for a narrow bump, so the outline can hug the tiles
+    const bumps: Pt[] = [];
+    for (const t of tiles) for (let a = 0; a < SUB; a++) for (let b = 0; b < SUB; b++) bumps.push({ x: t.tx * TILE + ((a + 0.5) * TILE) / SUB, y: t.ty * TILE + ((b + 0.5) * TILE) / SUB });
+    // scaled so the field is about 1 deep inside the run and a half on its edge
+    const norm = (TILE / SUB) ** 2 / (2 * Math.PI * sigma * sigma);
+    const r2 = reach * reach;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const w = warp(x0 + i * STEP, y0 + j * STEP);
+      const px = x0 + i * STEP + w.x, py = y0 + j * STEP + w.y;
+      let sum = 0;
+      for (const q of bumps) {
+        const dx = px - q.x, dy = py - q.y, d2 = dx * dx + dy * dy;
+        if (d2 < r2) sum += Math.exp(d2 * k);
+      }
+      v[j * nx + i] = sum * norm;
+    }
+    return { x0, y0, step: STEP, nx, ny, v };
+  }
   for (const t of tiles) {
     const cx = t.tx * TILE + TILE / 2, cy = t.ty * TILE + TILE / 2;
     const i0 = Math.max(0, Math.floor((cx - reach - x0) / STEP)), i1 = Math.min(nx - 1, Math.ceil((cx + reach - x0) / STEP));
@@ -90,7 +115,6 @@ function sampleField(tiles: readonly Tile[], sigma: number, wobble?: (x: number,
       }
     }
   }
-  if (wobble) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) v[j * nx + i]! *= 1 + wobble(x0 + i * STEP, y0 + j * STEP);
   return { x0, y0, step: STEP, nx, ny, v };
 }
 
@@ -205,22 +229,69 @@ interface AreaFields {
   path: Field[];
   /** One per run of path tiles, carried on through any gate it meets (cut at the fence line when drawn): what is drawn. */
   drawn: PathField[];
-  water: Field[];
+  water: WaterField[];
 }
+
+/** A pond's field and the levels its rings are drawn at. */
+interface WaterField { field: Field; levels: WaterLevels }
+/** Levels of a pond's field: the dark grass rim, the sandy shore, the wet bank and the water itself (the blob). */
+interface WaterLevels { rim: number; shore: number; bank: number; water: number }
 
 /** The fields of each area, kept: the maps never change. */
 const fields = new WeakMap<Area, AreaFields>();
 
-/** A low wobble of up to WOBBLE either way, so a pond's shore is not a rounded rectangle. */
-const WOBBLE = 0.3;
-function wobbleFor(seed: number): (x: number, y: number) => number {
+/** A warp of up to WATER_WARP px either way, a few waves along each side, so a pond's shore is not a rounded rectangle. */
+const WATER_WARP = 3;
+function warpFor(seed: number): (x: number, y: number) => Pt {
   const r = rng(seed);
   const p1 = r() * TAU, p2 = r() * TAU, p3 = r() * TAU, p4 = r() * TAU;
-  return (x, y) => WOBBLE * (0.45 * Math.sin(x / 19 + p1) * Math.cos(y / 14 + p2) + 0.35 * Math.sin((x - y) / 27 + p3) + 0.2 * Math.cos((x + 2 * y) / 13 + p4));
+  return (x, y) => ({
+    x: WATER_WARP * (0.55 * Math.sin(y / 7 + p1) + 0.45 * Math.sin((x + y) / 10 + p2)),
+    y: WATER_WARP * (0.55 * Math.sin(x / 12 + p3) + 0.45 * Math.cos((x - y) / 10 + p4)),
+  });
+}
+
+/** The field between its samples (bilinear). */
+function fieldAt(f: Field, x: number, y: number): number {
+  const u = Math.max(0, Math.min(f.nx - 1.001, (x - f.x0) / f.step)), w = Math.max(0, Math.min(f.ny - 1.001, (y - f.y0) / f.step));
+  const i = Math.floor(u), j = Math.floor(w), a = u - i, b = w - j;
+  const at = (di: number, dj: number): number => f.v[(j + dj) * f.nx + i + di]!;
+  return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b;
+}
+
+/** How far inside its own tiles a pond's outermost ring stays, so the grass round it is clear for spots and paths. */
+const POND_MARGIN = 1;
+/** How far from the rim's level toward the lowest tile centre's the water's edge lies. */
+const POND_FILL = 0.95;
+
+/**
+ * The levels a pond's rings are drawn at, fitted to its tiles: the rim just above the field's highest value along a
+ * line POND_MARGIN inside the run's outer edges (so the whole pond stays on its own tiles), and the water below its
+ * lowest value at a tile centre (so it covers every water tile's middle), the shore and bank between.
+ */
+function pondLevels(run: readonly Tile[], f: Field): WaterLevels {
+  const has = new Set(run.map((t) => `${t.tx},${t.ty}`));
+  let edge = 0;
+  for (const t of run) {
+    const x0 = t.tx * TILE, y0 = t.ty * TILE;
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+      if (has.has(`${t.tx + dx},${t.ty + dy}`)) continue;
+      for (let k = 0; k <= TILE; k += 2) {
+        const along = dx === 0 ? { x: x0 + k, y: y0 + (dy < 0 ? POND_MARGIN : TILE - POND_MARGIN) } : { x: x0 + (dx < 0 ? POND_MARGIN : TILE - POND_MARGIN), y: y0 + k };
+        edge = Math.max(edge, fieldAt(f, along.x, along.y));
+      }
+    }
+  }
+  const middle = Math.min(...run.map((t) => fieldAt(f, t.tx * TILE + TILE / 2, t.ty * TILE + TILE / 2)));
+  const rim = edge * 1.01;
+  const water = rim + (middle - rim) * POND_FILL;
+  return { rim, shore: rim + (water - rim) * 0.15, bank: rim + (water - rim) * 0.62, water };
 }
 
 const PATH_SIGMA = 17;
-const WATER_SIGMA = 21;
+const WATER_SIGMA = 9;
+/** Which of the warps the Yard's pond takes: the outline picked by eye. */
+const POND_SEED = 2;
 
 function fieldsOf(area: Area): AreaFields {
   let f = fields.get(area);
@@ -259,7 +330,10 @@ function fieldsOf(area: Area): AreaFields {
   f = {
     path: runs.map((run) => sampleField(run, PATH_SIGMA)),
     drawn,
-    water: runsOf(area, ['water', 'water-edge']).map((run, i) => sampleField(run, WATER_SIGMA, wobbleFor(seed + 101 * i))),
+    water: runsOf(area, ['water', 'water-edge']).map((run, i) => {
+      const field = sampleField(run, WATER_SIGMA, warpFor(seed + 101 * i + POND_SEED));
+      return { field, levels: pondLevels(run, field) };
+    }),
   };
   fields.set(area, f);
   return f;
@@ -267,8 +341,6 @@ function fieldsOf(area: Area): AreaFields {
 
 /** Levels of the path field: its soft shadow, edge, body (the blob) and lighter middle. */
 const PATH_LEVELS = { shadow: 0.56, edge: 0.7, body: 0.84, middle: 1.3 } as const;
-/** Levels of the water field: the dark grass rim, the sandy shore, the wet bank and the water itself (the blob). */
-const WATER_LEVELS = { rim: 0.48, shore: 0.6, bank: 0.78, water: 0.9 } as const;
 
 /** One closed, smooth polygon per connected run of path tiles. */
 export function pathBlobs(area: Area): Poly[] {
@@ -277,7 +349,73 @@ export function pathBlobs(area: Area): Poly[] {
 
 /** One closed polygon with an organic outline per connected group of water and water-edge tiles. */
 export function waterBlobs(area: Area): Poly[] {
-  return fieldsOf(area).water.flatMap((f) => { const b = blobAt(f, WATER_LEVELS.water); return b ? [b] : []; });
+  return fieldsOf(area).water.flatMap(({ field, levels }) => { const b = blobAt(field, levels.water); return b ? [b] : []; });
+}
+
+type Circle = readonly [x: number, y: number, r: number];
+
+/**
+ * A pond's drawn outlines, outside in: its dark grass rim, sandy shore, wet bank and the water; its lily pads, and the
+ * stones round its shore (x, y, radius).
+ */
+export interface PondRings { rim: Poly; shore: Poly; bank: Poly; water: Poly; pads: readonly Circle[]; stones: readonly Circle[] }
+
+/** The points a shore stone and its shadow reach, from its centre. */
+const stoneReach = (r: number): readonly (readonly [number, number])[] => [[-r, 0], [r + 1, 2], [0, -r * 0.7], [1, r * 0.6 + 2], [r, r * 0.6 + 1]];
+
+/** Four stones on the shore, each moved in toward the pond's middle until it and its shadow lie inside the rim. */
+function shoreStones(rim: Poly, shore: Poly, water: Poly, seed: number): Circle[] {
+  const r = rng(seed);
+  const b = boxOf(water);
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  const ring = smoothLoop(shore, 1);
+  return [0.08, 0.42, 0.63, 0.86].map((a) => {
+    const q = ring[Math.floor(a * ring.length) % ring.length]!;
+    const sr = 3.4 + r() * 1.2;
+    const p = { ...q };
+    const fits = (): boolean => stoneReach(sr).every(([dx, dy]) => inPolygon({ x: p.x + dx, y: p.y + dy }, rim));
+    for (let k = 0; k < 40 && !fits(); k++) {
+      const d = Math.hypot(cx - p.x, cy - p.y) || 1;
+      p.x += ((cx - p.x) / d) * 0.5;
+      p.y += ((cy - p.y) / d) * 0.5;
+    }
+    return [p.x, p.y, sr] as const;
+  });
+}
+
+/** Up to three lily pads, well inside the water and apart. */
+function lilyPads(water: Poly, seed: number): [number, number, number][] {
+  const r = rng(seed);
+  const b = boxOf(water);
+  const w = b.x1 - b.x0, h = b.y1 - b.y0;
+  const pads: [number, number, number][] = [];
+  for (let tries = 0; pads.length < 3 && tries < 60; tries++) {
+    const pr = 6 + r() * 3;
+    const x = b.x0 + w * (0.15 + r() * 0.7), y = b.y0 + h * (0.2 + r() * 0.6);
+    const ok = [[0, 0], [pr + 3, 0], [-pr - 3, 0], [0, pr * 0.6 + 3], [0, -pr * 0.6 - 3]].every(([dx, dy]) => inPolygon({ x: x + dx!, y: y + dy! }, water));
+    if (ok && pads.every(([px, py, q]) => Math.hypot(px - x, py - y) > q + pr + 4)) pads.push([x, y, pr]);
+  }
+  return pads;
+}
+
+const rings = new WeakMap<Area, PondRings[]>();
+
+/**
+ * The outlines each pond (connected group of water and water-edge tiles) is drawn with, kept. Every ring lies on the
+ * pond's own tiles, so the grass round it (decor spots, the walk beside it) shows no shore.
+ */
+export function pondRings(area: Area): PondRings[] {
+  let out = rings.get(area);
+  if (out) return out;
+  const seed = seedOf(area.key);
+  out = fieldsOf(area).water.flatMap(({ field: f, levels: l }, idx) => {
+    const rim = blobAt(f, l.rim), shore = blobAt(f, l.shore), bank = blobAt(f, l.bank);
+    const water = blobAt(f, l.water);
+    if (!rim || !shore || !bank || !water) return [];
+    return [{ rim, shore, bank, water, pads: lilyPads(water, seed ^ (0x70d + idx * 977)), stones: shoreStones(rim, shore, water, seed ^ (0x5707 + idx * 31)) }];
+  });
+  rings.set(area, out);
+  return out;
 }
 
 /** Whether `p` lies inside the closed polygon (even-odd). */
@@ -647,11 +785,8 @@ function paintSteps(g: CanvasRenderingContext2D, area: Area, look: SoftLook, see
 
 function paintPonds(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number): void {
   const frozen = look.touch === 'snow';
-  fieldsOf(area).water.forEach((f, idx) => {
+  pondRings(area).forEach(({ rim, shore, bank, water, pads, stones }, idx) => {
     const r = rng(seed ^ (0x70d + idx * 977));
-    const rim = blobAt(f, WATER_LEVELS.rim), shore = blobAt(f, WATER_LEVELS.shore), bank = blobAt(f, WATER_LEVELS.bank);
-    const water = blobAt(f, WATER_LEVELS.water);
-    if (!rim || !shore || !bank || !water) return;
     fillPoly(g, rim, frozen ? rgba(look.blade[0], 0.35) : shade(look.grass[2], -0.12));
     fillPoly(g, shore, look.shore);
     fillPoly(g, bank, shade(look.path[0], -0.1));
@@ -708,13 +843,6 @@ function paintPonds(g: CanvasRenderingContext2D, area: Area, look: SoftLook, see
     g.restore();
     if (!frozen) {
       // lily pads, one in flower
-      const pads: [number, number, number][] = [];
-      for (let tries = 0; pads.length < 3 && tries < 60; tries++) {
-        const pr = 6 + r() * 3;
-        const x = b.x0 + w * (0.15 + r() * 0.7), y = b.y0 + h * (0.2 + r() * 0.6);
-        const ok = [[0, 0], [pr + 3, 0], [-pr - 3, 0], [0, pr * 0.6 + 3], [0, -pr * 0.6 - 3]].every(([dx, dy]) => inPolygon({ x: x + dx!, y: y + dy! }, water));
-        if (ok && pads.every(([px, py, q]) => Math.hypot(px - x, py - y) > q + pr + 4)) pads.push([x, y, pr]);
-      }
       for (const [x, y, pr] of pads) {
         fillEllipse(g, x + 1, y + 2, pr, pr * 0.55, rgba(shade(look.water[0], -0.5), 0.3));
         g.beginPath();
@@ -750,13 +878,10 @@ function paintPonds(g: CanvasRenderingContext2D, area: Area, look: SoftLook, see
       if (frozen) fillEllipse(g, x + 1, y - 31, 3, 1.8, '#f4f8fb');
     }
     // stones round the shore
-    const ring = smoothLoop(shore, 1);
-    for (const a of [0.08, 0.42, 0.63, 0.86]) {
-      const p = ring[Math.floor(a * ring.length) % ring.length]!;
-      const sr = 5 + r() * 2;
-      fillEllipse(g, p.x + 1, p.y + 2, sr, sr * 0.6, rgba(look.shadow, 0.3));
-      fillEllipse(g, p.x, p.y, sr, sr * 0.7, frozen ? '#aebbc6' : '#b9c2c9');
-      fillEllipse(g, p.x - 1.5, p.y - 1.5, sr * 0.5, sr * 0.3, frozen ? '#f4f8fb' : '#e6edf0');
+    for (const [x, y, sr] of stones) {
+      fillEllipse(g, x + 1, y + 2, sr, sr * 0.6, rgba(look.shadow, 0.3));
+      fillEllipse(g, x, y, sr, sr * 0.7, frozen ? '#aebbc6' : '#b9c2c9');
+      fillEllipse(g, x - 1.5, y - 1.5, sr * 0.5, sr * 0.3, frozen ? '#f4f8fb' : '#e6edf0');
     }
   });
 }
@@ -800,23 +925,49 @@ function flower(g: CanvasRenderingContext2D, x: number, y: number, col: string, 
   fillCircle(g, x, y, 1.6 * s, '#ffd95a');
 }
 
-function paintPlants(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number): void {
-  const r = rng(seed ^ 0x7f1);
-  const flowers = look.flowers;
+/** A tuft of grass: its base, its size, and whether it stands on a flower tile (where it grows only in winter). */
+export interface TuftSpot { tx: number; ty: number; x: number; y: number; s: number; flowers: boolean }
+
+const tufts = new WeakMap<Area, TuftSpot[]>();
+
+/**
+ * Where the area's tufts stand, in tile order, kept: one on each tuft tile off the path, and one on each flower tile
+ * (drawn there only when the season has no flowers). The same in every season, so a spot keeps its place when the
+ * season turns.
+ */
+export function tuftSpots(area: Area): readonly TuftSpot[] {
+  let out = tufts.get(area);
+  if (out) return out;
+  const r = rng(seedOf(area.key) ^ 0x7f1);
   const paths = fieldsOf(area).drawn.flatMap((pf) => { const p = pathLevel(area, pf, PATH_LEVELS.edge); return p ? [p] : []; });
   const onPath = (x: number, y: number): boolean => paths.some((p) => inPolygon({ x, y }, p));
+  out = [];
+  for (let ty = 0; ty < area.rows.length; ty++) for (let tx = 0; tx < colsOf(area); tx++) {
+    const art = artAt(area, tx, ty);
+    const jx = (r() - 0.5) * 14, jy = (r() - 0.5) * 10, s = 0.85 + r() * 0.3;
+    const x = tx * TILE + 16 + jx, y = ty * TILE + 22 + jy;
+    if (art === 'tuft' && !onPath(x, y)) out.push({ tx, ty, x, y, s, flowers: false });
+    if (art === 'flowers') out.push({ tx, ty, x, y, s: s * 0.8, flowers: true });
+  }
+  tufts.set(area, out);
+  return out;
+}
+
+function paintPlants(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number): void {
+  const flowers = look.flowers;
+  const cols = colsOf(area);
+  const at = new Map(tuftSpots(area).map((t) => [t.ty * cols + t.tx, t]));
   area.rows.forEach((row, ty) => [...row].forEach((ch, tx) => {
     const art = area.legend[ch]!.art;
-    // drawn the same in every season, so a spot keeps its place when the season turns
-    const jx = (r() - 0.5) * 14, jy = (r() - 0.5) * 10, s = 0.85 + r() * 0.3;
     const pr = rng(seed + ty * 97 + tx * 13);
-    if (art === 'tuft' && !onPath(tx * TILE + 16 + jx, ty * TILE + 22 + jy)) tuft(g, tx * TILE + 16 + jx, ty * TILE + 22 + jy, s, look);
+    const t = at.get(ty * cols + tx);
+    if (art === 'tuft' && t) tuft(g, t.x, t.y, t.s, look);
     if (art === 'flowers' && flowers.length) {
       for (let i = 0; i < 7; i++) {
         flower(g, tx * TILE + 16 + (pr() - 0.5) * 30, ty * TILE + 15 + (pr() - 0.5) * 24, flowers[i % flowers.length]!, 0.8 + pr() * 0.3, look);
       }
     }
-    if (art === 'flowers' && !flowers.length) tuft(g, tx * TILE + 16 + jx, ty * TILE + 22 + jy, s * 0.8, look);
+    if (art === 'flowers' && !flowers.length && t) tuft(g, t.x, t.y, t.s, look);
   }));
   if (!flowers.length) return;
   // little flowers scattered over the open grass; spring has the most
@@ -1093,8 +1244,19 @@ export function drawGround(ctx: CanvasRenderingContext2D, cam: Pt, view: View, s
       drawPicture(ctx, patchKey(look), S, S, i * S - cam.x, j * S - cam.y, (p) => paintPatch(p, look));
     }
   }
-  drawPicture(ctx, `ground:${area.key}:${season ?? 'summer'}`, W + 2 * M, H + 2 * M, -M - cam.x, -M - cam.y, (g) => {
-    g.translate(M, M);
-    paintGround(g, area, look);
-  });
+  drawPicture(ctx, groundKey(area, season), W + 2 * M, H + 2 * M, -M - cam.x, -M - cam.y, groundPaint(area, season));
+}
+
+const groundKey = (area: Area, season: SeasonKey | undefined): string => `ground:${area.key}:${season ?? 'summer'}`;
+const groundPaint = (area: Area, season: SeasonKey | undefined) => (g: CanvasRenderingContext2D): void => {
+  g.translate(GROUND_MARGIN, GROUND_MARGIN);
+  paintGround(g, area, softLook(season));
+};
+
+/**
+ * The area's cached ground picture for the season, as drawGround blits it (painted on first use), at the screen's soft
+ * density: its top-left is GROUND_MARGIN up and left of the area's. Undefined with no 2D context.
+ */
+export function groundPicture(area: Area, season: SeasonKey | undefined): HTMLCanvasElement | undefined {
+  return picture(groundKey(area, season), area.px.w + 2 * GROUND_MARGIN, area.px.h + 2 * GROUND_MARGIN, groundPaint(area, season), softDensity());
 }

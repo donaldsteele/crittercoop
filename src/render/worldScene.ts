@@ -6,6 +6,7 @@ import { AREAS, type Area } from '../world/area';
 import { YARD_DECOR_TILES, type WorldThing } from '../world/yard';
 import { drawDecor } from './decorArt';
 import { drawEgg } from './petRenderer';
+import { drawGroundMotion, drawSwaying, sways } from './soft/softAmbient';
 import { drawGround } from './soft/softGround';
 import { drawLight } from './soft/softLight';
 import { drawSoftThing, type SoftThing } from './soft/softThings';
@@ -40,16 +41,18 @@ function thingArt(t: WorldThing, state: ThingState): SoftThing | undefined {
 /**
  * One sprite per thing, its soft picture's feet-centre on its footprint's bottom centre, drawn from its state (beds by
  * their state, a searched bush or shaken tree bare) in the state's season. The nest holds up to 4 incubating eggs, still
- * pixel art, drawn crisp. The pond's sprite draws nothing; the ground shows it.
+ * pixel art, drawn crisp. The pond's sprite draws nothing; the ground shows it. When `moving`, tree and bush crowns
+ * sway in the breeze at tMs (a small shear of their picture); otherwise every thing is its plain picture.
  */
-export function thingSprites(things: readonly WorldThing[], cam: Pt, eggs: readonly Egg[], tMs: number, state: ThingState = FRESH): WorldSprite[] {
+export function thingSprites(things: readonly WorldThing[], cam: Pt, eggs: readonly Egg[], tMs: number, state: ThingState = FRESH, moving = false): WorldSprite[] {
   return things.map((t) => {
     const feet = (t.ty + t.h) * TILE;
     const cx = (t.tx + t.w / 2) * TILE - cam.x;
     const draw = (ctx: CanvasRenderingContext2D): void => {
       const art = thingArt(t, state);
       if (!art) return;
-      drawSoftThing(ctx, art, cx, feet - cam.y, state.season);
+      if (moving && sways(art)) drawSwaying(ctx, art, cx, feet - cam.y, state.season, tMs, cx + cam.x);
+      else drawSoftThing(ctx, art, cx, feet - cam.y, state.season);
       if (t.kind !== 'nest') return;
       const inNest = eggs.filter((e) => e.incubating).slice(0, NEST_EGGS);
       if (!inNest.length) return;
@@ -96,13 +99,17 @@ export function decorSpotSprites(placements: readonly DecorPlacement[] | undefin
 }
 
 /**
- * One world frame: the area's soft ground (the Yard's by default) and the grass past it, then every sprite by feet y (a
- * tie keeps list order), then the light over it all. The pets, eggs and keeper among the sprites are still pixel art, so
- * the sprites draw unsmoothed on the smooth canvas (the soft things' pictures blit unscaled, so it does not touch them);
- * smoothing is given back for the light.
+ * One world frame: the area's soft ground (the Yard's by default) and the grass past it, the ground's motion at tMs when
+ * `moving` (tufts swaying, ponds shimmering), then every sprite by feet y (a tie keeps list order), then the light over
+ * it all. The pets, eggs and keeper among the sprites are still pixel art, so the sprites draw unsmoothed on the smooth
+ * canvas (the soft things' pictures blit unscaled, so it does not touch them); smoothing is given back for the light.
  */
-export function drawWorldFrame(ctx: CanvasRenderingContext2D, cam: Pt, view: View, season: SeasonKey | undefined, sprites: readonly WorldSprite[], area: Area = AREAS.yard): void {
+export function drawWorldFrame(
+  ctx: CanvasRenderingContext2D, cam: Pt, view: View, season: SeasonKey | undefined, sprites: readonly WorldSprite[], area: Area = AREAS.yard,
+  tMs = 0, moving = false,
+): void {
   drawGround(ctx, cam, view, season, area);
+  drawGroundMotion(ctx, area, cam, tMs, season, moving);
   const smooth = ctx.imageSmoothingEnabled ?? true;
   ctx.imageSmoothingEnabled = false;
   for (const s of [...sprites].sort((a, b) => a.feet - b.feet)) s.draw(ctx);

@@ -5,7 +5,7 @@ import { AREAS, type Area } from '../../world/area';
 import { TILE, type Pt } from '../../world/grid';
 import { clearPictures, setCanvasFactory } from './softCache';
 import { rgba, shade, softLook } from './softKit';
-import { GRASS_PATCH, drawGround, inPolygon, paintGround, pathBlobs, waterBlobs } from './softGround';
+import { GRASS_PATCH, drawGround, groundPicture, inPolygon, paintGround, pathBlobs, pondRings, tuftSpots, waterBlobs } from './softGround';
 
 const AREA_LIST: readonly Area[] = [AREAS.yard, AREAS.meadow, AREAS.orchard];
 const SEASONS: readonly (SeasonKey | undefined)[] = [undefined, 'spring', 'summer', 'autumn', 'winter'];
@@ -95,6 +95,102 @@ describe('pathBlobs and waterBlobs', () => {
       }
     });
   }
+});
+
+describe('pondRings', () => {
+  /** The pond tiles (water and water-edge) of an area, as a set of "tx,ty". */
+  const pondTiles = (area: Area): Set<string> => {
+    const out = new Set<string>();
+    area.rows.forEach((row, ty) => [...row].forEach((ch, tx) => {
+      const art = area.legend[ch]!.art;
+      if (art === 'water' || art === 'water-edge') out.add(`${tx},${ty}`);
+    }));
+    return out;
+  };
+  const tileOf = (p: Pt): string => `${Math.floor(p.x / TILE)},${Math.floor(p.y / TILE)}`;
+  /** Every open tile and every decor spot's tile: where no shore may lie. */
+  const keepOut = (area: Area): Set<string> => {
+    const out = new Set(area.decorTiles.map((t) => `${t.tx},${t.ty}`));
+    area.rows.forEach((row, ty) => [...row].forEach((ch, tx) => { if (area.legend[ch]!.open) out.add(`${tx},${ty}`); }));
+    return out;
+  };
+
+  for (const area of AREA_LIST) {
+    it(`${area.key}: every ring of every pond, its grass rim and sandy shore too, lies on the pond's own tiles, at least 0.5 px in`, () => {
+      const tiles = pondTiles(area);
+      expect(pondRings(area)).toHaveLength(waterBlobs(area).length);
+      for (const ring of pondRings(area)) {
+        for (const poly of [ring.rim, ring.shore, ring.bank, ring.water]) {
+          for (const p of poly) {
+            for (const [dx, dy] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]] as const) expect(tiles.has(tileOf({ x: p.x + dx, y: p.y + dy })), `${p.x},${p.y}`).toBe(true);
+          }
+        }
+      }
+    });
+
+    it(`${area.key}: no shore on a decor spot or a walkable tile: no tile corner or centre of one lies inside a pond's rim`, () => {
+      const out = keepOut(area);
+      for (const ring of pondRings(area)) {
+        for (const key of out) {
+          const [tx, ty] = key.split(',').map(Number) as [number, number];
+          for (const [fx, fy] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]] as const) {
+            const p = { x: (tx + fx) * TILE, y: (ty + fy) * TILE };
+            // a point on the tile's edge may touch the pond's own tiles: test it just inside the keep-out tile
+            const q = { x: p.x + (fx === 0 ? 0.6 : fx === 1 ? -0.6 : 0), y: p.y + (fy === 0 ? 0.6 : fy === 1 ? -0.6 : 0) };
+            expect(inPolygon(q, ring.rim), `${key} ${fx},${fy}`).toBe(false);
+          }
+        }
+      }
+    });
+
+    it(`${area.key}: the rings nest, each inside the one round it, and the lily pads and shore stones lie inside the rim`, () => {
+      for (const ring of pondRings(area)) {
+        for (const [inner, outer] of [[ring.shore, ring.rim], [ring.bank, ring.shore], [ring.water, ring.bank]] as const) {
+          for (const p of inner) expect(inPolygon(p, outer) || outer.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.3)).toBe(true);
+        }
+        for (const [x, y, r] of ring.pads) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r * 0.55 + 2], [0, -r * 0.55]] as const) expect(inPolygon({ x: x + dx, y: y + dy }, ring.water)).toBe(true);
+        expect(ring.stones.length).toBeGreaterThan(0);
+        for (const [x, y, r] of ring.stones) {
+          for (const [dx, dy] of [[-r, 0], [r + 1, 2], [0, -r * 0.7], [1, r * 0.6 + 2], [r, r * 0.6 + 1]] as const) expect(inPolygon({ x: x + dx, y: y + dy }, ring.rim)).toBe(true);
+        }
+      }
+    });
+  }
+
+  it('keeps the Yard pond where it was: its water spans the four water columns and both rows, centred on them', () => {
+    const [ring] = pondRings(AREAS.yard);
+    const xs = ring!.water.map((p) => p.x), ys = ring!.water.map((p) => p.y);
+    expect(Math.min(...xs)).toBeLessThan(2 * TILE + 12);
+    expect(Math.max(...xs)).toBeGreaterThan(6 * TILE - 12);
+    expect(Math.min(...ys)).toBeLessThan(14 * TILE + 12);
+    expect(Math.max(...ys)).toBeGreaterThan(16 * TILE - 12);
+  });
+});
+
+describe('tuftSpots and groundPicture', () => {
+  it('give one tuft per tuft tile off the path and one per flower tile, the same twice', () => {
+    for (const area of AREA_LIST) {
+      const spots = tuftSpots(area);
+      expect(spots).toBe(tuftSpots(area));
+      const tuftTiles = centres(area, (e) => e.art === 'tuft').length, flowerTiles = centres(area, (e) => e.art === 'flowers').length;
+      expect(spots.filter((t) => t.flowers)).toHaveLength(flowerTiles);
+      const plain = spots.filter((t) => !t.flowers).length;
+      expect(plain).toBeLessThanOrEqual(tuftTiles);
+      expect(plain).toBeGreaterThan(tuftTiles / 2);
+      for (const t of spots) expect([Math.floor(t.x / TILE), Math.floor(t.y / TILE)]).toEqual([t.tx, t.ty]);
+    }
+  });
+
+  it('groundPicture is the very picture drawGround blits, and is undefined with no canvas', () => {
+    setCanvasFactory(recordingCanvas);
+    const { ctx, ops } = recordingCtx();
+    drawGround(ctx, { x: 0, y: 0 }, { w: 360, h: 576 }, 'spring', AREAS.meadow);
+    const pic = groundPicture(AREAS.meadow, 'spring');
+    expect(pic).toBeDefined();
+    expect(ops.filter((o) => o[0] === 'drawImage').map((o) => o[1])).toContain(pic);
+    setCanvasFactory(noCanvas);
+    expect(groundPicture(AREAS.yard, 'winter')).toBeUndefined();
+  });
 });
 
 describe('paintGround', () => {

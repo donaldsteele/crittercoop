@@ -19,6 +19,7 @@ import { SEASON_LOOKS } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
 import { DECOR_CELL, drawDecor } from '../../render/decorArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
+import { ambientSprites } from '../../render/soft/softAmbient';
 import { softDensity } from '../../render/soft/softKit';
 import { SOFT_THINGS, THING_BOX, drawSoftThing, paintSoftThing } from '../../render/soft/softThings';
 import { decorSprites, drawWorldFrame, thingSprites, type ThingState } from '../../render/worldScene';
@@ -860,6 +861,67 @@ function DecorYardStill({ spec, alone = false }: { spec: DecorYardSpec; alone?: 
   );
 }
 
+// ---------- motion stills ----------
+
+/**
+ * A contact strip of the world in motion: the phone's view of an area (centred, or at the area's left edge to show the
+ * Yard's pond) at each of `times`, side by side, with ambient motion on; or, with `moving` false, the still scene.
+ */
+interface MotionSpec { name: string; area: AreaKey; season: SeasonKey; times: readonly number[]; left: boolean; moving: boolean }
+const SECONDS = [0, 1000, 2000, 3000, 4000, 5000] as const;
+const SLOW = [0, 5000, 10_000, 15_000, 20_000, 25_000] as const;
+const MOTION_SEASONS: readonly SeasonKey[] = ['spring', 'summer', 'autumn', 'winter'];
+const MOTION_STILLS: readonly MotionSpec[] = [
+  ...STILL_AREAS.flatMap((area) => MOTION_SEASONS.map((season) => ({ name: `motion-${area}-${season}`, area, season, times: SECONDS, left: false, moving: true }))),
+  ...MOTION_SEASONS.map((season) => ({ name: `motion-yard-${season}-left`, area: 'yard' as const, season, times: SECONDS, left: true, moving: true })),
+  ...([['yard', 'summer'], ['meadow', 'spring'], ['orchard', 'autumn'], ['yard', 'winter']] as const).map(([area, season]) => ({ name: `motion-${area}-${season}-slow`, area, season, times: SLOW, left: false, moving: true })),
+  // the still scene with reduced motion, at two times: the two must be the same, pixel for pixel
+  { name: 'motion-still-yard-a', area: 'yard', season: 'summer', times: [1000], left: true, moving: false },
+  { name: 'motion-still-yard-b', area: 'yard', season: 'summer', times: [8300], left: true, moving: false },
+];
+const MOTION_GAP = 8;
+
+function MotionStrip({ spec, alone = false }: { spec: MotionSpec; alone?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const A = AREAS[spec.area];
+  const w = spec.times.length * PHONE.w + (spec.times.length - 1) * MOTION_GAP, h = PHONE.h;
+  const cam = { x: spec.left ? 0 : Math.round((A.px.w - PHONE.w) / 2), y: Math.round((A.px.h - PHONE.h) / 2) };
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const d = softDensity();
+    canvas.width = Math.round(w * d);
+    canvas.height = Math.round(h * d);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.fillStyle = '#3d2b40';
+    ctx.fillRect(0, 0, w, h);
+    spec.times.forEach((t, i) => {
+      ctx.save();
+      ctx.translate(i * (PHONE.w + MOTION_GAP), 0);
+      ctx.beginPath();
+      ctx.rect(0, 0, PHONE.w, PHONE.h);
+      ctx.clip();
+      const sprites = [...thingSprites(A.things, cam, STILL_EGGS, t, stillState(spec.season), spec.moving), ...ambientSprites(A, cam, t, spec.season, spec.moving)];
+      drawWorldFrame(ctx, cam, PHONE, spec.season, sprites, A, t, spec.moving);
+      ctx.restore();
+    });
+    canvas.dataset.ready = '1';
+  }, [spec]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas
+        ref={ref}
+        data-still={spec.name}
+        style={alone ? { position: 'fixed', left: 0, top: 0, width: `${w}px`, height: `${h}px` } : { width: `${w}px`, maxWidth: '100%', height: 'auto', display: 'block' }}
+      />
+      <figcaption>{spec.name}: {spec.moving ? 'ambient motion' : 'reduced motion (still)'} at {spec.times.map((t) => `${t / 1000} s`).join(', ')}.</figcaption>
+    </figure>
+  );
+}
+
 function SoftStillsSection() {
   return (
     <section data-soft-stills>
@@ -870,6 +932,8 @@ function SoftStillsSection() {
       {KEEPER_YARD_STILLS.map((s) => <KeeperYardStill key={s.name} name={s.name} season={s.season} />)}
       {DECOR_SHEETS.map((spec) => <DecorSheet key={spec.name} spec={spec} />)}
       {DECOR_YARD_STILLS.map((spec) => <DecorYardStill key={spec.name} spec={spec} />)}
+      {/* one strip here (each is six phone views wide); the rest by name, ?still=motion-… */}
+      {MOTION_STILLS.filter((spec) => spec.name === 'motion-yard-summer').map((spec) => <MotionStrip key={spec.name} spec={spec} />)}
     </section>
   );
 }
@@ -974,17 +1038,19 @@ export function SpriteGallery() {
   const keeperYard = only === null ? undefined : KEEPER_YARD_STILLS.find((s) => s.name === only);
   const decorSheet = only === null ? undefined : DECOR_SHEETS.find((spec) => spec.name === only);
   const decorYard = only === null ? undefined : DECOR_YARD_STILLS.find((spec) => spec.name === only);
+  const motion = only === null ? undefined : MOTION_STILLS.find((spec) => spec.name === only);
   if (only !== null) {
     return (
       <main style={{ background: '#fff4e0', color: INK, padding: '0', fontFamily: 'monospace' }}>
-        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name)])}</pre>
+        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name)])}</pre>
           : one ? sheets && <SoftStill spec={one} alone />
             : sheet ? <ThingSheet spec={sheet} alone />
               : keeperSheet ? <KeeperSheet spec={keeperSheet} alone />
                 : keeperYard ? sheets && <KeeperYardStill name={keeperYard.name} season={keeperYard.season} alone />
                   : decorSheet ? <DecorSheet spec={decorSheet} alone />
                     : decorYard ? sheets && <DecorYardStill spec={decorYard} alone />
-                      : <p role="alert">No still named {only}.</p>}
+                      : motion ? sheets && <MotionStrip spec={motion} alone />
+                        : <p role="alert">No still named {only}.</p>}
       </main>
     );
   }

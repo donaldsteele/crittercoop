@@ -365,6 +365,25 @@ describe('WorldScreen', () => {
     expect(lastKeeper()[2]).toBe(VIEW.w / 2 - 24);
   });
 
+  test('the world moves (smoke, butterflies, sway) with motion on, and turning on Slower games stills it on the next frame: moving is !reduced', async () => {
+    await freshCoop();
+    const { rerender } = show();
+    await frames(100);
+    const last = () => vi.mocked(drawWorldFrame).mock.calls.at(-1)!;
+    const drifting = (): number => (last()[4] as readonly object[]).filter((sp) => 'kind' in sp).length;
+    expect(last()[7]).toBe(true);
+    expect(typeof last()[6]).toBe('number');
+    expect(drifting()).toBeGreaterThan(0);
+    await runOp((c) => ({ ok: true, coop: { ...c, settings: { ...c.settings, comfort: { slow: true } } } }));
+    vi.mocked(drawWorldFrame).mockClear();
+    rerender(<WorldScreen c={coop.value!} backpack={false} />);
+    // the 30 fps cap draws at most a frame in 34 ms: the first frame drawn after the change is already still
+    await frames(40);
+    expect(vi.mocked(drawWorldFrame).mock.calls.length).toBeGreaterThan(0);
+    expect(vi.mocked(drawWorldFrame).mock.calls.every((call) => call[7] === false)).toBe(true);
+    expect(drifting()).toBe(0);
+  });
+
   test('without Slower games the camera eases after a jump', async () => {
     await freshCoop();
     show();

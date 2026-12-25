@@ -116,3 +116,42 @@ count as the sheet frames it replaces, but a larger picture. No fallback needed.
 
 Size after `npm run build`: 888966 bytes (gzip 388331, 75 files), +5.1% on the baseline, within the 930146 gate. The old
 sheets (`sprites/world.png`, `sprites/tiles.png`) are still in the download until Task 7 removes them.
+
+## Task 6 (ambient motion)
+
+Measured on branch `art/soft-p1-world` on top of `961605a` with Task 6's changes (crowns and tufts swaying, pond
+shimmer, chimney smoke and pot steam, butterflies, falling petals and leaves, snow), motion on. Same machine and method:
+`npm run build`, `npm run preview -- --port 4173`, then three runs each of `npm run perf:world` and
+`DPR=2 npm run perf:world`. Median of three (spread in brackets). The script runs on the real clock with the fixture's
+seasons on (north), so in December every area is in winter: snow falls (about 55 flakes per area, the most sprites of any
+season), the Yard's pond is frozen and sparkles, and the chimney smokes.
+
+`npm run perf:world` (DPR 1, density 1):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.203  | 1.2   | 1.079 (0.047) | 1.6 (0.2) | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.172  | 0.9   | 0.782 (0.058) | 1.3 (0)   | 17.0 (0.1)    | 0 (0)      |
+| Orchard | 1201   | 0.134  | 0.8   | 0.676 (0.027) | 1.1 (0)   | 17.0 (0.1)    | 0 (0)      |
+
+`DPR=2 npm run perf:world` (density 2, the phone case):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1804   | 0.245  | 1.5   | 1.28 (0.06)   | 1.8 (0.1) | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.222  | 1.1   | 0.876 (0.011) | 1.3 (0)   | 17.1 (0)      | 0 (0)      |
+| Orchard | 1201   | 0.183  | 0.9   | 0.764 (0.033) | 1.1 (0)   | 17.0 (0.1)    | 0 (0)      |
+
+Gate: every area within the baseline on `workMeanMs`, `workP95Ms`, `intervalP95Ms` and `longFrames`, at both densities
+(the Yard at DPR 2, the closest, is 1.28 against 1.46 and 1.8 against 2.0). **Nothing was cut.** Motion adds about
+0.3-0.45 ms of frame work over Task 3 (at 4x throttle). Per part, from scratch A/B runs with one part off at a time in the
+Yard at DPR 2 (not committed; about 0.03 ms of noise): ponds, smoke, crown sway and tuft sway about 0.08 ms each, snow
+about 0.14 ms. Three changes made it fit before these runs: the tufts and the crowns set their shear straight onto the
+frame's transform and put it back by hand instead of a save and restore each (the Meadow's 43 tufts in view went from
+0.3 ms to about 0.1 ms), the snowflakes are three small cached pictures blitted with an alpha and skip themselves outside
+the view, and the pond's glints and ripples sit on open water picked far enough from the shore that they need no clip.
+No picture is made per moment: every key is fixed (`snowflake:0` to `2`), and the cached ground and things are never
+repainted.
+
+Size after `npm run build`: 927297 bytes (gzip 402946, 75 files), +9.7% on the baseline, within the 930146 gate (the old
+sheets are still in the download until Task 7 removes them).

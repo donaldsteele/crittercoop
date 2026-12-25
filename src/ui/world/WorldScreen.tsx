@@ -10,6 +10,7 @@ import { TUNING, YARD_SLOTS } from '../../data';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
 import { fillEllipse, rgba, softDensity, softLook } from '../../render/soft/softKit';
+import { ambientSprites } from '../../render/soft/softAmbient';
 import { drawSoftThing } from '../../render/soft/softThings';
 import { decorSpotSprites, decorSprites, drawWorldFrame, thingSprites, type WorldSprite } from '../../render/worldScene';
 import { cameraGoal, cameraGoalBand, easeCamera, toWorld, type Band } from '../../world/camera';
@@ -356,12 +357,14 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
 
     const incubating = coop.eggs.filter((e) => e.incubating);
     const season = seasonLook(coop.settings, t);
+    // Ambient motion (swaying crowns and tufts, shimmer, smoke, the season's drifters) is off with reduced motion.
+    const moving = !reduced;
     const sprites: WorldSprite[] = [...thingSprites(A.things, cm, incubating, t, {
       bed: (slot) => bedState(coop, slot, t).kind,
       bushReady: (slot) => spotReadyAt(coop, slot) <= t,
       treeReady: (slot) => treeReadyAt(coop, slot) <= t,
       season,
-    }), ...(here === 'yard' ? [...decorSpotSprites(yardPlacements(coop), cm), ...decorSprites(yardPlacements(coop), cm)] : [])];
+    }, moving), ...(here === 'yard' ? [...decorSpotSprites(yardPlacements(coop), cm), ...decorSprites(yardPlacements(coop), cm)] : []), ...ambientSprites(A, cm, t, season, moving)];
     // Each note lies on its tile, its feet-centre on the tile's bottom centre.
     notes.forEach((_, i) => {
       const tile = NOTE_TILES[i]!;
@@ -410,7 +413,7 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
     const look = keeperOf(coop);
     const frame = walkFrame(k);
     sprites.push({ feet: k.pos.y + FEET, draw: (g) => drawKeeper(g, look, kx, ky, WORLD_P, k.facing, frame) });
-    drawWorldFrame(ctx, cm, view, season, sprites, A);
+    drawWorldFrame(ctx, cm, view, season, sprites, A, t, moving);
 
     // Where the keeper is, for tests (as the pet page's data-art).
     const key = keeperKey(k);

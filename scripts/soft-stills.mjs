@@ -9,7 +9,10 @@
 // walk at 6x, and keepers standing in the Yard at phone size; its decor stills (decor*) are every piece at its true 24
 // px icon size on grass, a button and a pressed button, at 72 px, and the Yard with all ten spots filled. Each sheet of
 // soft things (a still named things*) also gets a greyscale copy, <name>-grey.png, to check that state pairs differ in
-// shape and lightness, not only in hue. Name prefixes, when given, keep only the stills whose names start with one of
+// shape and lightness, not only in hue. Its motion stills (motion*) are contact strips of the phone's view with ambient
+// motion on, six frames a second apart (or five seconds apart, -slow), and the still Yard with reduced motion at two
+// times (motion-still-yard-a and -b), which the script compares pixel for pixel and reports as the same or not. Name
+// prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -61,6 +64,8 @@ try {
   await page.goto(`${base}/?still=list#/dev/sprites`);
   const names = JSON.parse(await page.locator('[data-still-list]').textContent({ timeout: 60_000 }));
   for (const name of names.filter(wanted)) {
+    // a contact strip is six phone views wide: give it the room
+    await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : { width: 900, height: 900 });
     await page.goto(`${base}/?still=${name}#/dev/sprites`);
     const still = page.locator(`canvas[data-still="${name}"][data-ready]`);
     await still.waitFor({ timeout: 60_000 });
@@ -74,6 +79,12 @@ try {
     }
   }
   await gallery.close();
+  if (wanted('motion-still')) {
+    const [a, b] = ['a', 'b'].map((k) => PNG.sync.read(readFileSync(join(out, `motion-still-yard-${k}.png`))));
+    const same = a.width === b.width && a.height === b.height && Buffer.compare(a.data, b.data) === 0;
+    console.log(`reduced motion: motion-still-yard-a and -b are ${same ? 'the same, pixel for pixel' : 'DIFFERENT'}`);
+    if (!same) process.exitCode = 1;
+  }
 
   if (['world-creator', 'world-yard', 'world-meadow', 'world-orchard', 'world-decor'].some(wanted)) {
     // The world itself: onboard on a fake clock (the egg must hatch), restore the fixture, then look with the real clock.

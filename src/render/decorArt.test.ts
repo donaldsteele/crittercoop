@@ -28,7 +28,7 @@ function recordingCanvas(w: number, h: number): HTMLCanvasElement {
 }
 
 /** The module. Nothing loads any more (the pieces are drawn), so there is no "before the sheet loads". */
-async function load(_loaded: boolean): Promise<Mod> {
+async function load(): Promise<Mod> {
   return import('./decorArt');
 }
 
@@ -44,7 +44,7 @@ afterEach(() => {
 
 describe('decor spots', () => {
   it('DECOR_SLOTS has one position per YARD_SLOTS index; at w 288, groundY 156, p 4 the hilltop feet are 146, the seam spots 168 to 192 and the front row 196, and every slot box is inside the canvas', async () => {
-    const { DECOR_SLOTS, slotFeet, slotBox } = await load(false);
+    const { DECOR_SLOTS, slotFeet, slotBox } = await load();
     expect(DECOR_SLOTS).toHaveLength(YARD_SLOTS.length);
     expect([2, 3, 4, 5].map((s) => slotFeet(s, 288, 156, 4))).toEqual([{ x: 72, feet: 168 }, { x: 144, feet: 176 }, { x: 216, feet: 184 }, { x: 264, feet: 192 }]);
     for (const slot of [6, 7, 8, 9]) expect(slotFeet(slot, 288, 156, 4).feet).toBe(196);
@@ -63,7 +63,7 @@ describe('decor spots', () => {
   });
 
   it('drawBackDecor draws only back slots, and nothing for undefined or []', async () => {
-    const { drawBackDecor, slotBox } = await load(true);
+    const { drawBackDecor, slotBox } = await load();
     const run = (placements: readonly DecorPlacement[] | undefined) => {
       const { ctx, blits } = blitCtx();
       drawBackDecor(ctx, placements, 288, 156, 4, 1);
@@ -77,7 +77,7 @@ describe('decor spots', () => {
   });
 
   it("drawBackDecor and groundDecor draw at the canvas's density when given one, and the soft density otherwise", async () => {
-    const { drawBackDecor, groundDecor, slotBox } = await load(true);
+    const { drawBackDecor, groundDecor, slotBox } = await load();
     const placements: DecorPlacement[] = [{ slot: 0, decorId: 6 }, { slot: 6, decorId: 2 }];
     const back = blitCtx();
     drawBackDecor(back.ctx, placements, 288, 156, 4, 2);
@@ -94,7 +94,7 @@ describe('decor spots', () => {
   });
 
   it('groundDecor gives every ground piece (slots 2-9) its feet, or one row of them, and never a hilltop piece', async () => {
-    const { groundDecor, slotBox } = await load(true);
+    const { groundDecor, slotBox } = await load();
     const placements: DecorPlacement[] = [{ slot: 0, decorId: 6 }, { slot: 2, decorId: 1 }, { slot: 5, decorId: 3 }, { slot: 6, decorId: 2 }, { slot: 9, decorId: 20 }];
     const back = groundDecor(placements, 288, 156, 4, 'back');
     const front = groundDecor(placements, 288, 156, 4, 'front');
@@ -110,7 +110,7 @@ describe('decor spots', () => {
   });
 
   it('drawDecor draws nothing for an unknown id, and a piece in its 12p square at (x, y)', async () => {
-    const { drawDecor } = await load(true);
+    const { drawDecor } = await load();
     const b = blitCtx();
     drawDecor(b.ctx, 999, 0, 0, 4, 48, 1);
     drawDecor(b.ctx, 0, 0, 0, 4, 48, 1);
@@ -122,7 +122,7 @@ describe('decor spots', () => {
   it('preloadDecorArt resolves at once and loads nothing', async () => {
     const made = vi.fn();
     vi.stubGlobal('Image', class { constructor() { made(); } });
-    const mod = await load(true);
+    const mod = await load();
     await expect(mod.preloadDecorArt()).resolves.toBeUndefined();
     expect(made).not.toHaveBeenCalled();
   });

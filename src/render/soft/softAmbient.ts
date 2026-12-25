@@ -179,11 +179,14 @@ function drawPonds(ctx: CanvasRenderingContext2D, area: Area, cam: Pt, tMs: numb
       const p = spots[(n % spots.length + spots.length) % spots.length]!;
       if (v < 1) {
         const r = 2.5 + 7.5 * v, a = 0.5 * (1 - v) * ease(0, 0.1, v);
+        const { strokeStyle, lineWidth } = ctx;
         ctx.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.ellipse(snap(p.x - cam.x, d), snap(p.y - cam.y, d), r, r * 0.42, 0, 0, TAU);
         ctx.stroke();
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = lineWidth;
       }
     }
   });

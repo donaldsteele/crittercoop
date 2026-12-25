@@ -211,3 +211,20 @@ describe('reduced motion', () => {
     }
   });
 });
+
+describe('ground motion leaves the context as it found it', () => {
+  it("restores strokeStyle and lineWidth after the ponds' ripples, on open water and on ice", () => {
+    setCanvasFactory(recordingCanvas);
+    for (const season of [undefined, 'summer', 'winter'] as const) {
+      for (let t = 0; t < 7000; t += 500) {
+        const { ctx, ops } = recordingCtx();
+        ctx.strokeStyle = '#123456';
+        ctx.lineWidth = 3;
+        drawGroundMotion(ctx, AREAS.yard, CAM, t, season, true);
+        expect([ctx.strokeStyle, ctx.lineWidth], `${season} at ${t}`).toEqual(['#123456', 3]);
+        // a ripple really was drawn in some of these (the stroke is the evidence)
+        if (season === 'summer' && t === 0) expect(ops.some((o) => o[0] === 'stroke')).toBe(true);
+      }
+    }
+  });
+});

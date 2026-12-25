@@ -155,3 +155,32 @@ repainted.
 
 Size after `npm run build`: 927297 bytes (gzip 402946, 75 files), +9.7% on the baseline, within the 930146 gate (the old
 sheets are still in the download until Task 7 removes them).
+
+## End of phase 1
+
+The world's five pixel sheets (`tiles`, `world`, `keeper`, `keeper-hair`, `decor`) are removed. Median of 3 runs, 4x CPU
+throttle, `npm run preview` on 4173. Percent is against the baseline (Yard 1.46 / 2.0, Meadow 1.089 / 1.6, Orchard
+1.095 / 1.6 for workMean / workP95); negative is faster.
+
+`npm run perf:world` (DPR 1):
+
+| Area    | meanMs | p95Ms | workMeanMs (spread) | vs base | workP95Ms (spread) | vs base | intervalP95Ms | longFrames |
+|---------|--------|-------|---------------------|---------|--------------------|---------|---------------|------------|
+| Yard    | 0.198  | 1.2   | 1.076 (0.019)       | -26%    | 1.7 (0.1)          | -15%    | 16.8          | 0          |
+| Meadow  | 0.161  | 0.9   | 0.726 (0.02)        | -33%    | 1.2 (0)            | -25%    | 17.1          | 0          |
+| Orchard | 0.129  | 0.7   | 0.664 (0.017)       | -39%    | 1.1 (0.1)          | -31%    | 17.1          | 0          |
+
+`DPR=2 npm run perf:world` (the phone case):
+
+| Area    | meanMs | p95Ms | workMeanMs (spread) | vs base | workP95Ms (spread) | vs base | intervalP95Ms | longFrames |
+|---------|--------|-------|---------------------|---------|--------------------|---------|---------------|------------|
+| Yard    | 0.243  | 1.5   | 1.236 (0.055)       | -15%    | 1.9 (0.2)          | -5%     | 16.8          | 0          |
+| Meadow  | 0.229  | 1.1   | 0.926 (0.033)       | -15%    | 1.4 (0.1)          | -13%    | 17.1          | 0          |
+| Orchard | 0.181  | 1.0   | 0.788 (0.073)       | -28%    | 1.2 (0)            | -25%    | 17.0          | 0          |
+
+Gate: PASSES. Every area is at or under the baseline on workMean, workP95 and intervalP95, and there are no long frames,
+at both densities.
+
+Size after `npm run build` (`npm run size`): **896146 bytes** (gzip 378713, 70 files), **+5.97%** on the 845588 baseline
+(gzip +1.96% on 371417), under the 930146 gate. That is 33,999 bytes of room for phases 2 and 3 (the pet, egg and hat
+redraws), 31,151 bytes less than at Task 6, because the old sheets are gone.

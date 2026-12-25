@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SeasonKey } from '../../data/seasons';
 import { recordingCtx } from '../../test/recordingCtx';
 import { clearPictures, pictureCount, setCanvasFactory } from './softCache';
-import { SOFT_THINGS, THING_BOX, drawSoftThing, type SoftThing } from './softThings';
+import { SMOKE_FROM, SOFT_THINGS, THING_BOX, drawSoftThing, type SoftThing } from './softThings';
 
 const SEASONS: readonly (SeasonKey | undefined)[] = [undefined, 'spring', 'summer', 'autumn', 'winter'];
 
@@ -127,5 +127,18 @@ describe('drawSoftThing', () => {
     expect(pictureCount()).toBe(1);
     for (const season of SEASONS) drawSoftThing(ctx, 'tree', 0, 0, season);
     expect(pictureCount()).toBe(5);
+  });
+});
+
+describe('SMOKE_FROM', () => {
+  it("every smoke point lies inside its thing's box (from the feet-centre: across -w/2..w/2, up h - foot, down foot)", () => {
+    const entries = Object.entries(SMOKE_FROM) as [SoftThing, { x: number; y: number }][];
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [art, p] of entries) {
+      const b = THING_BOX[art];
+      expect(Math.abs(p.x), `${art} x`).toBeLessThanOrEqual(b.w / 2);
+      expect(p.y, `${art} y`).toBeGreaterThanOrEqual(-(b.h - b.foot));
+      expect(p.y, `${art} y`).toBeLessThanOrEqual(b.foot);
+    }
   });
 });

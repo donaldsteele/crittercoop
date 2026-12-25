@@ -17,7 +17,7 @@ import type { ArenaProp } from '../../render/sparArt';
 import { FESTIVAL_LOOKS } from '../../render/festivalArt';
 import { SEASON_LOOKS } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
-import { DECOR_CELL, drawDecor } from '../../render/decorArt';
+import { drawDecor } from '../../render/decorArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { ambientSprites } from '../../render/soft/softAmbient';
 import { softDensity } from '../../render/soft/softKit';
@@ -34,12 +34,13 @@ import { PET_CANVASES } from '../layout';
 // each Baby frame beside its Adult frame, for every species with adult art. The Hats section puts
 // a chosen hat on every species, stage and anchor frame. Festival decorations hangs each festival's yard look over
 // the Coop backdrop. Seasons shows each season's yard, and one with a festival's bunting on top. World shows the keeper in
-// every option, facing and walk frame. Soft art stills (top) draws each area's soft ground, in every season and with seasons
+// every option, facing and walk frame. Soft art: the world (top) draws each area's soft ground, in every season and with seasons
 // off, as drawWorldFrame draws it, then with its soft things on it, then every soft thing in every season on a plain
 // ground, then the keeper (every hairstyle, hair colour, skin and shirt; every facing and walk frame; standing in the
 // Yard at phone size), then the decor (every piece at its true icon size on grass, a button and a pressed button; at 72
 // px; and all ten Yard spots filled, at phone scale); `?still=<name>` in the address shows just that one still
-// (scripts/soft-stills.mjs).
+// (scripts/soft-stills.mjs). The same section ends with a live, moving preview of each area (still under reduced motion,
+// paused while off screen).
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -417,23 +418,12 @@ function DecorYard({ festival, season, seed, empty = false, pets = 4 }: { festiv
   );
 }
 
-/** Every DECOR cell at 4× on the meadow green, then yards with all ten spots filled in each season, and one with a festival on top. */
+/** Yards with all ten spots filled in each season, one with a festival on top, and the fewest and emptiest. (The soft pieces on their own are in Soft art: the world.) */
 function DecorSection() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const per = 10;
-  const cell = DECOR_CELL * 2 + 4;
-  useEffect(() => {
-    const ctx = setup(ref.current, cell * per, cell * Math.ceil(DECOR.length / per));
-    if (!ctx) return;
-    ctx.fillStyle = '#b4d98a';
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    DECOR.forEach((d, i) => drawDecor(ctx, d.id, (i % per) * cell + 2, Math.floor(i / per) * cell + 2, 4, 48, 1));
-  }, [cell]);
   const seasons = Object.keys(SEASON_LOOKS) as SeasonKey[];
   return (
     <section>
       <h2>Decor</h2>
-      <figure><canvas ref={ref} style={{ maxWidth: '100%', imageRendering: 'pixelated' }} /><figcaption>{DECOR.map((d) => d.name).join(', ')}.</figcaption></figure>
       {seasons.map((key, i) => <DecorYard key={key} season={key} seed={i} />)}
       <DecorYard festival="kitchen-fair" season="winter" seed={5} />
       <DecorYard season="winter" seed={3} pets={1} />
@@ -922,27 +912,102 @@ function MotionStrip({ spec, alone = false }: { spec: MotionSpec; alone?: boolea
   );
 }
 
-function SoftStillsSection() {
+// ---------- live previews ----------
+
+/** The frame rate of a live preview (the world draws at the screen's; a dev preview needs no more than this). */
+const LIVE_FPS = 30;
+const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * A moving preview of an area at phone size: ambient motion on, as the world draws it. It stops under reduced motion
+ * (one still frame, as the world's) and draws only while it is on screen, at most LIVE_FPS frames a second. The canvas's
+ * backing store is its CSS size times the soft density, never scaled.
+ */
+function LivePreview({ area, season }: { area: AreaKey; season: SeasonKey }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const A = AREAS[area];
+    const cam = { x: Math.round((A.px.w - PHONE.w) / 2), y: Math.round((A.px.h - PHONE.h) / 2) };
+    const d = softDensity();
+    canvas.width = Math.round(PHONE.w * d);
+    canvas.height = Math.round(PHONE.h * d);
+    const state = stillState(season);
+    const draw = (t: number, moving: boolean): void => {
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      const sprites = [...thingSprites(A.things, cam, STILL_EGGS, t, state, moving), ...ambientSprites(A, cam, t, season, moving)];
+      drawWorldFrame(ctx, cam, PHONE, season, sprites, A, t, moving);
+      canvas.dataset.ready = '1';
+    };
+    let raf = 0;
+    let visible = typeof IntersectionObserver !== 'function';
+    let last = -Infinity;
+    const frame = (now: number): void => {
+      raf = 0;
+      if (!visible || reducedMotion()) return;
+      raf = requestAnimationFrame(frame);
+      if (now - last < 1000 / LIVE_FPS) return;
+      last = now;
+      draw(now, true);
+    };
+    const sync = (): void => {
+      if (reducedMotion()) {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        draw(0, false);
+      } else if (visible && !raf) raf = requestAnimationFrame(frame);
+    };
+    const seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+      visible = entries.some((e) => e.isIntersecting);
+      if (!visible && raf) { cancelAnimationFrame(raf); raf = 0; }
+      sync();
+    }) : undefined;
+    seen?.observe(canvas);
+    const media = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
+    media?.addEventListener('change', sync);
+    sync();
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      seen?.disconnect();
+      media?.removeEventListener('change', sync);
+    };
+  }, [area, season]);
   return (
-    <section data-soft-stills>
-      <h2>Soft art stills</h2>
-      {STILLS.map((spec) => <SoftStill key={stillName(spec)} spec={spec} />)}
-      {SHEETS.map((spec) => <ThingSheet key={spec.name} spec={spec} />)}
-      {KEEPER_SHEETS.map((spec) => <KeeperSheet key={spec.name} spec={spec} />)}
-      {KEEPER_YARD_STILLS.map((s) => <KeeperYardStill key={s.name} name={s.name} season={s.season} />)}
-      {DECOR_SHEETS.map((spec) => <DecorSheet key={spec.name} spec={spec} />)}
-      {DECOR_YARD_STILLS.map((spec) => <DecorYardStill key={spec.name} spec={spec} />)}
-      {/* one strip here (each is six phone views wide); the rest by name, ?still=motion-… */}
-      {MOTION_STILLS.filter((spec) => spec.name === 'motion-yard-summer').map((spec) => <MotionStrip key={spec.name} spec={spec} />)}
-    </section>
+    <figure style={SPAR_FIGURE}>
+      <canvas ref={ref} data-live={area} style={{ width: `${PHONE.w}px`, height: `${PHONE.h}px`, display: 'block' }} />
+      <figcaption>live-{area}-{season}: ambient motion, still under reduced motion.</figcaption>
+    </figure>
   );
 }
 
-function WorldSection() {
+function SoftStillsSection() {
+  const [season, setSeason] = useState<SeasonKey>('summer');
   return (
-    <section data-world>
-      <h2>World</h2>
+    <section data-soft-stills>
+      <h2>Soft art: the world</h2>
+      <h3>Each area, in every season and with seasons off (bare, then with its things)</h3>
+      {STILLS.map((spec) => <SoftStill key={stillName(spec)} spec={spec} />)}
+      <h3>Every thing, in every season</h3>
+      {SHEETS.map((spec) => <ThingSheet key={spec.name} spec={spec} />)}
+      <h3>The keeper</h3>
+      {KEEPER_SHEETS.map((spec) => <KeeperSheet key={spec.name} spec={spec} />)}
+      {KEEPER_YARD_STILLS.map((s) => <KeeperYardStill key={s.name} name={s.name} season={s.season} />)}
       <KeeperStrip />
+      <h3>The decor, at 24 px and 72 px, and in the Yard</h3>
+      {DECOR_SHEETS.map((spec) => <DecorSheet key={spec.name} spec={spec} />)}
+      {DECOR_YARD_STILLS.map((spec) => <DecorYardStill key={spec.name} spec={spec} />)}
+      <h3>Moving previews</h3>
+      <label>Season: <select value={season} onChange={(e) => setSeason((e.target as HTMLSelectElement).value as SeasonKey)}>
+        {MOTION_SEASONS.map((k) => <option key={k} value={k}>{k}</option>)}
+      </select></label>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+        {STILL_AREAS.map((area) => <LivePreview key={area} area={area} season={season} />)}
+      </div>
+      {/* one strip here (each is six phone views wide); the rest by name, ?still=motion-… */}
+      {MOTION_STILLS.filter((spec) => spec.name === 'motion-yard-summer').map((spec) => <MotionStrip key={spec.name} spec={spec} />)}
     </section>
   );
 }
@@ -1063,7 +1128,6 @@ export function SpriteGallery() {
       {sheets && (
         <>
           <SoftStillsSection />
-          <WorldSection />
           <HatsSection babies={sheets} adults={adults} />
           <AdultsSection babies={sheets} adults={adults} />
           <OverlayStrip />

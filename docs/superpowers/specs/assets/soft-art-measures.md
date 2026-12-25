@@ -85,3 +85,34 @@ ratio. Median of three runs each (spread in brackets).
 
 Gate: every area within the baseline at both densities; no fallback needed. Size: 870535 bytes (gzip 381695, 75
 files), +3.0% on the baseline, within the 930146 gate.
+
+## Task 3 (soft objects)
+
+Measured on branch `art/soft-p1-world` on top of `f80cbd3` with Task 3's changes (every thing in the world drawn as a
+cached soft picture: house, trees, bushes, nest, board, beds, pot, toy box, fruit trees, stall, decor spots, notes, the
+"!", bobber and ball). Same machine and method: `npm run build`, `npm run preview -- --port 4173`, then three runs each
+of `npm run perf:world` and `DPR=2 npm run perf:world`. Median of three (spread in brackets).
+
+`npm run perf:world` (DPR 1, density 1):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.121  | 0.8   | 0.728 (0.033) | 1.2 (0.1) | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.064  | 0.4   | 0.55 (0.073)  | 0.8 (0.1) | 17.1 (0.1)    | 0 (0)      |
+| Orchard | 1201   | 0.065  | 0.4   | 0.542 (0.044) | 1.0 (0.1) | 17.1 (0.1)    | 0 (0)      |
+
+`DPR=2 npm run perf:world` (density 2, the phone case):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.16   | 1.0   | 0.855 (0.014) | 1.3 (0)   | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.098  | 0.6   | 0.581 (0.026) | 1.0 (0.1) | 17.1 (0)      | 0 (0)      |
+| Orchard | 1201   | 0.102  | 0.6   | 0.583 (0.025) | 0.9 (0.1) | 17.1 (0.1)    | 0 (0)      |
+
+Gate: every area within the baseline on `workMeanMs`, `workP95Ms`, `intervalP95Ms` and `longFrames`, at both densities
+(Meadow's `intervalP95Ms` of 17.1 is inside the baseline's 17.0 plus its 0.1 spread). Frame work rose a little over
+Task 2 (Yard 0.68 to 0.73 ms at DPR 1, 0.80 to 0.86 ms at DPR 2): each thing is one cached blit per frame, the same
+count as the sheet frames it replaces, but a larger picture. No fallback needed.
+
+Size after `npm run build`: 888966 bytes (gzip 388331, 75 files), +5.1% on the baseline, within the 930146 gate. The old
+sheets (`sprites/world.png`, `sprites/tiles.png`) are still in the download until Task 7 removes them.

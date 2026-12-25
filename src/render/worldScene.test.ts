@@ -2,16 +2,21 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Egg } from '../core/types';
 
 const log: unknown[][] = [];
+/** Whether the context drew smooth when each egg was drawn. */
+const eggSmoothing: unknown[] = [];
 
-vi.mock('./worldArt', () => ({
-  drawTile: (_ctx: unknown, art: string, x: number, y: number, season?: string) => { log.push(['tile', art, x, y, season]); },
-  drawThing: (_ctx: unknown, art: string, x: number, y: number) => { log.push(['thing', art, x, y]); },
+// Soft art (Task 3): things draw through drawSoftThing (feet-centre and season) instead of worldArt's 64 px sheet cells.
+vi.mock('./soft/softThings', () => ({
+  drawSoftThing: (_ctx: unknown, art: string, cx: number, feetY: number, season?: string) => { log.push(['thing', art, cx, feetY, season]); },
 }));
 vi.mock('./decorArt', () => ({
   drawDecor: (_ctx: unknown, id: number, x: number, y: number, p: number, size: number) => { log.push(['decor', id, x, y, p, size]); },
 }));
 vi.mock('./petRenderer', () => ({
-  drawEgg: (_ctx: unknown, egg: Egg, x: number, y: number, base: number, t: number) => { log.push(['egg', egg.id, x, y, base, t]); },
+  drawEgg: (ctx: CanvasRenderingContext2D, egg: Egg, x: number, y: number, base: number, t: number) => {
+    log.push(['egg', egg.id, x, y, base, t]);
+    eggSmoothing.push(ctx.imageSmoothingEnabled);
+  },
 }));
 vi.mock('./soft/softGround', () => ({
   drawGround: (_ctx: unknown, cam: unknown, view: unknown, season: unknown, area: { key: string }) => { log.push(['ground', cam, view, season, area.key]); },
@@ -20,7 +25,7 @@ vi.mock('./soft/softLight', () => ({
   drawLight: (_ctx: unknown, view: unknown, season: unknown) => { log.push(['light', view, season]); },
 }));
 
-const { decorSprites, drawWorldFrame, thingSprites } = await import('./worldScene');
+const { decorSpotSprites, decorSprites, drawWorldFrame, thingSprites } = await import('./worldScene');
 const { BED_THINGS, BUSH_THINGS, POND_THING, YARD_DECOR_TILES, YARD_THINGS } = await import('../world/yard');
 const { AREAS } = await import('../world/area');
 
@@ -29,7 +34,10 @@ const stubCtx = () => ({ imageSmoothingEnabled: true, drawImage: (...a: unknown[
 
 const egg = (id: string, incubating: boolean): Egg => ({ id, speciesId: 1, parents: [], hatchSeed: 1, origin: 'starter', incubating, arrivedAt: 0 } as unknown as Egg);
 
-beforeEach(() => { log.length = 0; });
+beforeEach(() => {
+  log.length = 0;
+  eggSmoothing.length = 0;
+});
 
 describe('world scene', () => {
   // Replaced (soft art, Task 2): the two drawYardTiles tile-count tests and "drawWorldFrame draws tiles first, then sprites
@@ -91,11 +99,13 @@ describe('world scene', () => {
     expect(two.map((c) => c[1])).toEqual(['a', 'b']);
     expect(two.every((c) => c[4] === 2 && c[5] === 1000)).toBe(true);
     expect(count(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => egg(id, true)))).toHaveLength(4);
-    // the house draws both halves side by side, its bottom centre on its footprint's
+    expect(count(['a', 'b', 'c', 'd', 'e'].map((id) => egg(id, true)))).toHaveLength(4);
+    // Replaced (soft art, Task 3): the house drew as two sheet cells, house-l and house-r. It is one draw now, its feet-centre
+    // on its footprint's bottom centre.
     const house = YARD_THINGS.find((t) => t.kind === 'house')!;
-    const halves = log.filter((c) => c[0] === 'thing' && String(c[1]).startsWith('house'));
+    const drawnHouse = log.filter((c) => c[0] === 'thing' && String(c[1]).startsWith('house'));
     const cx = (house.tx + house.w / 2) * 32, feet = (house.ty + house.h) * 32;
-    expect(halves).toEqual([['thing', 'house-l', cx - 64, feet - 64], ['thing', 'house-r', cx, feet - 64]]);
+    expect(drawnHouse).toEqual([['thing', 'house', cx, feet, undefined]]);
   });
 
   test('a ripe bed draws bed-ripe, a searched bush draws bush-bare', () => {
@@ -114,10 +124,48 @@ describe('world scene', () => {
     log.length = 0;
     grow[0]!.draw(stubCtx());
     const b = BED_THINGS[0]!;
-    expect(log).toEqual([['thing', 'bed-growing', (b.tx + 0.5) * 32 - 32, (b.ty + 1) * 32 - 64]]);
+    // Replaced (soft art, Task 3): was the 64 px cell's top-left, ((b.tx + 0.5) * 32 - 32, (b.ty + 1) * 32 - 64); now the
+    // same spot as the feet-centre drawSoftThing takes.
+    expect(log).toEqual([['thing', 'bed-growing', (b.tx + 0.5) * 32, (b.ty + 1) * 32, undefined]]);
     for (const id of ['pot', 'toybox'] as const) {
       const t = YARD_THINGS.find((x) => x.kind === id)!;
       expect(drawn(t)).toEqual([id]);
     }
+  });
+
+  test('thingSprites draws every thing in the season its state names, and nothing for the pond', () => {
+    const sp = thingSprites(YARD_THINGS, { x: 5, y: -7 }, [], 0, { bed: () => 'ripe', bushReady: () => true, season: 'winter' });
+    for (const s of sp) s.draw(stubCtx());
+    const things = log.filter((c) => c[0] === 'thing');
+    expect(things).toHaveLength(YARD_THINGS.length - 1);
+    expect(things.every((c) => c[4] === 'winter')).toBe(true);
+    YARD_THINGS.filter((t) => t.kind !== 'pond').forEach((t, i) => {
+      expect(things[i]!.slice(2, 4), t.id).toEqual([(t.tx + t.w / 2) * 32 - 5, (t.ty + t.h) * 32 + 7]);
+    });
+  });
+
+  test('the eggs in the nest keep their spots and draw crisp, and the context gets its smoothing back', () => {
+    const nest = YARD_THINGS.find((t) => t.kind === 'nest')!;
+    const sp = thingSprites([nest], { x: 0, y: 0 }, [egg('a', true), egg('b', true)], 0);
+    const ctx = stubCtx();
+    sp[0]!.draw(ctx);
+    const cx = (nest.tx + nest.w / 2) * 32, feet = (nest.ty + nest.h) * 32;
+    expect(log).toEqual([
+      ['thing', 'nest', cx, feet, undefined],
+      ['egg', 'a', cx - 16 - 5, feet - 44, 2, 0],
+      ['egg', 'b', cx - 16 + 5, feet - 44, 2, 0],
+    ]);
+    expect(eggSmoothing).toEqual([false, false]);
+    expect(ctx.imageSmoothingEnabled).toBe(true);
+  });
+
+  test("decorSpotSprites puts a pebble ring on each empty spot, at its tile's bottom centre, sorting at the tile's top", () => {
+    const cam = { x: 3, y: 4 };
+    const sp = decorSpotSprites([{ slot: 1, decorId: 2 }], cam);
+    expect(sp).toHaveLength(YARD_DECOR_TILES.length - 1);
+    for (const s of sp) s.draw(stubCtx());
+    const free = YARD_DECOR_TILES.filter((_, slot) => slot !== 1);
+    expect(sp.map((s) => s.feet)).toEqual(free.map((t) => t.ty * 32));
+    expect(log).toEqual(free.map((t) => ['thing', 'decor-spot', t.tx * 32 + 16 - 3, (t.ty + 1) * 32 - 4, undefined]));
   });
 });

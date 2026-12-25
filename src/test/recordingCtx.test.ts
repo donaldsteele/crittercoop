@@ -57,6 +57,17 @@ describe('recordingCtx', () => {
     expect(ctx.fillStyle).toBeUndefined();
   });
 
+  it('is not a thenable, a matcher, JSON-able, a DOM node or an element: those keys and symbols read undefined', async () => {
+    const { ctx } = recordingCtx();
+    const c = ctx as unknown as Record<string | symbol, unknown>;
+    for (const k of ['then', 'asymmetricMatch', 'toJSON', 'nodeType', '$$typeof']) expect(c[k], k).toBeUndefined();
+    expect(c[Symbol.iterator]).toBeUndefined();
+    expect(c[Symbol.toPrimitive]).toBeUndefined();
+    // awaiting it gives the context back instead of hanging on a `then` that never calls back
+    const back = await Promise.resolve(ctx);
+    expect(back === ctx).toBe(true);
+  });
+
   it('adds half the line width to a stroked path', () => {
     const { ctx, bounds } = recordingCtx();
     ctx.lineWidth = 4;

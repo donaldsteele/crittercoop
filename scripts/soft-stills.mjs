@@ -1,11 +1,15 @@
-// Stills of the soft art, for looking at: `node scripts/soft-stills.mjs <out-dir>`. Starts vite on a free port, saves
-// each still the dev gallery offers (`/?still=<name>#/dev/sprites`, its names from `?still=list`) as <name>.png, then
-// opens the world itself at 360x740 (a fresh coop with tests/fixtures/backup.m21.json restored) and saves world-<area>.png
-// for each area. Stills are taken at a device pixel ratio of STILLS_DPR (default 2, a phone's).
-import { mkdirSync, readFileSync } from 'node:fs';
+// Stills of the soft art, for looking at: `node scripts/soft-stills.mjs <out-dir> [name-prefix ...]`. Starts vite on a
+// free port, saves each still the dev gallery offers (`/?still=<name>#/dev/sprites`, its names from `?still=list`) as
+// <name>.png, then opens the world itself at 360x740 (a fresh coop with tests/fixtures/backup.m21.json restored) and saves
+// world-<area>.png for each area. Each sheet of soft things (a still named things*) also gets a greyscale copy,
+// <name>-grey.png, to check that state pairs differ in shape and lightness, not only in hue. Name prefixes, when given,
+// keep only the gallery stills whose names start with one of them (`world` keeps the world shots). Stills are taken at a
+// device pixel ratio of STILLS_DPR (default 2, a phone's).
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer as netServer } from 'node:net';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
+import { PNG } from 'pngjs';
 import { createServer } from 'vite';
 
 const out = process.argv[2];
@@ -15,6 +19,18 @@ if (!out) {
 }
 mkdirSync(out, { recursive: true });
 const dpr = Number(process.env.STILLS_DPR ?? 2);
+const only = process.argv.slice(3);
+const wanted = (name) => !only.length || only.some((p) => name.startsWith(p));
+
+/** A greyscale copy of a PNG (Rec. 709 luma), so colour is no help in telling things apart. */
+function greyCopy(from, to) {
+  const png = PNG.sync.read(readFileSync(from));
+  for (let i = 0; i < png.data.length; i += 4) {
+    const y = Math.round(0.2126 * png.data[i] + 0.7152 * png.data[i + 1] + 0.0722 * png.data[i + 2]);
+    png.data[i] = png.data[i + 1] = png.data[i + 2] = y;
+  }
+  writeFileSync(to, PNG.sync.write(png));
+}
 
 const freePort = () => new Promise((resolve, reject) => {
   const s = netServer();
@@ -37,61 +53,68 @@ try {
   page.on('pageerror', (e) => console.error('page error:', e.message));
   await page.goto(`${base}/?still=list#/dev/sprites`);
   const names = JSON.parse(await page.locator('[data-still-list]').textContent({ timeout: 60_000 }));
-  for (const name of names) {
+  for (const name of names.filter(wanted)) {
     await page.goto(`${base}/?still=${name}#/dev/sprites`);
     const still = page.locator(`canvas[data-still="${name}"][data-ready]`);
     await still.waitFor({ timeout: 60_000 });
     const path = join(out, `${name}.png`);
     await still.screenshot({ path });
     saved.push(path);
+    if (name.startsWith('things')) {
+      const grey = join(out, `${name}-grey.png`);
+      greyCopy(path, grey);
+      saved.push(grey);
+    }
   }
   await gallery.close();
 
-  // The world itself: onboard on a fake clock (the egg must hatch), restore the fixture, then look with the real clock.
-  const viewport = { width: 360, height: 740 };
-  const setupContext = await browser.newContext({ viewport, timezoneId: 'UTC' });
-  const setup = await setupContext.newPage();
-  await setup.clock.install();
-  await setup.goto(`${base}/`);
-  await setup.getByLabel('Name your coop').fill('Stills barn');
-  await setup.getByRole('button', { name: 'Start' }).click();
-  await setup.getByText('Your first egg is getting cosy.').waitFor();
-  await setup.clock.fastForward('11:00');
-  await setup.getByText(/^Say hi to/).waitFor();
-  await setup.getByRole('button', { name: 'Continue' }).click();
-  await setup.getByRole('button', { name: 'Done', exact: true }).click();
-  await setup.goto(`${base}/#/settings`);
-  await setup.locator('input[type=file]').setInputFiles({ name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: readFileSync('tests/fixtures/backup.m21.json') });
-  await setup.getByRole('alertdialog', { name: 'Confirm restore' }).getByRole('button', { name: 'Continue' }).click();
-  await setup.getByText('Backup restored.').waitFor();
-  const state = await setupContext.storageState({ indexedDB: true });
-  await setupContext.close();
+  if (wanted('world')) {
+    // The world itself: onboard on a fake clock (the egg must hatch), restore the fixture, then look with the real clock.
+    const viewport = { width: 360, height: 740 };
+    const setupContext = await browser.newContext({ viewport, timezoneId: 'UTC' });
+    const setup = await setupContext.newPage();
+    await setup.clock.install();
+    await setup.goto(`${base}/`);
+    await setup.getByLabel('Name your coop').fill('Stills barn');
+    await setup.getByRole('button', { name: 'Start' }).click();
+    await setup.getByText('Your first egg is getting cosy.').waitFor();
+    await setup.clock.fastForward('11:00');
+    await setup.getByText(/^Say hi to/).waitFor();
+    await setup.getByRole('button', { name: 'Continue' }).click();
+    await setup.getByRole('button', { name: 'Done', exact: true }).click();
+    await setup.goto(`${base}/#/settings`);
+    await setup.locator('input[type=file]').setInputFiles({ name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: readFileSync('tests/fixtures/backup.m21.json') });
+    await setup.getByRole('alertdialog', { name: 'Confirm restore' }).getByRole('button', { name: 'Continue' }).click();
+    await setup.getByText('Backup restored.').waitFor();
+    const state = await setupContext.storageState({ indexedDB: true });
+    await setupContext.close();
 
-  const world = await browser.newContext({ viewport, deviceScaleFactor: dpr, timezoneId: 'UTC', storageState: state });
-  const wp = await world.newPage();
-  wp.on('pageerror', (e) => console.error('page error:', e.message));
-  await wp.goto(`${base}/#/`);
-  const canvas = wp.locator('canvas.world-canvas');
-  await canvas.waitFor();
-  // A restored coop has no keeper yet, so the world asks for one: close the creator (Later) to see the ground.
-  const later = wp.getByRole('button', { name: 'Close', exact: true });
-  if (await later.isVisible().catch(() => false)) await later.click();
-  const places = async (name) => {
-    await wp.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Places', exact: true }).click();
-    await wp.getByRole('region', { name: 'Places', exact: true }).getByRole('button', { name, exact: true }).click();
-  };
-  for (const [area, go] of [['yard', null], ['meadow', 'Go to the Meadow'], ['orchard', 'Go to the Orchard']]) {
-    if (go) {
-      if ((await canvas.getAttribute('data-area')) !== 'yard') await places('Go to the Yard');
-      await places(go);
+    const world = await browser.newContext({ viewport, deviceScaleFactor: dpr, timezoneId: 'UTC', storageState: state });
+    const wp = await world.newPage();
+    wp.on('pageerror', (e) => console.error('page error:', e.message));
+    await wp.goto(`${base}/#/`);
+    const canvas = wp.locator('canvas.world-canvas');
+    await canvas.waitFor();
+    // A restored coop has no keeper yet, so the world asks for one: close the creator (Later) to see the ground.
+    const later = wp.getByRole('button', { name: 'Close', exact: true });
+    if (await later.isVisible().catch(() => false)) await later.click();
+    const places = async (name) => {
+      await wp.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Places', exact: true }).click();
+      await wp.getByRole('region', { name: 'Places', exact: true }).getByRole('button', { name, exact: true }).click();
+    };
+    for (const [area, go] of [['yard', null], ['meadow', 'Go to the Meadow'], ['orchard', 'Go to the Orchard']]) {
+      if (go) {
+        if ((await canvas.getAttribute('data-area')) !== 'yard') await places('Go to the Yard');
+        await places(go);
+      }
+      await wp.waitForFunction((a) => document.querySelector('canvas.world-canvas')?.getAttribute('data-area') === a, area);
+      await wp.waitForTimeout(1500);
+      const path = join(out, `world-${area}.png`);
+      await wp.screenshot({ path });
+      saved.push(path);
     }
-    await wp.waitForFunction((a) => document.querySelector('canvas.world-canvas')?.getAttribute('data-area') === a, area);
-    await wp.waitForTimeout(1500);
-    const path = join(out, `world-${area}.png`);
-    await wp.screenshot({ path });
-    saved.push(path);
+    await world.close();
   }
-  await world.close();
 } finally {
   await browser.close();
   await server.close();

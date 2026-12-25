@@ -3,108 +3,76 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PALETTE, ROLE_ORDER } from '../data';
-import type { SeasonKey } from '../data';
-import type { IndexedSprite } from './sprites';
-import { SEASON_LOOKS, yardLook } from './scenery';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PALETTE } from '../data';
+import { recordingCtx } from '../test/recordingCtx';
+import { clearPictures, setCanvasFactory } from './soft/softCache';
+import { THING_BOX } from './soft/softThings';
+import { drawThing, drawTile, preloadWorldArt, type ThingArt } from './worldArt';
 
-type Mod = typeof import('./worldArt');
+// Soft art (Task 3): the world's things are drawn by softThings.ts now, and the two sheets are no longer loaded. Replaced:
+// "tileColors maps every role ...", "drawTile and drawThing draw nothing before load", "drawTile paints a tile once per
+// season and art ...", "the path keeps its own colours in every season ...", "water and water-edge keep WATER_COLORS in
+// every season ..." and the paint half of "the gate is a whole tile ..." (all pinned the tile sheet's recolouring, which is
+// gone). The sheets themselves stay on disk until Task 7 removes them, so their checks below stay, with the sheet orders
+// (once TILE_ART and THING_ART) kept here.
+const TILE_ART = ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge', 'gate'] as const;
+const THING_ART = [
+  'house-l', 'house-r', 'tree', 'bush', 'nest', 'board',
+  'bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush-bare', 'pot', 'toybox', 'bobber', 'ball',
+  'fruit-tree', 'fruit-tree-bare', 'stall', 'decor-spot', 'alert',
+] as const satisfies readonly ThingArt[];
 
-/** A context that records every drawImage call. */
-function fakeCtx() {
-  const calls: unknown[][] = [];
-  const ctx = { imageSmoothingEnabled: true, drawImage: (...args: unknown[]) => { calls.push(args); } };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
+/** A canvas stand-in whose 2D context records (and draws nothing), so pictures can be made in jsdom. */
+function recordingCanvas(w: number, h: number): HTMLCanvasElement {
+  const { ctx } = recordingCtx();
+  return { width: w, height: h, getContext: () => ctx } as unknown as HTMLCanvasElement;
 }
 
-const sheet = (size: number, frames: number): IndexedSprite => ({ w: size, h: size, frames: Array.from({ length: frames }, () => new Uint8Array(size * size).fill(2)) });
+describe('world art (soft)', () => {
+  beforeEach(() => {
+    clearPictures();
+    setCanvasFactory(recordingCanvas);
+  });
+  afterEach(() => {
+    setCanvasFactory(undefined);
+    clearPictures();
+  });
 
-/**
- * A fresh copy of the module. When `loaded`, the tile sheet decodes as a hand-built sheet, the things sheet as a stub
- * image, and paintFrame returns a tagged stand-in.
- */
-async function load(loaded: boolean) {
-  vi.resetModules();
-  const paintFrame = vi.fn((_s: IndexedSprite, frame: number, form: { colors: unknown }, _pattern: { pixels: unknown }) => ({ frame, colors: form.colors }));
-  if (loaded) {
-    vi.doMock('./sprites', async (orig) => ({ ...(await orig<typeof import('./sprites')>()), decodeSpriteSheet: async (url: string, w: number) => (url === '/sprites/tiles.png' ? sheet(w, 8) : undefined) }));
-    vi.doMock('./recolor', async (orig) => ({ ...(await orig<typeof import('./recolor')>()), paintFrame }));
-    vi.stubGlobal('Image', class { src = ''; decode = () => Promise.resolve(); });
-  }
-  const mod: Mod = await import('./worldArt');
-  await mod.preloadWorldArt();
-  return { mod, paintFrame };
-}
+  it("drawThing blits the soft thing with its feet-centre on its 64 px cell's bottom centre", () => {
+    const { ctx, ops } = recordingCtx();
+    drawThing(ctx, 'tree', 100, 200);
+    const b = THING_BOX.tree;
+    expect(ops).toEqual([['drawImage', expect.anything(), 132 - b.w / 2, 264 - (b.h - b.foot), b.w, b.h]]);
+  });
 
-beforeEach(() => { vi.resetModules(); });
-afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock('./sprites'); vi.doUnmock('./recolor'); });
+  it("house-l draws the whole house centred on its cell's right edge, and house-r draws nothing", () => {
+    const { ctx, ops } = recordingCtx();
+    drawThing(ctx, 'house-r', 164, 200);
+    expect(ops).toEqual([]);
+    drawThing(ctx, 'house-l', 100, 200);
+    const b = THING_BOX.house;
+    expect(ops).toEqual([['drawImage', expect.anything(), 164 - b.w / 2, 264 - (b.h - b.foot), b.w, b.h]]);
+  });
 
-describe('world art', () => {
-  it('tileColors maps every role to a PALETTE index for each season; winter ground is PALETTE[2]', async () => {
-    const { mod } = await load(false);
-    for (const season of [...Object.keys(SEASON_LOOKS), undefined] as (SeasonKey | undefined)[]) {
-      const c = mod.tileColors(season);
-      const look = yardLook(season);
-      expect(Object.keys(c).sort()).toEqual([...ROLE_ORDER].sort());
-      for (const role of ROLE_ORDER) expect(Number.isInteger(c[role]) && c[role] >= 0 && c[role] < PALETTE.length, `${season} ${role}`).toBe(true);
-      expect([c.outline, PALETTE[c.main], PALETTE[c.light], PALETTE[c.accent], PALETTE[c.eye], PALETTE[c.shine], PALETTE[c.pattern], PALETTE[c.extra]])
-        .toEqual([0, look.ground, look.tuft, look.hill, look.petals[0], look.haze, look.petals[1], look.heart]);
+  it('every other old thing draws its soft thing of the same name', () => {
+    for (const art of THING_ART) {
+      if (art === 'house-l' || art === 'house-r') continue;
+      const { ctx, ops } = recordingCtx();
+      drawThing(ctx, art, 0, 0);
+      const b = THING_BOX[art];
+      expect(ops, art).toEqual([['drawImage', expect.anything(), 32 - b.w / 2, 64 - (b.h - b.foot), b.w, b.h]]);
     }
-    expect(mod.tileColors('winter').main).toBe(2);
-    expect(mod.tileColors(undefined)).toEqual(mod.tileColors('summer'));
   });
 
-  it('drawTile and drawThing draw nothing before load', async () => {
-    vi.resetModules();
-    const fresh: Mod = await import('./worldArt');
-    const { ctx, calls } = fakeCtx();
-    for (const art of fresh.TILE_ART) fresh.drawTile(ctx, art, 0, 0, 'winter');
-    for (const art of fresh.THING_ART) fresh.drawThing(ctx, art, 0, 0);
-    expect(calls).toEqual([]);
-    // a failed load (jsdom images never decode) still resolves, and still draws nothing
-    const { mod } = await load(false);
-    for (const art of mod.TILE_ART) mod.drawTile(ctx, art, 0, 0);
-    for (const art of mod.THING_ART) mod.drawThing(ctx, art, 0, 0);
-    expect(calls).toEqual([]);
-  });
-
-  it('drawTile paints a tile once per season and art, at 32 × 32; drawThing draws its 64 px cell', async () => {
-    const { mod, paintFrame } = await load(true);
-    const { ctx, calls } = fakeCtx();
-    mod.drawTile(ctx, 'grass', 10, 20, 'autumn');
-    mod.drawTile(ctx, 'grass', 42, 20, 'autumn');
-    mod.drawTile(ctx, 'grass', 42, 20, 'winter');
-    mod.drawTile(ctx, 'fence-v', 0, 0);
-    expect(paintFrame).toHaveBeenCalledTimes(3);
-    expect(paintFrame.mock.calls[0]![1]).toBe(mod.TILE_ART.indexOf('grass'));
-    expect(paintFrame.mock.calls[0]![2].colors).toEqual(mod.tileColors('autumn'));
-    expect(paintFrame.mock.calls[0]![3]).toMatchObject({ pixels: [] });
-    expect(paintFrame.mock.calls[2]![1]).toBe(7);
-    expect(calls.map((c) => c.slice(1))).toEqual([[10, 20, 32, 32], [42, 20, 32, 32], [42, 20, 32, 32], [0, 0, 32, 32]]);
-    expect(calls[0]![0]).toBe(calls[1]![0]);
-    expect(calls[2]![0]).not.toBe(calls[1]![0]);
-    calls.length = 0;
-    mod.drawThing(ctx, 'nest', 5, 6);
-    expect(calls[0]!.slice(1)).toEqual([4 * 64, 0, 64, 64, 5, 6, 64, 64]);
-  });
-
-  it('the path keeps its own colours in every season: one warm paint, PALETTE indexes, never the season ground or haze', async () => {
-    const { mod, paintFrame } = await load(true);
-    const { ctx, calls } = fakeCtx();
-    for (const season of [...Object.keys(SEASON_LOOKS), undefined] as (SeasonKey | undefined)[]) mod.drawTile(ctx, 'path', 0, 0, season);
-    expect(paintFrame).toHaveBeenCalledTimes(1);
-    expect(paintFrame.mock.calls[0]![1]).toBe(mod.TILE_ART.indexOf('path'));
-    expect(paintFrame.mock.calls[0]![2].colors).toEqual(mod.PATH_COLORS);
-    expect(calls).toHaveLength(Object.keys(SEASON_LOOKS).length + 1);
-    expect(Object.keys(mod.PATH_COLORS).sort()).toEqual([...ROLE_ORDER].sort());
-    for (const role of ROLE_ORDER) expect(Number.isInteger(mod.PATH_COLORS[role]) && mod.PATH_COLORS[role] < PALETTE.length).toBe(true);
-    expect(mod.PATH_COLORS.outline).toBe(0);
-    // the path's fill (role shine) and stones (role accent) differ from every season's ground and haze
-    for (const season of Object.keys(SEASON_LOOKS) as SeasonKey[]) {
-      const look = yardLook(season);
-      for (const role of ['shine', 'accent'] as const) expect([look.ground, look.haze], `${season} ${role}`).not.toContain(PALETTE[mod.PATH_COLORS[role]]);
-    }
+  it('preloadWorldArt resolves at once, loading nothing; drawTile draws nothing', async () => {
+    let done = false;
+    void preloadWorldArt().then(() => { done = true; });
+    await Promise.resolve();
+    expect(done).toBe(true);
+    const { ctx, ops } = recordingCtx();
+    for (const art of TILE_ART) drawTile(ctx, art, 0, 0, 'winter');
+    expect(ops).toEqual([]);
   });
 });
 
@@ -129,7 +97,6 @@ describe('world art sheets (v0.20.0 frames)', () => {
   const cellBytes = (png: PNG, c: number): string => Array.from({ length: 64 }, (_, y) => Buffer.from(png.data.subarray((y * png.width + c * 64) * 4, (y * png.width + (c + 1) * 64) * 4)).toString('hex')).join('');
 
   it('tiles.png and world.png hold every TILE_ART and THING_ART frame', async () => {
-    const { TILE_ART, THING_ART } = await import('./worldArt');
     const script = pathToFileURL(resolve(process.cwd(), 'scripts/build-sprites.mjs')).href;
     const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Record<string, { frames: string[]; size: number }> };
     expect(TILE_ART.slice(8, 10)).toEqual(['water', 'water-edge']);
@@ -156,7 +123,6 @@ describe('world art sheets (v0.20.0 frames)', () => {
   });
 
   it('the new things fit their spots: beds, pot and toy box one tile wide; bobber and ball small and bottom-centred; every state distinct', async () => {
-    const { THING_ART } = await import('./worldArt');
     const world = readPng('sprites/world.png');
     const at = (k: string): number => THING_ART.indexOf(k as never);
     for (const k of ['bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'pot', 'toybox']) {
@@ -188,30 +154,6 @@ describe('world art sheets (v0.20.0 frames)', () => {
     for (const k of ['bed-empty', 'bed-dry', 'bed-growing', 'bush-bare']) expect(rose(k), k).toBe(0);
     expect(rose('bush')).toBeGreaterThan(0);
   });
-
-  it('water and water-edge keep WATER_COLORS in every season: one paint each, teal, mint, frost and plum', async () => {
-    vi.resetModules();
-    const paintFrame = vi.fn((_s: IndexedSprite, frame: number, form: { colors: unknown }) => ({ frame, colors: form.colors }));
-    vi.doMock('./sprites', async (orig) => ({ ...(await orig<typeof import('./sprites')>()), decodeSpriteSheet: async (url: string, w: number) => (url === '/sprites/tiles.png' ? sheet(w, 10) : undefined) }));
-    vi.doMock('./recolor', async (orig) => ({ ...(await orig<typeof import('./recolor')>()), paintFrame }));
-    vi.stubGlobal('Image', class { src = ''; decode = () => Promise.resolve(); });
-    const mod: Mod = await import('./worldArt');
-    await mod.preloadWorldArt();
-    const { ctx, calls } = fakeCtx();
-    for (const season of [...Object.keys(SEASON_LOOKS), undefined] as (SeasonKey | undefined)[]) {
-      mod.drawTile(ctx, 'water', 0, 0, season);
-      mod.drawTile(ctx, 'water-edge', 32, 0, season);
-    }
-    expect(paintFrame).toHaveBeenCalledTimes(2);
-    expect(paintFrame.mock.calls.map((c) => [c[1], c[2].colors])).toEqual([[8, mod.WATER_COLORS], [9, mod.WATER_COLORS]]);
-    expect(calls).toHaveLength(2 * (Object.keys(SEASON_LOOKS).length + 1));
-    expect([mod.WATER_COLORS.outline, mod.WATER_COLORS.main, mod.WATER_COLORS.light, mod.WATER_COLORS.shine]).toEqual([0, 9, 10, 15]);
-    expect(Object.keys(mod.WATER_COLORS).sort()).toEqual([...ROLE_ORDER].sort());
-    for (const role of ROLE_ORDER) expect(Number.isInteger(mod.WATER_COLORS[role]) && mod.WATER_COLORS[role] < PALETTE.length).toBe(true);
-    // the path still paints with its own table, under its own key
-    mod.drawTile(ctx, 'path', 0, 0, 'winter');
-    expect(paintFrame.mock.calls[2]![2].colors).toEqual(mod.PATH_COLORS);
-  });
 });
 
 describe('world art sheets (v0.21.0 frames)', () => {
@@ -241,7 +183,6 @@ describe('world art sheets (v0.21.0 frames)', () => {
   const alpha = (png: PNG, c: number): string => Array.from({ length: 64 * 64 }, (_, i) => (png.data[((i >> 6) * png.width + c * 64 + (i & 63)) * 4 + 3] ? '1' : '0')).join('');
 
   it('tiles.png and world.png hold every frame', async () => {
-    const { TILE_ART, THING_ART } = await import('./worldArt');
     const script = pathToFileURL(resolve(process.cwd(), 'scripts/build-sprites.mjs')).href;
     const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Record<string, { frames: string[]; size: number }> };
     expect(TILE_ART.slice(10)).toEqual(['gate']);
@@ -270,7 +211,6 @@ describe('world art sheets (v0.21.0 frames)', () => {
   });
 
   it('fruit-tree has rose/orange fruit pixels and fruit-tree-bare has none', async () => {
-    const { THING_ART } = await import('./worldArt');
     const world = readPng('sprites/world.png');
     const at = (k: string): number => THING_ART.indexOf(k as never);
     const fruit = [PALETTE[5]!, PALETTE[4]!];
@@ -291,7 +231,6 @@ describe('world art sheets (v0.21.0 frames)', () => {
   });
 
   it('the stall spans two tiles; the decor spot and the alert are small and bottom-centred', async () => {
-    const { THING_ART } = await import('./worldArt');
     const world = readPng('sprites/world.png');
     const at = (k: string): number => THING_ART.indexOf(k as never);
     const stall = box(world, at('stall'));
@@ -307,18 +246,7 @@ describe('world art sheets (v0.21.0 frames)', () => {
     }
   });
 
-  it('the gate is a whole tile, painted in the season colours like the fence', async () => {
-    vi.resetModules();
-    const paintFrame = vi.fn((_s: IndexedSprite, frame: number, form: { colors: unknown }) => ({ frame, colors: form.colors }));
-    vi.doMock('./sprites', async (orig) => ({ ...(await orig<typeof import('./sprites')>()), decodeSpriteSheet: async (url: string, w: number) => (url === '/sprites/tiles.png' ? sheet(w, 11) : undefined) }));
-    vi.doMock('./recolor', async (orig) => ({ ...(await orig<typeof import('./recolor')>()), paintFrame }));
-    vi.stubGlobal('Image', class { src = ''; decode = () => Promise.resolve(); });
-    const mod: Mod = await import('./worldArt');
-    await mod.preloadWorldArt();
-    const { ctx, calls } = fakeCtx();
-    mod.drawTile(ctx, 'gate', 0, 0, 'winter');
-    expect(paintFrame.mock.calls.map((c) => [c[1], c[2].colors])).toEqual([[10, mod.tileColors('winter')]]);
-    expect(calls.map((c) => c.slice(1))).toEqual([[0, 0, 32, 32]]);
+  it('the gate is a whole tile', () => {
     const tiles = readPng('sprites/tiles.png');
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) expect(tiles.data[(y * tiles.width + 10 * 32 + x) * 4 + 3], `gate ${x},${y}`).toBe(255);
   });

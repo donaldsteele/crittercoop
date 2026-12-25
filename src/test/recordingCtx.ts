@@ -13,6 +13,9 @@ const PROPERTIES = new Set([
   'shadowOffsetX', 'shadowOffsetY', 'filter', 'fontKerning', 'letterSpacing', 'textRendering', 'wordSpacing',
 ]);
 
+/** Keys that are not context methods but that callers probe for; they read as undefined, never as a recorded method. */
+const NOT_METHODS = new Set(['then', 'asymmetricMatch', 'toJSON', 'nodeType', '$$typeof']);
+
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
 function multiply(m: Matrix, n: Matrix): Matrix {
@@ -111,8 +114,10 @@ export function recordingCtx(): { ctx: CanvasRenderingContext2D; ops: unknown[][
     },
     get(t, key) {
       if (key in t) return t[key as string];
-      // Any other method is recorded and does nothing; properties not yet set read as undefined.
-      if (typeof key !== 'string' || PROPERTIES.has(key)) return undefined;
+      // Any other method is recorded and does nothing; properties not yet set read as undefined, and so do the keys
+      // other code probes for (a promise's then, a test matcher's asymmetricMatch, toJSON, a DOM node's nodeType, a
+      // Preact element's $$typeof, and every symbol), so the context is never mistaken for one of those.
+      if (typeof key !== 'string' || PROPERTIES.has(key) || NOT_METHODS.has(key)) return undefined;
       return (...a: unknown[]): undefined => void ops.push([key, ...a]);
     },
   }) as unknown as CanvasRenderingContext2D;

@@ -12,7 +12,15 @@ import { GAME_SPRITES, faceSprite } from './gameArt';
 import { ADULT_ART, ART_PENDING, EGG_ART } from './petRenderer';
 import { HAT_CELL, HAT_RISE, HAT_SIDE, hatAnchor } from './hats';
 import type { FrameKey } from './sprites';
-import { THING_ART, TILE_ART } from './worldArt';
+
+// The world's two sheets are no longer drawn (soft art, Task 3) but stay on disk until Task 7 removes them; their frame
+// orders, once worldArt's TILE_ART and THING_ART, are kept here for the sheet checks below.
+const TILE_ART = ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge', 'gate'] as const;
+const THING_ART = [
+  'house-l', 'house-r', 'tree', 'bush', 'nest', 'board',
+  'bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush-bare', 'pot', 'toybox', 'bobber', 'ball',
+  'fruit-tree', 'fruit-tree-bare', 'stall', 'decor-spot', 'alert',
+] as const;
 
 const root = new URL('../../public/', import.meta.url);
 

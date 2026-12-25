@@ -7,11 +7,10 @@ import { seasonLook } from '../../core/season';
 import { bedState, pondDipAt, spotReadyAt, treeReadyAt } from '../../core/worldGather';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING, YARD_SLOTS } from '../../data';
-import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
-import { drawThing } from '../../render/worldArt';
-import { softDensity } from '../../render/soft/softKit';
+import { fillEllipse, rgba, softDensity, softLook } from '../../render/soft/softKit';
+import { drawSoftThing } from '../../render/soft/softThings';
 import { decorSpotSprites, decorSprites, drawWorldFrame, thingSprites, type WorldSprite } from '../../render/worldScene';
 import { cameraGoal, cameraGoalBand, easeCamera, toWorld, type Band } from '../../world/camera';
 import { TILE, WORLD_P, chebyshev, isOpen, tileAt, type Box, type Facing, type Pt, type Tile, type View, type WalkGrid } from '../../world/grid';
@@ -49,7 +48,7 @@ const PET_BASE = 2;
 /** A walker's or pet's feet sit this far below its position (its tile centre when standing). */
 const FEET = 8;
 const KEEPER_PX = KEEPER_BLOCKS * WORLD_P;
-/** A thing's art cell, its bottom centre on its footprint's. */
+/** A thing's tap box is at least this tall, its bottom centre on its footprint's (the size of the old art cell). */
 const THING_CELL = 64;
 /** How near (tiles) the keeper is "by" a thing, and how near a pet counts as near. */
 const BY_RANGE = 2;
@@ -356,16 +355,19 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
     const cm = { x: Math.round(eased.x * d) / d, y: Math.round(eased.y * d) / d };
 
     const incubating = coop.eggs.filter((e) => e.incubating);
+    const season = seasonLook(coop.settings, t);
     const sprites: WorldSprite[] = [...thingSprites(A.things, cm, incubating, t, {
       bed: (slot) => bedState(coop, slot, t).kind,
       bushReady: (slot) => spotReadyAt(coop, slot) <= t,
       treeReady: (slot) => treeReadyAt(coop, slot) <= t,
+      season,
     }), ...(here === 'yard' ? [...decorSpotSprites(yardPlacements(coop), cm), ...decorSprites(yardPlacements(coop), cm)] : [])];
+    // Each note lies on its tile, its feet-centre on the tile's bottom centre.
     notes.forEach((_, i) => {
       const tile = NOTE_TILES[i]!;
-      const x = tile.tx * TILE - cm.x;
-      const y = tile.ty * TILE - cm.y;
-      sprites.push({ feet: (tile.ty + 1) * TILE, draw: (g) => drawExpeditionIcon(g, 'note', x, y, WORLD_P) });
+      const x = tile.tx * TILE + TILE / 2 - cm.x;
+      const y = (tile.ty + 1) * TILE - cm.y;
+      sprites.push({ feet: (tile.ty + 1) * TILE, draw: (g) => drawSoftThing(g, 'note', x, y) });
     });
     for (const p of pets) {
       const x = p.box.x - cm.x;
@@ -377,33 +379,38 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
       const needy = new Set(needyPets(coop, t).map((e) => e.pet.id));
       for (const p of pets) {
         if (!needy.has(p.e.pet.id)) continue;
-        const ax = Math.round(p.box.x + p.box.w / 2 - THING_CELL / 2 - cm.x);
-        const ay = Math.round(p.box.y - ALERT_GAP - THING_CELL - cm.y);
-        sprites.push({ feet: p.feet + 1, draw: (g) => drawThing(g, 'alert', ax, ay) });
+        const ax = Math.round(p.box.x + p.box.w / 2 - cm.x);
+        const ay = Math.round(p.box.y - ALERT_GAP - cm.y);
+        sprites.push({ feet: p.feet + 1, draw: (g) => drawSoftThing(g, 'alert', ax, ay) });
       }
     }
     const ball = fetching.peek() ? ballPos(fetching.peek()!, t) : null;
     if (ball) {
-      // Just in front of a pet at the same spot, so the ball it carries shows.
-      const bx = Math.round(ball.pos.x - THING_CELL / 2 - cm.x);
-      const by = Math.round(ball.pos.y + FEET - ball.lift - THING_CELL - cm.y);
-      sprites.push({ feet: ball.pos.y + FEET + 1, draw: (g) => drawThing(g, 'ball', bx, by) });
+      // Just in front of a pet at the same spot, so the ball it carries shows; its shadow stays on the ground as it flies.
+      const bx = Math.round(ball.pos.x - cm.x);
+      const ground = Math.round(ball.pos.y + FEET - cm.y);
+      const by = Math.round(ball.pos.y + FEET - ball.lift - cm.y);
+      const shadow = rgba(softLook(season).shadow, 0.3);
+      sprites.push({ feet: ball.pos.y + FEET + 1, draw: (g) => {
+        fillEllipse(g, bx + 1, ground - 0.5, 4.2, 1.5, shadow);
+        drawSoftThing(g, 'ball', bx, by);
+      } });
     }
     const cast = fishing.peek();
     if (cast && here === 'yard') {
       const dip = pondDipAt(cast.castAt);
       const down = t >= dip && t < dip + pondWindow(coop) ? DIP : 0;
       const bob = reduced ? 0 : Math.round((BOB / 2) * (1 - Math.cos((2 * Math.PI * (t % BOB_MS)) / BOB_MS)));
-      const px = (POND_THING.tx + POND_THING.w / 2) * TILE - THING_CELL / 2 - cm.x;
-      const py = (POND_THING.ty + POND_THING.h / 2) * TILE + BOBBER_DROP + bob + down - THING_CELL - cm.y;
-      sprites.push({ feet: (POND_THING.ty + POND_THING.h) * TILE, draw: (g) => drawThing(g, 'bobber', px, py) });
+      const px = (POND_THING.tx + POND_THING.w / 2) * TILE - cm.x;
+      const py = (POND_THING.ty + POND_THING.h / 2) * TILE + BOBBER_DROP + bob + down - cm.y;
+      sprites.push({ feet: (POND_THING.ty + POND_THING.h) * TILE, draw: (g) => drawSoftThing(g, 'bobber', px, py) });
     }
     const kx = Math.round(k.pos.x - KEEPER_PX / 2 - cm.x);
     const ky = Math.round(k.pos.y + FEET - KEEPER_PX - cm.y);
     const look = keeperOf(coop);
     const frame = walkFrame(k);
     sprites.push({ feet: k.pos.y + FEET, draw: (g) => drawKeeper(g, look, kx, ky, WORLD_P, k.facing, frame) });
-    drawWorldFrame(ctx, cm, view, seasonLook(coop.settings, t), sprites, A);
+    drawWorldFrame(ctx, cm, view, season, sprites, A);
 
     // Where the keeper is, for tests (as the pet page's data-art).
     const key = keeperKey(k);

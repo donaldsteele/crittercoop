@@ -18,11 +18,10 @@ import { FESTIVAL_LOOKS } from '../../render/festivalArt';
 import { SEASON_LOOKS } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
 import { DECOR_CELL, drawDecor } from '../../render/decorArt';
-import { THING_ART, TILE_ART, drawThing, drawTile } from '../../render/worldArt';
-import type { TileArt } from '../../render/worldArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { softDensity } from '../../render/soft/softKit';
-import { drawWorldFrame, thingSprites } from '../../render/worldScene';
+import { SOFT_THINGS, THING_BOX, paintSoftThing } from '../../render/soft/softThings';
+import { drawWorldFrame, thingSprites, type ThingState } from '../../render/worldScene';
 import { AREAS, type AreaKey } from '../../world/area';
 import type { Facing } from '../../world/grid';
 import type { DecorPlacement } from '../../data';
@@ -33,10 +32,10 @@ import { PET_CANVASES } from '../layout';
 // size × habit animated, so the art can be checked at phone scale. The Adults section puts
 // each Baby frame beside its Adult frame, for every species with adult art. The Hats section puts
 // a chosen hat on every species, stage and anchor frame. Festival decorations hangs each festival's yard look over
-// the Coop backdrop. Seasons shows each season's yard, and one with a festival's bunting on top. World shows the walkable
-// yard's tiles in each season (alone and joined into a patch, to check the seams), its things, and the keeper in every
-// option, facing and walk frame. Soft art stills (top) draws each area's soft ground, in every season and with seasons off,
-// as drawWorldFrame draws it; `?still=<name>` in the address shows just that one still (scripts/soft-stills.mjs).
+// the Coop backdrop. Seasons shows each season's yard, and one with a festival's bunting on top. World shows the keeper in
+// every option, facing and walk frame. Soft art stills (top) draws each area's soft ground, in every season and with seasons
+// off, as drawWorldFrame draws it, then with its soft things on it, then every soft thing in every season on a plain
+// ground; `?still=<name>` in the address shows just that one still (scripts/soft-stills.mjs).
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -439,40 +438,6 @@ function DecorSection() {
   );
 }
 
-/** A patch of the walkable yard, row by row: b bank, e bank edge, g grass, t tuft, f flowers, p path, h and v fences. */
-const PATCH = ['bbbbbbbb', 'eeeeeeee', 'gtgfpgtg', 'hhhhphhv', 'gfgppgfv', 'gggtgggv'];
-const PATCH_TILE: Record<string, TileArt> = { b: 'bank', e: 'bank-edge', g: 'grass', t: 'tuft', f: 'flowers', p: 'path', h: 'fence-h', v: 'fence-v' };
-
-/** One season's tiles: the eight on their own, then joined into a patch, at `scale` (1 is their size in the world). */
-function TileStrip({ season, scale }: { season: SeasonKey; scale: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const t = 32;
-  useEffect(() => {
-    const ctx = setup(ref.current, (TILE_ART.length * (t + 2)) * scale, (t + 4 + PATCH.length * t) * scale);
-    if (!ctx) return;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    ctx.scale(scale, scale);
-    TILE_ART.forEach((art, i) => drawTile(ctx, art, i * (t + 2), 0, season));
-    PATCH.forEach((row, ty) => [...row].forEach((k, tx) => drawTile(ctx, PATCH_TILE[k]!, tx * t, t + 4 + ty * t, season)));
-  }, [season, scale]);
-  return <figure style={SPAR_FIGURE}><canvas ref={ref} style={{ maxWidth: '100%' }} /><figcaption>{season} at {scale}×: {TILE_ART.join(', ')}, then a patch.</figcaption></figure>;
-}
-
-/** The world things on summer grass at `scale`: the house (two cells) with the tree and bush, then the nest and board. */
-function ThingStrip({ scale }: { scale: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = setup(ref.current, 256 * scale, 128 * scale);
-    if (!ctx) return;
-    ctx.scale(scale, scale);
-    for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 8; tx++) drawTile(ctx, (tx + ty) % 5 ? 'grass' : 'tuft', tx * 32, ty * 32);
-    THING_ART.forEach((art, i) => drawThing(ctx, art, (i % 4) * 64, Math.floor(i / 4) * 64));
-    drawKeeper(ctx, DEFAULT_LOOK, 140, 64 + 16, 2, 'down', 0);
-  }, [scale]);
-  return <figure style={SPAR_FIGURE}><canvas ref={ref} style={{ maxWidth: '100%' }} /><figcaption>Things at {scale}×: {THING_ART.join(', ')}, and the keeper for scale.</figcaption></figure>;
-}
-
 const DEFAULT_LOOK: KeeperLook = { skin: 0, hair: 0, hairColor: 0, shirt: 0 };
 const FACINGS: readonly Facing[] = ['down', 'up', 'right', 'left'];
 const KEEPER_TABLES: readonly [keyof KeeperLook, readonly KeeperOption[]][] = [
@@ -508,11 +473,21 @@ interface StillSpec { area: AreaKey; season?: SeasonKey; things: boolean; phone:
 const stillName = (s: StillSpec): string => `${s.area}-${s.season ?? 'off'}${s.phone ? '-phone' : s.things ? '-things' : ''}`;
 const STILLS: readonly StillSpec[] = STILL_AREAS.flatMap((area) => [
   ...STILL_SEASONS.map((season) => ({ area, season, things: false, phone: false })),
-  ...(['summer', 'winter'] as const).map((season) => ({ area, season, things: true, phone: false })),
+  ...STILL_SEASONS.map((season) => ({ area, season, things: true, phone: false })),
   ...(['summer', 'winter'] as const).map((season) => ({ area, season, things: true, phone: true })),
 ]);
 
-/** One still: the area through drawWorldFrame at the screen's soft density, its pixel-art things on it if asked. */
+/** The things' states in a still: every bed state but empty, one bush and one fruit tree bare, the rest full. */
+const stillState = (season?: SeasonKey): ThingState => ({
+  bed: (slot) => (['ripe', 'growing', 'dry'] as const)[slot % 3]!,
+  bushReady: (slot) => slot !== 1 && slot !== 6,
+  treeReady: (slot) => slot !== 1,
+  season,
+});
+/** Two eggs warming in the nest, to see them sit in it. */
+const STILL_EGGS: readonly Egg[] = [SPECIES[0]!, SPECIES[3]!].map((sp) => ({ ...fakeEgg(sp, false), incubating: true }));
+
+/** One still: the area through drawWorldFrame at the screen's soft density, its soft things on it if asked. */
 function SoftStill({ spec, alone = false }: { spec: StillSpec; alone?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const A = AREAS[spec.area];
@@ -528,7 +503,7 @@ function SoftStill({ spec, alone = false }: { spec: StillSpec; alone?: boolean }
     if (!ctx) return;
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.imageSmoothingEnabled = true;
-    drawWorldFrame(ctx, cam, view, spec.season, spec.things ? thingSprites(A.things, cam, [], 0) : [], A);
+    drawWorldFrame(ctx, cam, view, spec.season, spec.things ? thingSprites(A.things, cam, STILL_EGGS, 0, stillState(spec.season)) : [], A);
     canvas.dataset.ready = '1';
   }, [spec]);
   const name = stillName(spec);
@@ -545,24 +520,102 @@ function SoftStill({ spec, alone = false }: { spec: StillSpec; alone?: boolean }
   );
 }
 
+/** A sheet of soft things: every thing in each of its seasons, row by row, at `zoom` times its world size. */
+interface SheetSpec { name: string; zoom: number; seasons: readonly (SeasonKey | undefined)[]; width: number }
+const SHEETS: readonly SheetSpec[] = [
+  { name: 'things', zoom: 1, seasons: STILL_SEASONS, width: 700 },
+  ...(['summer', 'spring', 'autumn', 'winter'] as const).map((season) => ({ name: `things-x2-${season}`, zoom: 2, seasons: [season], width: 720 })),
+];
+const SHEET_GAP = 6;
+const SHEET_LABEL = 14;
+const SHEET_BG = '#e3ead9';
+
+/** Where each thing sits on a sheet: things flow left to right, a new row when the next would pass `width`. */
+function sheetLayout(spec: SheetSpec) {
+  const z = spec.zoom;
+  const cells: { art: (typeof SOFT_THINGS)[number]; season?: SeasonKey; x: number; y: number }[] = [];
+  let y = 0;
+  for (const season of spec.seasons) {
+    y += SHEET_LABEL;
+    let x = SHEET_GAP, rowH = 0;
+    for (const art of SOFT_THINGS) {
+      const b = THING_BOX[art];
+      if (x + b.w * z > spec.width && x > SHEET_GAP) {
+        y += rowH + SHEET_GAP;
+        x = SHEET_GAP;
+        rowH = 0;
+      }
+      cells.push({ art, season, x, y });
+      x += b.w * z + SHEET_GAP;
+      rowH = Math.max(rowH, b.h * z);
+    }
+    y += rowH + SHEET_GAP;
+  }
+  return { cells, w: spec.width, h: y };
+}
+
+function ThingSheet({ spec, alone = false }: { spec: SheetSpec; alone?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const { cells, w, h } = sheetLayout(spec);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const d = softDensity();
+    canvas.width = Math.round(w * d);
+    canvas.height = Math.round(h * d);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.fillStyle = SHEET_BG;
+    ctx.fillRect(0, 0, w, h);
+    ctx.font = '10px monospace';
+    ctx.fillStyle = INK;
+    let last: string | undefined = '-';
+    for (const c of cells) {
+      if ((c.season ?? 'off') !== last) {
+        last = c.season ?? 'off';
+        ctx.fillText(`${last} (seasons ${c.season ? 'on' : 'off'})`, SHEET_GAP, c.y - 3);
+      }
+      const b = THING_BOX[c.art];
+      // the thing's box, faint, to see that nothing spills out of it
+      ctx.strokeStyle = 'rgba(61,43,64,0.12)';
+      ctx.lineWidth = 1 / d;
+      ctx.strokeRect(c.x, c.y, b.w * spec.zoom, b.h * spec.zoom);
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(spec.zoom, spec.zoom);
+      paintSoftThing(ctx, c.art, c.season);
+      ctx.restore();
+    }
+    canvas.dataset.ready = '1';
+  }, [spec]);
+  return (
+    <figure style={SPAR_FIGURE}>
+      <canvas
+        ref={ref}
+        data-still={spec.name}
+        style={alone ? { position: 'fixed', left: 0, top: 0, width: `${w}px`, height: `${h}px` } : { width: `${w}px`, maxWidth: '100%', height: 'auto', display: 'block' }}
+      />
+      <figcaption>{spec.name}: {SOFT_THINGS.join(', ')}, at {spec.zoom}x.</figcaption>
+    </figure>
+  );
+}
+
 function SoftStillsSection() {
   return (
     <section data-soft-stills>
       <h2>Soft art stills</h2>
       {STILLS.map((spec) => <SoftStill key={stillName(spec)} spec={spec} />)}
+      {SHEETS.map((spec) => <ThingSheet key={spec.name} spec={spec} />)}
     </section>
   );
 }
 
 function WorldSection() {
-  const seasons = Object.keys(SEASON_LOOKS) as SeasonKey[];
   return (
     <section data-world>
       <h2>World</h2>
-      {seasons.map((key) => <TileStrip key={key} season={key} scale={1} />)}
-      <TileStrip season="summer" scale={2} />
-      <ThingStrip scale={1} />
-      <ThingStrip scale={2} />
       <KeeperStrip />
     </section>
   );
@@ -654,11 +707,13 @@ export function SpriteGallery() {
 
   const only = new URLSearchParams(location.search).get('still');
   const one = only === null ? undefined : STILLS.find((spec) => stillName(spec) === only);
+  const sheet = only === null ? undefined : SHEETS.find((spec) => spec.name === only);
   if (only !== null) {
     return (
       <main style={{ background: '#fff4e0', color: INK, padding: '0', fontFamily: 'monospace' }}>
-        {only === 'list' ? <pre data-still-list>{JSON.stringify(STILLS.map(stillName))}</pre>
-          : one ? sheets && <SoftStill spec={one} alone /> : <p role="alert">No still named {only}.</p>}
+        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name)])}</pre>
+          : one ? sheets && <SoftStill spec={one} alone />
+            : sheet ? <ThingSheet spec={sheet} alone /> : <p role="alert">No still named {only}.</p>}
       </main>
     );
   }

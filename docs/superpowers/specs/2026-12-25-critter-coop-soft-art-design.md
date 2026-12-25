@@ -1,6 +1,6 @@
 # Critter Coop: the soft art style (design)
 
-Date: 2026-12-25. Status: awaiting the owner's approval.
+Date: 2026-12-25. Status: approved by the owner on 2026-12-25, with one change: all three phases ship as one release.
 
 ## Intent and why
 
@@ -49,7 +49,7 @@ existing game is copied.
 - The world feels slower or stutters on an older phone.
 - The offline download grows noticeably.
 - A player opens the game and does not recognise their own pet.
-- Two art styles side by side within one finished phase's scope. (The mix between phases is covered under Phases.)
+- Two art styles side by side anywhere in the released game.
 - A season, festival look, colour form or pattern silently stops showing.
 
 ## Constraints
@@ -64,7 +64,7 @@ existing game is copied.
 - Reduced motion: with the setting on (or the system preference), ambient motion is off and the scene is still.
 - Colour is never the only signal: the "!" over a pet, a ripe bed, a bare tree and a ready bush stay distinguishable by
   shape as well as colour.
-- The owner releases each phase on a per-change go-ahead, as now.
+- One release for the whole project, on the owner's go-ahead, as now.
 
 ## Approaches considered
 
@@ -102,10 +102,14 @@ keeps the download small.
 
 ## Phases
 
-Three phases, built in this order, each ending in a PR into `next`. *(My call: the owner chose approach A but did not
-say whether the world should be released before the pets are done. Each phase is built to be releasable on its own;
-the owner decides at each go-ahead. If phase 1 is released alone, pixel pets, hats on them, and eggs appear in a soft
-world until phase 2. That mix is the one accepted exception to the anti-goal above.)*
+Three phases, built in this order, and released together as **one release** (the owner's decision: "I want the new
+design to be 1 release"). Players never see pixel art and soft art mixed.
+
+The work is kept off `next` until it is all done, so `next` stays releasable for unrelated fixes. *(My call: a
+long-lived branch `art/soft`. Each phase ends in a PR into `art/soft`; `next` is merged into it regularly; when
+phase 3 is done and the owner has reviewed the whole game, one PR takes `art/soft` into `next` and the owner gives
+the release go-ahead.)* Within `art/soft`, the game may show mixed styles between phases; that is the working state,
+not a release.
 
 ### Phase 1: the world
 
@@ -168,8 +172,8 @@ Everything the walkable world draws, except pets, eggs and hats:
   stays inside its box, and that two different forms or patterns give different pictures.
 - **Still fast:** the world holds its frame rate on a throttled mid-range phone profile, measured before and after.
   *(My call: no worse than today's frame time at 4x CPU throttle; the builder records both numbers.)*
-- **Still small:** the built app's total size is recorded before and after each phase. *(My call: a phase may not grow
-  the offline download by more than 10%; removing the old sprite sheets counts toward that. The measure is the total bytes the service worker stores for
+- **Still small:** the built app's total size is recorded before the project and after each phase. *(My call: the finished
+  project may not grow the offline download by more than 10% over today's; removing the old sprite sheets counts toward that. The measure is the total bytes the service worker stores for
   offline play, as built; the compressed size is recorded beside it. The phase 3 font is under an open licence and cut
   down to the characters the game uses.)*
 - **Behaviour unchanged:** the existing unit, end-to-end and v0.1.0 compatibility suites pass. Tests that pin sprite

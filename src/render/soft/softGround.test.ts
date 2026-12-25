@@ -4,7 +4,7 @@ import { recordingCtx } from '../../test/recordingCtx';
 import { AREAS, type Area } from '../../world/area';
 import { TILE, type Pt } from '../../world/grid';
 import { clearPictures, setCanvasFactory } from './softCache';
-import { softLook } from './softKit';
+import { rgba, shade, softLook } from './softKit';
 import { GRASS_PATCH, drawGround, inPolygon, paintGround, pathBlobs, waterBlobs } from './softGround';
 
 const AREA_LIST: readonly Area[] = [AREAS.yard, AREAS.meadow, AREAS.orchard];
@@ -115,6 +115,35 @@ describe('paintGround', () => {
       });
     }
   }
+
+  for (const area of AREA_LIST) {
+    it(`${area.key}: paints nothing but the grass patch outside the area, so the grass beyond joins on with no band or step`, () => {
+      setCanvasFactory(recordingCanvas);
+      for (const season of SEASONS) {
+        const { ctx, bounds } = recordingCtx();
+        // the grass is blits of the patch picture, the same as the grass beyond: leave those out, and see where the rest lies
+        ctx.drawImage = (() => undefined) as typeof ctx.drawImage;
+        paintGround(ctx, area, softLook(season));
+        const b = bounds()!;
+        expect(b.x0, `${season}`).toBeGreaterThanOrEqual(0);
+        expect(b.y0, `${season}`).toBeGreaterThanOrEqual(0);
+        expect(b.x1, `${season}`).toBeLessThanOrEqual(area.px.w);
+        expect(b.y1, `${season}`).toBeLessThanOrEqual(area.px.h);
+      }
+    });
+  }
+
+  it('adds no mottles of its own over the grass patch, so the grass inside the fence is the grass outside it', () => {
+    setCanvasFactory(recordingCanvas);
+    for (const season of SEASONS) {
+      const look = softLook(season);
+      const mottles = new Set([rgba(shade(look.grass[0], 0.22), look.touch === 'snow' ? 0.3 : 0.22), rgba(look.blade[0], look.touch === 'snow' ? 0.07 : 0.13)]);
+      const { ctx, ops } = recordingCtx();
+      paintGround(ctx, AREAS.yard, look);
+      const fills = ops.filter((o) => o[0] === 'set' && o[1] === 'fillStyle').map((o) => o[2]);
+      for (const c of fills) expect(mottles.has(c as string), `${season} ${String(c)}`).toBe(false);
+    }
+  });
 
   it('records the same calls twice for the same inputs', () => {
     for (const factory of [noCanvas, recordingCanvas]) {

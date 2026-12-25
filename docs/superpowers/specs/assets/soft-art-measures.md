@@ -60,3 +60,28 @@ densities (frame work roughly halved: one cached ground picture and one light pi
 **No fallback was needed**; `SOFT_DENSITY_MAX` stays 2 and the light stays a soft-light picture.
 
 Size after `npm run build`: 870072 bytes (gzip 381504, 75 files), +2.9% on the baseline, within the 930146 gate.
+
+### Task 2 fix (no seam at the area's edge; path ends at a gate)
+
+After the fix (the area's grass is the patch alone, large mottles fade at their rims, the terrace and paths stay inside
+the fence). Same method; `scripts/perf-world.mjs` now takes `DPR` (default 1) for the measuring page's device pixel
+ratio. Median of three runs each (spread in brackets).
+
+`npm run perf:world` (DPR 1, density 1):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.106  | 0.7   | 0.68 (0.027)  | 1.1 (0.1) | 16.8 (0.1)    | 0 (0)      |
+| Meadow  | 1201   | 0.055  | 0.3   | 0.521 (0.023) | 0.9 (0)   | 17.0 (0.1)    | 0 (0)      |
+| Orchard | 1201   | 0.062  | 0.4   | 0.52 (0.024)  | 0.9 (0)   | 17.1 (0)      | 0 (0)      |
+
+`DPR=2 npm run perf:world` (density 2, the phone case), from the committed script:
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.146  | 0.9   | 0.802 (0.049) | 1.2 (0.2) | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.095  | 0.6   | 0.569 (0.037) | 0.9 (0.1) | 17.1 (0.1)    | 0 (0)      |
+| Orchard | 1203   | 0.112  | 0.7   | 0.605 (0.022) | 1.0 (0)   | 17.0 (0.1)    | 0 (0)      |
+
+Gate: every area within the baseline at both densities; no fallback needed. Size: 870535 bytes (gzip 381695, 75
+files), +3.0% on the baseline, within the 930146 gate.

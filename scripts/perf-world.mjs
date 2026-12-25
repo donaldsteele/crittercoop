@@ -1,11 +1,13 @@
 // Frame-work baseline for the world canvas. Expects `npm run preview -- --port 4173` to be serving a build.
 // Measures the time spent inside each requestAnimationFrame callback (the canvas is capped at 30 fps, so frame
-// intervals would say nothing) at 360x740 with the CPU throttled 4x. Prints JSON per area.
+// intervals would say nothing) at 360x740 with the CPU throttled 4x. Prints JSON per area. DPR sets the measuring page's
+// device pixel ratio (default 1); the soft world draws at that density, up to 2.
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const base = process.env.BASE_URL ?? 'http://localhost:4173';
 const seconds = Number(process.env.PERF_SECONDS ?? 10);
+const deviceScaleFactor = Number(process.env.DPR ?? 1);
 const backup = readFileSync('tests/fixtures/backup.m21.json');
 
 const browser = await chromium.launch();
@@ -31,7 +33,7 @@ const state = await setupContext.storageState({ indexedDB: true });
 await setupContext.close();
 
 // Measuring phase: the real clock, the saved storage, and a wrapper on requestAnimationFrame installed before any app code.
-const context = await browser.newContext({ viewport, timezoneId: 'UTC', storageState: state });
+const context = await browser.newContext({ viewport, deviceScaleFactor, timezoneId: 'UTC', storageState: state });
 const page = await context.newPage();
 await page.addInitScript(() => {
   const now = performance.now.bind(performance);

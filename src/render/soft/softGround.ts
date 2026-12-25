@@ -3,7 +3,7 @@ import type { Area } from '../../world/area';
 import { TILE, type Pt, type Tile, type View } from '../../world/grid';
 import { drawPicture, picture } from './softCache';
 import {
-  fillCircle, fillEllipse, fillRoundRect, linear, mix, rgba, rng, shade, softDensity, softLook, type SoftLook,
+  fillCircle, fillEllipse, fillRoundRect, linear, mix, radial, rgba, rng, shade, softDensity, softLook, type SoftLook,
 } from './softKit';
 
 // Art, not frozen, never in a save: the soft ground of the walkable world (soft art, phase 1). Each area's ground is one
@@ -197,13 +197,13 @@ function blobAt(f: Field, t: number): Poly | undefined {
   return smoothLoop(best);
 }
 
-/** A drawn path: its field, and whether it runs out of the area through a gate (and so fades at the area's edge). */
+/** A drawn path: its field, and whether it runs out of the area through a gate (and so ends at the fence line there). */
 interface PathField { field: Field; outLeft: boolean; outRight: boolean }
 
 interface AreaFields {
   /** One per run of path tiles: the blobs. */
   path: Field[];
-  /** One per run of path tiles, carried on through any gate it meets and a tile past the area's edge: what is drawn. */
+  /** One per run of path tiles, carried on through any gate it meets (cut at the fence line when drawn): what is drawn. */
   drawn: PathField[];
   water: Field[];
 }
@@ -234,8 +234,26 @@ function fieldsOf(area: Area): AreaFields {
   /** Gate tiles and one tile beyond the area's edge past each. */
   const through = (gate: readonly Tile[]): Tile[] => gate.flatMap((u) => [u, { tx: u.tx === 0 ? -1 : cols, ty: u.ty }]);
   const out = (tiles: readonly Tile[]) => ({ outLeft: tiles.some((t) => t.tx < 0), outRight: tiles.some((t) => t.tx >= cols) });
+  /**
+   * A stub that comes in through a gate and stays in the gate's rows ends flush: each row is carried on to the stub's far
+   * end, so it finishes in a round end rather than a slanted point.
+   */
+  const flush = (run: readonly Tile[], gs: readonly (readonly Tile[])[]): Tile[] => {
+    const rows = new Set(gs.flat().map((u) => u.ty));
+    if (!gs.length || !run.every((t) => rows.has(t.ty))) return [];
+    const left = gs.some((gt) => gt[0]!.tx === 0);
+    const far = left ? Math.max(...run.map((t) => t.tx)) : Math.min(...run.map((t) => t.tx));
+    const extra: Tile[] = [];
+    for (const ty of new Set(run.map((t) => t.ty))) {
+      const xs = run.filter((t) => t.ty === ty).map((t) => t.tx);
+      if (left) for (let tx = Math.max(...xs) + 1; tx <= far; tx++) extra.push({ tx, ty });
+      else for (let tx = Math.min(...xs) - 1; tx >= far; tx--) extra.push({ tx, ty });
+    }
+    return extra;
+  };
   const drawn = runs.map((run) => {
-    const tiles = [...run, ...gates.filter((gt) => touches(run, gt)).flatMap(through)];
+    const gs = gates.filter((gt) => touches(run, gt));
+    const tiles = [...run, ...gs.flatMap(through), ...flush(run, gs)];
     return { field: sampleField(tiles, PATH_SIGMA), ...out(tiles) };
   });
   f = {
@@ -351,8 +369,23 @@ const bladeBox = (b: Blade, dx: number, dy: number) => ({
   x0: b.x + dx - 4, y0: b.y + dy - b.h - 1, x1: b.x + dx + 4, y1: b.y + dy + 1,
 });
 
+/** Mottles this wide or wider fade out at their rims, so none ever ends in a line a fence could line up with. */
+const SOFT_MOTTLE = 14;
+
 function drawMottle(g: CanvasRenderingContext2D, m: Mottle, dx: number, dy: number, look: SoftLook): void {
-  fillEllipse(g, m.x + dx, m.y + dy, m.rx, m.ry, m.light ? mottleLight(look) : mottleDark(look));
+  const col = m.light ? mottleLight(look) : mottleDark(look);
+  if (m.rx < SOFT_MOTTLE) {
+    fillEllipse(g, m.x + dx, m.y + dy, m.rx, m.ry, col);
+    return;
+  }
+  g.save();
+  g.translate(m.x + dx, m.y + dy);
+  g.scale(1, m.ry / m.rx);
+  g.fillStyle = radial(g, 0, 0, 0, m.rx, [[0, col], [0.5, col], [1, rgba(col, 0)]]);
+  g.beginPath();
+  g.arc(0, 0, m.rx, 0, TAU);
+  g.fill();
+  g.restore();
 }
 
 function drawBlade(g: CanvasRenderingContext2D, b: Blade, dx: number, dy: number, look: SoftLook): void {
@@ -425,19 +458,10 @@ function paintBase(g: CanvasRenderingContext2D, area: Area, look: SoftLook): voi
   paintTexture(g, look, box, { x: 0, y: 0 }, { x0: -16, y0: -16, x1: area.px.w + 16, y1: area.px.h + 16 });
 }
 
-/** Soft patches of light and shade over the area's own grass, never reaching its edge, so the grass beyond joins on. */
-function paintMottles(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number): void {
-  const r = rng(seed ^ 0x3a7);
-  const W = area.px.w, H = area.px.h;
-  const n = Math.round((W * H) / 9000);
-  for (let i = 0; i < n; i++) {
-    const rx = 18 + r() * 40, ry = rx * 0.55;
-    const x = rx + r() * (W - 2 * rx), y = ry + r() * (H - 2 * ry);
-    fillEllipse(g, x, y, rx, ry, r() < 0.5 ? mottleLight(look) : mottleDark(look));
-  }
-}
-
 // ---------- the hill along the back ----------
+
+/** How far a lip tuft reaches from its point: its radius, its wobble and its highlight. */
+const LIP_REACH = 9.5;
 
 /** A horizontal run of hill in one row, in px, stretched over the fence tiles at its ends. */
 interface Span { ty: number; x0: number; x1: number }
@@ -459,20 +483,18 @@ function hillSpans(area: Area, art: Art): Span[] {
   return out;
 }
 
-/** How far a hill's flat top is drawn in from the area's side, so it ends in a round corner behind the side fence. */
-const HILL_INSET = 6;
 const HILL_CORNER = 26;
 /** The cliff's height, from the hill's front edge to its foot. */
 const CLIFF = 30;
 
 /**
  * The hill along the back: a flat top over the bank rows, its front edge on the bank-edge row, a cliff face below that
- * edge with a grassy (or snowy) lip, and a soft shadow at its foot. Its two ends round off just inside the side fences,
- * so it never stops in a straight cut where the area meets the grass beyond. A fence row just above it stands on it:
- * the hilltop's colour comes up behind the fence, fading in from the grass beyond the area.
+ * edge with a grassy (or snowy) lip, and a soft shadow at its foot. It stays strictly inside the fence: its back edge
+ * runs behind the back fence's lower rail and its sides behind the side fences' rails, so the lighter top never shows
+ * past the fence and the grass beyond meets the area's grass as one field.
  */
 function paintHill(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number): void {
-  const W = area.px.w, M = GROUND_MARGIN;
+  const W = area.px.w;
   const r = rng(seed ^ 0x41ff);
   const snow = look.touch === 'snow';
   for (const s of hillSpans(area, 'bank-edge')) {
@@ -480,9 +502,10 @@ function paintHill(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed
     let topRow = s.ty;
     while (topRow > 0 && artAt(area, mid, topRow - 1) === 'bank') topRow--;
     const fenced = topRow > 0 && artAt(area, mid, topRow - 1) === 'fence-h';
-    const yT = fenced ? (topRow - 1 === 0 ? -M : (topRow - 1) * TILE) : topRow * TILE;
+    const yT = fenced ? fenceRowY(topRow - 1) + RAIL_LOW + 1.75 : topRow * TILE;
     const yC = s.ty * TILE + 4;
-    const xa = s.x0 <= 0 ? HILL_INSET : s.x0, xb = s.x1 >= W ? W - HILL_INSET : s.x1;
+    const xa = s.x0 <= 0 ? fenceX(area, 0) + RAIL_MID : s.x0, xb = s.x1 >= W ? fenceX(area, colsOf(area) - 1) + RAIL_MID : s.x1;
+    const fenceL = fenceX(area, 0), fenceR = fenceX(area, colsOf(area) - 1) + PICKET_W;
     const R = Math.min(HILL_CORNER, (yC - yT) / 2, (xb - xa) / 4);
     /** The hilltop's outline; moved down by dy, only its front (the rest would hide under the top anyway). */
     const top = (dy: number): void => {
@@ -523,15 +546,12 @@ function paintHill(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed
     }
     g.restore();
     // the flat top
-    const fadeTo = fenced ? Math.min(0.9, (18 - yT) / (yC - yT)) : 0;
     top(0);
-    g.fillStyle = linear(g, 0, yT, 0, yC, fenced
-      ? [[0, rgba(look.bankTop[1], 0)], [fadeTo, look.bankTop[1]], [1, look.bankTop[0]]]
-      : [[0, look.bankTop[1]], [1, look.bankTop[0]]]);
+    g.fillStyle = linear(g, 0, yT, 0, yC, [[0, look.bankTop[1]], [1, look.bankTop[0]]]);
     g.fill();
-    // soft light on the top, clear of the fading fence row
+    // soft light on the top, clear of the fence row
     const n = Math.round((xb - xa) / 46);
-    const y0 = Math.max(yT + 30, topRow * TILE + 4);
+    const y0 = Math.max(yT + 12, topRow * TILE + 4);
     for (let i = 0; i < n && yC - 10 > y0; i++) {
       const rx = 14 + r() * 26, ry = 4 + r() * 6;
       const x = xa + R + rx + r() * Math.max(0, xb - xa - 2 * R - 2 * rx);
@@ -550,6 +570,9 @@ function paintHill(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed
     arc(xa + R, yC - R, Math.PI, Math.PI / 2);
     for (let x = xa + R + 11; x < xb - R - 5; x += 11) lip.push({ x, y: yC });
     arc(xb - R, yC - R, Math.PI / 2, 0);
+    // round the corners the lip tucks in behind the side fence, never bulging out past it
+    const inside = (p: Pt): boolean => p.x - LIP_REACH >= fenceL && p.x + LIP_REACH <= fenceR;
+    lip.splice(0, lip.length, ...lip.filter(inside));
     const lipFill = snow ? '#f4f8fb' : look.bankTop[0];
     const lipHi = snow ? 'rgba(255,255,255,0.9)' : rgba(shade(look.bankTop[1], 0.3), 0.7);
     for (const p of lip) fillCircle(g, p.x + (r() - 0.5) * 2, p.y + 1, 6.5 + r() * 2, lipFill);
@@ -561,23 +584,15 @@ function paintHill(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed
 // ---------- the path ----------
 
 /**
- * A colour for a path layer: plain, or fading to nothing toward the area's edge where the path runs out through a
- * gate, so it melts into the grass beyond instead of stopping at a line.
+ * A level of a drawn path, cut at the side fences' outer faces: a path through a gate reaches the gate's line and stops
+ * there in a clean square end between the posts, and nothing of it lies past the fence.
  */
-function pathFill(g: CanvasRenderingContext2D, area: Area, pf: PathField, colour: string, alpha = 1): string | CanvasGradient {
-  const c = rgba(colour, alpha);
-  if (!pf.outLeft && !pf.outRight) return c;
-  const W = area.px.w, x0 = -GROUND_MARGIN + 2, x1 = W + GROUND_MARGIN - 2, fade = 34 / (x1 - x0);
-  const none = rgba(colour, 0);
-  return linear(g, x0, 0, x1, 0, [[0, pf.outLeft ? none : c], [fade, c], [1 - fade, c], [1, pf.outRight ? none : c]]);
-}
-
-/** A level of a drawn path, cut to the ground picture's box. */
 function pathLevel(area: Area, pf: PathField, t: number): Poly | undefined {
   const p = blobAt(pf.field, t);
-  const M = GROUND_MARGIN;
-  return p && clipToBox(p, { x0: -M, y0: -M, x1: area.px.w + M, y1: area.px.h + M });
+  return p && clipToBox(p, { x0: fenceX(area, 0), y0: 0, x1: fenceX(area, colsOf(area) - 1) + PICKET_W, y1: area.px.h });
 }
+
+const pathFill = (colour: string, alpha = 1): string => rgba(colour, alpha);
 
 function paintPaths(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number): void {
   const r = rng(seed ^ 0x9a7);
@@ -587,12 +602,12 @@ function paintPaths(g: CanvasRenderingContext2D, area: Area, look: SoftLook, see
     const shadow = pathLevel(area, pf, PATH_LEVELS.shadow), edge = pathLevel(area, pf, PATH_LEVELS.edge);
     const body = pathLevel(area, pf, PATH_LEVELS.body), middle = pathLevel(area, pf, PATH_LEVELS.middle);
     if (!shadow || !edge || !body) continue;
-    fillPoly(g, shadow, pathFill(g, area, pf, look.blade[0], snow ? 0.28 : 0.3));
+    fillPoly(g, shadow, pathFill(look.blade[0], snow ? 0.28 : 0.3));
     // in winter the snow banks up along the edges and the middle is trodden down to the path
-    fillPoly(g, edge, pathFill(g, area, pf, snow ? '#eef4f8' : mix(look.path[0], look.path[1], 0.3)));
-    if (snow) fillPoly(g, body, pathFill(g, area, pf, look.path[0], 0.55));
-    fillPoly(g, snow && middle ? middle : body, pathFill(g, area, pf, look.path[1]));
-    if (middle && !snow) fillPoly(g, middle, pathFill(g, area, pf, look.path[2]));
+    fillPoly(g, edge, pathFill(snow ? '#eef4f8' : mix(look.path[0], look.path[1], 0.3)));
+    if (snow) fillPoly(g, body, pathFill(look.path[0], 0.55));
+    fillPoly(g, snow && middle ? middle : body, pathFill(look.path[1]));
+    if (middle && !snow) fillPoly(g, middle, pathFill(look.path[2]));
     // pebbles and grit, well inside the edge and clear of the fading ends
     const b = boxOf(body);
     const n = Math.round(Math.abs(polyArea(body)) / 450);
@@ -788,12 +803,14 @@ function flower(g: CanvasRenderingContext2D, x: number, y: number, col: string, 
 function paintPlants(g: CanvasRenderingContext2D, area: Area, look: SoftLook, seed: number): void {
   const r = rng(seed ^ 0x7f1);
   const flowers = look.flowers;
+  const paths = fieldsOf(area).drawn.flatMap((pf) => { const p = pathLevel(area, pf, PATH_LEVELS.edge); return p ? [p] : []; });
+  const onPath = (x: number, y: number): boolean => paths.some((p) => inPolygon({ x, y }, p));
   area.rows.forEach((row, ty) => [...row].forEach((ch, tx) => {
     const art = area.legend[ch]!.art;
     // drawn the same in every season, so a spot keeps its place when the season turns
     const jx = (r() - 0.5) * 14, jy = (r() - 0.5) * 10, s = 0.85 + r() * 0.3;
     const pr = rng(seed + ty * 97 + tx * 13);
-    if (art === 'tuft') tuft(g, tx * TILE + 16 + jx, ty * TILE + 22 + jy, s, look);
+    if (art === 'tuft' && !onPath(tx * TILE + 16 + jx, ty * TILE + 22 + jy)) tuft(g, tx * TILE + 16 + jx, ty * TILE + 22 + jy, s, look);
     if (art === 'flowers' && flowers.length) {
       for (let i = 0; i < 7; i++) {
         flower(g, tx * TILE + 16 + (pr() - 0.5) * 30, ty * TILE + 15 + (pr() - 0.5) * 24, flowers[i % flowers.length]!, 0.8 + pr() * 0.3, look);
@@ -900,7 +917,12 @@ function paintDrifts(g: CanvasRenderingContext2D, area: Area, look: SoftLook, se
     for (const [px, py, rx] of parts) fillEllipse(g, px - rx * 0.25, py - rx * 0.14, rx * 0.5, rx * 0.18, lit);
   };
   const bottom = area.rows.length - 1;
-  for (let x = 44 + r() * 16; x < W - 44; x += 52 + r() * 40) if (artAt(area, Math.floor(x / TILE), bottom) === 'fence-h') mound(x, bottom * TILE + 4, 36 + r() * 24, 7 + r() * 3);
+  // banked along the front fence, each mound clear of the side fences (a mound reaches 0.85 of its width either side)
+  const side0 = fenceX(area, 0) + PICKET_W + 2, side1 = fenceX(area, colsOf(area) - 1) - 2;
+  for (let x = 44 + r() * 16; x < W - 44; x += 52 + r() * 40) {
+    const w = 36 + r() * 24, h = 7 + r() * 3;
+    if (artAt(area, Math.floor(x / TILE), bottom) === 'fence-h' && x - 0.85 * w >= side0 && x + 0.85 * w <= side1) mound(x, bottom * TILE + 4, w, h);
+  }
   for (const t of treeFeet(area)) mound(t.x + 8, t.y + 4, 30 + r() * 10, 7);
   for (let i = 0, tries = 0; i < 5 && tries < 200; tries++) {
     const x = 40 + r() * (W - 80), y = 40 + r() * (H - 80);
@@ -916,9 +938,17 @@ function paintDrifts(g: CanvasRenderingContext2D, area: Area, look: SoftLook, se
 
 // ---------- fences and gates ----------
 
+/** A picket's width; a side fence's rail runs down its middle. */
+const PICKET_W = 7;
+const RAIL_MID = 4.25;
+/** The lower rail of a fence row, below the row's picket tops. */
+const RAIL_LOW = 17;
+/** Where a fence row's picket tops are. */
+const fenceRowY = (ty: number): number => ty * TILE + (ty === 0 ? 4 : 6);
+
 function picket(g: CanvasRenderingContext2D, x: number, y: number, h: number, look: SoftLook, snow: boolean): void {
-  fillRoundRect(g, x + 1.5, y + 1.5, 7, h, [3.5, 3.5, 1, 1], rgba(look.shadow, 0.25));
-  fillRoundRect(g, x, y, 7, h, [3.5, 3.5, 1, 1], look.fence[1]);
+  fillRoundRect(g, x + 1.5, y + 1.5, PICKET_W, h, [3.5, 3.5, 1, 1], rgba(look.shadow, 0.25));
+  fillRoundRect(g, x, y, PICKET_W, h, [3.5, 3.5, 1, 1], look.fence[1]);
   fillRoundRect(g, x + 4.5, y + 2, 2.5, h - 2, [1, 2.5, 1, 0], look.fence[0]);
   if (snow) fillEllipse(g, x + 3.3, y + 0.6, 4.4, 2.4, '#fbfdff');
 }
@@ -957,9 +987,9 @@ function paintFences(g: CanvasRenderingContext2D, area: Area, look: SoftLook): v
         if (artAt(area, tx, ty) !== 'fence-h') { tx++; continue; }
         let end = tx;
         while (artAt(area, end + 1, ty) === 'fence-h') end++;
-        const x0 = tx * TILE, x1 = (end + 1) * TILE, y = ty * TILE + (ty === 0 ? 4 : 6);
+        const x0 = tx * TILE, x1 = (end + 1) * TILE, y = fenceRowY(ty);
         fillRoundRect(g, x0, y + 8, x1 - x0, 3.5, 1, rail);
-        fillRoundRect(g, x0, y + 17, x1 - x0, 3.5, 1, rail);
+        fillRoundRect(g, x0, y + RAIL_LOW, x1 - x0, 3.5, 1, rail);
         if (snow) {
           fillRoundRect(g, x0, y + 6.8, x1 - x0, 2, 1, '#fbfdff');
           fillRoundRect(g, x0, y + 15.8, x1 - x0, 2, 1, '#fbfdff');
@@ -1028,13 +1058,13 @@ function paintGates(g: CanvasRenderingContext2D, area: Area, look: SoftLook): vo
 
 /**
  * The whole area's ground at world scale, its top-left at the origin: grass with mottling and blades, the hill, the
- * path, ponds, tufts and flowers, the season's touch, fences and gates. Everything stays within GROUND_MARGIN of the
- * area but blades, which reach a few px further; the grass in the margin is the patch's, so the ground beyond joins on.
+ * path, ponds, tufts and flowers, the season's touch, fences and gates. The grass, out to GROUND_MARGIN past the area,
+ * is the patch's own pixels, the same field as the grass beyond; everything else stays inside the area's box (the
+ * fence and all within it), so nothing marks where the area's picture ends.
  */
 export function paintGround(g: CanvasRenderingContext2D, area: Area, look: SoftLook): void {
   const seed = seedOf(area.key);
   paintBase(g, area, look);
-  paintMottles(g, area, look, seed);
   paintHill(g, area, look, seed);
   paintPaths(g, area, look, seed);
   paintSteps(g, area, look, seed);

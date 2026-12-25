@@ -1284,3 +1284,40 @@ describe('keeper validation', () => {
     }
   });
 });
+
+describe('garden and forage validation', () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fresh = (): R => JSON.parse(JSON.stringify(m19Json)) as R;
+
+  it('garden and forage survive a round-trip; absent stays absent', () => {
+    expect(migrate(fresh())).toEqual(fresh());
+    for (const k of ['garden', 'forage']) expect(migrate(fresh()).coop).not.toHaveProperty(k);
+    const s = fresh();
+    s.coop.garden = { 0: { planted: 5 }, 2: { planted: 9, watered: 12 } };
+    s.coop.forage = { 0: 100, 4: 7 };
+    const out = migrate(s);
+    expect(out.coop.garden).toEqual({ 0: { planted: 5 }, 2: { planted: 9, watered: 12 } });
+    expect(out.coop.forage).toEqual({ 0: 100, 4: 7 });
+    expect(migrate(JSON.parse(JSON.stringify(out)))).toEqual(out);
+  });
+
+  it('a bad garden or forage entry drops only that entry', () => {
+    const s = fresh();
+    s.coop.garden = { 0: { planted: 5 }, 1: { planted: -1 }, 7: { planted: 5 }, 2: { planted: 9, watered: 3 } };
+    s.coop.forage = { 0: 100, 5: 1, 2: 'x' };
+    const out = migrate(s);
+    expect(out.coop.garden).toEqual({ 0: { planted: 5 } });
+    expect(out.coop.forage).toEqual({ 0: 100 });
+  });
+
+  it('an empty or non-object garden or forage is dropped', () => {
+    for (const v of [{}, [], 'x', 5, null, true, { 9: { planted: 1 } }]) {
+      const s = fresh();
+      s.coop.garden = v;
+      s.coop.forage = v === null || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length === 0 ? v : { 9: 1 };
+      const out = migrate(s);
+      expect(out.coop, JSON.stringify(v)).not.toHaveProperty('garden');
+      expect(out.coop, JSON.stringify(v)).not.toHaveProperty('forage');
+    }
+  });
+});

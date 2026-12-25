@@ -9,6 +9,7 @@ import { sitterOn, startSitter } from '../../core/sitter';
 import { COOP_NAME_MAX, sanitizeName, sanitizeTyping } from '../../core/names';
 import type { ComfortKey, CoopState } from '../../core/types';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
+import { softDensity } from '../../render/soft/softKit';
 import { comfortOf, readMedia } from '../comfort';
 import { KeeperCreator } from '../components/KeeperCreator';
 import { PixelCanvas } from '../components/PixelCanvas';
@@ -239,8 +240,8 @@ function OfflineStatus() {
   return <p class="hint">{ready ? 'Ready for offline play' : 'Connect once to finish setting up offline play.'}</p>;
 }
 
-/** The keeper preview's block size: a 72 px keeper, standing. */
-const KEEPER_P = 3;
+/** The keeper preview's block size: a 144 px keeper, standing, in CSS px, backed at the screen's soft density (1:1). */
+const KEEPER_P = 6;
 const KEEPER_SIZE = KEEPER_BLOCKS * KEEPER_P;
 
 function Keeper({ c }: { c: CoopState }) {
@@ -248,6 +249,7 @@ function Keeper({ c }: { c: CoopState }) {
   const box = useRef<HTMLElement>(null);
   const opened = useRef(false);
   const look = keeperOf(c);
+  const density = softDensity();
   // Focus follows the swap: to the creator's heading on open, back to "Change how you look" on Done or Cancel.
   useEffect(() => {
     if (!opened.current && !editing) return;
@@ -274,10 +276,12 @@ function Keeper({ c }: { c: CoopState }) {
           <PixelCanvas
             width={KEEPER_SIZE}
             height={KEEPER_SIZE}
+            density={density}
+            smooth
             label="Your keeper"
             class="keeper-preview"
             maxFps={4}
-            draw={(ctx) => drawKeeper(ctx, look, 0, 0, KEEPER_P, 'down', 0)}
+            draw={(ctx) => drawKeeper(ctx, look, 0, 0, KEEPER_P, 'down', 0, density)}
           />
           <PixelButton
             variant="plain"

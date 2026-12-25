@@ -103,6 +103,34 @@ describe('PixelCanvas label', () => {
   });
 });
 
+describe('PixelCanvas density and smooth', () => {
+  it('sizes the backing store by density', () => {
+    render(<PixelCanvas width={100} height={60} label="D" density={1.5} draw={() => {}} />);
+    const el = screen.getByRole<HTMLCanvasElement>('img', { name: 'D' });
+    expect([el.width, el.height]).toEqual([150, 90]);
+    expect(el.classList.contains('soft-canvas')).toBe(false);
+  });
+
+  it('smooth adds the soft-canvas class', () => {
+    render(<PixelCanvas width={100} height={60} label="S" smooth draw={() => {}} />);
+    expect(screen.getByRole('img', { name: 'S' }).classList.contains('soft-canvas')).toBe(true);
+  });
+
+  it.each([1, 2])('keeps pointer points in canvas pixels at density %i', (density) => {
+    const calls: Call[] = [];
+    render(<PixelCanvas width={120} height={96} label="P" density={density} draw={() => {}} onPointer={(...c) => calls.push(c)} />);
+    const el = screen.getByRole<HTMLCanvasElement>('img', { name: 'P' });
+    const box = { left: 0, top: 0, width: 240, height: 192, right: 240, bottom: 192, x: 0, y: 0 };
+    el.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect;
+    for (const [n, v] of [['clientLeft', 0], ['clientTop', 0], ['clientWidth', 240], ['clientHeight', 192]] as const) Object.defineProperty(el, n, { configurable: true, value: v });
+    el.setPointerCapture = () => {};
+    fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX: 40, clientY: 30 });
+    expect(calls).toEqual([['down', 20, 15]]);
+  });
+
+
+});
+
 describe('PixelCanvas frame rate', () => {
   /** A 2D context that does nothing; the loop only needs these calls. */
   const stubCtx = (): CanvasRenderingContext2D =>
@@ -123,6 +151,17 @@ describe('PixelCanvas frame rate', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     delete (document as { hidden?: boolean }).hidden;
+  });
+
+  it('smooth paints with smoothing on and otherwise off', () => {
+    const smoothing: boolean[] = [];
+    const ctx = { setTransform: () => {}, clearRect: () => {}, set imageSmoothingEnabled(v: boolean) { smoothing.push(v); } };
+    const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext);
+    getContext.mockImplementation((() => ctx) as never);
+    render(<PixelCanvas width={10} height={10} label="" smooth draw={() => {}} />);
+    render(<PixelCanvas width={10} height={10} label="" draw={() => {}} />);
+    expect(smoothing).toEqual([true, false]);
+    getContext.mockImplementation((() => stubCtx()) as never); // back to the block's own stub
   });
 
   it('with maxFps 30, two frames 10 ms apart draw once; without it every frame draws', () => {
@@ -152,6 +191,27 @@ describe('PixelCanvas frame rate', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     vi.advanceTimersByTime(100);
     expect(n).toBeGreaterThan(before);
+  });
+
+  it('ready: while it says no, the canvas keeps its last frame (no clear, no draw), asked again each animation frame', () => {
+    const cleared: number[] = [];
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation((() => ({ ...stubCtx(), clearRect: () => cleared.push(1) })) as never);
+    let ok = false;
+    let asked = 0;
+    let drawn = 0;
+    const ready = (): boolean => {
+      asked++;
+      return ok;
+    };
+    render(<PixelCanvas width={16} height={16} label="" maxFps={30} ready={ready} draw={() => drawn++} />);
+    expect([asked, drawn, cleared.length]).toEqual([1, 0, 0]);
+    vi.advanceTimersByTime(10); // the next animation frame, though no capped frame would be due yet
+    expect([asked, drawn]).toEqual([2, 0]);
+    ok = true;
+    vi.advanceTimersByTime(10);
+    expect([asked, drawn, cleared.length]).toEqual([3, 1, 1]);
+    vi.advanceTimersByTime(10); // capped again: 10 ms after a drawn frame is not due
+    expect([asked, drawn]).toEqual([3, 1]);
   });
 
   it('passes tabIndex and onKeyDown to the canvas', () => {

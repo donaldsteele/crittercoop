@@ -7,11 +7,9 @@
 // - Pet sheets (every grid not listed in SPECIAL): 32×32 frames, the six pet frames then pattern1..pattern3, one
 //   mask per pattern (only "." and "7"), like the adult sheets. They and egg.txt are written in role key colours; the
 //   app recolours them per form at runtime and turns each mask into that pattern's pixels.
-// - overlays.txt, spar.txt, arena.txt, expedition.txt, games.txt, decor.txt, hats.txt and hats-adult.txt are written in fixed
-//   palette colours (OVERLAY_COLORS, SPAR_COLORS, ARENA_COLORS, EXPEDITION_COLORS, GAME_COLORS, DECOR_COLORS, HAT_COLORS), because
+// - overlays.txt, spar.txt, arena.txt, expedition.txt, games.txt, hats.txt and hats-adult.txt are written in fixed
+//   palette colours (OVERLAY_COLORS, SPAR_COLORS, ARENA_COLORS, EXPEDITION_COLORS, GAME_COLORS, HAT_COLORS), because
 //   the app draws them straight from the PNG without recolouring.
-// - decor.txt (24×24 cells, one per DECOR key in id order, read from src/data/decor.ts) is also fixed-colour (DECOR_COLORS):
-//   the yard's decorations, each sitting at the bottom centre of its cell.
 // - hats.txt (16×16 cells, over baby art) and hats-adult.txt (24×24, over adult art) hold one frame per HATS key, in
 //   id order (read from src/data/hats.ts). Each hat sits at the bottom centre of its cell.
 // - art/sprites/adult/<key>.txt holds a species' adult sheet: 48×48 frames, the six pet frames then
@@ -19,14 +17,8 @@
 //   in role key colours; the app turns each mask into that pattern's pixels.
 // - art/sprites/eggs/<key>.txt holds a hybrid's own egg: the egg.txt frames (egg0, egg1, crack), 32×32.
 //   Written to public/sprites/<key>-egg.png in role key colours and recoloured like egg.png.
-// - tiles.txt (32×32, one per yard tile, TILE_ART order in src/render/worldArt.ts), keeper.txt (48×48: down0-2, up0-2,
-//   side0-2) and keeper-hair.txt (48×48: <style>-down, -up, -side per KEEPER_HAIRSTYLES key, read from src/data/keeper.ts)
-//   are written in role key colours like egg.png: the app recolours tiles per season (the path and pond in fixed tables)
-//   and the keeper per look.
-// - world.txt (64×64, one per world thing, THING_ART order) is fixed-colour (WORLD_COLORS): the yard's house (two
-//   cells), tree, bush, nest and noticeboard, then (v0.20.0) the garden bed's four states, the bare bush, cooking pot,
-//   toy box, bobber and ball, then (v0.21.0) the fruit tree with and without fruit, the festival stall (two tiles
-//   wide, one 64 px cell), the decor spot's pebble ring and the alert mark. tiles.txt gains the gate (v0.21.0).
+// - The walkable world (its ground, things and keeper) and the yard's decor have no sheet: since soft art phase 1 they
+//   are drawn in code (src/render/soft/), so tiles.txt, world.txt, keeper.txt, keeper-hair.txt and decor.txt are gone.
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
 // If a PNG is later edited by hand in a pixel editor, delete its .txt so there is one source.
@@ -36,8 +28,6 @@ import { PNG } from 'pngjs';
 import { PALETTE } from '../src/data/palette.ts';
 import { ROLE_KEY_RGB, ROLE_ORDER } from '../src/data/roles.ts';
 import { HATS } from '../src/data/hats.ts';
-import { DECOR } from '../src/data/decor.ts';
-import { KEEPER_HAIRSTYLES } from '../src/data/keeper.ts';
 
 const ART = new URL('../art/sprites/', import.meta.url);
 const ADULT_ART = new URL('adult/', ART);
@@ -59,11 +49,6 @@ export const SPECIAL = {
   games: { frames: ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole', 'bush', 'berryGreen', 'bobber', 'tuft', 'mushroom', 'thorn', 'stirPot', 'stirArrow'], size: 32 }, // GameSprite order (src/render/gameArt.ts)
   hats: { frames: HATS.map((h) => h.key), size: 16 }, // HATS order (src/data/hats.ts): drawn over 32 px baby art
   'hats-adult': { frames: HATS.map((h) => h.key), size: 24 }, // the same hats, drawn over 48 px adult art
-  decor: { frames: DECOR.map((d) => d.key), size: 24 }, // DECOR order (src/data/decor.ts): the yard's decorations
-  tiles: { frames: ['grass', 'tuft', 'flowers', 'path', 'bank', 'bank-edge', 'fence-h', 'fence-v', 'water', 'water-edge', 'gate'], size: 32 }, // TILE_ART order (src/render/worldArt.ts)
-  world: { frames: ['house-l', 'house-r', 'tree', 'bush', 'nest', 'board', 'bed-empty', 'bed-dry', 'bed-growing', 'bed-ripe', 'bush-bare', 'pot', 'toybox', 'bobber', 'ball', 'fruit-tree', 'fruit-tree-bare', 'stall', 'decor-spot', 'alert'], size: 64 }, // THING_ART order
-  keeper: { frames: ['down0', 'down1', 'down2', 'up0', 'up1', 'up2', 'side0', 'side1', 'side2'], size: 48 }, // body frames (src/render/keeperArt.ts)
-  'keeper-hair': { frames: KEEPER_HAIRSTYLES.flatMap((h) => [`${h.key}-down`, `${h.key}-up`, `${h.key}-side`]), size: 48 }, // KEEPER_HAIRSTYLES order
   icon: { frames: ['icon'], size: 32 },
 };
 
@@ -76,12 +61,8 @@ const ARENA_COLORS = { 1: 0 /* plum */, 2: 14 /* dusk */, 3: 15 /* frost */, 4: 
 const EXPEDITION_COLORS = { 1: 0 /* plum */, 2: 11 /* leaf */, 3: 12 /* sprout */, 4: 13 /* lavender */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 7 /* gold */, 8: 14 /* dusk */ };
 // Game sprites: snacks, obstacles and the card back in food colours, with dusk for stone.
 const GAME_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 7 /* gold */, 4: 11 /* leaf */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 4 /* orange */, 8: 14 /* dusk */ };
-// Decor: yard pieces in the games' food and leaf colours, with dusk for stone and wood.
-export const DECOR_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 7 /* gold */, 4: 11 /* leaf */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 4 /* orange */, 8: 14 /* dusk */ };
 // Hats: drawn as they are on every pet, so a hat looks the same whatever it sits on.
 export const HAT_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 7 /* gold */, 4: 9 /* teal */, 5: 2 /* cream */, 6: 13 /* lavender */, 7: 14 /* dusk */, 8: 3 /* sand */ };
-// World things: the yard's house, tree, bush, nest and noticeboard in leaf, sand, dusk, cream, rose and orange.
-export const WORLD_COLORS = { 1: 0 /* plum */, 2: 11 /* leaf */, 3: 12 /* sprout */, 4: 3 /* sand */, 5: 14 /* dusk */, 6: 2 /* cream */, 7: 5 /* rose */, 8: 4 /* orange */ };
 // Red fox (species.ts fox form 1) palette indices, in ROLE_ORDER.
 const ICON_COLORS = [0, 4, 2, 5, 1, 2, 3, 7];
 const ICON_BG = 2; // cream
@@ -182,14 +163,8 @@ function main() {
   fixedSheet('arena', ARENA_COLORS);
   fixedSheet('expedition', EXPEDITION_COLORS);
   fixedSheet('games', GAME_COLORS);
-  fixedSheet('decor', DECOR_COLORS);
   fixedSheet('hats', HAT_COLORS);
   fixedSheet('hats-adult', HAT_COLORS);
-  fixedSheet('world', WORLD_COLORS);
-  for (const name of ['tiles', 'keeper', 'keeper-hair']) {
-    const { frames, size } = SPECIAL[name];
-    write(SPRITES, `${name}.png`, sheetPng(parseGrid(ART, name, frames, size), size, roleKey));
-  }
 
   const [icon] = parseGrid(ART, 'icon', SPECIAL.icon.frames, SPECIAL.icon.size);
   write(ICONS, 'icon-192.png', iconPng(icon, 192, 5));

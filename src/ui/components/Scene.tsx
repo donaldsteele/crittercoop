@@ -11,7 +11,7 @@ import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, tapBo
 import type { Lane, PetScale } from '../layout';
 import { now } from '../state';
 import { wanderX } from '../wander';
-import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
+import { CANVAS_DENSITY, PixelCanvas, prefersReducedMotion } from './PixelCanvas';
 
 const STRAW = PALETTE[8]!;
 const STRAW_DARK = PALETTE[7]!;
@@ -39,7 +39,7 @@ export function drawBackdrop(
   drawClouds(ctx, w, p, CLOUDS, tMs, reducedMotion);
   drawSeasonSky(ctx, season, w, groundY, p, tMs, reducedMotion);
   drawFestivalDeco(ctx, festival, w, groundY, p, tMs, reducedMotion);
-  drawBackDecor(ctx, back, w, groundY, p);
+  drawBackDecor(ctx, back, w, groundY, p, CANVAS_DENSITY);
   drawHills(ctx, w, groundY, p, look);
   drawSeasonHills(ctx, season, w, groundY, p);
   drawGround(ctx, w, h, groundY, p, TUFTS, look);
@@ -134,7 +134,7 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
     if (awayCount > 0) drawExpeditionIcon(ctx, 'signpost', 0, GROUND_Y + 3 * BASE - ICON, BASE);
     notes.forEach((_, i) => drawExpeditionIcon(ctx, 'note', NOTE_X + i * NOTE_STEP, noteY, BASE));
     const placed = place(pets, t, reduced);
-    const ground = groundDecor(decor, W, GROUND_Y, BASE);
+    const ground = groundDecor(decor, W, GROUND_Y, BASE, undefined, CANVAS_DENSITY);
     if (ground.length === 0) {
       for (const p of placed) drawPlaced(ctx, p, t, reduced);
     } else {

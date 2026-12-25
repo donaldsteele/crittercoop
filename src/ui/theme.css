@@ -136,6 +136,8 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   width: 128px;
   height: 128px;
 }
+/* Soft art: drawn smooth, not as pixels. Two classes, so it wins over .pixel-canvas wherever either is declared. */
+.pixel-canvas.soft-canvas { image-rendering: auto; }
 
 .wobble { animation: wobble 1.2s steps(4) infinite; transform-origin: 50% 90%; }
 @keyframes wobble {
@@ -810,7 +812,7 @@ a.family-card:active { transform: translateY(2px); }
 .decor-slots .pixel-btn, .decor-pick .pixel-btn { padding: 6px 10px; font-size: calc(15px * var(--text-scale)); overflow-wrap: anywhere; }
 .decor-pick .pixel-btn { display: flex; align-items: center; gap: 8px; text-align: left; }
 .decor-slots .pixel-btn[aria-pressed='true'], .decor-pick .pixel-btn[aria-pressed='true'] { color: var(--cream); background: var(--plum); }
-.decor-icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.decor-icon { width: 24px; height: 24px; flex: none; } /* 12 canvas px, backed at 24 x the soft density (smooth) */
 .decor-find { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .decor-find li { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 
@@ -897,7 +899,7 @@ html.big-text .world-canvas:focus-visible { outline-width: 4px; }
 /* The keeper creator (v0.19.0): a walking preview over four option rows, each a radio group of 44 px buttons. */
 .keeper-creator h3 { font-size: calc(18px * var(--text-scale)); }
 .keeper-creator h3:focus { outline: none; }
-.pixel-canvas.keeper-preview { width: 144px; height: auto; align-self: center; } /* 2 CSS px per canvas px */
+.pixel-canvas.keeper-preview { width: 144px; height: auto; align-self: center; } /* 1 CSS px per canvas px, backed at the soft density */
 .keeper-choice { gap: 4px; }
 .keeper-choice-label { font-weight: 700; }
 .keeper-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }

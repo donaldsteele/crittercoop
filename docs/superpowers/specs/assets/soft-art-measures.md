@@ -1,0 +1,276 @@
+# Soft art: speed and size measures
+
+## Baseline (pixel art, v0.21.0)
+
+Measured on branch `art/soft-p1-world` at commit `ed2153e`, before any app code changed (docs and scripts only).
+Machine: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics (headless Chromium via Playwright).
+
+### Frame work (`npm run perf:world`)
+
+`npm run build && npm run preview -- --port 4173`, then `npm run perf:world`. Playwright chromium, 360x740, restore of
+`tests/fixtures/backup.m21.json`, CPU throttled 4x over CDP, 10 s per area, wrapper on `requestAnimationFrame` installed with
+`addInitScript`. Fields: `meanMs`/`p95Ms` are over every rAF callback (dominated by the cheap frames the 30 fps cap skips);
+`workMeanMs`/`workP95Ms` are over callbacks that took 0.3 ms or more (frames that drew); `intervalP95Ms` is the 95th
+percentile of the time between successive callbacks (catches compositing cost the callback does not show); `longFrames`
+counts intervals over 50 ms. Median of three runs (spread in brackets, max minus min):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms    | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|--------------|---------------|------------|
+| Yard    | 1801   | 0.274  | 1.7   | 1.46 (0.035)  | 2.0 (0.1)    | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1203   | 0.282  | 1.3   | 1.089 (0.038) | 1.6 (0.1)    | 17.0 (0.1)    | 0 (0)      |
+| Orchard | 1201   | 0.278  | 1.3   | 1.095 (0.055) | 1.6 (0.1)    | 17.1 (0.1)    | 0 (0)      |
+
+**The gate** compares `workMeanMs`, `workP95Ms`, `intervalP95Ms` and `longFrames` per area, each allowed a noise margin
+equal to the spread seen across these three baseline runs (the bracketed numbers; `longFrames` must not rise above 0).
+
+### Offline download size (`npm run size`)
+
+After `npm run build`: every file under `dist/` matching the service worker's `**/*.{js,css,html,png,woff2,svg}`
+(this includes `sw.js` and the workbox runtime).
+
+| bytes   | gzip bytes | files |
+|---------|------------|-------|
+| 845588  | 371417     | 75    |
+
+Size gate for the phase: at most 10% over 845588 bytes (930146).
+
+## Task 2 (soft ground and light)
+
+Measured on branch `art/soft-p1-world` on top of `ab4c9b9` with Task 2's changes (soft ground, light, density canvas),
+same machine and method as the baseline: `npm run build`, `npm run preview -- --port 4173`, `npm run perf:world`, three
+runs, median (spread in brackets). The script's browser is at device pixel ratio 1, so the soft canvas draws at density 1.
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.102  | 0.7   | 0.667 (0.018) | 1.1 (0)   | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.059  | 0.4   | 0.521 (0.044) | 0.9 (0.1) | 17.1 (0)      | 0 (0)      |
+| Orchard | 1201   | 0.063  | 0.4   | 0.55 (0.056)  | 1.0 (0.1) | 17.1 (0.1)    | 0 (0)      |
+
+The same run at device pixel ratio 2 (density 2, the phone case; a scratch copy of the script with
+`deviceScaleFactor: 2` on the measuring context, not committed):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1804   | 0.145  | 0.9   | 0.801 (0.052) | 1.2 (0)   | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1203   | 0.099  | 0.6   | 0.589 (0.015) | 0.9 (0)   | 17.1 (0.1)    | 0 (0)      |
+| Orchard | 1203   | 0.1    | 0.6   | 0.583 (0.023) | 0.9 (0)   | 17.1 (0.1)    | 0 (0)      |
+
+Gate: every area is within the baseline on `workMeanMs`, `workP95Ms`, `intervalP95Ms` and `longFrames`, at both
+densities (frame work roughly halved: one cached ground picture and one light picture per frame instead of a draw per tile).
+**No fallback was needed**; `SOFT_DENSITY_MAX` stays 2 and the light stays a soft-light picture.
+
+Size after `npm run build`: 870072 bytes (gzip 381504, 75 files), +2.9% on the baseline, within the 930146 gate.
+
+### Task 2 fix (no seam at the area's edge; path ends at a gate)
+
+After the fix (the area's grass is the patch alone, large mottles fade at their rims, the terrace and paths stay inside
+the fence). Same method; `scripts/perf-world.mjs` now takes `DPR` (default 1) for the measuring page's device pixel
+ratio. Median of three runs each (spread in brackets).
+
+`npm run perf:world` (DPR 1, density 1):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.106  | 0.7   | 0.68 (0.027)  | 1.1 (0.1) | 16.8 (0.1)    | 0 (0)      |
+| Meadow  | 1201   | 0.055  | 0.3   | 0.521 (0.023) | 0.9 (0)   | 17.0 (0.1)    | 0 (0)      |
+| Orchard | 1201   | 0.062  | 0.4   | 0.52 (0.024)  | 0.9 (0)   | 17.1 (0)      | 0 (0)      |
+
+`DPR=2 npm run perf:world` (density 2, the phone case), from the committed script:
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.146  | 0.9   | 0.802 (0.049) | 1.2 (0.2) | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.095  | 0.6   | 0.569 (0.037) | 0.9 (0.1) | 17.1 (0.1)    | 0 (0)      |
+| Orchard | 1203   | 0.112  | 0.7   | 0.605 (0.022) | 1.0 (0)   | 17.0 (0.1)    | 0 (0)      |
+
+Gate: every area within the baseline at both densities; no fallback needed. Size: 870535 bytes (gzip 381695, 75
+files), +3.0% on the baseline, within the 930146 gate.
+
+## Task 3 (soft objects)
+
+Measured on branch `art/soft-p1-world` on top of `f80cbd3` with Task 3's changes (every thing in the world drawn as a
+cached soft picture: house, trees, bushes, nest, board, beds, pot, toy box, fruit trees, stall, decor spots, notes, the
+"!", bobber and ball). Same machine and method: `npm run build`, `npm run preview -- --port 4173`, then three runs each
+of `npm run perf:world` and `DPR=2 npm run perf:world`. Median of three (spread in brackets).
+
+`npm run perf:world` (DPR 1, density 1):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.121  | 0.8   | 0.728 (0.033) | 1.2 (0.1) | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.064  | 0.4   | 0.55 (0.073)  | 0.8 (0.1) | 17.1 (0.1)    | 0 (0)      |
+| Orchard | 1201   | 0.065  | 0.4   | 0.542 (0.044) | 1.0 (0.1) | 17.1 (0.1)    | 0 (0)      |
+
+`DPR=2 npm run perf:world` (density 2, the phone case):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.16   | 1.0   | 0.855 (0.014) | 1.3 (0)   | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.098  | 0.6   | 0.581 (0.026) | 1.0 (0.1) | 17.1 (0)      | 0 (0)      |
+| Orchard | 1201   | 0.102  | 0.6   | 0.583 (0.025) | 0.9 (0.1) | 17.1 (0.1)    | 0 (0)      |
+
+Gate: every area within the baseline on `workMeanMs`, `workP95Ms`, `intervalP95Ms` and `longFrames`, at both densities
+(Meadow's `intervalP95Ms` of 17.1 is inside the baseline's 17.0 plus its 0.1 spread). Frame work rose a little over
+Task 2 (Yard 0.68 to 0.73 ms at DPR 1, 0.80 to 0.86 ms at DPR 2): each thing is one cached blit per frame, the same
+count as the sheet frames it replaces, but a larger picture. No fallback needed.
+
+Size after `npm run build`: 888966 bytes (gzip 388331, 75 files), +5.1% on the baseline, within the 930146 gate. The old
+sheets (`sprites/world.png`, `sprites/tiles.png`) are still in the download until Task 7 removes them.
+
+## Task 6 (ambient motion)
+
+Measured on branch `art/soft-p1-world` on top of `961605a` with Task 6's changes (crowns and tufts swaying, pond
+shimmer, chimney smoke and pot steam, butterflies, falling petals and leaves, snow), motion on. Same machine and method:
+`npm run build`, `npm run preview -- --port 4173`, then three runs each of `npm run perf:world` and
+`DPR=2 npm run perf:world`. Median of three (spread in brackets). The script runs on the real clock with the fixture's
+seasons on (north), so in December every area is in winter: snow falls (about 55 flakes per area, the most sprites of any
+season), the Yard's pond is frozen and sparkles, and the chimney smokes.
+
+`npm run perf:world` (DPR 1, density 1):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1801   | 0.203  | 1.2   | 1.079 (0.047) | 1.6 (0.2) | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.172  | 0.9   | 0.782 (0.058) | 1.3 (0)   | 17.0 (0.1)    | 0 (0)      |
+| Orchard | 1201   | 0.134  | 0.8   | 0.676 (0.027) | 1.1 (0)   | 17.0 (0.1)    | 0 (0)      |
+
+`DPR=2 npm run perf:world` (density 2, the phone case):
+
+| Area    | frames | meanMs | p95Ms | workMeanMs    | workP95Ms | intervalP95Ms | longFrames |
+|---------|--------|--------|-------|---------------|-----------|---------------|------------|
+| Yard    | 1804   | 0.245  | 1.5   | 1.28 (0.06)   | 1.8 (0.1) | 16.8 (0)      | 0 (0)      |
+| Meadow  | 1201   | 0.222  | 1.1   | 0.876 (0.011) | 1.3 (0)   | 17.1 (0)      | 0 (0)      |
+| Orchard | 1201   | 0.183  | 0.9   | 0.764 (0.033) | 1.1 (0)   | 17.0 (0.1)    | 0 (0)      |
+
+Gate: every area within the baseline on `workMeanMs`, `workP95Ms`, `intervalP95Ms` and `longFrames`, at both densities
+(the Yard at DPR 2, the closest, is 1.28 against 1.46 and 1.8 against 2.0). **Nothing was cut.** Motion adds about
+0.3-0.45 ms of frame work over Task 3 (at 4x throttle). Per part, from scratch A/B runs with one part off at a time in the
+Yard at DPR 2 (not committed; about 0.03 ms of noise): ponds, smoke, crown sway and tuft sway about 0.08 ms each, snow
+about 0.14 ms. Three changes made it fit before these runs: the tufts and the crowns set their shear straight onto the
+frame's transform and put it back by hand instead of a save and restore each (the Meadow's 43 tufts in view went from
+0.3 ms to about 0.1 ms), the snowflakes are three small cached pictures blitted with an alpha and skip themselves outside
+the view, and the pond's glints and ripples sit on open water picked far enough from the shore that they need no clip.
+No picture is made per moment: every key is fixed (`snowflake:0` to `2`), and the cached ground and things are never
+repainted.
+
+Size after `npm run build`: 927297 bytes (gzip 402946, 75 files), +9.7% on the baseline, within the 930146 gate (the old
+sheets are still in the download until Task 7 removes them).
+
+## End of phase 1
+
+The world's five pixel sheets (`tiles`, `world`, `keeper`, `keeper-hair`, `decor`) are removed. Median of 3 runs, 4x CPU
+throttle, `npm run preview` on 4173. Percent is against the baseline (Yard 1.46 / 2.0, Meadow 1.089 / 1.6, Orchard
+1.095 / 1.6 for workMean / workP95); negative is faster.
+
+`npm run perf:world` (DPR 1):
+
+| Area    | meanMs | p95Ms | workMeanMs (spread) | vs base | workP95Ms (spread) | vs base | intervalP95Ms | longFrames |
+|---------|--------|-------|---------------------|---------|--------------------|---------|---------------|------------|
+| Yard    | 0.198  | 1.2   | 1.076 (0.019)       | -26%    | 1.7 (0.1)          | -15%    | 16.8          | 0          |
+| Meadow  | 0.161  | 0.9   | 0.726 (0.02)        | -33%    | 1.2 (0)            | -25%    | 17.1          | 0          |
+| Orchard | 0.129  | 0.7   | 0.664 (0.017)       | -39%    | 1.1 (0.1)          | -31%    | 17.1          | 0          |
+
+`DPR=2 npm run perf:world` (the phone case):
+
+| Area    | meanMs | p95Ms | workMeanMs (spread) | vs base | workP95Ms (spread) | vs base | intervalP95Ms | longFrames |
+|---------|--------|-------|---------------------|---------|--------------------|---------|---------------|------------|
+| Yard    | 0.243  | 1.5   | 1.236 (0.055)       | -15%    | 1.9 (0.2)          | -5%     | 16.8          | 0          |
+| Meadow  | 0.229  | 1.1   | 0.926 (0.033)       | -15%    | 1.4 (0.1)          | -13%    | 17.1          | 0          |
+| Orchard | 0.181  | 1.0   | 0.788 (0.073)       | -28%    | 1.2 (0)            | -25%    | 17.0          | 0          |
+
+Gate: PASSES. Every area is at or under the baseline on workMean, workP95 and intervalP95, and there are no long frames,
+at both densities.
+
+Size after `npm run build` (`npm run size`): **896146 bytes** (gzip 378713, 70 files), **+5.97%** on the 845588 baseline
+(gzip +1.96% on 371417), under the 930146 gate. That is 33,999 bytes of room for phases 2 and 3 (the pet, egg and hat
+redraws), 31,151 bytes less than at Task 6, because the old sheets are gone.
+
+## Final review fixes (picture memory, lost contexts, area pre-paint)
+
+`scripts/perf-world.mjs` now also reports the hitches of getting somewhere: `open` (the world's first open: the page
+reloaded with the 4x throttle on), each area's `enterMaxMs` (longest frame callback from the tap on Places' "Go to …"
+until 1.5 s after the area shows), `enterMaxGapMs` (longest gap between frames over that span, which also catches work
+outside frames), `enterLongMs` (longest task the browser reported as long, 0 when none), `season` (the world reopened
+after the hemisphere is flipped in Settings, so every picture is new) and `offscreenMB` (memory of off-screen canvases,
+backing width × height × 4, after garbage collection; per area and at the end, after the season change). Areas are
+measured on the real clock in December (winter, northern hemisphere); motion on. 4x CPU throttle, `npm run preview`
+on 4173.
+
+### Before (HEAD `1723393`, the extended script, DPR 2, one run)
+
+| What    | maxMs | maxGapMs | longMs | workMeanMs / workP95Ms | offscreenMB |
+|---------|-------|----------|--------|------------------------|-------------|
+| open    | 5.1   | 198.8    | 151    |                        |             |
+| Yard    |       |          |        | 1.226 / 1.9            | 14.5        |
+| Meadow  | 71.1  | 71.9     | 86     | 0.905 / 1.3            | 22.1        |
+| Orchard | 54.8  | 55.3     | 69     | 0.776 / 1.1            | 29.7        |
+| season  | 1.6   | 122.9    | 109    |                        | 42.6 (end)  |
+
+The first open's paint ran outside an animation frame (in the canvas's mount effect), so its `maxMs` is small and the
+cost shows as a 199 ms gap and a 151 ms long task; the same holds for the season change.
+
+### After (median of 3 runs at DPR 2, 2 runs at DPR 1; spread in brackets)
+
+Each area's pictures (ground, things, light) are painted in short steps: the other areas' ahead in idle time after the
+world's first frame, and on a cache miss a few steps per frame while the canvas holds its last frame (or the keeper
+waits on the gate). The ground paint is 12 layers plus its area's geometry in pieces; the longest step measured at 4x is
+15.3 ms (the Yard pond's field), the rest under 11 ms.
+
+`DPR=2 npm run perf:world`:
+
+| What    | maxMs (enterMaxMs) | maxGapMs    | longMs | workMeanMs (spread) | workP95Ms | intervalP95Ms | longFrames | offscreenMB |
+|---------|--------------------|-------------|--------|---------------------|-----------|---------------|------------|-------------|
+| open    | 22.1 (1.3)         | 65.6 (17)   | 0      |                     |           |               |            |             |
+| Yard    |                    |             |        | 1.231 (0.14)        | 1.9 (0)   | 16.8          | 0          | 29.8        |
+| Meadow  | 4.1 (0.4)          | 17.4 (0.8)  | 0      | 0.942 (0.035)       | 1.4 (0)   | 17.1          | 0          | 29.9        |
+| Orchard | 1.6 (0.2)          | 17.5 (0.1)  | 0      | 0.862 (0.075)       | 1.3 (0.1) | 17.1          | 0          | 29.9        |
+| season  | 11.3 (3.2)         | 34.5 (2.3)  | 0      |                     |           |               |            | 47.0 (end)  |
+
+`npm run perf:world` (DPR 1):
+
+| What    | maxMs (enterMaxMs) | maxGapMs    | longMs | workMeanMs (spread) | workP95Ms | intervalP95Ms | longFrames | offscreenMB |
+|---------|--------------------|-------------|--------|---------------------|-----------|---------------|------------|-------------|
+| open    | 19.8 (1.6)         | 66 (5.4)    | 0      |                     |           |               |            |             |
+| Yard    |                    |             |        | 1.031 (0.004)       | 1.6 (0)   | 16.8          | 0          | 7.5         |
+| Meadow  | 4.4 (0.8)          | 17.4 (0)    | 0      | 0.768 (0.01)        | 1.3 (0.1) | 17.1          | 0          | 7.5         |
+| Orchard | 1.5 (0.4)          | 17.5 (0.1)  | 0      | 0.694 (0.007)       | 1.1 (0)   | 17.0          | 0          | 7.5         |
+| season  | 8.5 (0.3)          | 17.9 (0.7)  | 0      |                     |           |               |            | 13.6 (end)  |
+
+Entering an area: 71 / 55 ms before, 4.1 / 1.6 ms after (target under 50 ms: met, no long task). The first open and
+the season change no longer have a long task either (longest frame 22 ms and 11 ms at DPR 2). The open's largest gap
+between frames (66 ms) is the app starting up over several tasks, none of them long. Gate: PASSES at both densities
+(workMean, workP95, intervalP95 and longFrames at or under the baseline). Off-screen memory is higher from the Yard on
+(29.8 MB against 14.5) because the other two areas are painted ahead; the cache holds at most `SOFT_CACHE_BYTES`
+(48 MiB at density 2). After 40 window sizes in a row (DPR 2) it went from 29.8 MB to 32.2 MB (the review measured
+243 MB): only one light picture is kept.
+
+Size after `npm run build` (`npm run size`): **902025 bytes** (gzip 381685, 70 files), +6.67% on the baseline, under
+the 930146 gate.
+
+### Density 3 (measured, not adopted)
+
+`SOFT_DENSITY_MAX = 3` (and so `SOFT_CACHE_BYTES` 108 MiB), `DPR=3 npm run perf:world`, median of 3 runs. For
+comparison, the shipped cap of 2 at the same DPR 3:
+
+| Area    | cap 3: workMeanMs / workP95Ms | intervalP95Ms | longFrames | enterMaxMs | cap 2 at DPR 3: workMean / workP95 | intervalP95Ms |
+|---------|-------------------------------|---------------|------------|------------|------------------------------------|---------------|
+| Yard    | 1.267 / 1.9                   | 23.5          | 0          |            | 1.241 / 1.8                        | 16.8          |
+| Meadow  | 1.05 / 1.6                    | 30.7          | 0          | 4.8        | 0.902 / 1.3                        | 17.0          |
+| Orchard | 0.996 / 1.5                   | 30.3          | 0          | 1.9        | 0.828 / 1.2                        | 17.1          |
+
+At cap 3: off-screen memory 67.1 MB in the Yard, 67.3 MB after all three areas, 104.9 MB at the end (after the season
+change); the first open has a 73 ms long task and the season change a 54 ms one; frames per 10 s drop by about a
+quarter (Meadow 865 against 1201).
+
+Rule: adopt only if the speed gate passes, `enterMaxMs` stays under 50 ms and memory after all three areas stays under
+96 MB. `enterMaxMs` (4.8 / 1.9) and memory after three areas (67.3 MB) hold, and frame work is within the baseline, but
+**the speed gate fails on `intervalP95Ms`** (23.5-30.7 ms against 16.8-17.1): the browser no longer keeps up with the
+display at a 3x canvas, which the frame callback does not show. The cap stays 2. (After a season change the
+total would also be over 96 MB: 104.9 MB.)
+
+Pixel-art pets, eggs and hats at DPR above the cap: they are drawn crisp into the 2x canvas, which the browser then
+scales up smoothly (before this branch the world canvas was scaled nearest-neighbour). Keeping them crisp would need
+the world canvas backed at the device ratio. A scratch run with the canvas at 3x and the soft pictures still at 2x
+(DPR 3, 2 runs) was far worse than either: intervalP95Ms 65-72 ms and about 150 long frames per area (the scaled blits
+every frame). Drawing the pets on a separate pixelated layer would lose their depth order with trees, bushes and the
+house. Neither is cheap; phase 2 redraws pets, eggs and hats as soft art.

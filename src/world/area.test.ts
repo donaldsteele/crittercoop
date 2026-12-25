@@ -165,7 +165,6 @@ describe('the areas', () => {
 
   test('each area keeps at least 120 roam tiles', () => {
     const counts = Object.fromEntries(all().map((a) => [a.key, a.roam.length]));
-    console.log('roam tiles', counts);
     for (const a of all()) {
       expect(a.roam.length, a.key).toBeGreaterThanOrEqual(120);
       for (const t of a.roam) {

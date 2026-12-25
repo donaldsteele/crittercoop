@@ -572,6 +572,12 @@ describe('keeper and backups', () => {
 });
 
 describe('garden and forage and backups', () => {
+  it('orchard alone keeps a backup at schema 1', () => {
+    const c: CoopState = { ...m4Coop(), orchard: { 0: 100, 3: 200 } };
+    expect(readableByV010(c)).toBe(true);
+    expect(backupSchema(c)).toBe(1);
+  });
+
   it('garden and forage alone keep a v0.1.0-readable backup at schema 1', () => {
     const c: CoopState = { ...m4Coop(), garden: { 0: { planted: 5, watered: 6 } }, forage: { 1: 100 } };
     expect(readableByV010(c)).toBe(true);

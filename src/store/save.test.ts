@@ -1321,7 +1321,7 @@ describe('garden and forage validation', () => {
   it('a bad garden or forage entry drops only that entry', () => {
     const s = fresh();
     s.coop.garden = { 0: { planted: 5 }, 1: { planted: -1 }, 7: { planted: 5 }, 2: { planted: 9, watered: 3 } };
-    s.coop.forage = { 0: 100, 5: 1, 2: 'x' };
+    s.coop.forage = { 0: 100, 8: 1, 2: 'x' };
     const out = migrate(s);
     expect(out.coop.garden).toEqual({ 0: { planted: 5 } });
     expect(out.coop.forage).toEqual({ 0: 100 });
@@ -1336,5 +1336,23 @@ describe('garden and forage validation', () => {
       expect(out.coop, JSON.stringify(v)).not.toHaveProperty('garden');
       expect(out.coop, JSON.stringify(v)).not.toHaveProperty('forage');
     }
+  });
+});
+
+describe('orchard and forage validation (v0.21.0)', () => {
+  const base = (): SaveFile => JSON.parse(JSON.stringify(m20Json)) as SaveFile;
+  it('orchard validation keeps 0–4 finite ≥ 0 entries only; forage keeps 0–7', () => {
+    const raw = base();
+    const withBad = { ...raw, coop: { ...raw.coop,
+      orchard: { 0: 5, 4: 0, 5: 9, 2: -1, 1: 'x', 3: null, abc: 1, 10: 2 },
+      forage: { 0: 1, 7: 2, 8: 3, 12: 4, 3: -5 } } };
+    const m = migrate(JSON.parse(JSON.stringify(withBad)));
+    expect(m.coop.orchard).toEqual({ 0: 5, 4: 0 });
+    expect(m.coop.forage).toEqual({ 0: 1, 7: 2 });
+    for (const bad of [{}, { 9: 1 }, [], 'x', 5]) {
+      expect('orchard' in migrate(JSON.parse(JSON.stringify({ ...raw, coop: { ...raw.coop, orchard: bad } }))).coop).toBe(false);
+    }
+    const good = { ...raw, coop: { ...raw.coop, orchard: { 1: 12345 } } };
+    expect(migrate(JSON.parse(JSON.stringify(good)))).toEqual(good);
   });
 });

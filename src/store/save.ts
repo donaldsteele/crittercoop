@@ -4,7 +4,7 @@ import { GAME_NIGHTS_KEPT } from '../core/gameNightOps';
 import { isCodeKey } from '../core/giftOps';
 import { isKeeperLook } from '../core/keeper';
 import { PET_NAME_MAX, sanitizeName } from '../core/names';
-import { FORAGE_SPOTS, GARDEN_BEDS, STAT_KEYS, YARD_SLOTS, getDecor } from '../data';
+import { FORAGE_SPOTS, ORCHARD_TREES, GARDEN_BEDS, STAT_KEYS, YARD_SLOTS, getDecor } from '../data';
 import { TUNING } from '../data/tuning';
 import type { StatKey } from '../data';
 import type { CoopState, GardenBed, StepKind } from '../core/types';
@@ -242,6 +242,10 @@ const cleanGarden = (o: Record<string, unknown>): Record<number, GardenBed> =>
 const cleanForage = (o: Record<string, unknown>): Record<number, number> =>
   Object.fromEntries(Object.entries(goodEntries(o, /^(0|[1-9]\d?)$/, isNonNeg)).filter(([k]) => isSlot(k, FORAGE_SPOTS)));
 
+/** Shaken-tree times (v0.21.0) cut to trees 0 to ORCHARD_TREES - 1. */
+const cleanOrchard = (o: Record<string, unknown>): Record<number, number> =>
+  Object.fromEntries(Object.entries(goodEntries(o, /^(0|[1-9]\d?)$/, isNonNeg)).filter(([k]) => isSlot(k, ORCHARD_TREES)));
+
 const isSlot = (k: string, n: number): boolean => /^(0|[1-9]\d?)$/.test(k) && Number(k) < n;
 /** `{ [key]: value }`, or nothing for an empty object. */
 const nonEmpty = <K extends string, V extends object>(key: K, value: V): { [P in K]?: V } =>
@@ -257,7 +261,7 @@ export function migrate(raw: unknown): SaveFile {
   // Spar fields arrived after the first schema-1 saves; fill them in. PetLife.spar stays absent until a spar.
   const file = { ...raw, coop } as unknown as SaveFile;
   const { takenCodes: rawTaken, giftsMade: rawGifts, hats: rawHats, achievements: rawEarned, title: rawTitle, tally: rawTally, festival: rawFestival, season: rawSeason,
-    decor: rawDecor, yard: rawYard, decorUsed: rawUsed, keeper: rawKeeper, keeperAsked: rawAsked, garden: rawGarden, forage: rawForage, ...c } = file.coop;
+    decor: rawDecor, yard: rawYard, decorUsed: rawUsed, keeper: rawKeeper, keeperAsked: rawAsked, garden: rawGarden, forage: rawForage, orchard: rawOrchard, ...c } = file.coop;
   return {
     ...file,
     coop: {
@@ -286,6 +290,8 @@ export function migrate(raw: unknown): SaveFile {
       // v0.20.0. Absent stays absent; a bad entry or a slot out of range drops only that entry, and an emptied object drops the field.
       ...nonEmpty('garden', isObject(rawGarden) ? cleanGarden(rawGarden) : {}),
       ...nonEmpty('forage', isObject(rawForage) ? cleanForage(rawForage) : {}),
+      // v0.21.0. Same rule: a bad entry or a tree out of range drops only itself, and an emptied object drops the field.
+      ...nonEmpty('orchard', isObject(rawOrchard) ? cleanOrchard(rawOrchard) : {}),
       // settings.comfort and settings.seasons: unknown boolean keys survive; a non-object drops the field.
       settings: cleanSettings(c.settings),
       rivals: Array.isArray(c.rivals) ? c.rivals.filter(isRival) : [],

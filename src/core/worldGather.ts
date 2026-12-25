@@ -1,10 +1,12 @@
 import {
   FORAGE_REGROW_MS, FORAGE_SPOTS, FORAGE_YIELD, GARDEN_BEDS, GARDEN_RIPEN_MS, GARDEN_YIELD, GATHER_DROPS,
   POND_DIP_MS, POND_WINDOW_MS, POND_WINDOW_SLOW_MS,
+  ORCHARD_DROPS, ORCHARD_TREES, TREE_REGROW_MS, TREE_YIELD,
 } from '../data';
 import type { GatherKey } from '../data';
 import { hash32 } from './hash';
 import { createRng } from './rng';
+import { seasonMode, seasonNow } from './season';
 import { noteEvents } from './tally';
 import type { CoopState, OpResult } from './types';
 
@@ -18,10 +20,14 @@ const validSlot = (slot: number, n: number): boolean => Number.isInteger(slot) &
 
 /** `count` items drawn by weight from a drop table. */
 function draw(game: GatherKey, count: number, seed: number): Record<number, number> {
+  return drawFrom(GATHER_DROPS[game], count, seed);
+}
+
+function drawFrom(table: readonly (readonly [number, number])[], count: number, seed: number): Record<number, number> {
   const rng = createRng(seed);
   const found: Record<number, number> = {};
   for (let i = 0; i < count; i++) {
-    const id = rng.weighted(GATHER_DROPS[game]);
+    const id = rng.weighted(table);
     found[id] = (found[id] ?? 0) + 1;
   }
   return found;
@@ -80,6 +86,24 @@ export function searchSpot(c: CoopState, slot: number, now: number): OpResult<{ 
   if (now < spotReadyAt(c, slot)) return fail('not-ready');
   const found = draw('forage', FORAGE_YIELD, hash32('forage-spot', slot, now));
   return { ok: true, coop: withFinds({ ...c, forage: { ...c.forage, [slot]: now } }, found, now), found };
+}
+
+/** When a fruit tree has fruit again: 0 when ready now or never shaken. */
+export function treeReadyAt(c: CoopState, slot: number): number {
+  const at = c.orchard?.[slot];
+  return at === undefined ? 0 : at + TREE_REGROW_MS;
+}
+
+/** What a tree can drop now: the orchard table, plus the season's food while seasons are on. */
+export function orchardDrops(c: CoopState, now: number): readonly (readonly [number, number])[] {
+  return seasonMode(c.settings) === 'off' ? ORCHARD_DROPS : [...ORCHARD_DROPS, [seasonNow(c.settings, now).food, 3]];
+}
+
+export function shakeTree(c: CoopState, slot: number, now: number): OpResult<{ found: Record<number, number> }> {
+  if (!validSlot(slot, ORCHARD_TREES)) return fail('bad-slot');
+  if (now < treeReadyAt(c, slot)) return fail('not-ready');
+  const found = drawFrom(orchardDrops(c, now), TREE_YIELD, hash32('orchard-shake', slot, now));
+  return { ok: true, coop: withFinds({ ...c, orchard: { ...c.orchard, [slot]: now } }, found, now), found };
 }
 
 /** When the bobber dips for a cast at `castAt`. */

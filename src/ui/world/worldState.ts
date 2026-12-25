@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import type { CoopState, PetEntry } from '../../core/types';
+import type { Fetch } from '../../world/fetch';
 import { isOpen, tileAt, type Facing, type Tile } from '../../world/grid';
 import { roamAt, type RoamPose } from '../../world/roam';
 import { walkerAt, type Walker } from '../../world/walker';
@@ -16,6 +17,10 @@ export type WorldPanel =
 export const keeper = signal<Walker>(walkerAt(KEEPER_START));
 /** The open panel, if any. */
 export const panel = signal<WorldPanel | null>(null);
+/** A line in the pond, from Cast until Reel in, the bite getting away, or the pond panel closing. Never saved. */
+export const fishing = signal<{ castAt: number } | null>(null);
+/** The ball toss being fetched, if any: drawing only, never saved (see src/world/fetch.ts). */
+export const fetching = signal<Fetch | null>(null);
 /** The world's one status line, written by Feed all and the creator. It clears itself after STATUS_MS. */
 export const worldStatus = signal('');
 /** Bumped on every say(), so the same line said twice shows for its full time again. */

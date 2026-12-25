@@ -4,9 +4,10 @@ import { sfx } from '../../audio/sfx';
 import { petStatus } from '../../core/expeditionOps';
 import { advance } from '../../core/needs';
 import type { CoopState, OpResult } from '../../core/types';
-import { bedState, pickBed, plantBed, searchSpot, spotReadyAt, waterBed } from '../../core/worldGather';
-import { TUNING } from '../../data';
+import { bedState, pickBed, plantBed, pondDipAt, reelIn, searchSpot, spotReadyAt, waterBed } from '../../core/worldGather';
+import { POND_WINDOW_MS, POND_WINDOW_SLOW_MS, TUNING } from '../../data';
 import type { GatherKey } from '../../data';
+import { comfortOf, readMedia } from '../comfort';
 import { Cookbook, KitchenStash, TreatsOnHand } from '../components/Pantry';
 import { PixelButton } from '../components/PixelButton';
 import { kitchenExit } from '../kitchenReturn';
@@ -15,10 +16,11 @@ import { navigate } from '../router';
 import { now, runOp } from '../state';
 import { useClock } from '../useClock';
 import {
-  BED_DRY, BED_EMPTY, BED_RIPE, BUSH, BUSH_READY, GARDEN_BED, NO_PETS, PICK, PLANT, PLAY_BERRY_PATCH, PLAY_FORAGE,
-  PLAY_POND, POND, POND_IDLE, POT, SEARCH, TOY_BOX, TOY_BOX_HINT, TOY_BOX_NAPPING, WATER, bedGrowingText, bushBareText,
+  BED_DRY, BED_EMPTY, BED_RIPE, BUSH, BUSH_READY, CAST, GARDEN_BED, NO_PETS, PICK, PLANT, PLAY_BERRY_PATCH, PLAY_FORAGE,
+  PLAY_POND, POND, POND_BITE, POND_EARLY, POND_IDLE, POND_LATE, POND_WAITING, POT, REEL_IN, SEARCH, TOY_BOX, TOY_BOX_HINT, TOY_BOX_NAPPING, WATER, bedGrowingText, bushBareText,
 } from '../worldText';
 import { WorldPanelFrame } from './WorldPanels';
+import { fishing } from './worldState';
 
 type SpotOp = (c: CoopState, slot: number, now: number) => OpResult<{ found?: Record<number, number> }>;
 type Action = { label: string; op: SpotOp };
@@ -115,17 +117,80 @@ export function BushPanel({ c, slot }: { c: CoopState; slot: number }) {
   );
 }
 
-/** The pond: fishing comes with the cast (Task 6); for now its line and its scored game. */
-export function PondPanel() {
+/** How long the bite lasts: Slower games doubles it. */
+export const pondWindow = (c: CoopState): number =>
+  comfortOf(c.settings, readMedia()).slow ? POND_WINDOW_SLOW_MS : POND_WINDOW_MS;
+
+/**
+ * The pond: Cast, wait for the bite, Reel in. Timers switch the line at the dip and, with no reel by the window's
+ * end, let the fish get away. The outcome is decided from the times alone (reelIn), so a second Reel in (the line is
+ * already out of the water) does nothing. Closing the panel, any way, takes the line out.
+ */
+export function PondPanel({ c }: { c: CoopState }) {
+  const cast = fishing.value;
+  const [result, setResult] = useState('');
+  const [bite, setBite] = useState(false);
+  const latest = useRef(c);
+  latest.current = c;
+  useEffect(() => () => {
+    fishing.value = null;
+  }, []);
+  useEffect(() => {
+    setBite(false);
+    if (!cast) return;
+    const dip = pondDipAt(cast.castAt);
+    const end = dip + pondWindow(latest.current);
+    const t = now();
+    if (t >= end) {
+      fishing.value = null;
+      return;
+    }
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (t >= dip) setBite(true);
+    else timers.push(setTimeout(() => setBite(true), dip - t));
+    timers.push(setTimeout(() => {
+      if (fishing.peek() !== cast) return;
+      fishing.value = null;
+      setResult(POND_LATE);
+    }, end - t));
+    return () => timers.forEach(clearTimeout);
+  }, [cast]);
+
+  const onCast = (): void => {
+    sfx.play('tap');
+    setResult('');
+    fishing.value = { castAt: now() };
+  };
+  const onReel = async (): Promise<void> => {
+    const f = fishing.peek();
+    if (!f) return;
+    fishing.value = null;
+    const reelAt = now();
+    const slow = comfortOf(latest.current.settings, readMedia()).slow;
+    const r = await runOp((s, env) => reelIn(s, f.castAt, reelAt, slow, env.now()));
+    if (!r.ok) {
+      sfx.play('error');
+      return;
+    }
+    sfx.play(r.outcome === 'caught' ? 'win' : 'error');
+    setResult(r.outcome === 'caught' ? foundText(r.found) : r.outcome === 'early' ? POND_EARLY : POND_LATE);
+  };
+
   return (
     <WorldPanelFrame title={POND}>
-      <p>{POND_IDLE}</p>
-      <div class="actions">
-        <PixelButton variant="plain" onClick={() => play('pond')}>
-          {PLAY_POND}
-        </PixelButton>
+      <div class="stack" data-cast={cast ? cast.castAt : undefined}>
+        <p>{!cast ? POND_IDLE : bite ? POND_BITE : POND_WAITING}</p>
+        <div class="actions">
+          <PixelButton variant={cast ? 'plain' : undefined} onClick={onCast}>
+            {CAST}
+          </PixelButton>
+          {cast && <PixelButton onClick={() => void onReel()}>{REEL_IN}</PixelButton>}
+          <PixelButton variant="plain" onClick={() => play('pond')}>
+            {PLAY_POND}
+          </PixelButton>
+        </div>
+        <Result text={result} />
       </div>
-      <Result text="" />
     </WorldPanelFrame>
   );
 }

@@ -5,12 +5,13 @@ import { testEnv } from '../../core/env';
 import { startExpedition } from '../../core/expeditionOps';
 import { dayIndex, localDay } from '../../core/day';
 import { DEFAULT_KEEPER } from '../../core/keeper';
+import { tuckIn } from '../../core/bondOps';
 import { noteFestival } from '../../core/festival';
 import { rollGoals } from '../../core/goals';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING, getGoal } from '../../data';
 import { drawKeeper } from '../../render/keeperArt';
-import { drawPet } from '../../render/petRenderer';
+import { drawPet, spriteSize } from '../../render/petRenderer';
 import { decorSprites, drawWorldFrame } from '../../render/worldScene';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { chebyshev, tileAt } from '../../world/grid';
@@ -23,7 +24,8 @@ import { KitchenScreen } from '../screens/KitchenScreen';
 import { bondToast, boot, coop, createCoop, goalToast, onboarding, resetState, runOp, runTick, storage } from '../state';
 import { updateReady } from '../../platform/sw';
 import { cameraGoal, cameraGoalBand } from '../../world/camera';
-import { keeper, panel, say, worldStatus } from './worldState';
+import { fetching, keeper, panel, say, worldStatus } from './worldState';
+import { FETCH_MS, THROW_MS, fetchPose } from '../../world/fetch';
 import { WorldScreen } from './WorldScreen';
 
 // Pass through to the real drawing and routing, but let a test see the keeper's draw calls and the tab switch.
@@ -1452,5 +1454,116 @@ describe('WorldScreen: the gathering spots', () => {
     await frames(50);
     expect(at()).toBe('17,16');
     expect(canvas().getAttribute('aria-label')).toBe('The yard. You are by the garden.');
+  });
+});
+
+describe('WorldScreen: tossing a ball', () => {
+  beforeEach(() => {
+    fetching.value = null;
+    vi.mocked(drawPet).mockClear();
+  });
+
+  const keeperMade = () => runOp((c) => ({ ok: true, coop: { ...c, keeper: DEFAULT_KEEPER } }));
+  /** The world, re-rendered as the coop changes. */
+  function Live() {
+    return <WorldScreen c={coop.value!} backpack={false} />;
+  }
+  const lively = (energy: number) => (e: PetEntry): PetEntry => ({
+    ...e, life: { ...e.life, sleeping: false, needs: { hunger: 80, fun: 20, energy } },
+  });
+  async function tossed(energy = 90, edit: (c: CoopState) => CoopState = (c) => c) {
+    const env = await withPets([], lively(energy));
+    await keeperMade();
+    await runOp((c) => ({ ok: true, coop: edit(c) }));
+    const { pet } = Object.values(coop.value!.pets)[0]!;
+    const balls = coop.value!.tally?.ball ?? 0;
+    panel.value = { kind: 'pet', id: pet.id };
+    render(<Live />);
+    await frames(50);
+    const region = within(screen.getByRole('region', { name: pet.name }));
+    await act(async () => {
+      fireEvent.click(region.getByRole('button', { name: 'Toss a ball' }));
+    });
+    return { env, pet, balls, region };
+  }
+
+  test('Toss a ball logs one ball event and starts a fetch', async () => {
+    const { env, pet, balls, region } = await tossed();
+    await vi.waitFor(() => expect(coop.value!.tally?.ball).toBe(balls + 1));
+    await vi.waitFor(() => expect(fetching.value?.petId).toBe(pet.id));
+    expect(fetching.value?.startAt).toBe(env.now());
+    await vi.waitFor(() => expect(region.getByTestId('speech').dataset.context).toBe('happy'));
+    // Mid-fetch the pet is drawn where the fetch puts it.
+    env.advance(THROW_MS + 300);
+    vi.mocked(drawPet).mockClear();
+    await frames(50);
+    const call = vi.mocked(drawPet).mock.calls.filter((a) => (a[1] as PetEntry).pet.id === pet.id).at(-1)!;
+    const pose = fetchPose(fetching.value!, env.now())!;
+    const size = spriteSize(coop.value!.pets[pet.id]!.pet, 2);
+    const [cx] = canvas().dataset.camera!.split(',').map(Number);
+    expect(call[2]).toBe(Math.round(pose.pos.x - size / 2) - cx!);
+    // A second toss mid-fetch still plays, with no new fetch.
+    const first = fetching.value;
+    await act(async () => {
+      fireEvent.click(region.getByRole('button', { name: 'Toss a ball' }));
+    });
+    await vi.waitFor(() => expect(coop.value!.tally?.ball).toBe(balls + 2));
+    expect(fetching.value).toBe(first);
+    // Once FETCH_MS is up the fetch clears itself.
+    env.advance(FETCH_MS);
+    await frames(50);
+    expect(fetching.value).toBeNull();
+  });
+
+  test('Toss a ball with reduced motion logs the event and starts no fetch', async () => {
+    const { balls, region } = await tossed(90, (c) => ({ ...c, settings: { ...c.settings, comfort: { ...c.settings.comfort, slow: true } } }));
+    await vi.waitFor(() => expect(coop.value!.tally?.ball).toBe(balls + 1));
+    await vi.waitFor(() => expect(region.getByTestId('speech').dataset.context).toBe('happy'));
+    expect(fetching.value).toBeNull();
+  });
+
+  test('a too-tired pet says so and starts no fetch', async () => {
+    const { balls, region } = await tossed(TUNING.ballMinEnergy - 1);
+    await vi.waitFor(() => expect(region.getByTestId('speech').dataset.context).toBe('too-tired'));
+    expect(coop.value!.tally?.ball ?? 0).toBe(balls);
+    expect(fetching.value).toBeNull();
+  });
+
+  test('Toss a ball is off while the pet is asleep', async () => {
+    await withPets([], (e) => ({ ...e, life: { ...e.life, sleeping: true } }));
+    const { pet } = Object.values(coop.value!.pets)[0]!;
+    panel.value = { kind: 'pet', id: pet.id };
+    show();
+    const region = within(screen.getByRole('region', { name: pet.name }));
+    expect(region.getByRole<HTMLButtonElement>('button', { name: 'Toss a ball' }).disabled).toBe(true);
+  });
+
+  test('a fetch whose pet is tucked in or leaves the yard clears without throwing', async () => {
+    const { pet } = await tossed();
+    await vi.waitFor(() => expect(fetching.value?.petId).toBe(pet.id));
+    // Sent to rest, then tucked in, mid-fetch.
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, pets: { ...c.pets, [pet.id]: { ...c.pets[pet.id]!, life: { ...c.pets[pet.id]!.life, sleeping: true } } } } }));
+    });
+    await act(async () => {
+      await runOp((c, e) => tuckIn(c, pet.id, e));
+    });
+    await frames(50);
+    expect(fetching.value).toBeNull();
+    // Awake again, a new fetch; then it leaves on a trip.
+    await act(async () => {
+      await runOp((c) => ({ ok: true, coop: { ...c, pets: { ...c.pets, [pet.id]: lively(90)(c.pets[pet.id]!) } } }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Toss a ball' }));
+    });
+    await vi.waitFor(() => expect(fetching.value?.petId).toBe(pet.id));
+    await act(async () => {
+      await runOp((c, e) => startExpedition(c, pet.id, 1, e));
+    });
+    vi.mocked(drawPet).mockClear();
+    await frames(100);
+    expect(fetching.value).toBeNull();
+    expect(drawnIds()).not.toContain(pet.id);
   });
 });

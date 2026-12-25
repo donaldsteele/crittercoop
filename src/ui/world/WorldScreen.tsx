@@ -4,20 +4,22 @@ import { yardPlacements } from '../../core/decor';
 import { petStatus, unseenReports } from '../../core/expeditionOps';
 import { keeperDue, keeperOf, setKeeper, snoozeKeeper } from '../../core/keeper';
 import { seasonLook } from '../../core/season';
-import { bedState, spotReadyAt } from '../../core/worldGather';
+import { bedState, pondDipAt, spotReadyAt } from '../../core/worldGather';
 import type { CoopState, PetEntry } from '../../core/types';
 import { TUNING } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
+import { drawThing } from '../../render/worldArt';
 import { decorSprites, drawWorldFrame, thingSprites, type WorldSprite } from '../../render/worldScene';
 import { cameraGoal, cameraGoalBand, easeCamera, toWorld, type Band } from '../../world/camera';
 import { TILE, WORLD_P, chebyshev, isOpen, tileAt, type Box, type Facing, type Pt, type Tile, type View } from '../../world/grid';
 import { hitAt, type Hittable } from '../../world/hit';
+import { FETCH_MS, ballPos, fetchPose } from '../../world/fetch';
 import { findPath, findPathNear } from '../../world/path';
 import type { RoamPose } from '../../world/roam';
 import { startWalk, stepKey, stepWalker, walkFrame, type Walker } from '../../world/walker';
-import { NOTE_TILES, YARD_GRID, YARD_PX, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
+import { NOTE_TILES, POND_THING, YARD_GRID, YARD_PX, YARD_THINGS, useTileOf, type WorldThing } from '../../world/yard';
 import { AppBanners, bannersInWorld } from '../components/AppBanners';
 import { EventToast } from '../components/EventToast';
 import { KeeperCreator } from '../components/KeeperCreator';
@@ -35,8 +37,8 @@ import { PetPanel } from './PetPanel';
 import { useViewSize } from './useViewSize';
 import { WorldBar } from './WorldBar';
 import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';
-import { BedPanel, BushPanel, PondPanel, PotPanel, ToyBoxPanel } from './GatherPanels';
-import { STATUS_MS, keeper, keeperKey, panel, panelOf, petPose, type UseThing, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
+import { BedPanel, BushPanel, PondPanel, PotPanel, ToyBoxPanel, pondWindow } from './GatherPanels';
+import { STATUS_MS, fetching, fishing, keeper, keeperKey, panel, panelOf, petPose, type UseThing, say, worldReduced, worldStatus, worldStatusAt } from './worldState';
 
 /** Pets draw at base 2: babies 32 px, adults 48 px. */
 const PET_BASE = 2;
@@ -48,6 +50,11 @@ const THING_CELL = 64;
 /** How near (tiles) the keeper is "by" a thing, and how near a pet counts as near. */
 const BY_RANGE = 2;
 const NEAR_RANGE = 3;
+/** The bobber's bottom sits this far below the pond's centre; it bobs BOB px over BOB_MS and dips DIP px at a bite. */
+const BOBBER_DROP = 6;
+const BOB = 2;
+const BOB_MS = 1000;
+const DIP = 4;
 /** Re-paths toward a pet that walked off before the panel opens anyway. */
 const PET_RETRIES = 3;
 
@@ -85,14 +92,19 @@ interface YardPet { e: PetEntry; pose: RoamPose; size: number; box: Box; feet: n
 /** What a walk is for: a pet's panel (re-pathing if it wandered off) or a thing's. */
 type Goal = { kind: 'pet'; id: string; tries: number } | { kind: 'thing'; thing: UseThing };
 
-/** The home pets drawn in the yard (up to the coop's slots) and the ran-away notes (one per note tile), at `t`. */
+/**
+ * The home pets drawn in the yard (up to the coop's slots) and the ran-away notes (one per note tile), at `t`. A pet
+ * with a live fetch (awake, motion not reduced) stands where the fetch puts it, and its tap box goes with it.
+ */
 function yardOf(c: CoopState, t: number, reduced: boolean): { pets: YardPet[]; notes: PetEntry[] } {
   const inCoop = Object.values(c.pets).filter((e) => e.life.place === 'coop');
   const pets = inCoop
     .filter((e) => petStatus(e) === 'home')
     .slice(0, TUNING.coopSlots)
     .map((e) => {
-      const pose = petPose(e, t, reduced);
+      const f = fetching.peek();
+      const fetched = f && f.petId === e.pet.id && !reduced && !e.life.sleeping ? fetchPose(f, t) : null;
+      const pose = fetched ?? petPose(e, t, reduced);
       const size = spriteSize(e.pet, PET_BASE);
       const feet = pose.pos.y + FEET;
       return { e, pose, size, feet, box: { x: Math.round(pose.pos.x - size / 2), y: Math.round(feet - size), w: size, h: size } };
@@ -230,6 +242,10 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
     const stepped = stepWalker(before, dt);
     if (stepped !== before) keeper.value = stepped;
     const { pets, notes } = yardOf(coop, t, reduced);
+    // A fetch ends on time, or as soon as its pet is not running it: asleep, gone from the yard, or motion reduced.
+    const f = fetching.peek();
+    const fetcher = f ? pets.find((p) => p.e.pet.id === f.petId) : undefined;
+    if (f && (t >= f.startAt + FETCH_MS || !fetcher || fetcher.e.life.sleeping || reduced)) fetching.value = null;
     arrive(pets);
     const k = keeper.peek();
     // With a panel open, the keeper (and the pet beside it) sit in the room left above the panel.
@@ -254,6 +270,22 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       const x = p.box.x - cm.x;
       const y = p.box.y - cm.y;
       sprites.push({ feet: p.feet, draw: (g) => drawPet(g, p.e, x, y, PET_BASE, t, reduced, undefined, p.pose.facing === 'left') });
+    }
+    const ball = fetching.peek() ? ballPos(fetching.peek()!, t) : null;
+    if (ball) {
+      // Just in front of a pet at the same spot, so the ball it carries shows.
+      const bx = Math.round(ball.pos.x - THING_CELL / 2 - cm.x);
+      const by = Math.round(ball.pos.y + FEET - ball.lift - THING_CELL - cm.y);
+      sprites.push({ feet: ball.pos.y + FEET + 1, draw: (g) => drawThing(g, 'ball', bx, by) });
+    }
+    const cast = fishing.peek();
+    if (cast) {
+      const dip = pondDipAt(cast.castAt);
+      const down = t >= dip && t < dip + pondWindow(coop) ? DIP : 0;
+      const bob = reduced ? 0 : Math.round((BOB / 2) * (1 - Math.cos((2 * Math.PI * (t % BOB_MS)) / BOB_MS)));
+      const px = (POND_THING.tx + POND_THING.w / 2) * TILE - THING_CELL / 2 - cm.x;
+      const py = (POND_THING.ty + POND_THING.h / 2) * TILE + BOBBER_DROP + bob + down - THING_CELL - cm.y;
+      sprites.push({ feet: (POND_THING.ty + POND_THING.h) * TILE, draw: (g) => drawThing(g, 'bobber', px, py) });
     }
     const kx = Math.round(k.pos.x - KEEPER_PX / 2 - cm.x);
     const ky = Math.round(k.pos.y + FEET - KEEPER_PX - cm.y);
@@ -408,7 +440,7 @@ export function WorldScreen({ c, backpack }: { c: CoopState; backpack: boolean }
       {!backpack && open?.kind === 'board' && <BoardPanel c={c} />}
       {!backpack && open?.kind === 'bed' && <BedPanel key={`bed-${open.slot}`} c={c} slot={open.slot} />}
       {!backpack && open?.kind === 'forage' && <BushPanel key={`bush-${open.slot}`} c={c} slot={open.slot} />}
-      {!backpack && open?.kind === 'pond' && <PondPanel />}
+      {!backpack && open?.kind === 'pond' && <PondPanel c={c} />}
       {!backpack && open?.kind === 'pot' && <PotPanel c={c} />}
       {!backpack && open?.kind === 'toybox' && <ToyBoxPanel c={c} />}
       {!backpack && open?.kind === 'pet' && <PetPanel key={open.id} c={c} id={open.id} />}

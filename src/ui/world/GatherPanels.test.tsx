@@ -15,7 +15,9 @@ import { navigate } from '../router';
 import { CookScreen, GatherScreen, KitchenScreen } from '../screens/KitchenScreen';
 import { boot, coop, createCoop, onboarding, resetState, runOp, runTick } from '../state';
 import { waitText } from '../worldText';
-import { keeper, panel, worldStatus, type WorldPanel } from './worldState';
+import { fishing, keeper, panel, worldStatus, type WorldPanel } from './worldState';
+import { pondDipAt } from '../../core/worldGather';
+import { POND_WINDOW_MS } from '../../data';
 import { WorldScreen } from './WorldScreen';
 
 vi.mock('../router', async (orig) => {
@@ -38,6 +40,7 @@ function stubCtx(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 
 beforeEach(async () => {
   vi.mocked(navigate).mockClear();
+  fishing.value = null;
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
     return stubCtx(this);
   } as never);
@@ -246,5 +249,97 @@ describe('GatherPanels', () => {
     expect(waitText(30_000)).toBe('under a minute');
     expect(waitText(-5)).toBe('under a minute');
     expect(waitText(NaN)).toBe('under a minute');
+  });
+});
+
+describe('GatherPanels: fishing at the pond', () => {
+  const pond = () => screen.getByRole('region', { name: 'Pond' });
+  const press = async (name: string) => {
+    await act(async () => {
+      fireEvent.click(within(pond()).getByRole('button', { name }));
+    });
+  };
+
+  test('Cast then Reel in at the dip catches a fish', async () => {
+    const env = await freshCoop();
+    const before = total(coop.value!.inventory);
+    showPanel({ kind: 'pond' });
+    await press('Cast');
+    const castAt = env.now();
+    expect(fishing.value).toEqual({ castAt });
+    expect(pond().querySelector('[data-cast]')?.getAttribute('data-cast')).toBe(String(castAt));
+    expect(within(pond()).getByText('Waiting for a bite…')).toBeTruthy();
+    env.advance(pondDipAt(castAt) - castAt);
+    await press('Reel in');
+    await waitFor(() => expect(statusLine(pond()).textContent).toMatch(/^You gathered 1 /));
+    expect(total(coop.value!.inventory)).toBe(before + 1);
+    expect(fishing.value).toBeNull();
+    expect(within(pond()).getByRole('button', { name: 'Cast' })).toBeTruthy();
+  });
+
+  test('Reel in before the dip says Too soon, and a second press does nothing', async () => {
+    const env = await freshCoop();
+    const before = { ...coop.value!.inventory };
+    showPanel({ kind: 'pond' });
+    await press('Cast');
+    env.advance(500);
+    const reel = within(pond()).getByRole('button', { name: 'Reel in' });
+    await act(async () => {
+      fireEvent.click(reel);
+      fireEvent.click(reel);
+    });
+    await waitFor(() => expect(statusLine(pond()).textContent).toBe('Too soon. The fish swam off.'));
+    expect(fishing.value).toBeNull();
+    expect(within(pond()).queryByRole('button', { name: 'Reel in' })).toBeNull();
+    expect(within(pond()).getByRole('button', { name: 'Cast' })).toBeTruthy();
+    expect(coop.value!.inventory).toEqual(before);
+  });
+
+  test('Cast again mid-wait restarts with a new castAt', async () => {
+    const env = await freshCoop();
+    showPanel({ kind: 'pond' });
+    await press('Cast');
+    const first = env.now();
+    env.advance(1000);
+    // Mid-wait the Cast button stays, beside Reel in.
+    await press('Cast');
+    expect(fishing.value).toEqual({ castAt: first + 1000 });
+    expect(pond().querySelector('[data-cast]')?.getAttribute('data-cast')).toBe(String(first + 1000));
+    expect(within(pond()).getByText('Waiting for a bite…')).toBeTruthy();
+  });
+
+  test('no reel by the end of the window says It got away', async () => {
+    const env = await freshCoop();
+    const before = { ...coop.value!.inventory };
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+    showPanel({ kind: 'pond' });
+    await press('Cast');
+    const castAt = env.now();
+    const dip = pondDipAt(castAt) - castAt;
+    env.advance(dip);
+    await act(async () => {
+      vi.advanceTimersByTime(dip);
+    });
+    expect(within(pond()).getByText('A bite! Reel in now!')).toBeTruthy();
+    env.advance(POND_WINDOW_MS);
+    await act(async () => {
+      vi.advanceTimersByTime(POND_WINDOW_MS);
+    });
+    expect(statusLine(pond()).textContent).toBe('It got away.');
+    expect(fishing.value).toBeNull();
+    expect(within(pond()).getByText('Cast your line and wait for a bite.')).toBeTruthy();
+    expect(coop.value!.inventory).toEqual(before);
+  });
+
+  test('closing the pond panel stops fishing', async () => {
+    await freshCoop();
+    showPanel({ kind: 'pond' });
+    await press('Cast');
+    expect(fishing.value).not.toBeNull();
+    await act(async () => {
+      fireEvent.click(within(pond()).getByRole('button', { name: 'Close' }));
+    });
+    expect(panel.value).toBeNull();
+    expect(fishing.value).toBeNull();
   });
 });

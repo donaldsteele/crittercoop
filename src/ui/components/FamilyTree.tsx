@@ -7,25 +7,29 @@ import {
   ALL_TREES, GRANDPARENTS, PARENTS, UNKNOWN_SPECIES, UNKNOWN_TEXT, WILD_TEXT, YOURS, familyHeading, parentsOfText,
 } from '../journalText';
 import { fitBase } from '../layout';
-import { PixelCanvas } from './PixelCanvas';
+import { StillCanvas } from './StillCanvas';
 
 type KnownNode = FamilyNode & { kind: 'known' };
 
-/** Every family sprite sits on a 48×48 canvas, shown at 1 CSS px per canvas px: 16 art px at base 3. */
+/**
+ * Every family sprite stands in a 48×48 box, shown at 1 CSS px per canvas px: 16 art px at base 3. Its canvas is a
+ * StillCanvas, with room round the box for the art's reach at up to BASE canvas px per art px (a fitted pet is drawn
+ * at up to BASE too: it fills at most the box).
+ */
 const ART = 48;
 const BASE = 3;
 
-/** Your pet's still sprite, as large as fits, centred on the canvas floor. */
-function drawPetFitted(ctx: CanvasRenderingContext2D, entry: PetEntry): void {
+/** Your pet's still sprite, as large as fits in the box at (x, y), centred on its floor. */
+function drawPetFitted(ctx: CanvasRenderingContext2D, entry: PetEntry, x: number, y: number): void {
   const base = fitBase(entry.pet, BASE, ART);
   if (base === 0) return;
   const size = spriteSize(entry.pet, base);
-  drawPetStill(ctx, entry, Math.round((ART - size) / 2), ART - size, base, { hat: false }); // the canvas is sprite-sized: no room for a hat
+  drawPetStill(ctx, entry, x + Math.round((ART - size) / 2), y + ART - size, base, { hat: false }); // a box-sized still: no room for a hat
 }
 
 /** A pet's still sprite. Decorative: the name beside it says who it is. */
 export function PetStill({ entry }: { entry: PetEntry }) {
-  return <PixelCanvas width={ART} height={ART} label="" class="family-art" draw={(ctx) => drawPetFitted(ctx, entry)} />;
+  return <StillCanvas box={ART} px={BASE} css={1} label="" class="family-art" draw={(ctx, x, y) => drawPetFitted(ctx, entry, x, y)} />;
 }
 
 export const speciesNameOf = (speciesId: number): string => getSpecies(speciesId)?.name ?? UNKNOWN_SPECIES;
@@ -35,11 +39,11 @@ function NodeArt({ c, node }: { c: CoopState; node: FamilyNode }) {
   const entry = node.kind === 'known' && node.petId !== undefined ? c.pets[node.petId] : undefined;
   if (entry) return <PetStill entry={entry} />;
   const known = node.kind === 'known' && getSpecies(node.speciesId) !== undefined;
-  const draw = (ctx: CanvasRenderingContext2D): void => {
-    if (known) drawSpeciesStill(ctx, node.speciesId, 'baby', 0, 0, BASE);
-    else drawSilhouette(ctx, 'egg', 0, 0, BASE);
+  const draw = (ctx: CanvasRenderingContext2D, x: number, y: number): void => {
+    if (known) drawSpeciesStill(ctx, node.speciesId, 'baby', x, y, BASE);
+    else drawSilhouette(ctx, 'egg', x, y, BASE);
   };
-  return <PixelCanvas width={ART} height={ART} label="" class="family-art" draw={draw} />;
+  return <StillCanvas box={ART} px={BASE} css={1} label="" class="family-art" draw={draw} />;
 }
 
 /** One ancestor. A known node other than the root links to its own tree; an unknown one is a "?" egg. */

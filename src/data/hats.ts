@@ -4,8 +4,8 @@ export interface HatDef { id: number; key: string; name: string; spot: HatSpot; 
 
 /**
  * Hats a pet can wear (v0.15.0). Starters are owned by every coop; titles pay 4 to 12 and festivals pay 13 to 20
- * (v0.16.0), and seasonal titles pay 21 and 22 (v0.17.0); none of those are starters. Their pictures are art/sprites/hats.txt and hats-adult.txt, one cell per row in
- * this order. Append-only: ids, keys, names and spots are never changed or reused.
+ * (v0.16.0), and seasonal titles pay 21 and 22 (v0.17.0); none of those are starters. Their pictures are the soft hats (src/render/soft/softHats.ts); the old cells, one per row
+ * in this order, are kept in art/old/hats.txt and hats-adult.txt for the dev gallery. Append-only: ids, keys, names and spots are never changed or reused.
  */
 export const HATS: readonly HatDef[] = [
   { id: 1, key: 'party-hat', name: 'Party Hat', spot: 'head', starter: true },

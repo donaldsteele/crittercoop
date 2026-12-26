@@ -40,7 +40,7 @@ import { PetPanel } from './PetPanel';
 import { DecorPanel, DecorateList, MeadowPetPanel, StallPanel, TreePanel, TripPetPanel, inMeadow, onOrchardTrip } from './AreaPanels';
 import { needyPets } from '../newsItems';
 import { useViewSize } from './useViewSize';
-import { useSoftDensity } from './useSoftDensity';
+import { useSoftDensity } from '../hooks/useSoftDensity';
 import { idlePainter, type IdlePainter } from './idlePaint';
 import { WorldBar } from './WorldBar';
 import { BoardPanel, NestPanel, PetsList, PlacesList, WorldPanelFrame } from './WorldPanels';

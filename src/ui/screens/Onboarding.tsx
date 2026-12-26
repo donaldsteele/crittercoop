@@ -78,6 +78,7 @@ function EggStep({ egg }: { egg: Egg }) {
   return (
     <div class="stack center">
       <PixelCanvas
+        soft
         width={SPRITE * SCALE}
         height={SPRITE * SCALE}
         label={`A ${species} egg`}
@@ -147,6 +148,7 @@ function GreetStep({ entry }: { entry: PetEntry }) {
   return (
     <form class="stack center" onSubmit={finish}>
       <PixelCanvas
+        soft
         width={PET_W}
         height={PET_H}
         label={shown}

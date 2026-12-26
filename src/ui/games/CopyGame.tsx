@@ -101,7 +101,7 @@ export function CopyGame({ entry, seed, giveUp, running, reducedMotion, onScore,
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="copy-live">
         <span key={said.n}>{said.text}</span>
       </p>
-      <PixelCanvas width={W} height={H} label={`Copy Me, score ${score}`} class="game-canvas notch" draw={draw} />
+      <PixelCanvas soft width={W} height={H} label={`Copy Me, score ${score}`} class="game-canvas notch" draw={draw} />
       <div class="copy-grid" role="group" aria-label="Pads">
         {PAD_NAMES.map((name, i) => (
           <button

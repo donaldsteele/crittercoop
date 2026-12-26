@@ -1,6 +1,7 @@
 import { KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS, KEEPER_SKINS, PALETTE } from '../data';
 import type { KeeperLook } from '../core/types';
 import type { Facing } from '../world/grid';
+import { canvasDensity } from './soft/softCache';
 import { softDensity } from './soft/softKit';
 import { KEEPER_BOB, drawSoftKeeper } from './soft/softKeeper';
 
@@ -38,7 +39,7 @@ const option = (i: number, length: number): number => (Number.isInteger(i) && i 
  */
 export function drawKeeper(
   ctx: CanvasRenderingContext2D, look: KeeperLook, x: number, y: number, p: number, facing: Facing, frame: 0 | 1 | 2,
-  density: number = softDensity(),
+  density: number = canvasDensity(ctx, softDensity()),
 ): void {
   const skin = option(look.skin, KEEPER_SKINS.length);
   const style = option(look.hair, KEEPER_HAIRSTYLES.length);

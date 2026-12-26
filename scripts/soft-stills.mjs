@@ -11,7 +11,21 @@
 // soft things (a still named things*) also gets a greyscale copy, <name>-grey.png, to check that state pairs differ in
 // shape and lightness, not only in hue. Its motion stills (motion*) are contact strips of the phone's view with ambient
 // motion on, six frames a second apart (or five seconds apart, -slow), and the still Yard with reduced motion at two
-// times (motion-still-yard-a and -b), which the script compares pixel for pixel and reports as the same or not. Name
+// times (motion-still-yard-a and -b), which the script compares pixel for pixel and reports as the same or not. Its pet
+// stills (pet-*) are, per species with soft art, old beside new for each form (pet-compare-<key>-<form>, 6x), every
+// frame and pattern (pet-sheet-<key>, 3x), true sizes on grass (pet-true-<key>, with an enlarged copy -x4.png so each
+// device pixel shows), pets in the Yard at phone size (pet-yard-<key>) and the pet card (pet-card-<key>); then the
+// kit's parts (pet-parts) and every soft species together, with their silhouettes (pet-all, also enlarged -x4.png). Its
+// egg stills (egg-*) are old above soft for every egg at 6x (egg-sheet), every egg at true size (egg-true) and the nest
+// with 1 to 4 eggs (egg-nest), both also enlarged -x4.png, and the Yard at phone size with eggs in the nest (egg-yard-*). Its
+// hat stills (hat-*) are the 22 icons, old above soft (hat-icons, also -x4.png), old above soft on the fox, owl, slime and
+// bogalotl (hat-compare-<key>), every hat in every frame on them (hat-on-<key>-<stage>), one hat on every species
+// (hat-all-<hat>), true sizes (hat-true, also -x4.png), flipped pets, the tightest room (hat-room: every species hopping
+// on the pet page's canvas, the paint over its top counted) and faces, and the Yard; then, in the
+// app (app-hats-*: a copy of tests/fixtures/save.m21.json restored, its fox and owl in hats), the Yard, the pet page and
+// its hat picker (app-hats-yard, app-hats-pet, app-hats-picker and the picker alone, app-hats-picker-icons), the Journal's
+// titles (app-hats-titles, the whole page; the chef's and explorer's rows -chef, -explorer) and the festival stall four
+// weeks on, paying the sun hat (app-hats-festival, its prize alone -prize). Name
 // prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
@@ -42,6 +56,17 @@ function greyCopy(from, to) {
   writeFileSync(to, PNG.sync.write(png));
 }
 
+/** A copy of a PNG enlarged `z` times, nearest neighbour: every device pixel of a true-size still made visible. */
+function enlarged(from, to, z) {
+  const src = PNG.sync.read(readFileSync(from));
+  const big = new PNG({ width: src.width * z, height: src.height * z });
+  for (let y = 0; y < big.height; y++) for (let x = 0; x < big.width; x++) {
+    const i = (y * big.width + x) * 4, j = (Math.floor(y / z) * src.width + Math.floor(x / z)) * 4;
+    for (let c = 0; c < 4; c++) big.data[i + c] = src.data[j + c];
+  }
+  writeFileSync(to, PNG.sync.write(big));
+}
+
 const freePort = () => new Promise((resolve, reject) => {
   const s = netServer();
   s.once('error', reject);
@@ -64,14 +89,32 @@ try {
   await page.goto(`${base}/?still=list#/dev/sprites`);
   const names = JSON.parse(await page.locator('[data-still-list]').textContent({ timeout: 60_000 }));
   for (const name of names.filter(wanted)) {
-    // a contact strip is six phone views wide: give it the room
-    await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : { width: 900, height: 900 });
+    // a contact strip is six phone views wide, and the hat sheets are wide too: give them the room
+    await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : name.startsWith('hat-') ? { width: 3000, height: 1400 } : { width: 900, height: 900 });
     await page.goto(`${base}/?still=${name}#/dev/sprites`);
-    const still = page.locator(`canvas[data-still="${name}"][data-ready]`);
+    const still = page.locator(`[data-still="${name}"][data-ready]`);
     await still.waitFor({ timeout: 60_000 });
     const path = join(out, `${name}.png`);
     await still.screenshot({ path });
     saved.push(path);
+    if (name === 'hat-room') {
+      // the magenta bands over each canvas are outside it: any other colour there is paint the canvas would cut off
+      const png = PNG.sync.read(readFileSync(path));
+      const magenta = (i) => png.data[i] === 255 && png.data[i + 1] === 0 && png.data[i + 2] === 255;
+      let bandRows = 0, cut = 0;
+      for (let y = 0; y < png.height; y++) {
+        if (!magenta(y * png.width * 4)) continue;
+        bandRows++;
+        for (let x = 0; x < png.width; x++) if (!magenta((y * png.width + x) * 4)) cut++;
+      }
+      console.log(`hat-room: ${cut} px of paint above the canvas top in ${bandRows} band rows${cut ? ' (CUT OFF)' : ''}`);
+      if (cut) process.exitCode = 1;
+    }
+    if (name.startsWith('pet-true') || name === 'pet-all' || name === 'egg-true' || name === 'egg-nest' || name === 'hat-true' || name === 'hat-icons') {
+      const big = join(out, `${name}-x4.png`);
+      enlarged(path, big, 4);
+      saved.push(big);
+    }
     if (name.startsWith('things')) {
       const grey = join(out, `${name}-grey.png`);
       greyCopy(path, grey);
@@ -171,6 +214,84 @@ try {
       await shot('world-decor-pressed-icons', wp.locator('.decor-pick'));
     }
     await world.close();
+  }
+  if (wanted('app-hats')) {
+    // A copy of save.m21.json (never the fixture), its sitter off (it would freeze the pets), its fox and owl in owned hats,
+    // restored on a phone whose clock reads the save's time, as e2e/areas.spec.ts does.
+    const save = JSON.parse(readFileSync('tests/fixtures/save.m21.json', 'utf8'));
+    delete save.coop.sitter;
+    save.coop.pets['7f0c7f0c0001'].life.hat = 21; // Rowan, an adult fox: the Bobble Hat
+    save.coop.pets['7ea17ea10002'].life.hat = 3; // Hush, a small adult owl: the Bandana
+    const backup = { name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'crittercoop', ...save, schema: 2 })) };
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: dpr, timezoneId: 'UTC' });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => console.error('page error:', e.message));
+    await page.clock.install({ time: save.savedAt + 60_000 });
+    await page.goto(`${base}/`);
+    await page.getByLabel('Name your coop').fill('Stills barn');
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByText('Your first egg is getting cosy.').waitFor();
+    await page.clock.fastForward('11:00');
+    await page.getByText(/^Say hi to/).waitFor();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.goto(`${base}/#/settings`);
+    await page.locator('input[type=file]').setInputFiles(backup);
+    await page.getByRole('alertdialog', { name: 'Confirm restore' }).getByRole('button', { name: 'Continue' }).click();
+    await page.getByText('Backup restored.').waitFor();
+    const shot = async (name, what = page) => {
+      const path = join(out, `${name}.png`);
+      await what.screenshot({ path });
+      saved.push(path);
+    };
+    const settle = async () => {
+      // the restore's toasts would cover the view
+      await page.waitForFunction(() => !document.querySelector('.toast-stack .toast'), null, { timeout: 30_000 }).catch(() => {});
+      await page.waitForTimeout(1500);
+    };
+    await page.goto(`${base}/#/`);
+    await page.locator('canvas.world-canvas').waitFor();
+    await settle();
+    await shot('app-hats-yard');
+    await page.goto(`${base}/#/pet/7f0c7f0c0001`);
+    // Rowan is back from a trip: read the report first, then the pet card shows
+    const nice = page.getByRole('button', { name: 'Nice!' });
+    if (await nice.waitFor({ timeout: 5_000 }).then(() => true, () => false)) await nice.click();
+    await page.getByRole('button', { name: 'Change hat' }).waitFor();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await settle();
+    await shot('app-hats-pet');
+    await page.getByRole('button', { name: 'Change hat' }).click();
+    const picker = page.getByRole('group', { name: 'Choose a hat' });
+    await picker.waitFor();
+    await picker.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await shot('app-hats-picker');
+    await shot('app-hats-picker-icons', picker);
+    // the hats the titles pay, on the Journal's cream panel, the whole page
+    await page.goto(`${base}/#/journal/titles`);
+    await page.locator('.title-hat canvas.hat-icon').first().waitFor();
+    await page.waitForTimeout(800);
+    const titles = join(out, 'app-hats-titles.png');
+    await page.screenshot({ path: titles, fullPage: true });
+    saved.push(titles);
+    // the pale hats' rows alone: the chef's hat (Head Chef) and the explorer's hat (Explorer)
+    for (const [title, name] of [['Head Chef', 'chef'], ['Explorer', 'explorer']]) {
+      const row = page.locator('li.title-row').filter({ has: page.getByText(title, { exact: true }) }).locator('.title-hat');
+      await row.scrollIntoViewIfNeeded();
+      await shot(`app-hats-titles-${name}`, row);
+    }
+    // the festival stall four weeks on, when the festival pays the sun hat (FESTIVAL_CYCLE[4]); the app is reloaded there
+    await page.clock.setSystemTime(save.savedAt + 28 * 86_400_000 + 60_000);
+    await page.goto(`${base}/#/festival`);
+    await page.reload();
+    await page.locator('.festival-prize canvas.hat-icon').first().waitFor();
+    // four weeks away leave a stack of welcome-back toasts over the stall: hidden for the still
+    await page.addStyleTag({ content: '.toast-stack { display: none !important; }' });
+    await page.waitForTimeout(1500);
+    await shot('app-hats-festival');
+    await shot('app-hats-festival-prize', page.locator('.festival-prize').first());
+    await context.close();
   }
 } finally {
   await browser.close();

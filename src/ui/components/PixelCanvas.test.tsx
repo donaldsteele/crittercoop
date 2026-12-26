@@ -1,6 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PixelCanvas } from './PixelCanvas';
+import { drawOverlay, preloadOverlays } from '../../render/overlays';
+import { canvasDensity } from '../../render/soft/softCache';
+import { FIRST_PAINT_MS, FIRST_PAINT_STALE_MS } from './firstPaint';
+import { CANVAS_DENSITY, PixelCanvas } from './PixelCanvas';
 
 type Call = [kind: 'down' | 'move' | 'up', x: number, y: number];
 
@@ -221,5 +224,213 @@ describe('PixelCanvas frame rate', () => {
     expect(el.tabIndex).toBe(0);
     fireEvent.keyDown(el, { key: 'ArrowUp' });
     expect(keys).toEqual(['ArrowUp']);
+  });
+});
+
+describe('PixelCanvas soft (screen sharpness)', () => {
+  type Ctx = CanvasRenderingContext2D;
+  let transforms: number[][];
+  let ctx: Ctx;
+  let observers: Array<() => void>;
+  let cssWidth = 0;
+  const dpr = (v: number): void => {
+    vi.stubGlobal('devicePixelRatio', v);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 10) as unknown as number);
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+    transforms = [];
+    observers = [];
+    cssWidth = 0;
+    ctx = {
+      setTransform: (...m: number[]) => transforms.push(m), clearRect: () => {}, imageSmoothingEnabled: false,
+      drawImage: () => {},
+    } as unknown as Ctx;
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation((() => ctx) as never);
+    Object.defineProperty(HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, get: () => cssWidth });
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { observers.push(cb); } observe(): void {} disconnect(): void {} });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete (HTMLCanvasElement.prototype as { clientWidth?: number }).clientWidth;
+  });
+
+  const backing = (name: string): [number, number] => {
+    const el = screen.getByRole<HTMLCanvasElement>('img', { name });
+    return [el.width, el.height];
+  };
+
+  it.each([[2, 512], [1, 256]])('a 128-unit canvas laid out at 256 CSS px is backed at %i dpr with %i px', (d, px) => {
+    dpr(d);
+    cssWidth = 256;
+    render(<PixelCanvas width={128} height={64} label="K" soft draw={() => {}} />);
+    expect(backing('K')).toEqual([px, px / 2]);
+    expect(screen.getByRole('img', { name: 'K' }).classList.contains('soft-canvas')).toBe(true);
+  });
+
+  it('with no CSS width it uses CANVAS_DENSITY, and re-measures on a resize without leaving the units', () => {
+    dpr(2);
+    render(<PixelCanvas width={128} height={64} label="K" soft draw={() => {}} />);
+    expect(backing('K')).toEqual([128 * CANVAS_DENSITY, 64 * CANVAS_DENSITY]);
+    cssWidth = 256;
+    act(() => observers.forEach((o) => o()));
+    expect(backing('K')).toEqual([512, 256]);
+    expect(transforms.at(-1)).toEqual([4, 0, 0, 4, 0, 0]); // units stay 128 × 64
+  });
+
+  it('caps the backing width at 2048', () => {
+    dpr(2);
+    cssWidth = 4000;
+    render(<PixelCanvas width={128} height={64} label="K" soft draw={() => {}} />);
+    expect(backing('K')[0]).toBeLessThanOrEqual(2048);
+  });
+
+  it('draws again at once after a backing change, and canvasDensity(ctx) is k', () => {
+    dpr(2);
+    cssWidth = 256;
+    const seen: number[] = [];
+    render(<PixelCanvas width={128} height={64} label="K" soft draw={(c) => seen.push(canvasDensity(c))} />);
+    expect(seen.at(-1)).toBe(4);
+    cssWidth = 128;
+    const before = seen.length;
+    act(() => observers.forEach((o) => o()));
+    expect(seen.length).toBeGreaterThan(before);
+    expect(seen.at(-1)).toBe(2);
+  });
+
+  it('keeps pointer points in canvas units at any k', () => {
+    dpr(2);
+    cssWidth = 256;
+    const calls: Call[] = [];
+    render(<PixelCanvas width={128} height={64} label="P" soft draw={() => {}} onPointer={(...c) => calls.push(c)} />);
+    const el = screen.getByRole<HTMLCanvasElement>('img', { name: 'P' });
+    const box = { left: 0, top: 0, width: 256, height: 128, right: 256, bottom: 128, x: 0, y: 0 };
+    el.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect;
+    for (const [n, v] of [['clientLeft', 0], ['clientTop', 0], ['clientHeight', 128]] as const) Object.defineProperty(el, n, { configurable: true, value: v });
+    el.setPointerCapture = () => {};
+    fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX: 40, clientY: 30 });
+    expect(calls).toEqual([['down', 20, 15]]);
+  });
+
+  it('the first draw of a laid-out soft canvas already sees the measured backing', () => {
+    dpr(2);
+    cssWidth = 256;
+    const sizes: number[] = [];
+    render(<PixelCanvas width={128} height={64} label="K" soft draw={(c) => sizes.push(c.canvas?.width ?? (screen.getByRole<HTMLCanvasElement>('img', { name: 'K' }).width))} />);
+    expect(sizes[0]).toBe(512);
+  });
+
+  it('re-measures when the pixel ratio changes with no resize, and stops listening on unmount', () => {
+    dpr(2);
+    cssWidth = 256;
+    const mqs: Array<{ media: string; fire: () => void; removed: boolean }> = [];
+    vi.stubGlobal('matchMedia', (media: string) => {
+      const mq = { media, removed: false, fire: () => {} } as { media: string; fire: () => void; removed: boolean };
+      mqs.push(mq);
+      return { media, addEventListener: (_: string, cb: () => void) => { mq.fire = cb; }, removeEventListener: () => { mq.removed = true; }, matches: false };
+    });
+    const { unmount } = render(<PixelCanvas width={128} height={64} label="K" soft draw={() => {}} />);
+    expect(backing('K')).toEqual([512, 256]);
+    dpr(1);
+    act(() => mqs[0]!.fire());
+    expect(backing('K')).toEqual([256, 128]);
+    expect(mqs.length).toBeGreaterThan(1); // armed again
+    act(() => unmount());
+    expect(mqs.every((m) => m.removed)).toBe(true);
+  });
+
+  it('pixel art drawn on a soft canvas is drawn with smoothing off', async () => {
+    dpr(2);
+    cssWidth = 256;
+    const states: boolean[] = [];
+    (ctx as { drawImage: unknown }).drawImage = () => states.push(ctx.imageSmoothingEnabled);
+    vi.stubGlobal('Image', class { onload?: () => void; set src(_: string) { queueMicrotask(() => this.onload?.()); } });
+    await preloadOverlays();
+    render(<PixelCanvas width={128} height={64} label="K" soft draw={(c) => { c.imageSmoothingEnabled = true; drawOverlay(c, 'sparkle', 0, 0, 1); }} />);
+    expect(states.length).toBeGreaterThan(0);
+    expect(states.every((s) => s === false)).toBe(true);
+  });
+});
+
+describe('PixelCanvas soft first paints', () => {
+  // a clock the test moves, never back: a draw costs what it adds, and the test moves it a frame on between frames
+  let clock = 0;
+  const frame = (): void => {
+    clock += 16;
+    vi.advanceTimersByTime(16);
+  };
+
+  beforeEach(() => {
+    clock += 10_000; // long after the last test's frames: whatever it spent is stale
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(clock), 16) as unknown as number);
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(
+      (() => ({ setTransform: () => {}, clearRect: () => {}, imageSmoothingEnabled: false })) as never,
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** n soft canvases, each draw costing `cost` ms; how many times each has drawn. */
+  function canvases(n: number, cost: number, soft = true): number[] {
+    const drawn = Array.from({ length: n }, () => 0);
+    render(
+      <>
+        {drawn.map((_, i) => (
+          <PixelCanvas key={i} soft={soft} width={16} height={16} label="" draw={() => { drawn[i]!++; clock += cost; }} />
+        ))}
+      </>,
+    );
+    return drawn;
+  }
+
+  it('share FIRST_PAINT_MS of a frame: past it the rest wait for later frames, in order, and a shown canvas draws every frame', () => {
+    const drawn = canvases(7, FIRST_PAINT_MS * 0.4); // three fit a frame's budget (0, 0.4 and 0.8 of it spent before each)
+    expect(drawn).toEqual([1, 1, 1, 0, 0, 0, 0]);
+    frame();
+    expect(drawn).toEqual([2, 2, 2, 1, 1, 1, 0]);
+    frame();
+    expect(drawn).toEqual([3, 3, 3, 2, 2, 2, 1]);
+    frame();
+    expect(drawn).toEqual([4, 4, 4, 3, 3, 3, 2]);
+  });
+
+  it('a first paint over the whole budget still draws (one a frame), later paints are never held back, and pixel canvases never wait', () => {
+    const big = canvases(3, FIRST_PAINT_MS * 2);
+    expect(big).toEqual([1, 0, 0]);
+    frame();
+    expect(big).toEqual([2, 1, 0]);
+    frame();
+    expect(big).toEqual([3, 2, 1]);
+    cleanup();
+    const pixel = canvases(3, FIRST_PAINT_MS * 2, false);
+    expect(pixel).toEqual([1, 1, 1]);
+  });
+
+  it('the budget is new each animation frame: a canvas mounted a frame later, with none held, paints at once', () => {
+    expect(canvases(2, FIRST_PAINT_MS)).toEqual([1, 0]);
+    cleanup();
+    frame();
+    expect(canvases(1, 1)).toEqual([1]);
+  });
+
+  it('a spent budget no animation frame renews (frames stopped) is renewed after FIRST_PAINT_STALE_MS of the clock', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0); // frames never come
+    expect(canvases(2, FIRST_PAINT_MS)).toEqual([1, 0]);
+    clock += FIRST_PAINT_STALE_MS - FIRST_PAINT_MS - 1;
+    expect(canvases(1, 1)).toEqual([0]);
+    clock += 1;
+    expect(canvases(1, 1)).toEqual([1]);
   });
 });

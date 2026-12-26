@@ -39,7 +39,7 @@ export function FestivalDetails({ c }: { c: CoopState }) {
         </ul>
         {hat && (
           <p class="festival-prize">
-            <PixelCanvas width={12} height={12} label="" class="hat-icon" draw={(ctx) => drawHatIcon(ctx, hat.id, 0, 0, 1)} />
+            <PixelCanvas soft width={12} height={12} label="" class="hat-icon" draw={(ctx) => drawHatIcon(ctx, hat.id, 0, 0, 1)} />
             <span>{prizeText(hat.name, owned)}</span>
           </p>
         )}

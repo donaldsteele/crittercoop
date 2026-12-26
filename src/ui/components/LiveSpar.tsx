@@ -55,7 +55,7 @@ function Still({ pet }: { pet: Pet }) {
   };
   return (
     <span aria-hidden="true" class="still-wrap">
-      <PixelCanvas width={SW} height={SH} label="" class="live-sprite" draw={draw} />
+      <PixelCanvas soft width={SW} height={SH} label="" class="live-sprite" draw={draw} />
     </span>
   );
 }

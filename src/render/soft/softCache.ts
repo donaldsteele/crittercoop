@@ -1,4 +1,20 @@
+import { ART_SCALE } from '../sprites';
 import { SOFT_DENSITY_MAX, softDensity } from './softKit';
+
+const densities = new WeakMap<object, number>();
+
+/** Records the backing px per canvas px of the canvas `ctx` draws on (PixelCanvas does, for each canvas). */
+export function setCanvasDensity(ctx: object, density: number): void {
+  densities.set(ctx, density);
+}
+
+/**
+ * Backing px per canvas px of the canvas `ctx` draws on: what its PixelCanvas set, else `fallback` (the art scale, 2).
+ * The default density of the pictures drawn on it.
+ */
+export function canvasDensity(ctx: object, fallback: number = ART_SCALE): number {
+  return densities.get(ctx) ?? fallback;
+}
 
 /** The most pictures kept at once; the least recently used go first. */
 export const SOFT_CACHE_MAX = 256;
@@ -228,7 +244,7 @@ export function drawPicture(
   x: number,
   y: number,
   paint: Paint,
-  density: number = softDensity(),
+  density: number = canvasDensity(ctx, softDensity()),
 ): void {
   const d = density;
   const pic = picture(key, w, h, paint, d);

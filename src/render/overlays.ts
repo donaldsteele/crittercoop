@@ -16,5 +16,6 @@ export function preloadOverlays(url = '/sprites/overlays.png'): Promise<void> {
 export function drawOverlay(ctx: CanvasRenderingContext2D, key: OverlayKey, x: number, y: number, scale: number): void {
   if (!sheet) return;
   const c = 8 * ART_SCALE;
+  ctx.imageSmoothingEnabled = false; // pixel art stays crisp on a smooth canvas
   ctx.drawImage(sheet, ORDER.indexOf(key) * c, 0, c, c, x, y, 8 * scale, 8 * scale);
 }

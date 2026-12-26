@@ -383,7 +383,8 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: calc(
 .narration { min-height: 72px; padding: 10px 12px; font-size: calc(17px * var(--text-scale)); font-weight: 700; color: var(--cream); background: var(--plum); }
 
 .spar-winner { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.pixel-canvas.spar-winner-sprite { width: 192px; height: auto; max-width: 100%; } /* 2 CSS px per canvas px, as in M3 */
+/* a StillCanvas at 2 CSS px per canvas px, as in M3: its box lays out 192 CSS px square, the room for the art hanging over */
+.pixel-canvas.spar-winner-sprite { flex: none; }
 .spar-winner h2 { text-transform: uppercase; letter-spacing: 1px; }
 .spar-rounds { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .spar-rounds li { display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 8px; padding: 4px 8px; font-size: calc(15px * var(--text-scale)); background: var(--sand); }
@@ -585,12 +586,13 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: calc(
 button.journal-tile { cursor: pointer; }
 button.journal-tile[aria-expanded='true'] { background: var(--butter); }
 .journal-tile-name { max-width: 100%; overflow-wrap: anywhere; }
+/* the egg's box-sized canvas; a pet's or silhouette's StillCanvas sets its own size and margins (its box lays out 48,
+   or 72 for an adult, CSS px square, with the room for the art's reach hanging over the top and sides) */
 .pixel-canvas.journal-art { flex: none; width: 48px; height: 48px; }
-.pixel-canvas.journal-art.adult { width: 72px; height: 72px; }
 .journal-details { display: flex; flex-direction: column; gap: 6px; }
 .journal-stages { display: flex; align-items: flex-end; justify-content: center; gap: 12px; }
 .journal-recipes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.journal-recipe { display: flex; align-items: center; gap: 10px; padding: 4px 10px; background: var(--cream); }
+.journal-recipe { display: flex; align-items: center; gap: 10px; padding: 6px 10px 4px; background: var(--cream); }
 .journal-recipe > div { min-width: 0; }
 .journal-recipe-text { font-weight: 700; overflow-wrap: anywhere; }
 .journal-place { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--cream); }
@@ -624,7 +626,8 @@ button.journal-tile[aria-expanded='true'] { background: var(--butter); }
 .festival-done { margin: 0; font-weight: 700; }
 
 /* Journal family: the pet list, and a tree of cards two to a line. */
-.pixel-canvas.family-art { flex: none; width: 48px; height: 48px; }
+/* a StillCanvas: its own size and margins, its box 48 CSS px square */
+.pixel-canvas.family-art { flex: none; }
 .family-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .family-pet {
   display: flex;
@@ -632,7 +635,7 @@ button.journal-tile[aria-expanded='true'] { background: var(--butter); }
   gap: 10px;
   width: 100%;
   min-height: 56px;
-  padding: 4px 10px 4px 4px;
+  padding: 6px 10px 4px 6px;
   border: 0;
   font: inherit;
   text-align: left;
@@ -801,7 +804,7 @@ a.family-card:active { transform: translateY(2px); }
 
 .hat-picker .pixel-btn { text-align: left; }
 .hat-choice { display: inline-flex; align-items: center; gap: 8px; }
-.hat-icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.hat-icon { width: 24px; height: 24px; flex: none; }
 
 /* Decorating the coop: spot and piece buttons wrap at 360 px; the chosen spot and the piece in it are plum. */
 .decorate-btn { align-self: flex-start; }

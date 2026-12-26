@@ -23,6 +23,7 @@ export function preloadGameArt(url = '/sprites/games.png'): Promise<void> {
 export function drawGameSprite(ctx: CanvasRenderingContext2D, key: GameSprite, x: number, y: number, scale: number): void {
   if (!sheet) return;
   const c = 16 * ART_SCALE;
+  ctx.imageSmoothingEnabled = false; // pixel art stays crisp on a smooth canvas
   ctx.drawImage(sheet, GAME_SPRITES.indexOf(key) * c, 0, c, c, x, y, 16 * scale, 16 * scale);
 }
 

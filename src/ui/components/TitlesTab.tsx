@@ -43,7 +43,7 @@ export function TitlesTab({ c }: { c: CoopState }) {
                   <span class="hint">{earnedAt === undefined ? titleProgressText(n, def.need) : earnedText(earnedAt)}</span>
                   {hat && (
                     <span class="title-hat hint">
-                      <PixelCanvas width={12} height={12} label="" class="hat-icon" draw={(ctx) => drawHatIcon(ctx, hat.id, 0, 0, 1)} />
+                      <PixelCanvas soft width={12} height={12} label="" class="hat-icon" draw={(ctx) => drawHatIcon(ctx, hat.id, 0, 0, 1)} />
                       {unlocksText(hat.name)}
                     </span>
                   )}

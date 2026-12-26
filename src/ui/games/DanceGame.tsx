@@ -4,9 +4,11 @@ import { LANE_W, danceScore, hitLane, laneOfX, newDance, noteY, stepDance } from
 import type { DanceState, Judgement } from '../../core/games/dance';
 import { DANCE_RULES as R, GAME_TUNING } from '../../data';
 import { drawGameSprite } from '../../render/gameArt';
+import { SWAY } from '../../render/habits';
 import { drawPet, drawPetStill, spriteSize } from '../../render/petRenderer';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas } from '../components/PixelCanvas';
+import { STILL_REACH } from '../layout';
 import type { GameViewProps } from './GameShell';
 import { laneOfKey } from './keys';
 import { useGameKeys, useGameLoop } from './useGameLoop';
@@ -20,6 +22,14 @@ const LANE_NAMES = ['Left', 'Middle', 'Right'] as const;
 const SAY: Record<Judgement, string> = { great: 'Great', good: 'Good', miss: 'Miss' };
 
 const secondsLeft = (s: DanceState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
+
+/** Field px kept clear between the pet's box and the field's right edge: the soft art's reach and a sway. */
+const EDGE_ROOM = STILL_REACH + SWAY;
+
+/** The left of the pet's box: in the bottom right corner, below the hit line, its art clear of the field's edge. */
+export function dancePetLeft(size: number): number {
+  return W - size - EDGE_ROOM;
+}
 
 /**
  * Dance Off: notes fall down three lanes (each above its button) to a hit line, and the pet dances below it, in the
@@ -100,7 +110,7 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
     }
     ctx.globalAlpha = 1;
     const size = spriteSize(entry.pet, PET_BASE);
-    const px = W - size - 2; // below the hit line, in the right corner, clear of the note paths
+    const px = dancePetLeft(size); // below the hit line, in the right corner, clear of the note paths
     const py = H - size;
     if (reducedMotion) drawPetStill(ctx, entry, px, py, PET_BASE);
     else drawPet(ctx, entry, px, py, PET_BASE, s.t, false);
@@ -115,7 +125,7 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="dance-live">
         <span key={said.n}>{said.text}</span>
       </p>
-      <PixelCanvas width={W} height={H} label={`Dance Off, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
+      <PixelCanvas soft width={W} height={H} label={`Dance Off, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
       <div class="dance-pad">
         {LANE_NAMES.map((name, lane) => (
           <PixelButton

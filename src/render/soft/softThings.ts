@@ -1,5 +1,5 @@
 import type { SeasonKey } from '../../data/seasons';
-import { drawPicture, hasPicture, picture, pictureFailed } from './softCache';
+import { canvasDensity, drawPicture, hasPicture, picture, pictureFailed } from './softCache';
 import {
   fillCircle, fillEllipse, fillRoundRect, linear, radial, rgba, rng, roundRectPath, shade, softDensity, softLook, type SoftLook,
 } from './softKit';
@@ -931,9 +931,55 @@ const thingKey = (art: SoftThing, season?: SeasonKey): string => `thing:${art}:$
  * Blits the thing's cached picture with its feet-centre at (cx, feetY), in the season's look (summer when none).
  * `density` is the canvas's backing px per canvas px: the screen's soft density by default.
  */
-export function drawSoftThing(ctx: G, art: SoftThing, cx: number, feetY: number, season?: SeasonKey, density: number = softDensity()): void {
+export function drawSoftThing(ctx: G, art: SoftThing, cx: number, feetY: number, season?: SeasonKey, density: number = canvasDensity(ctx, softDensity())): void {
   const box = THING_BOX[art];
   drawPicture(ctx, thingKey(art, season), box.w, box.h, cx - box.w / 2, feetY - (box.h - box.foot), (g) => paintSoftThing(g, art, season), density);
+}
+
+/**
+ * The nest's front, which goes over the eggs in it (from its feet-centre): the part of the nest below an arc across its
+ * bowl, a little in front of where the eggs' bottoms rest, and inside its straw, 1.5 in from its edge (where the nest is
+ * solid: its soft rim and ground shadow are not painted twice). Wide and shallow, so the four egg spots sink about alike.
+ */
+const NEST_FRONT = { arcY: -15, arcRx: 34, arcRy: 6, inset: 1.5 };
+
+/** Keeps what follows to the nest's front (paintNest's straw, less NEST_FRONT's inset, below its arc). */
+function clipToNestFront(g: G): void {
+  const { arcY, arcRx, arcRy, inset } = NEST_FRONT;
+  g.beginPath();
+  g.ellipse(0, -8, 31 - inset, 13 - inset, 0, 0, TAU);
+  g.ellipse(0, -11, 29 - inset, 10.5 - inset, 0, 0, TAU);
+  g.clip();
+  g.beginPath();
+  g.moveTo(-40, arcY);
+  g.lineTo(-arcRx, arcY);
+  g.ellipse(0, arcY, arcRx, arcRy, 0, Math.PI, 0, true);
+  g.lineTo(40, arcY);
+  g.lineTo(40, 20);
+  g.lineTo(-40, 20);
+  g.closePath();
+  g.clip();
+}
+
+/**
+ * Blits the nest's front over the eggs just drawn in it, so that their bottoms sit down in its bowl: the nest's own
+ * picture kept to its front (NEST_FRONT), cached per season like the nest's and blitted on the very spot (and device
+ * pixels) drawSoftThing puts the nest on, so where no egg is it lands on the nest's own pixels and changes nothing. The
+ * nest's picture goes in as one image, so the clip's soft edge is that image's alone (painting the nest's layers into the
+ * clip would let its earlier layers show through at the edge). Without pictures, the nest is painted into the clip.
+ */
+export function drawNestFront(ctx: G, cx: number, feetY: number, season?: SeasonKey, density: number = canvasDensity(ctx, softDensity())): void {
+  const box = THING_BOX.nest;
+  const top = box.h - box.foot;
+  drawPicture(ctx, `thing:nest-front:${season ?? 'summer'}`, box.w, box.h, cx - box.w / 2, feetY - top, (g) => {
+    const nest = softThingPicture('nest', season, density);
+    g.save();
+    g.translate(box.w / 2, top);
+    clipToNestFront(g);
+    if (nest) g.drawImage(nest, -box.w / 2, -top, box.w, box.h);
+    else paintAt(g, 'nest', softLook(season));
+    g.restore();
+  }, density);
 }
 
 /** The thing's cached picture in the season's look, as drawSoftThing blits it (painted now if it is not kept). */

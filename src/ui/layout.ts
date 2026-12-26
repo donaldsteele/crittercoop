@@ -1,10 +1,10 @@
 import type { Pet } from '../core/types';
 import { TUNING } from '../data';
 import { HOP_RISE, OVERLAY_HOME, PEEK_DIP, SPARKLE_SPOTS, SWAY } from '../render/habits';
-import { HAT_RISE } from '../render/hats';
 import { ADULT_SIZE } from '../render/sprites';
 import { ADULT_OVERLAY_SCALE, drawsAdultArt, sizeScale, spriteSize } from '../render/petRenderer';
 import type { PetBounds } from '../render/petRenderer';
+import { SOFT_PET_REACH } from '../render/soft/softPetDraw';
 
 /**
  * One pet canvas, in canvas px: its size, the ground line and the base: canvas px per art pixel for a
@@ -37,6 +37,23 @@ export const SCENE_FEET = 8;
 export const SCENE_ROW_STEP = 8;
 /** Spar fight: each fighter's outer edge stands this far in from its side of the arena. */
 export const SPAR_EDGE = 22;
+
+/** How far a still's art may reach past its box, in art px: at the top and each side, never below (the soft art's reach). */
+export const STILL_REACH = SOFT_PET_REACH;
+
+/** A still's canvas, in canvas px: its size, and where the still's box goes (its top left). */
+export interface StillFrame { w: number; h: number; x: number; y: number }
+
+/**
+ * The canvas for a still (a pet, a species or a silhouette standing in a box `box` canvas px square, drawn at up to `px`
+ * canvas px per art px): the box with STILL_REACH art px of room at its top and each side and none below, where it
+ * stands, so no ear, tail, wing, antler or flame is cut at the canvas edge. Every still canvas whose box would
+ * otherwise touch its edges is made by this (StillCanvas).
+ */
+export function stillCanvas(box: number, px: number): StillFrame {
+  const room = STILL_REACH * px;
+  return { w: box + 2 * room, h: box + room, x: room, y: room };
+}
 
 /** Where a pet's feet rest: in the Scene, `row` is the pet's place in the coop (later pets stand nearer). */
 export function feetY(key: PetCanvasKey, row = 0): number {
@@ -75,8 +92,10 @@ export function reach(pet: Pet, b: number): Reach {
   const spots = [[OVERLAY_HOME.dx, OVERLAY_HOME.dy], ...SPARKLE_SPOTS].map(([dx, dy]) => [Math.round(dx! * k), Math.round(dy! * k)]);
   const s = sizeScale(pet.genes.size, b);
   return {
-    // a hop lifts the sprite and the hat it wears rises HAT_RISE above it: 3 + 1 = 4, inside the overlay reach anyway
-    up: s * Math.max(HOP_RISE + HAT_RISE, ...spots.map(([, oy]) => -oy!)),
+    // a hop lifts the sprite (3), inside the overlay reach anyway (4, or 6 for adult art). A hat (soft/softHats.ts)
+    // rises up to SOFT_HAT_RISE (3) over a hopping pet: inside an adult's overlay reach (6), and every canvas has that
+    // room over a baby (softHats.test.ts sums it; the spar canvases, which draw no hats, aside)
+    up: s * Math.max(HOP_RISE, ...spots.map(([, oy]) => -oy!)),
     down: s * Math.max(PEEK_DIP, ...spots.map(([, oy]) => oy! + 8 - side)),
     left: s * Math.max(SWAY, ...spots.map(([ox]) => -ox!)),
     right: s * Math.max(SWAY, ...spots.map(([ox]) => ox! + 8 - side)),
@@ -174,6 +193,19 @@ export function tapBox(x: number, y: number, size: number, lane?: Lane): Box {
 }
 
 export interface Lane { x: number; w: number }
+
+/**
+ * Where a Scene pet `size` canvas px wide wanders in its lane: the whole lane, except that a lane at the canvas's edge
+ * keeps the art clear of that edge (its reach past the box and a sway, STILL_REACH + SWAY art px of `unit` canvas px
+ * each) as far as its slack allows. A full Coop's adults fill their lanes and have none to give.
+ */
+export function sceneWander(lane: Lane, size: number, unit: number): Lane {
+  const room = (STILL_REACH + SWAY) * unit;
+  let x0 = lane.x, x1 = lane.x + lane.w;
+  if (x0 <= 0) x0 += Math.max(0, Math.min(room, x1 - x0 - size));
+  if (x1 >= PET_CANVASES.scene.w) x1 -= Math.max(0, Math.min(room, x1 - x0 - size));
+  return { x: x0, w: x1 - x0 };
+}
 
 /** drawPet bounds for a Scene pet, in a context zoomed by `zoom`: the sprite keeps to its lane, overlays to the canvas. */
 export function sceneBounds(lane: Lane, zoom: number): PetBounds {

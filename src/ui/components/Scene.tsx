@@ -4,14 +4,15 @@ import type { DecorPlacement } from '../../data';
 import { drawBackDecor, groundDecor } from '../../render/decorArt';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawFestivalDeco } from '../../render/festivalArt';
-import { drawEgg, drawPet } from '../../render/petRenderer';
+import { drawEgg, drawPet, sizeScale } from '../../render/petRenderer';
 import { drawClouds, drawGround, drawHills, drawSeasonHills, drawSeasonSky, drawSky, drawSun, yardLook } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
-import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, tapBox } from '../layout';
+import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, sceneWander, tapBox } from '../layout';
 import type { Lane, PetScale } from '../layout';
 import { now } from '../state';
 import { wanderX } from '../wander';
-import { CANVAS_DENSITY, PixelCanvas, prefersReducedMotion } from './PixelCanvas';
+import { canvasDensity } from '../../render/soft/softCache';
+import { PixelCanvas, prefersReducedMotion } from './PixelCanvas';
 
 const STRAW = PALETTE[8]!;
 const STRAW_DARK = PALETTE[7]!;
@@ -39,7 +40,7 @@ export function drawBackdrop(
   drawClouds(ctx, w, p, CLOUDS, tMs, reducedMotion);
   drawSeasonSky(ctx, season, w, groundY, p, tMs, reducedMotion);
   drawFestivalDeco(ctx, festival, w, groundY, p, tMs, reducedMotion);
-  drawBackDecor(ctx, back, w, groundY, p, CANVAS_DENSITY);
+  drawBackDecor(ctx, back, w, groundY, p, canvasDensity(ctx));
   drawHills(ctx, w, groundY, p, look);
   drawSeasonHills(ctx, season, w, groundY, p);
   drawGround(ctx, w, h, groundY, p, TUFTS, look);
@@ -59,8 +60,10 @@ function place(pets: PetEntry[], tMs: number, reducedMotion: boolean): Placed[] 
     const size = drawnSize(entry.pet, 'scene');
     const still = reducedMotion || entry.life.sleeping;
     const lane = sceneLane(i, pets.length);
-    const x = lane.x + wanderX(entry.pet.seed, still ? 0 : tMs, lane.w, size);
-    return { entry, x, y: feetY('scene', i) - size, size, scale: petScale(entry.pet, 'scene'), lane }; // later pets stand nearer
+    const scale = petScale(entry.pet, 'scene');
+    const range = sceneWander(lane, size, scale.zoom * sizeScale(entry.pet.genes.size, scale.base));
+    const x = range.x + wanderX(entry.pet.seed, still ? 0 : tMs, range.w, size);
+    return { entry, x, y: feetY('scene', i) - size, size, scale, lane }; // later pets stand nearer
   });
 }
 
@@ -134,7 +137,7 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
     if (awayCount > 0) drawExpeditionIcon(ctx, 'signpost', 0, GROUND_Y + 3 * BASE - ICON, BASE);
     notes.forEach((_, i) => drawExpeditionIcon(ctx, 'note', NOTE_X + i * NOTE_STEP, noteY, BASE));
     const placed = place(pets, t, reduced);
-    const ground = groundDecor(decor, W, GROUND_Y, BASE, undefined, CANVAS_DENSITY);
+    const ground = groundDecor(decor, W, GROUND_Y, BASE, undefined, canvasDensity(ctx));
     if (ground.length === 0) {
       for (const p of placed) drawPlaced(ctx, p, t, reduced);
     } else {
@@ -167,5 +170,5 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
 
   const names = pets.map((p) => p.pet.name).join(', ');
   const label = pets.length > 0 ? `The coop, with ${names}` : 'The coop';
-  return <PixelCanvas width={W} height={H} label={label} class="scene notch" draw={draw} onTap={tap} />;
+  return <PixelCanvas soft width={W} height={H} label={label} class="scene notch" draw={draw} onTap={tap} />;
 }

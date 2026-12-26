@@ -97,3 +97,83 @@ export async function lowContrastText(page: Page): Promise<string[]> {
     return out;
   });
 }
+
+/** How many controls match the selector, and those smaller than a 44 × 44 CSS px tap target. */
+export async function smallTargets(page: Page, selector: string): Promise<{ count: number; small: string[] }> {
+  return page.evaluate((sel) => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>(sel)).filter((el) => el.getBoundingClientRect().width > 0);
+    const small = els
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.height < 44 - 0.5 || r.width < 44 - 0.5)
+      .map(({ el, r }) => `${el.tagName.toLowerCase()}.${el.className} '${(el.textContent ?? '').trim().slice(0, 30)}' ${Math.round(r.width)}×${Math.round(r.height)}`);
+    return { count: els.length, small };
+  }, selector);
+}
+
+export interface FocusRing {
+  label: string;
+  /** Rounded (a border radius), as the soft menus' controls are. */
+  rounded: boolean;
+  style: string;
+  width: number;
+  offset: number;
+  /** The ring's colour against the first opaque background round the control. */
+  contrast: number;
+  /** The ancestors whose overflow clips part of the ring, if any. */
+  clippedBy: string[];
+}
+
+/** The focused element's focus ring (its outline), or null when nothing but the page has focus. */
+export async function focusRing(page: Page): Promise<FocusRing | null> {
+  return page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || el === document.body || el === document.documentElement) return null;
+    type RGBA = [number, number, number, number];
+    const parse = (s: string): RGBA => {
+      const m = s.match(/rgba?\(([^)]+)\)/);
+      if (!m) return [0, 0, 0, 0];
+      const p = m[1]!.split(/[,/ ]+/).filter(Boolean).map(Number);
+      return [p[0]!, p[1]!, p[2]!, p.length > 3 ? p[3]! : 1];
+    };
+    const lum = (c: RGBA): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const s = getComputedStyle(el);
+    const width = parseFloat(s.outlineWidth) || 0;
+    const offset = parseFloat(s.outlineOffset) || 0;
+    let bg: RGBA = [255, 255, 255, 1];
+    for (let e: HTMLElement | null = el.parentElement; e; e = e.parentElement) {
+      const c = parse(getComputedStyle(e).backgroundColor);
+      if (c[3] === 1) { bg = c; break; }
+    }
+    const [hi, lo] = [lum(parse(s.outlineColor)), lum(bg)].sort((a, b) => b - a);
+    const r = el.getBoundingClientRect();
+    const out = offset + width;
+    const ring = { left: r.left - out, top: r.top - out, right: r.right + out, bottom: r.bottom + out };
+    const clippedBy: string[] = [];
+    for (let e: HTMLElement | null = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      const clipsX = cs.overflowX !== 'visible', clipsY = cs.overflowY !== 'visible';
+      if (!clipsX && !clipsY) continue;
+      // the clip is the padding box: inside the borders
+      const b = e.getBoundingClientRect();
+      const box = { left: b.left + e.clientLeft, top: b.top + e.clientTop, right: b.left + e.clientLeft + e.clientWidth, bottom: b.top + e.clientTop + e.clientHeight };
+      if ((clipsX && (ring.left < box.left - 0.5 || ring.right > box.right + 0.5)) || (clipsY && (ring.top < box.top - 0.5 || ring.bottom > box.bottom + 0.5))) {
+        clippedBy.push(`${e.tagName.toLowerCase()}.${String(e.className)}`);
+      }
+    }
+    return {
+      label: `${el.tagName.toLowerCase()}.${String(el.className)} '${(el.textContent ?? '').trim().slice(0, 30)}'`,
+      rounded: parseFloat(s.borderTopLeftRadius) > 0,
+      style: s.outlineStyle,
+      width,
+      offset,
+      contrast: (hi! + 0.05) / (lo! + 0.05),
+      clippedBy,
+    };
+  });
+}

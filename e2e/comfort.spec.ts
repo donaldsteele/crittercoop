@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { cutLabels, lowContrastText, sideScroll } from './comfort-checks';
+import { cutLabels, lowContrastText, sideScroll, smallTargets } from './comfort-checks';
 import { onboard } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 } });
@@ -64,6 +64,16 @@ test('Big text at 320px: no label, tab, chip or heading is cut off or sticks out
     await page.evaluate(() => document.fonts.ready);
     expect(await sideScroll(page), r).toBeLessThanOrEqual(0);
     expect(await cutLabels(page), r).toEqual([]);
+    // The nav bar (the Yard's bar in the world), the Journal's tabs and the pet page's actions are there, and each of
+    // their controls is a whole 44 px tap target.
+    const groups = [(await page.locator('main.world').count()) > 0 ? '.world-bar .pixel-btn' : '.navbar a'];
+    if (r.startsWith('/journal')) groups.push('.journal-tabs a');
+    if (r === `/pet/${petId}`) groups.push('.pet-card .pixel-btn');
+    for (const sel of groups) {
+      const t = await smallTargets(page, sel);
+      expect(t.count, `${r} ${sel}`).toBeGreaterThan(0);
+      expect(t.small, `${r} ${sel}`).toEqual([]);
+    }
   }
 });
 

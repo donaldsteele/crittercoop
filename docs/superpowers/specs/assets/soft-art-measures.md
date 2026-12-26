@@ -504,3 +504,19 @@ Size after `npm run build` (`npm run size`): **901919 bytes** (gzip 320465, 14 f
 +5,188 on 315,277): the two font files are 5,160 bytes bigger than Pixelify Sans' (woff2 does not gzip further), and
 the other 128 are the CSS (the `@font-face` rules, the Big text layout fixes) and the postcard's new frame. **28,227
 under the 930,146 gate.**
+
+## Phase 3, task 5 (the menus)
+
+Buttons, panels, cards, banners, toasts, inputs, pills, meters, tabs and both bars are rounded and softly shaded in
+`theme.css` (the notched corners' `clip-path` is gone; focus rings are drawn outside the control, 3 px deep plum). The
+Bond hearts, whose ♥ is not in Fredoka, are the soft heart and the empty heart, each drawn once into a picture.
+
+Size after `npm run build` (`npm run size`): **918268 bytes** (gzip 331290, 14 files), +4,136 on 914,132 (gzip +993 on
+330,297), measured on a clean build of `ee718ce` (the font follow-up, which had grown the two font files by 8,276
+bytes since Task 4's entry). The CSS is 3,693 bytes of it (the shadow lists and corner radii on about a hundred rules,
+two rounded-tile SVGs) and the hearts' picture code the other 443. **11,878 under the 930,146 gate.**
+
+`npm run perf:pets` (DPR 1): no long task in any cold or deep open (`longMs` 0 throughout, `problems` empty); the pet
+page's longest frame 7.3 ms, the Yard's from a reload 17.8 ms. `npm run perf:world`: no long frame or long task at DPR 1
+or 2; Yard `workMeanMs` 0.998 (DPR 1) and 1.21 (DPR 2), `enterMaxMs` 3.7 at most, off-screen memory 7.5 and 30.0 MB in
+the areas, 13.6 and 47.1 after the season change.

@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { focusRing } from './comfort-checks';
 import { onboard } from './helpers';
 
-test('every notched control draws its focus ring inside', async ({ browser }) => {
+// Soft art phase 3: the notched corners (a clip-path, which clipped anything outside the control, so its ring was drawn
+// inside) became rounded ones. The ring is drawn outside the control now, and nothing may clip it.
+test('every rounded control shows a solid focus ring that nothing clips, at least 3:1 against what is round it', async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.clock.install();
@@ -15,24 +18,16 @@ test('every notched control draws its focus ring inside', async ({ browser }) =>
     let checked = 0;
     for (let i = 0; i < 40; i++) {
       await page.keyboard.press('Tab');
-      const ring = await page.evaluate(() => {
-        const el = document.activeElement;
-        if (!el || el === document.body) return null;
-        const s = getComputedStyle(el);
-        if (s.clipPath === 'none') return null;
-        return {
-          label: `${el.tagName.toLowerCase()}.${el.className}`,
-          style: s.outlineStyle,
-          width: parseFloat(s.outlineWidth),
-          offset: parseFloat(s.outlineOffset),
-        };
-      });
-      if (!ring) continue;
+      const ring = await focusRing(page);
+      if (!ring?.rounded) continue;
       checked++;
       expect(ring.style, `${hash} ${ring.label}`).toBe('solid');
-      expect(ring.offset, `${hash} ${ring.label}`).toBeLessThanOrEqual(-ring.width);
+      expect(ring.width, `${hash} ${ring.label}`).toBeGreaterThanOrEqual(3);
+      expect(ring.offset, `${hash} ${ring.label}: drawn outside the control`).toBeGreaterThanOrEqual(0);
+      expect(ring.contrast, `${hash} ${ring.label}`).toBeGreaterThanOrEqual(3);
+      expect(ring.clippedBy, `${hash} ${ring.label}`).toEqual([]);
     }
-    expect(checked, `notched elements checked on ${hash}`).toBeGreaterThanOrEqual(5);
+    expect(checked, `rounded controls checked on ${hash}`).toBeGreaterThanOrEqual(5);
   }
   await context.close();
 });

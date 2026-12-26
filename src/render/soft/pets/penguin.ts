@@ -5,8 +5,8 @@ import {
   mark, oval, patch, tailPath, toes, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the penguin (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/penguin.txt and
-// art/sprites/adult/penguin.txt): a round bean of a bird in the main colour, a light face mask (two eye patches with a
+// Art, not frozen: the penguin (soft art, phase 2), redrawn by hand from the old sheets (art/old/penguin.txt and
+// art/old/adult/penguin.txt): a round bean of a bird in the main colour, a light face mask (two eye patches with a
 // point of the main colour between them) running down into a light belly, a little accent beak, flippers out at its
 // sides and flat accent feet. The Baby is nearly one bean; the Adult is taller, its head narrower than its body, with
 // long flippers and a plume in the extra colour sweeping out from above each eye. Patterns: crest (marks over the

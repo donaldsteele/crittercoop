@@ -5,8 +5,8 @@ import {
   patch, paw, quillPath, spinePath, spines, tone, union, type PetPaint, type Pt, type SoftSpecies, type SpineRing,
 } from '../softPet';
 
-// Art, not frozen: the hedgehog (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/hedgehog.txt and
-// art/sprites/adult/hedgehog.txt): a round, spiky ball sitting facing us, its quills in the main colour streaked with
+// Art, not frozen: the hedgehog (soft art, phase 2), redrawn by hand from the old sheets (art/old/hedgehog.txt and
+// art/old/adult/hedgehog.txt): a round, spiky ball sitting facing us, its quills in the main colour streaked with
 // the accent, all over its back and round its sides, a light face and belly in one keyhole down its front, small eyes,
 // a big dark nose, little light feet. The head is a solid dome streaked with rows of quills down to the face, a fringe
 // of quills standing up behind it, and the body behind that a second ring of quills, so they lie in layers; the belly

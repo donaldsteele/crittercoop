@@ -1,19 +1,12 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { SPECIES, TUNING } from '../data';
 import type { Pet, Size, Stage } from '../core/types';
-import type { IndexedSprite } from '../render/sprites';
 
-// Every sheet loads as blank frames, so adults draw with their 24 px adult art.
-const blank = (size: number, frames: number): IndexedSprite => ({ w: size, h: size, frames: Array.from({ length: frames }, () => new Uint8Array(size * size)) });
-vi.mock('../render/sprites', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../render/sprites')>()),
-  loadSpriteSheet: async (url: string, w: number) => blank(w, url.endsWith('-adult.png') ? 9 : 6),
-}));
 vi.mock('../render/overlays', () => ({ preloadOverlays: async () => {}, drawOverlay: () => {} }));
 vi.mock('../render/expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
 vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
-const { ADULT_OVERLAY_SCALE, ART_PENDING, clampSpan, drawsAdultArt, preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
+const { ADULT_OVERLAY_SCALE, clampSpan, drawsAdultArt, preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
 const { OVERLAY_HOME, SPARKLE_SPOTS, SWAY } = await import('../render/habits');
 const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, canvasBounds, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, sceneBounds, sceneLane, tapBox } = await import('./layout');
 type Key = keyof typeof PET_CANVASES;
@@ -38,7 +31,7 @@ const CENTRED: Key[] = ['pet', 'preview', 'sparResult'];
 const NOT_LANE_CAPPED: Key[] = ['pet', 'preview', 'sparResult'];
 const chonkyAdult = pet('adult', 'chonky');
 // The fit tests run for every species with art, hybrids included as their art lands (PF4).
-const ART_KEYS = SPECIES.filter((s) => !ART_PENDING.has(s.key)).map((s) => s.key);
+const ART_KEYS = SPECIES.map((s) => s.key);
 const normalBaby = pet('baby', 'normal');
 
 describe('PET_CANVASES', () => {

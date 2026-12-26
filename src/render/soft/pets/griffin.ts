@@ -5,8 +5,8 @@ import {
   limb, mark, patch, ruffPath, toes, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the griffin (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/griffin.txt and
-// art/sprites/adult/griffin.txt): an eagle's head in the light colour, square-ish, with two small ear tufts and big
+// Art, not frozen: the griffin (soft art, phase 2), redrawn by hand from the old sheets (art/old/griffin.txt and
+// art/old/adult/griffin.txt): an eagle's head in the light colour, square-ish, with two small ear tufts and big
 // feathered wings raised tall at its sides in the extra colour; big eyes and a hooked beak in the accent; under the
 // head a soft scalloped ruff of feathers, then a lion's body in the main colour with a light belly and big clawed
 // feet in the accent. The Adult is the same griffin grown: a smaller eagle head on a scalloped collar in the extra

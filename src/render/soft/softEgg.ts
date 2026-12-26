@@ -357,17 +357,17 @@ export function drawSoftEgg(
   ctx: G, kind: 'plain' | string, frame: EggFrameKey, tones: PetTones, x: number, y: number, size: number, density: number = canvasDensityOf(ctx),
 ): void {
   const k = kindOf(kind), f = frameOf(frame), art = eggOf(k);
-  drawBox(ctx, `egg:${k}:${f}:${tonesKey(tones)}`, x, y, size, false, density, 0, (g) => paintEgg(g, art, f, tones));
+  drawBox(ctx, `egg:${k}:${f}:${tonesKey(tones)}`, x, y, size, (g) => paintEgg(g, art, f, tones), { density });
 }
 
 /** The plain egg's shape (egg0) filled with one colour, in the square `size` at (x, y): an undiscovered egg. */
 export function softEggSilhouette(ctx: G, x: number, y: number, size: number, colour: string, density: number = canvasDensityOf(ctx)): void {
-  drawBox(ctx, `eggsil:${colour}`, x, y, size, false, density, 0, (g) => {
+  drawBox(ctx, `eggsil:${colour}`, x, y, size, (g) => {
     g.beginPath();
     moved(PLAIN.shell, 0, SET_DOWN)(g);
     g.fillStyle = colour;
     g.fill();
-  });
+  }, { density });
 }
 
 /** How far (of its 100) the egg of a kind sits higher in the world's nest than the others (SoftEggArt.nestLift); 0 for most. */

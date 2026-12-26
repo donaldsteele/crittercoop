@@ -5,8 +5,8 @@ import {
   patch, spikes, toes, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the Baby Dragon (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/dragon.txt and
-// art/sprites/adult/dragon.txt): a big, wide head in the main colour with two horns in the accent leaning out from its
+// Art, not frozen: the Baby Dragon (soft art, phase 2), redrawn by hand from the old sheets (art/old/dragon.txt and
+// art/old/adult/dragon.txt): a big, wide head in the main colour with two horns in the accent leaning out from its
 // top corners and a little crest of accent spikes between them, big eyes, a wide light muzzle across the lower face
 // with two nostrils; a round body with a light belly, stubby legs with round toes, and a bat wing in the extra colour
 // out from each shoulder. The Adult is the same dragon grown: a longer body, the muzzle a big light jaw across the

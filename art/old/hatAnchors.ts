@@ -1,7 +1,8 @@
-// Art data, not content: retunable, not frozen, never in a save.
+// Old art data (dev only, never shipped): where an old pixel hat sat on each species' old pixel art. Retired from the
+// game in soft art phase 2 (each soft species has its own anchors); kept for the dev gallery's old-beside-new view
+// (src/ui/dev/oldArt.ts), with the old grids beside it in art/old/. Never in a save.
 //
-// Where a hat sits on each species, per stage, in that stage's frame art px (baby 32, adult 48). Started from
-// `node scripts/hat-preview.mjs --suggest` and tuned by eye on its contact sheets. Per spot:
+// Where a hat sits on each species, per stage, in that stage's frame art px (baby 32, adult 48), tuned by eye. Per spot:
 // - `x` is the column boundary the hat centres on: for a head spanning columns L..R, x = (L + R + 1) / 2, rounded.
 // - `y` is the row the hat's bottom row covers.
 // `idle` is used for idle0 and idle1; a frame without its own point uses `idle`.

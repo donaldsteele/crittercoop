@@ -5,8 +5,8 @@ import {
   patch, paw, tail, tailPath, tone, turned, union, type MouthLook, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the axolotl (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/axolotl.txt and
-// art/sprites/adult/axolotl.txt): a wide, flat, soft head with three frilly gills in the accent fanning out from each
+// Art, not frozen: the axolotl (soft art, phase 2), redrawn by hand from the old sheets (art/old/axolotl.txt and
+// art/old/adult/axolotl.txt): a wide, flat, soft head with three frilly gills in the accent fanning out from each
 // side, small wide-set eyes and a wide smile; a narrow body with a light belly, little arms held out and feet splayed
 // at the bottom. The Adult is the same axolotl grown, taller, with a tail rising up its right side, its tip in the
 // accent. Patterns: freckles (dots on the head and sides), stripe (down the middle of the head), gill tips.

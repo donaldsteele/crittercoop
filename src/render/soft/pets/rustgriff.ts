@@ -7,7 +7,7 @@ import {
 } from '../softPet';
 
 // Art, not frozen: the rustgriff (soft art, phase 2), a red panda and griffin hybrid redrawn by hand from the old sheets
-// (art/sprites/rustgriff.txt and art/sprites/adult/rustgriff.txt): the red panda, sitting, facing us, in the main
+// (art/old/rustgriff.txt and art/old/adult/rustgriff.txt): the red panda, sitting, facing us, in the main
 // colour (a big round head, round ears lined in the light colour, a light face: cheeks, a muzzle and a spot over each
 // eye), its short ringed tail up its right side with rings in the accent; and the griffin's big feathered wings raised
 // tall at its sides in the extra colour, its light belly and its clawed feet in the accent. The Adult is the same

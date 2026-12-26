@@ -7,7 +7,7 @@ import {
 } from '../softPet';
 
 // Art, not frozen: the thistlehog (soft art, phase 2), a hedgehog and mossling hybrid redrawn by hand from the old
-// sheets (art/sprites/thistlehog.txt and art/sprites/adult/thistlehog.txt): the hedgehog's round, spiky ball facing
+// sheets (art/old/thistlehog.txt and art/old/adult/thistlehog.txt): the hedgehog's round, spiky ball facing
 // us, its spines in the main colour streaked with the accent, a light face and belly in one shape down its front,
 // small eyes and a big nose, little light feet; and, sprouted from the mossling, a curled fern sprout in the accent
 // at each top corner and on top a thistle: a cup of spiny bracts in the accent holding a brush of the extra colour.

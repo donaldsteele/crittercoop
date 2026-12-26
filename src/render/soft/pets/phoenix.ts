@@ -5,8 +5,8 @@ import {
   toes, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the phoenix (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/phoenix.txt and
-// art/sprites/adult/phoenix.txt): a round, square-ish head in the main colour under a tall flame of a crest, with a
+// Art, not frozen: the phoenix (soft art, phase 2), redrawn by hand from the old sheets (art/old/phoenix.txt and
+// art/old/adult/phoenix.txt): a round, square-ish head in the main colour under a tall flame of a crest, with a
 // flame plume sweeping up and out from each side of it, all in the extra colour with hearts of the accent; big eyes, a
 // small beak in the accent; a plump body with a big light belly, a broad wing hanging at each side, ablaze at its foot, a
 // tail of flames licking out along the ground, feet in the accent. The Adult is the same bird grown: a narrower body,

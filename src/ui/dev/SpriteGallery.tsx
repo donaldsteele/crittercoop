@@ -3,11 +3,10 @@ import { DECOR, HABITS, HATS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIR
 import type { KeeperOption } from '../../data';
 import type { SpeciesDef } from '../../data';
 import type { Egg, KeeperLook, PetEntry, Size, Stage } from '../../core/types';
-import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, ADULT_SIZE, BABY_ART_SIZE, EGG_ART_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
-import type { EggFrameKey, FrameKey, IndexedSprite } from '../../render/sprites';
-import { drawHat, drawHatIcon, drawPixelHat, drawPixelHatIcon } from '../../render/hats';
-import { paintFrame } from '../../render/recolor';
-import { ADULT_ART, ART_PENDING, EGG_ART, drawEgg, drawPet, drawPetStill, drawSilhouette, preloadSprites, sizeScale, spriteSize } from '../../render/petRenderer';
+import { ADULT_SIZE, EGG_FRAME_ORDER, FRAME_ORDER } from '../../render/sprites';
+import type { EggFrameKey, FrameKey } from '../../render/sprites';
+import { drawHat, drawHatIcon } from '../../render/hats';
+import { drawEgg, drawPet, drawPetStill, drawSilhouette, eggFormOf, preloadSprites, sizeScale, spriteSize } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import { HOP_RISE, type OverlayKey } from '../../render/habits';
 import { EXPEDITION_ICONS, drawExpeditionIcon, preloadExpeditionArt } from '../../render/expeditionArt';
@@ -34,21 +33,25 @@ import type { DecorPlacement } from '../../data';
 import { Scene, drawBackdrop } from '../components/Scene';
 import { PetPreviewCard } from '../components/PetPreviewCard';
 import { PET_CANVASES, feetY, petBase } from '../layout';
+import { oldEggAt, oldHatAt, oldHatIconAt, oldPetAt } from './oldArt';
 
-// Dev-only page (#/dev/sprites): every species × form × pattern × frame, and every
-// size × habit animated, so the art can be checked at phone scale. The Adults section puts
-// each Baby frame beside its Adult frame, for every species with adult art. The Hats section puts
-// a chosen hat on every species, stage and anchor frame. Festival decorations hangs each festival's yard look over
-// the Coop backdrop. Seasons shows each season's yard, and one with a festival's bunting on top. World shows the keeper in
-// every option, facing and walk frame. Soft art: the world (top) draws each area's soft ground, in every season and with seasons
-// off, as drawWorldFrame draws it, then with its soft things on it, then every soft thing in every season on a plain
-// ground, then the keeper (every hairstyle, hair colour, skin and shirt; every facing and walk frame; standing in the
-// Yard at phone size), then the decor (every piece at its true icon size on grass, a button and a pressed button; at 72
-// px; and all ten Yard spots filled, at phone scale); `?still=<name>` in the address shows just that one still
-// (scripts/soft-stills.mjs). The same section ends with a live, moving preview of each area (still under reduced motion,
-// paused while off screen). Soft art: the pets shows each species with soft art (phase 2): old beside new for every
-// form at 6x, every frame and pattern at 3x, at true size on grass (the world's base 2 and the mini-games' base 0), in
-// the Yard at phone size with the keeper, and on the pet card.
+// Dev-only page (#/dev/sprites), never in the production build: the art at phone scale, in page order.
+// - Soft art: the world draws each area's soft ground, in every season and with seasons off, as drawWorldFrame draws it,
+//   then with its soft things on it, then every soft thing in every season on a plain ground, then the keeper (every
+//   hairstyle, hair colour, skin and shirt; every facing and walk frame; standing in the Yard at phone size), then the
+//   decor (every piece at its true icon size on grass, a button and a pressed button; at 72 px; and all ten Yard spots
+//   filled, at phone scale). It ends with a live, moving preview of each area (still under reduced motion, paused while
+//   off screen).
+// - Soft art: the pets (phase 2) shows every species: old beside new for every form at 6x, every frame and pattern of
+//   every form, Baby and Adult, at 3x, at true size on grass (small, normal and chonky; the world's base 2 and the
+//   mini-games' base 0), in the Yard at phone size with the keeper, and on the pet card; then the kit's parts and every
+//   species together, with their silhouettes. Soft art: the eggs (old above new, true sizes, the nest) and Soft art: the
+//   hats (every hat old beside new on every species, every hat in every frame on four, a few hats on every species, true
+//   sizes, mirrored, the tightest canvas, the Yard) follow. The old art is built from its text grids in art/old/
+//   (oldArt.ts), at dev time only.
+// - Then the pixel art still in the game (overlays, spar, festivals, seasons, decor in the Scene, expedition, games), and
+//   each species' size × habit grid with its egg, animated.
+// `?still=<name>` in the address shows just that one still (scripts/soft-stills.mjs).
 
 const SCALE = 4;
 const SIZES: readonly Size[] = ['small', 'normal', 'chonky'];
@@ -91,35 +94,6 @@ function setup(canvas: HTMLCanvasElement | null, w: number, h: number): CanvasRe
   return ctx;
 }
 
-/** Static grid: rows are forms; columns are the six frames, then idle0 with each pattern. */
-function FrameGrid({ species, sheet }: { species: SpeciesDef; sheet: IndexedSprite }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const cell = 16 * SCALE + 8;
-  const patterns = species.patterns.filter((p) => p.key !== 'none');
-  useEffect(() => {
-    const ctx = setup(ref.current, cell * (FRAME_ORDER.length + patterns.length), cell * species.forms.length);
-    if (!ctx) return;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    species.forms.forEach((form, row) => {
-      const cells = [
-        ...FRAME_ORDER.map((_, f) => paintFrame(sheet, f, form, species.patterns[0]!)),
-        ...patterns.map((p) => paintFrame(sheet, 0, form, p)),
-      ];
-      cells.forEach((img, col) => ctx.drawImage(img, col * cell + 4, row * cell + 4, 16 * SCALE, 16 * SCALE));
-    });
-  }, [species, sheet]);
-  return (
-    <figure>
-      <canvas ref={ref} />
-      <figcaption>
-        Rows: {species.forms.map((f) => f.name).join(', ')}. Columns: {FRAME_ORDER.join(', ')}, then idle0 with{' '}
-        {patterns.map((p) => p.name).join(', ')}.
-      </figcaption>
-    </figure>
-  );
-}
-
 /** Animated grid: rows are sizes, columns are habits; forms and patterns rotate across cells. */
 function HabitGrid({ species }: { species: SpeciesDef }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -150,131 +124,6 @@ function HabitGrid({ species }: { species: SpeciesDef }) {
         Rows: {SIZES.join(', ')}. Columns: {HABITS.map((h) => h.name).join(', ')}, then the egg (wobbling, hatching).
       </figcaption>
     </figure>
-  );
-}
-
-// Two forms side by side fit a 390 px phone: 2 × (64 + 96) + 2 = 322 px of the 326 px column.
-const BABY_CELL = 16 * SCALE;
-const ADULT_W = ADULT_SIZE * SCALE;
-const ADULT_CELL = ADULT_W + 4; // row height
-const ADULT_ROWS = ADULT_FRAME_ORDER.length; // six frames, then idle0 with each pattern
-
-/** One form: each row is a frame (then idle0 with patterns 1-3), Baby on the left and Adult on the right. */
-function AdultPair({ species, form, baby, adult }: { species: SpeciesDef; form: SpeciesDef['forms'][number]; baby: IndexedSprite; adult: IndexedSprite }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = setup(ref.current, BABY_CELL + ADULT_W, ADULT_CELL * ADULT_ROWS);
-    if (!ctx) return;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    const none = species.patterns[0]!;
-    ADULT_FRAME_ORDER.forEach((key, row) => {
-      const n = row - FRAME_ORDER.length + 1; // pattern id for the mask rows
-      const pattern = n > 0 ? species.patterns.find((p) => p.id === n) ?? none : none;
-      const frame = n > 0 ? 0 : row;
-      const adultPattern = n > 0 ? { ...pattern, pixels: maskPixels(adult, ADULT_FRAME_ORDER.indexOf(key)) } : none;
-      const y = row * ADULT_CELL + 2;
-      const babyPattern = n > 0 ? { ...pattern, pixels: maskPixels(baby, ADULT_FRAME_ORDER.indexOf(key)) } : none;
-      ctx.drawImage(paintFrame(baby, frame, form, babyPattern), 0, y + ADULT_W - 16 * SCALE, 16 * SCALE, 16 * SCALE);
-      ctx.drawImage(paintFrame(adult, frame, form, adultPattern), BABY_CELL, y, ADULT_W, ADULT_W);
-    });
-  }, [species, form, baby, adult]);
-  return (
-    <figure style={{ margin: 0, width: `${BABY_CELL + ADULT_W}px` }}>
-      <canvas ref={ref} />
-      <figcaption>{form.name}{form.rare ? ' (rare)' : ''}</figcaption>
-    </figure>
-  );
-}
-
-function AdultsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
-  const withArt = SPECIES.filter((s) => babies.has(s.key) && adults.has(s.key));
-  return (
-    <section>
-      <h2>Adults</h2>
-      <p>
-        Baby (left) and Adult (right) at 4×. Rows: {FRAME_ORDER.join(', ')}, then idle0 with patterns 1-3.
-        {withArt.length < SPECIES.length && ` No adult art yet: ${SPECIES.filter((s) => !withArt.includes(s)).map((s) => s.name).join(', ')}.`}
-      </p>
-      {withArt.map((s) => (
-        <div key={s.key}>
-          <h3>{s.name}</h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px' }}>
-            {s.forms.map((f) => <AdultPair key={f.id} species={s} form={f} baby={babies.get(s.key)!} adult={adults.get(s.key)!} />)}
-          </div>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-const HAT_FRAMES: readonly FrameKey[] = ['idle0', 'eat', 'sleep', 'happy', 'sad']; // one per HAT_ANCHORS frame
-const HAT_SCALE = 2;
-const HAT_PAD = 4; // layout px around each frame, so a hat that rises or pokes past the sides shows
-
-/** One species wearing the hat: Baby frames on the top row, Adult frames below, at 2×. */
-function HatRows({ species, hatId, baby, adult }: { species: SpeciesDef; hatId: number; baby: IndexedSprite; adult?: IndexedSprite }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const cell = (ADULT_SIZE + HAT_PAD * 2) * HAT_SCALE;
-  useEffect(() => {
-    const ctx = setup(ref.current, cell * HAT_FRAMES.length, cell * (adult ? 2 : 1));
-    if (!ctx) return;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    const form = species.forms[0]!;
-    const none = species.patterns[0]!;
-    const rows: [Stage, IndexedSprite, number][] = [['baby', baby, 16]];
-    if (adult) rows.push(['adult', adult, ADULT_SIZE]);
-    rows.forEach(([stage, sheet, size], row) => {
-      HAT_FRAMES.forEach((frame, col) => {
-        const w = size * HAT_SCALE;
-        const x = col * cell + (cell - w) / 2;
-        const y = row * cell + (cell - w) / 2;
-        ctx.fillStyle = '#fff4e0';
-        ctx.fillRect(x, y, w, w); // the sprite box: a hat may poke a little past it, never far
-        ctx.drawImage(paintFrame(sheet, FRAME_ORDER.indexOf(frame), form, none), x, y, w, w);
-        drawPixelHat(ctx, hatId, species.key, stage, frame, x, y, HAT_SCALE, false);
-      });
-    });
-  }, [species, hatId, baby, adult]);
-  return (
-    <figure style={{ margin: '4px 0' }}>
-      <canvas ref={ref} />
-      <figcaption>{species.name}</figcaption>
-    </figure>
-  );
-}
-
-/** Pick a hat, then see it on every species, Baby and Adult, in each frame that can have its own anchor. */
-function HatsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
-  const [hatId, setHatId] = useState(HATS[0]!.id);
-  const icons = useRef<HTMLCanvasElement>(null);
-  const icon = 12 * 2 + 4;
-  useEffect(() => {
-    const ctx = setup(icons.current, 6 * icon, Math.ceil(HATS.length / 6) * icon);
-    if (!ctx) return;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    HATS.forEach((h, i) => drawPixelHatIcon(ctx, h.id, (i % 6) * icon + 2, Math.floor(i / 6) * icon + 2, 2));
-  }, [icon]);
-  return (
-    <section>
-      <h2>Hats (the old pixel cells)</h2>
-      <figure style={SPAR_FIGURE}>
-        <canvas ref={icons} />
-        <figcaption>The old hat cells (drawPixelHatIcon) at 2×, in HATS order: {HATS.map((h) => h.name).join(', ')}.</figcaption>
-      </figure>
-      <label>
-        Hat{' '}
-        <select value={hatId} onChange={(e) => setHatId(Number((e.target as HTMLSelectElement).value))}>
-          {HATS.map((h) => <option key={h.id} value={h.id}>{h.name} ({h.spot})</option>)}
-        </select>
-      </label>
-      <p>Baby (top row) and Adult (bottom row) at 2×: {HAT_FRAMES.join(', ')}. The cream square is the sprite box.</p>
-      {SPECIES.filter((s) => babies.has(s.key)).map((s) => (
-        <HatRows key={s.key} species={s} hatId={hatId} baby={babies.get(s.key)!} adult={adults.get(s.key)} />
-      ))}
-    </section>
   );
 }
 
@@ -400,9 +249,9 @@ function fullYard(seed: number): DecorPlacement[] {
   ];
 }
 
-/** `count` normal adults (or babies, `stage`) of different species with art, as a coop's pets: the usual full coop is four adults. */
+/** `count` normal adults (or babies, `stage`) of different species, as a coop's pets: the usual full coop is four adults. */
 function yardPets(count: number, seed: number, stage: Stage = 'adult'): PetEntry[] {
-  const keys = (stage === 'adult' ? ADULT_ART : SPECIES.filter((sp) => !ART_PENDING.has(sp.key)).map((sp) => sp.key));
+  const keys = SPECIES.map((sp) => sp.key);
   return Array.from({ length: count }, (_, i) => {
     const species = SPECIES.find((sp) => sp.key === keys[(seed * 3 + i * 5) % keys.length])!;
     return fakeEntry(species, stage, species.forms[0]!.id, species.patterns[0]!.id, 'normal', 0, 7000 + seed * 10 + i);
@@ -907,19 +756,6 @@ function softPetAt(ctx: CanvasRenderingContext2D, species: SpeciesDef, stage: St
   drawSoftPet(ctx, species.key, { stage, frame, tones: petTones(form), pattern }, form.id, x, y, (stage === 'adult' ? ADULT_SIZE : 16) * scale, false, d);
 }
 
-/** An old sheet frame in form `formId` (idle0 with a mask pattern for the pattern columns), drawn crisp in its box. */
-function oldPetAt(ctx: CanvasRenderingContext2D, species: SpeciesDef, sheet: IndexedSprite, formId: number, frame: FrameKey, pattern: number, x: number, y: number, side: number): void {
-  const form = species.forms.find((f) => f.id === formId) ?? species.forms[0]!;
-  const none = species.patterns[0]!;
-  const def = species.patterns.find((p) => p.id === pattern) ?? none;
-  const mask = pattern ? ADULT_FRAME_ORDER.indexOf(`pattern${pattern}` as (typeof ADULT_FRAME_ORDER)[number]) : -1;
-  const img = paintFrame(sheet, FRAME_ORDER.indexOf(frame), form, mask < 0 ? none : { ...def, pixels: maskPixels(sheet, mask) });
-  const smooth = ctx.imageSmoothingEnabled;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, x, y, side, side);
-  ctx.imageSmoothingEnabled = smooth;
-}
-
 /** Faint lines round a box, to see what reaches past it. */
 function boxLine(ctx: CanvasRenderingContext2D, x: number, y: number, side: number, d: number): void {
   ctx.strokeStyle = 'rgba(61,43,64,0.16)';
@@ -931,7 +767,7 @@ function boxLine(ctx: CanvasRenderingContext2D, x: number, y: number, side: numb
  * Old beside new for one form, at 6x: rows are the old Baby, the soft Baby, the old Adult and the soft Adult; columns
  * the six frames, then idle0 with patterns 1-3.
  */
-function PetCompare({ species, formId, baby, adult, alone }: { species: SpeciesDef; formId: number; baby: IndexedSprite; adult: IndexedSprite; alone?: boolean }) {
+function PetCompare({ species, formId, alone }: { species: SpeciesDef; formId: number; alone?: boolean }) {
   const z = 6;
   const cell = (ADULT_SIZE + 2 * PET_REACH) * z;
   const rows: { stage: Stage; old: boolean }[] = [{ stage: 'baby', old: true }, { stage: 'baby', old: false }, { stage: 'adult', old: true }, { stage: 'adult', old: false }];
@@ -950,7 +786,7 @@ function PetCompare({ species, formId, baby, adult, alone }: { species: SpeciesD
           const x = i * cell + (cell - side) / 2;
           const by = y + PET_REACH * z;
           boxLine(ctx, x, by, side, d);
-          if (r.old) oldPetAt(ctx, species, r.stage === 'adult' ? adult : baby, formId, c.frame, c.pattern, x, by, side);
+          if (r.old) oldPetAt(ctx, species, r.stage, formId, c.frame, c.pattern, x, by, side);
           else softPetAt(ctx, species, r.stage, formId, c.frame, c.pattern, x, by, z, d);
         });
         y += rowH(r.stage);
@@ -1164,15 +1000,14 @@ function PetParts({ alone }: { alone?: boolean }) {
   );
 }
 
-/** Every pet still, by name: old beside new (once the old sheets load), the sheet, true sizes, the Yard, the card. */
-interface PetStillSpec { name: string; render: (alone: boolean, babies: Map<string, IndexedSprite>, adults: Map<string, IndexedSprite>) => preact.JSX.Element | null }
+/** Every pet still, by name: old beside new, the sheet, true sizes, the Yard, the card. */
+interface PetStillSpec { name: string; render: (alone: boolean) => preact.JSX.Element | null }
 const PET_STILLS: readonly PetStillSpec[] = SOFT_KEYS.flatMap((key) => {
   const species = SPECIES.find((s) => s.key === key)!;
   return [
     ...species.forms.map((f) => ({
       name: `pet-compare-${key}-${f.id}`,
-      render: (alone: boolean, babies: Map<string, IndexedSprite>, adults: Map<string, IndexedSprite>) => (babies.has(key) && adults.has(key)
-        ? <PetCompare species={species} formId={f.id} baby={babies.get(key)!} adult={adults.get(key)!} alone={alone} /> : null),
+      render: (alone: boolean) => <PetCompare species={species} formId={f.id} alone={alone} />,
     })),
     { name: `pet-sheet-${key}`, render: (alone: boolean) => <PetSheet species={species} alone={alone} /> },
     { name: `pet-true-${key}`, render: (alone: boolean) => <PetTrue species={species} alone={alone} /> },
@@ -1191,44 +1026,15 @@ const EGG_KINDS: readonly { kind: string; species: SpeciesDef }[] = [
   { kind: 'plain', species: SPECIES[0]! },
   ...SPECIES.filter((s) => s.kind === 'hybrid').map((species) => ({ kind: species.key, species })),
 ];
-/** A species' egg colours: form 1, the `extra` colour as the pattern (as petRenderer colours eggs). */
-function eggColours(species: SpeciesDef) {
-  const form = species.forms[0]!;
-  return { ...form, colors: { ...form.colors, pattern: form.colors.extra } };
-}
-
-/** The old egg sheets (the shared egg and each hybrid's own), loaded for old-beside-new; none until they load. */
-function useOldEggs(): Map<string, IndexedSprite> | null {
-  const [eggs, setEggs] = useState<Map<string, IndexedSprite> | null>(null);
-  useEffect(() => {
-    void Promise.all([
-      loadSpriteSheet('/sprites/egg.png', EGG_ART_SIZE, EGG_ART_SIZE).then((e) => ['plain', e] as const, () => null),
-      ...EGG_ART.map((key) => loadSpriteSheet(`/sprites/${key}-egg.png`, EGG_ART_SIZE, EGG_ART_SIZE).then((e) => [key, e] as const, () => null)),
-    ]).then((loaded) => setEggs(new Map(loaded.filter((l) => l !== null))));
-  }, []);
-  return eggs;
-}
-
-/** An old egg frame, crisp, in its square. */
-function oldEggAt(ctx: CanvasRenderingContext2D, sheet: IndexedSprite, species: SpeciesDef, frame: EggFrameKey, x: number, y: number, side: number): void {
-  const img = paintFrame(sheet, EGG_FRAME_ORDER.indexOf(frame), eggColours(species), species.patterns[0]!);
-  const smooth = ctx.imageSmoothingEnabled;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, x, y, side, side);
-  ctx.imageSmoothingEnabled = smooth;
-}
-
 /** A soft egg frame in its square, as drawEgg colours it. */
 const softEggAt = (ctx: CanvasRenderingContext2D, kind: string, species: SpeciesDef, frame: EggFrameKey, x: number, y: number, side: number, d: number): void =>
-  drawSoftEgg(ctx, kind, frame, petTones(eggColours(species)), x, y, side, d);
+  drawSoftEgg(ctx, kind, frame, petTones(eggFormOf(species)), x, y, side, d);
 
 /** Old above new for every egg at 6x: the plain egg (in the Fox's colours) and each hybrid's own, egg0, egg1 and crack. */
 function EggSheet({ alone }: { alone?: boolean }) {
-  const old = useOldEggs();
   const z = 6, side = 16 * z, gap = 6, block = 3 * side + 2 * gap + 24, perRow = 3;
   const rowH = PET_LABEL + 2 * (side + gap) + 10;
   const w = perRow * block, h = Math.ceil(EGG_KINDS.length / perRow) * rowH;
-  if (!old) return null;
   return (
     <SoftCanvasStill name="egg-sheet" w={w} h={h} alone={alone} caption="egg-sheet: old (top) above soft (below) at 6x, egg0, egg1, crack: the plain egg (Fox colours), then each hybrid's own." draw={(ctx, d) => {
       ctx.fillStyle = KEEPER_GRASS;
@@ -1242,8 +1048,7 @@ function EggSheet({ alone }: { alone?: boolean }) {
           const x = x0 + f * (side + gap), y = y0 + PET_LABEL;
           boxLine(ctx, x, y, side, d);
           boxLine(ctx, x, y + side + gap, side, d);
-          const sheet = old.get(kind);
-          if (sheet) oldEggAt(ctx, sheet, species, frame, x, y, side);
+          oldEggAt(ctx, kind, species, frame, x, y, side);
           softEggAt(ctx, kind, species, frame, x, y + side + gap, side, d);
         });
       });
@@ -1343,19 +1148,19 @@ function SoftEggsSection() {
   );
 }
 
-function SoftPetsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
+function SoftPetsSection() {
   return (
     <section data-soft-pets>
       <h2>Soft art: the pets</h2>
-      <p>Each species with soft art: old beside new for every form (6x), every frame and pattern (3x), at true size, in the Yard, and on the pet card.</p>
-      {PET_STILLS.map((s) => <div key={s.name}>{s.render(false, babies, adults)}</div>)}
+      <p>Every species: old beside new for every form (6x), every frame and pattern of every form, Baby and Adult (3x), at true size in every size, in the Yard, and on the pet card; then the kit's parts and every species together with its silhouettes.</p>
+      {PET_STILLS.map((s) => <div key={s.name}>{s.render(false)}</div>)}
     </section>
   );
 }
 
 // ---------- hat stills (soft art, phase 2) ----------
 
-/** The species the hat stills look at most closely: the fox, and three awkward heads (wide, a jelly, a toadstool). */
+/** The species whose every hat in every frame is shown: the fox, and three awkward heads (wide, a jelly, a toadstool). */
 const HAT_SPECIES: readonly string[] = ['fox', 'owl', 'slime', 'bogalotl'];
 /** A head hat and a neck item worn by every species, and the widest, tallest and deepest, for the all-species stills. */
 const HAT_ALL: readonly string[] = ['party-hat', 'scarf', 'top-hat', 'sun-hat', 'bandana', 'bobble-hat', 'daisy', 'chef-hat'];
@@ -1391,7 +1196,7 @@ function HatIcons({ alone }: { alone?: boolean }) {
           const y = PET_LABEL + row * (big + gap);
           ctx.fillStyle = '#fff4e0';
           ctx.fillRect(x, y, big, big);
-          if (row === 0) drawPixelHatIcon(ctx, hat.id, x, y, big / 12);
+          if (row === 0) oldHatIconAt(ctx, hat.id, x, y, big / 12);
           else drawHatIcon(ctx, hat.id, x, y, big / 12);
         }
       });
@@ -1403,7 +1208,7 @@ function HatIcons({ alone }: { alone?: boolean }) {
           const x = gap + i * (small + 2 * gap);
           ctx.fillStyle = '#fff4e0';
           ctx.fillRect(x - 2, y - 2, small + 4, small + 4);
-          if (row === 0) drawPixelHatIcon(ctx, hat.id, x, y, small / 12);
+          if (row === 0) oldHatIconAt(ctx, hat.id, x, y, small / 12);
           else drawHatIcon(ctx, hat.id, x, y, small / 12);
         });
         y += small + 2 * gap;
@@ -1416,7 +1221,7 @@ function HatIcons({ alone }: { alone?: boolean }) {
  * Old beside new on one species: for every hat, the old pixel pet in its old hat above the soft pet in its soft hat, Baby
  * then Adult, idle0, at 4x.
  */
-function HatCompare({ species, baby, adult, alone }: { species: SpeciesDef; baby: IndexedSprite; adult: IndexedSprite; alone?: boolean }) {
+function HatCompare({ species, alone }: { species: SpeciesDef; alone?: boolean }) {
   const z = 4;
   const cell = (ADULT_SIZE + 2 * HAT_ROOM) * z;
   const rows: { stage: Stage; old: boolean }[] = [{ stage: 'baby', old: true }, { stage: 'baby', old: false }, { stage: 'adult', old: true }, { stage: 'adult', old: false }];
@@ -1434,10 +1239,8 @@ function HatCompare({ species, baby, adult, alone }: { species: SpeciesDef; baby
           const x = i * cell + (cell - side) / 2, by = y + HAT_ROOM * z;
           boxLine(ctx, x, by, side, d);
           if (r.old) {
-            oldPetAt(ctx, species, r.stage === 'adult' ? adult : baby, 1, 'idle0', 0, x, by, side);
-            const smooth = ctx.imageSmoothingEnabled;
-            drawPixelHat(ctx, hat.id, species.key, r.stage, 'idle0', x, by, z, false);
-            ctx.imageSmoothingEnabled = smooth;
+            oldPetAt(ctx, species, r.stage, 1, 'idle0', 0, x, by, side);
+            oldHatAt(ctx, hat.id, species.key, r.stage, 'idle0', x, by, z);
           } else hattedAt(ctx, species, r.stage, 'idle0', hat.id, x, by, z, d);
         });
         y += rowH(r.stage);
@@ -1668,14 +1471,10 @@ function HatYard({ alone }: { alone?: boolean }) {
   );
 }
 
-interface HatStillSpec { name: string; render: (alone: boolean, babies: Map<string, IndexedSprite>, adults: Map<string, IndexedSprite>) => preact.JSX.Element | null }
+interface HatStillSpec { name: string; render: (alone: boolean) => preact.JSX.Element | null }
 const HAT_STILLS: readonly HatStillSpec[] = [
   { name: 'hat-icons', render: (alone) => <HatIcons alone={alone} /> },
-  ...HAT_SPECIES.map((key) => ({
-    name: `hat-compare-${key}`,
-    render: (alone: boolean, babies: Map<string, IndexedSprite>, adults: Map<string, IndexedSprite>) => (babies.has(key) && adults.has(key)
-      ? <HatCompare species={speciesByKey(key)} baby={babies.get(key)!} adult={adults.get(key)!} alone={alone} /> : null),
-  })),
+  ...SOFT_KEYS.map((key) => ({ name: `hat-compare-${key}`, render: (alone: boolean) => <HatCompare species={speciesByKey(key)} alone={alone} /> })),
   ...HAT_SPECIES.flatMap((key) => (['baby', 'adult'] as const).map((stage) => ({
     name: `hat-on-${key}-${stage}`, render: (alone: boolean) => <HatOn species={speciesByKey(key)} stage={stage} alone={alone} />,
   }))),
@@ -1687,12 +1486,12 @@ const HAT_STILLS: readonly HatStillSpec[] = [
   { name: 'hat-yard', render: (alone) => <HatYard alone={alone} /> },
 ];
 
-function SoftHatsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
+function SoftHatsSection() {
   return (
     <section data-soft-hats>
       <h2>Soft art: the hats</h2>
-      <p>The 22 hats: old cells above soft icons, old beside new on the fox, the owl, the slime and the bogalotl, every hat in every frame on them, a few hats on every species, at true size, mirrored, in the tightest canvas and in the Yard.</p>
-      {HAT_STILLS.map((s) => <div key={s.name}>{s.render(false, babies, adults)}</div>)}
+      <p>The 22 hats: old cells above soft icons, every hat old beside new on every species, every hat in every frame on the fox, the owl, the slime and the bogalotl, a few hats on every species, at true size, mirrored, in the tightest canvas and in the Yard.</p>
+      {HAT_STILLS.map((s) => <div key={s.name}>{s.render(false)}</div>)}
     </section>
   );
 }
@@ -1920,26 +1719,14 @@ function GamesSection() {
 }
 
 export function SpriteGallery() {
-  const [sheets, setSheets] = useState<Map<string, IndexedSprite> | null>(null);
-  const [adults, setAdults] = useState<Map<string, IndexedSprite>>(new Map());
+  // the pixel sheets still in the game (overlays, spar, expedition, games); the pets, eggs and hats need none
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Each Baby sheet loads on its own: a species whose art is pending (or fails to load) shows "No art yet",
-    // and the rest of the gallery still shows.
-    Promise.all([
-      preloadSprites(),
-      preloadSparArt(),
-      preloadExpeditionArt(),
-      preloadGameArt(),
-      Promise.allSettled(SPECIES.filter((s) => !ART_PENDING.has(s.key)).map(async (s) => [s.key, await loadSpriteSheet(`/sprites/${s.key}.png`, BABY_ART_SIZE, BABY_ART_SIZE)] as const)),
-    ])
-      .then(([, , , , loaded]) => setSheets(new Map(loaded.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])))))
+    Promise.all([preloadSprites(), preloadSparArt(), preloadExpeditionArt(), preloadGameArt()])
+      .then(() => setReady(true))
       .catch((e: unknown) => setError(String(e)));
-    // Only species with adult art have a sheet to fetch; the rest are left out of the Adults section.
-    Promise.all(ADULT_ART.map((key) => loadSpriteSheet(`/sprites/${key}-adult.png`, ADULT_ART_SIZE, ADULT_ART_SIZE)
-      .then((a) => [key, a] as const, () => null)))
-      .then((loaded) => setAdults(new Map(loaded.filter((l) => l !== null))));
   }, []);
 
   const only = new URLSearchParams(location.search).get('still');
@@ -1957,16 +1744,16 @@ export function SpriteGallery() {
     return (
       <main style={{ background: '#fff4e0', color: INK, padding: '0', fontFamily: 'monospace' }}>
         {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name), ...PET_STILLS.map((spec) => spec.name), ...EGG_STILLS.map((spec) => spec.name), ...HAT_STILLS.map((spec) => spec.name)])}</pre>
-          : one ? sheets && <SoftStill spec={one} alone />
+          : one ? ready && <SoftStill spec={one} alone />
             : sheet ? <ThingSheet spec={sheet} alone />
               : keeperSheet ? <KeeperSheet spec={keeperSheet} alone />
-                : keeperYard ? sheets && <KeeperYardStill name={keeperYard.name} season={keeperYard.season} alone />
+                : keeperYard ? ready && <KeeperYardStill name={keeperYard.name} season={keeperYard.season} alone />
                   : decorSheet ? <DecorSheet spec={decorSheet} alone />
-                    : decorYard ? sheets && <DecorYardStill spec={decorYard} alone />
-                      : motion ? sheets && <MotionStrip spec={motion} alone />
-                        : petStill ? sheets && petStill.render(true, sheets, adults)
-                          : eggStill ? sheets && eggStill.render(true)
-                            : hatStill ? sheets && hatStill.render(true, sheets, adults)
+                    : decorYard ? ready && <DecorYardStill spec={decorYard} alone />
+                      : motion ? ready && <MotionStrip spec={motion} alone />
+                        : petStill ? ready && petStill.render(true)
+                          : eggStill ? ready && eggStill.render(true)
+                            : hatStill ? ready && hatStill.render(true)
                               : <p role="alert">No still named {only}.</p>}
       </main>
     );
@@ -1976,15 +1763,13 @@ export function SpriteGallery() {
     <main style={{ background: '#fff4e0', color: INK, padding: '16px', fontFamily: 'monospace' }}>
       <h1>Sprite gallery</h1>
       {error && <p role="alert">{error}</p>}
-      {!sheets && !error && <p>Loading sprites…</p>}
-      {sheets && (
+      {!ready && !error && <p>Loading sprites…</p>}
+      {ready && (
         <>
           <SoftStillsSection />
-          <SoftPetsSection babies={sheets} adults={adults} />
+          <SoftPetsSection />
           <SoftEggsSection />
-          <SoftHatsSection babies={sheets} adults={adults} />
-          <HatsSection babies={sheets} adults={adults} />
-          <AdultsSection babies={sheets} adults={adults} />
+          <SoftHatsSection />
           <OverlayStrip />
           <SparSection />
           <FestivalSection />
@@ -1995,12 +1780,7 @@ export function SpriteGallery() {
           {SPECIES.map((s) => (
             <section key={s.key}>
               <h2>{s.name}</h2>
-              {sheets.has(s.key) ? (
-                <>
-                  <FrameGrid species={s} sheet={sheets.get(s.key)!} />
-                  <HabitGrid species={s} />
-                </>
-              ) : <p>No art yet.</p>}
+              <HabitGrid species={s} />
             </section>
           ))}
         </>

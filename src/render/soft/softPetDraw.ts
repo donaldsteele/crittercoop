@@ -54,13 +54,23 @@ const speciesFor = (key: string): SoftSpecies | undefined => (Object.hasOwn(SOFT
 /** A picture key part for a set of tones. */
 export const tonesKey = (t: PetTones): string => `${t.dark}${t.main}${t.light}${t.accent}${t.eye}${t.shine}${t.pattern}${t.extra}`;
 
+/** How drawBox draws a box: mirrored or not, the density when the context cannot report its transform, and the margin. */
+export interface BoxOptions {
+  /** Blit the picture mirrored into the same square. Default false. */
+  flip?: boolean;
+  /** Device px per unit when the context cannot report its transform (a test stub). */
+  density: number;
+  /** How far past the box (top and sides, never below) the paint may reach, as a share of the box. Default 0. */
+  margin?: number;
+}
+
 /**
  * Blits (or, without a picture, paints) `paint` for the square `size` at (x, y): one picture made at the size it lands
  * on the screen (the box × the context's device scale, in whole device px, with `margin` of the box round its top and
  * sides), blitted unscaled on a device pixel; mirrored, the same picture is blitted mirrored into the same square.
- * `paint` paints into the unit box (100 × 100). Pets and eggs (softEgg.ts) are both drawn through it.
+ * `paint` paints into the unit box (100 × 100). Pets, eggs (softEgg.ts) and hats (softHats.ts) are all drawn through it.
  */
-export function drawBox(ctx: G, key: string, x: number, y: number, size: number, flip: boolean, density: number, margin: number, paint: (g: G) => void): void {
+export function drawBox(ctx: G, key: string, x: number, y: number, size: number, paint: (g: G) => void, { flip = false, density, margin = 0 }: BoxOptions): void {
   const t = transformOf(ctx); // read once: everything below works from it
   const k = deviceScale(t, density);
   const want = Math.max(1, Math.round(size * k));
@@ -109,7 +119,7 @@ export function drawSoftPet(
   if (!species) return false;
   const frame = frameOf(p.frame), pattern = patternOf(p.pattern);
   const key = `pet:${speciesKey}:${p.stage}:${frame}:${pattern}:${formId}:${tonesKey(p.tones)}`;
-  drawBox(ctx, key, x, y, size, flip, density, softPetMargin(p.stage), (g) => species.paint(g, { ...p, frame, pattern }));
+  drawBox(ctx, key, x, y, size, (g) => species.paint(g, { ...p, frame, pattern }), { flip, density, margin: softPetMargin(p.stage) });
   return true;
 }
 
@@ -120,8 +130,8 @@ export function softPetSilhouette(
   const species = speciesFor(speciesKey);
   if (!species) return false;
   const tones: PetTones = { dark: colour, main: colour, light: colour, accent: colour, eye: colour, shine: colour, pattern: colour, extra: colour };
-  drawBox(ctx, `petsil:${speciesKey}:${stage}:${colour}`, x, y, size, false, density, softPetMargin(stage), (g) => {
+  drawBox(ctx, `petsil:${speciesKey}:${stage}:${colour}`, x, y, size, (g) => {
     paintFlat(() => species.paint(g, { stage, frame: 'idle0', tones, pattern: 0 }));
-  });
+  }, { density, margin: softPetMargin(stage) });
   return true;
 }

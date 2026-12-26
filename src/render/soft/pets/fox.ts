@@ -6,8 +6,8 @@ import {
   oval, patch, paw, tail, tailPath, tone, turned, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the fox (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/fox.txt and
-// art/sprites/adult/fox.txt): sitting, facing us, a big head with tall pointed ears (dark tips, inner ears in the accent),
+// Art, not frozen: the fox (soft art, phase 2), redrawn by hand from the old sheets (art/old/fox.txt and
+// art/old/adult/fox.txt): sitting, facing us, a big head with tall pointed ears (dark tips, inner ears in the accent),
 // a light mask over the cheeks and muzzle, a light chest, light paws, and a big bushy tail curling up on its right with
 // a light tip. The adult is the same fox grown: a smaller head on a longer body, cheek ruffs, a bib, longer legs.
 // Patterns: socks (lower legs and paws), blaze (a stripe down the forehead), tips and spots (ear tips, spots on the body and tail).

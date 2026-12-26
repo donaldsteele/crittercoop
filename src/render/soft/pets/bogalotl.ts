@@ -7,7 +7,7 @@ import {
 } from '../softPet';
 
 // Art, not frozen: the bogalotl (soft art, phase 2), an axolotl and mossling hybrid redrawn by hand from the old sheets
-// (art/sprites/bogalotl.txt and art/sprites/adult/bogalotl.txt): the axolotl, sitting, in the main colour (a wide, soft
+// (art/old/bogalotl.txt and art/old/adult/bogalotl.txt): the axolotl, sitting, in the main colour (a wide, soft
 // head, three gills a side fanning out in the accent, small wide-set eyes and a wide smile, a light belly, little arms
 // held out and feet splayed); and the mossling's bog: a crown of moss in the accent across the top of its head, its
 // bumpy edge running down into the gills, and a toadstool growing from it, a little to its right, its cap in the extra

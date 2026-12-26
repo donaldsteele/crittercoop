@@ -8,7 +8,7 @@ import {
 } from '../softPet';
 
 // Art, not frozen: the puddleguin (soft art, phase 2), a slime and penguin hybrid redrawn by hand from the old sheets
-// (art/sprites/puddleguin.txt and art/sprites/adult/puddleguin.txt): the penguin's round bean of a body made of the
+// (art/old/puddleguin.txt and art/old/adult/puddleguin.txt): the penguin's round bean of a body made of the
 // slime's glossy jelly in the main colour, its top drawn up into a drip of a point; the penguin's light face mask (two
 // eye patches with a point of the jelly between them) running down into a light belly, a little beak and flat feet in
 // the accent, jelly flippers hanging at its sides, a drip swelling at the end of each; and it stands in a puddle of

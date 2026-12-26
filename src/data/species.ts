@@ -22,8 +22,9 @@ function form(id: number, key: string, name: string, rare: boolean, c: Cols): Fo
 type Px = readonly (readonly [number, number])[];
 
 /**
- * Pattern pixels are [x, y] on the retired 16×16 baby art (before v0.5.0). They are kept as data, but the app now draws
- * every pattern from its sheet's mask frame (pattern1..pattern3 in art/sprites/<key>.txt and art/sprites/adult/<key>.txt).
+ * Pattern pixels are [x, y] on the retired 16×16 baby art (before v0.5.0). They are kept as data, but the app draws
+ * every pattern in the soft style (soft art, phase 2: src/render/soft/pets/); the old sheets' mask frames are kept in
+ * art/old/ for the dev gallery.
  */
 function patterns(defs: readonly (readonly [string, string, Px])[]): PatternDef[] {
   return [

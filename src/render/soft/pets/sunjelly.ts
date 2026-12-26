@@ -6,7 +6,7 @@ import {
 } from '../softPet';
 
 // Art, not frozen: the sunjelly (soft art, phase 2), a slime and phoenix hybrid redrawn by hand from the old sheets
-// (art/sprites/sunjelly.txt and art/sprites/adult/sunjelly.txt): the slime's wide dome of glossy jelly in the main
+// (art/old/sunjelly.txt and art/old/adult/sunjelly.txt): the slime's wide dome of glossy jelly in the main
 // colour, its base a band of the light colour, small eyes set wide apart and blush in the accent; and the phoenix's
 // fire in the extra colour: a crown of three flames on top (a tall one in the middle with a heart of the accent, and a
 // thin one at each shoulder leaning out), the fire running down into the top of the jelly in a V, and embers of the

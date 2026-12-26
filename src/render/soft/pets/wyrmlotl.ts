@@ -7,7 +7,7 @@ import {
 } from '../softPet';
 
 // Art, not frozen: the wyrmlotl (soft art, phase 2), an axolotl and dragon hybrid redrawn by hand from the old sheets
-// (art/sprites/wyrmlotl.txt and art/sprites/adult/wyrmlotl.txt): the axolotl's big, wide, flat-topped head with three
+// (art/old/wyrmlotl.txt and art/old/adult/wyrmlotl.txt): the axolotl's big, wide, flat-topped head with three
 // frilly gills in the accent fanning out from each side, small wide-set eyes and a long smile; its body narrower, a
 // light belly plate down its front banded across in the accent as a dragon's is, a small bat wing in the extra colour
 // rising out from each side of it, and wide flat feet. The Adult is the same wyrmlotl grown: a taller head and body,

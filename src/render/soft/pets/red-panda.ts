@@ -5,8 +5,8 @@ import {
   nose, oval, patch, paw, tail, tailBands, tailPath, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the red panda (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/red-panda.txt and
-// art/sprites/adult/red-panda.txt): sitting, facing us, a big round head with round ears (light rims, dark insides in
+// Art, not frozen: the red panda (soft art, phase 2), redrawn by hand from the old sheets (art/old/red-panda.txt and
+// art/old/adult/red-panda.txt): sitting, facing us, a big round head with round ears (light rims, dark insides in
 // the accent), a light face (fluffy cheeks, a muzzle, a spot over each eye, the fur running down between them from the
 // eyes like tear marks), its chest, belly and legs dark in the accent, and a big bushy tail up its right side with rings
 // in the extra colour. The Adult is the same panda grown: a longer body, arms in the main colour down its sides ending in

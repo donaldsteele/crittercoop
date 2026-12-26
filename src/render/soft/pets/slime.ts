@@ -5,8 +5,8 @@ import {
   oval, patch, spiral, squashed, tone, union, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the slime (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/slime.txt and
-// art/sprites/adult/slime.txt): a gumdrop of jelly in the main colour, glassy (a rim of light round its top left, a
+// Art, not frozen: the slime (soft art, phase 2), redrawn by hand from the old sheets (art/old/slime.txt and
+// art/old/adult/slime.txt): a gumdrop of jelly in the main colour, glassy (a rim of light round its top left, a
 // streak and a glint of shine), its base a band of the light colour where it meets the ground, small eyes low on its
 // front, blush in the accent and a little "w" of a mouth. The Adult is the same jelly grown: three soft lobes on top,
 // the middle one tallest, and a round core in the extra colour inside it. It squashes when sleepy or sad and stretches

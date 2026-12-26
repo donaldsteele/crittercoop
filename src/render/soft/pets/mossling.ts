@@ -5,8 +5,8 @@ import {
   oval, tailPath, tone, tuft, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the mossling (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/mossling.txt and
-// art/sprites/adult/mossling.txt): a wide, round mushroom cap in the main colour, spotted with the light colour, worn
+// Art, not frozen: the mossling (soft art, phase 2), redrawn by hand from the old sheets (art/old/mossling.txt and
+// art/old/adult/mossling.txt): a wide, round mushroom cap in the main colour, spotted with the light colour, worn
 // low over a stout stalk of a body in the light colour on two stubby legs; small eyes under the cap's rim and a tiny
 // mouth in the accent; from the top of the cap a sprout in the extra colour, a leaf on it and a round bud in the
 // accent. The Adult is the same mossling grown: a bigger bud on a sprout with a leaf to each side.

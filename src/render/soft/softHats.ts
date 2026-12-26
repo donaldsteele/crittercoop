@@ -11,7 +11,7 @@ import { SOFT_SPECIES } from './pets';
 import type { SoftSpecies } from './softPet';
 
 // Art, not frozen, never in a save: the 22 hats in the soft style (soft art, phase 2), redrawn by hand from the old
-// cells (art/sprites/hats.txt and hats-adult.txt): each is the same thing in the same main colours (the old cells'
+// cells (art/old/hats.txt and hats-adult.txt): each is the same thing in the same main colours (the old cells'
 // HAT_COLORS: plum, rose, gold, teal, cream, lavender, dusk and sand), drawn as the pets are drawn: soft rounded parts,
 // no outlines (an edge in a darker shade of the part's own colour, to its lower right), lit from the top left, a sheen.
 //
@@ -802,10 +802,10 @@ export function drawSoftHat(
   if (!place) return true;
   const sq = softHatSquare(place, x, y, size, flip);
   const o = ORIGIN[place.spot] * 100;
-  drawBox(ctx, `hat:${hatId}`, sq.x, sq.y, sq.side, flip, density, 0, (g) => {
+  drawBox(ctx, `hat:${hatId}`, sq.x, sq.y, sq.side, (g) => {
     g.translate(50, o);
     paintSoftHat(g, hatId, 100 / SQUARE);
-  });
+  }, { flip, density });
   return true;
 }
 
@@ -821,8 +821,8 @@ export function drawSoftHatIcon(ctx: G, hatId: number, x: number, y: number, sid
   if (!art) return;
   const [x0, y0, x1, y1] = art.box;
   const k = (ICON_FILL * 100) / Math.max(x1 - x0, y1 - y0);
-  drawBox(ctx, `hati:${hatId}`, x, y, side, false, density, 0, (g) => {
+  drawBox(ctx, `hati:${hatId}`, x, y, side, (g) => {
     g.translate(50 - ((x0 + x1) / 2) * k, 50 - ((y0 + y1) / 2) * k);
     paintSoftHat(g, hatId, 100 * k);
-  });
+  }, { density });
 }

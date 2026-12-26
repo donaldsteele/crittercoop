@@ -20,8 +20,8 @@ import { SUNJELLY } from './sunjelly';
 import { THISTLEHOG } from './thistlehog';
 import { WYRMLOTL } from './wyrmlotl';
 
-// Art, not frozen: every species drawn in the soft style (soft art, phase 2), by species key. A species missing here
-// is still drawn from its pixel sheet.
+// Art, not frozen: every species drawn in the soft style (soft art, phase 2), by species key. Every species is here; one
+// missing would draw nothing (its silhouette and egg fall back to the plain egg's).
 export const SOFT_SPECIES: Partial<Record<string, SoftSpecies>> = {
   fox: FOX,
   axolotl: AXOLOTL,

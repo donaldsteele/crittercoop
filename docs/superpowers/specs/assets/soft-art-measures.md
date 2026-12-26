@@ -313,3 +313,108 @@ come to about 97 KB, under the 112 KB of sheets Task 9 removes; the phase must e
 After the review fixes (the kit split from the draw path, wing, beak and the shared face table added, the adult's
 margin 2 layout px): **914556 bytes** (gzip 386902, 70 files). The fox minifies to 4367 bytes (2084 gzip), the kit to
 7718 (3307 gzip), the draw path to 1947 (1032 gzip): twenty species at the fox's size and both come to about 97 KB.
+
+## End of phase 2
+
+Task 9 removes the old pixel path for pets, eggs and hats: the 51 pet, egg and hat sheets leave `public/sprites/` (111,863
+bytes; `arena`, `expedition`, `games`, `overlays` and `spar` stay for phase 3), `preloadSprites` loads only those phase 3
+sheets, and the old text grids move to `art/old/` for the dev gallery alone. Median of 3 runs, 4x CPU throttle,
+`npm run preview -- --port 4191` (4173 was held by another preview). Percent is against the baseline (workMean / workP95:
+Yard 1.46 / 2.0, Meadow 1.089 / 1.6, Orchard 1.095 / 1.6), then workMean against the end of phase 1 (its final review fixes:
+DPR 1 1.031 / 0.768 / 0.694, DPR 2 1.231 / 0.942 / 0.862); negative is faster. The perf fixture's two pets are soft owls now.
+
+`npm run perf:world` (DPR 1):
+
+| What    | maxMs (enterMaxMs) | maxGapMs   | longMs | workMeanMs (spread) | vs base | vs phase 1 | workP95Ms (spread) | vs base | intervalP95Ms (spread) | longFrames | offscreenMB |
+|---------|--------------------|------------|--------|---------------------|---------|------------|--------------------|---------|------------------------|------------|-------------|
+| open    | 12.4 (1.3)         | 48.9 (10.3)| 0      |                     |         |            |                    |         |                        |            |             |
+| Yard    |                    |            |        | 1.066 (0.036)       | -27%    | +3%        | 1.7 (0.1)          | -15%    | 16.8 (0)               | 0          | 7.5         |
+| Meadow  | 4.2 (0.6)          | 17.5 (0.3) | 0      | 0.734 (0.038)       | -33%    | -4%        | 1.1 (0.1)          | -31%    | 17.1 (0.1)             | 0          | 7.5         |
+| Orchard | 1.6 (0.1)          | 17.4 (0.1) | 0      | 0.68 (0.025)        | -38%    | -2%        | 1.1 (0.1)          | -31%    | 17.0 (0.1)             | 0          | 7.5         |
+| season  | 8.6 (1.3)          | 21.3 (2.4) | 0      |                     |         |            |                    |         |                        |            | 13.6 (end)  |
+
+`DPR=2 npm run perf:world` (the phone case):
+
+| What    | maxMs (enterMaxMs) | maxGapMs   | longMs | workMeanMs (spread) | vs base | vs phase 1 | workP95Ms (spread) | vs base | intervalP95Ms (spread) | longFrames | offscreenMB |
+|---------|--------------------|------------|--------|---------------------|---------|------------|--------------------|---------|------------------------|------------|-------------|
+| open    | 17.0 (1)           | 47.6 (0.2) | 0      |                     |         |            |                    |         |                        |            |             |
+| Yard    |                    |            |        | 1.252 (0.084)       | -14%    | +2%        | 1.9 (0.1)          | -5%     | 16.8 (0)               | 0          | 30.0        |
+| Meadow  | 4.8 (1.4)          | 17.4 (0.8) | 0      | 0.895 (0.049)       | -18%    | -5%        | 1.3 (0.1)          | -19%    | 17.1 (0)               | 0          | 30.0        |
+| Orchard | 1.6 (0.6)          | 17.3 (0.1) | 0      | 0.814 (0.017)       | -26%    | -6%        | 1.2 (0.1)          | -25%    | 17.0 (0.1)             | 0          | 30.0        |
+| season  | 8.7 (1.9)          | 30.5 (0.2) | 0      |                     |         |            |                    |         |                        |            | 47.1 (end)  |
+
+Gate: PASSES at both densities. Every area is under the baseline on workMean and workP95, intervalP95 is at the baseline
+(16.8 / 17.1 / 17.0 within its 0.1 spread), no long frames in any of the six runs, every `enterMaxMs` under 50 ms (4.8 at
+most) and no long task on the open, an area's entry or the season change. Frame work is within a few percent of the end of
+phase 1 either way (the Yard +2-3%, the other areas 2-6% faster).
+
+### Pets first shown (new measure)
+
+A scratch script (`.superpowers/art-stills/phase-2/perf-show.mjs`, not committed), 360x740, 4x CPU throttle, the real
+clock. Its save is a copy of `tests/fixtures/save.m21.json` (the fixture is unchanged) with every timestamp moved to now,
+no sitter, every pet home and rested, every species in the registry (the Journal shows twenty species pictures) and
+seventeen more coop pets, one of each other species: twenty pets in all. Each step resets the counters, opens the screen
+and waits 1.5 s: `maxMs` is the longest frame callback, `maxGapMs` the longest gap between frames, `longMs` the longest
+long task, `offscreenMB` off-screen canvas memory after a GC (each after the step, in order). Median of 3 runs (spread in
+brackets); the last column is v0.21.0 (pixel art, built in a scratch worktree) at DPR 2, one run, same save.
+
+| Step (in order)             | DPR 2 maxMs | maxGapMs    | longMs | offscreenMB | DPR 1 maxMs | longMs | offscreenMB | v0.21.0 DPR 2 maxMs / longMs |
+|-----------------------------|-------------|-------------|--------|-------------|-------------|--------|-------------|------------------------------|
+| Yard, first open (a reload) | 25.0 (2.1)  | 47.6 (12.5) | 0      | 29.1        | 19.0 (0.4)  | 0      | 7.3         | 4.4 / 0                      |
+| Pets list (the Pets panel)  | 5.2 (0.3)   | 29.5 (8.5)  | 0      | 29.1        | 4.2 (0.6)   | 0      | 7.3         | 5.0 / 0                      |
+| Journal, first open         | 0.8 (0.1)   | 18.0 (1.3)  | **94** | 30.5        | 0.9 (0.1)   | **81** | 7.6         | 0.7 / 0                      |
+| Journal, second open        | 0.8 (0.1)   | 17.2 (0.3)  | 0      | 30.5        | 0.8 (0.1)   | 0      | 7.6         | 0.8 / 0                      |
+| Spar fight (Start spar)     | 1.2 (0.1)   | 29.4 (3)    | 0      | 30.8        | 1.1 (0.1)   | 0      | 7.7         | 1.6 / 0                      |
+| Spar result (Skip)          | 0.9 (0.5)   | 20.2 (1.5)  | 0      | 31.0        | 0.7 (0.2)   | 0      | 7.8         | 0.6 / 0                      |
+| Hop (Start)                 | 4.5 (0.4)   | 24.4 (1.9)  | 0      | 31.2        | 3.3 (0.4)   | 0      | 7.8         | 1.2 / 0                      |
+| Dance Off (Start)           | 4.8 (0.5)   | 18.8 (0.9)  | 0      | 31.3        | 3.3 (0.4)   | 0      | 7.9         | 0.8 / 0                      |
+| Yard again                  | 2.5 (1.6)   | 20.1 (0.6)  | 0      | 31.3        | 2.3 (0.8)   | 0      | 7.9         | 2.4 / 0                      |
+
+Gate (Hop and a spar fight first showing their pets, longest frame under 50 ms): **PASSES**. Hop 4.5 ms and the spar
+fight 1.2 ms at DPR 2, no long task, nor for the spar result or Dance Off. With the fixture's three pets instead of twenty
+the numbers are the same (Hop 4.4, spar fight 1.3 ms, DPR 2).
+
+**Not gated, a phase 2 cost:** the Journal's first open has one long task of about 94 ms at DPR 2 (81 ms at DPR 1), where
+v0.21.0 had none. It is the first paint of its twenty soft species pictures (and silhouettes): a second open, with them
+kept, has none, and the build before Task 9 measures the same (95 ms, 3 runs), so it comes from the soft pets of tasks 1-8,
+not from removing the sheets. It would go with idle pre-paint of the Journal's pictures or a few cells painted per frame;
+not done here.
+
+Memory: off-screen canvases grow from 29.1 MB after the Yard to 31.3 MB after the Pets list, the Journal, a spar and two
+mini-games (7.3 to 7.9 MB at DPR 1), well under `SOFT_CACHE_BYTES` (48 MiB, 50.3 MB); back in the Yard nothing is
+repainted (longest frame 2.5 ms, no long task), so the cache did not thrash.
+
+### Size
+
+`npm run size` after `npm run build`: **878194 bytes** (gzip 315520, 19 files), down 124,774 from 1,002,968 before Task 9
+(70 files), **23,831 under the phase's 902,025 cap** and +3.86% on the 845588 baseline (gzip -15.0% on 371417). The
+precache lists 22 entries; `dist/sprites/` holds only `arena`, `expedition`, `games`, `overlays` and `spar`.
+
+Raw minified bytes per module before and after Task 9 (a scratch build splitting each module into its own chunk, not
+committed):
+
+| Module                       | before | after | change                                                        |
+|------------------------------|--------|-------|---------------------------------------------------------------|
+| pet, egg and hat sheets (PNG)| 111863 | 0     | removed                                                       |
+| `data/hatAnchors`            | 4085   | 0     | moved to `art/old/` (dev gallery only)                        |
+| `render/artPending`          | 29     | 0     | removed                                                       |
+| `render/petRenderer`         | 5116   | 2565  | the sheet path, `paintFrame`, `ADULT_ART`, `EGG_ART` removed  |
+| `render/hats`                | 1224   | 198   | the pixel hat cells and their loading removed                 |
+| `render/sprites`             | 1185   | 67    | sheet loading and `maskPixels` removed                        |
+| `render/recolor`             | 706    | 117   | only `colorsFor` left                                         |
+| `render/overlays`            | 367    | 328   |                                                               |
+| `render/soft/softCache`      | 2402   | 2363  |                                                               |
+| `softEgg` / `softHats` / `softPetDraw` | 6735 / 14281 / 1946 | 6745 / 14304 / 1970 | `drawBox` takes an options object |
+| the twenty species (`soft/pets/*`) | 63360 | 63360 | unchanged (fox 4151, emberfox 4348, slime 2092)            |
+
+The soft pets in all: twenty species 63,360 bytes (gzip 33,349) and the kit, draw path, eggs, hats and species index 41,132
+(gzip 17,528), 104,492 bytes in place of 111,863 bytes of sheets.
+
+### Service worker and boot
+
+An upgrade from the build before Task 9 (which precached 56 sprite sheets) to this one, on one origin with a persistent
+profile (scratch script `.superpowers/art-stills/phase-2/sw-upgrade.mjs`): the new worker installs and waits with no failed
+request, "Update" hands over, the precache then holds only the five phase 3 sheets (51 dropped), and the app opens offline
+from it. Booting the build and walking the Yard, the Pets list, pet pages, the hat picker, the Journal, the family tree,
+share links, a postcard, a spar and three mini-games at DPR 2 (the Yard, a pet page and the Journal at DPR 3 too): no
+console error or warning, no failed request and no 404.

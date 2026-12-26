@@ -6,7 +6,7 @@ import {
 } from '../softPet';
 
 // Art, not frozen: the emberfox (soft art, phase 2), a fox and phoenix hybrid redrawn by hand from the old sheets
-// (art/sprites/emberfox.txt and art/sprites/adult/emberfox.txt): the fox, sitting, facing us (tall pointed ears with
+// (art/old/emberfox.txt and art/old/adult/emberfox.txt): the fox, sitting, facing us (tall pointed ears with
 // insides in the accent, a light mask over the cheeks and muzzle, a light chest and paws), with the phoenix's fire in
 // the extra colour: a flame of a crest between its ears, and for a tail a tall fire up its right side, three tongues
 // licking up out of it and a heart of the accent. The Adult is the same fox grown: a smaller head with cheek ruffs on a

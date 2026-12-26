@@ -6,8 +6,8 @@ import {
   type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the owl (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/owl.txt and
-// art/sprites/adult/owl.txt): a round owl facing us, a big head with ear tufts at its top corners, a light face disc of
+// Art, not frozen: the owl (soft art, phase 2), redrawn by hand from the old sheets (art/old/owl.txt and
+// art/old/adult/owl.txt): a round owl facing us, a big head with ear tufts at its top corners, a light face disc of
 // two rings round big eyes, a small beak in the accent between them, a light belly with feather scallops in the main
 // colour, wings folded at its sides and little accent toes. The Baby is nearly one round ball; the Adult stands taller,
 // its head smaller than its wingspan, its wings long and dotted with the accent. Patterns: speckles (dots over the

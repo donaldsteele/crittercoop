@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { recordCanvas } from '../../platform/diagnostics';
 import { setCanvasDensity } from '../../render/soft/softCache';
 import { softDensity } from '../../render/soft/softKit';
-import { useSoftDensity } from '../world/useSoftDensity';
+import { useSoftDensity } from '../hooks/useSoftDensity';
 import { ART_SCALE } from '../../render/sprites';
 
 /**

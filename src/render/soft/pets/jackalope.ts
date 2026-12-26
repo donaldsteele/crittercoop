@@ -5,8 +5,8 @@ import {
   mark, mouth, nose, oval, patch, paw, tone, turned, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
-// Art, not frozen: the jackalope (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/jackalope.txt
-// and art/sprites/adult/jackalope.txt): a rabbit in the main colour, sitting, with two long ears (their insides in the
+// Art, not frozen: the jackalope (soft art, phase 2), redrawn by hand from the old sheets (art/old/jackalope.txt
+// and art/old/adult/jackalope.txt): a rabbit in the main colour, sitting, with two long ears (their insides in the
 // light colour) wide apart and a pair of small antlers in the accent between them, branching; a broad round head with
 // big eyes, a light muzzle, a little nose in the eye colour; a round body with a light belly, two small front paws and
 // big hind feet in the light colour out to each side. The Adult is the same jackalope grown: longer ears, taller

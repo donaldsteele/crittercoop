@@ -5,7 +5,7 @@ import type { CoopState, PetEntry } from '../../core/types';
 import { RECIPES, SPECIES, TRINKETS, getSpecies, getTrinketPerk, seasonOfTrinket } from '../../data';
 import type { SpeciesDef } from '../../data';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
-import { drawSilhouette, drawSpeciesEgg, drawSpeciesStill, hasAdultArt } from '../../render/petRenderer';
+import { drawSilhouette, drawSpeciesEgg, drawSpeciesStill } from '../../render/petRenderer';
 import { FamilyTree, PetStill, speciesNameOf } from '../components/FamilyTree';
 import { TitlesTab } from '../components/TitlesTab';
 import { NavBar } from '../components/NavBar';
@@ -33,7 +33,6 @@ const ADULT_ART = 24;
 function SpeciesDetails({ c, species }: { c: CoopState; species: SpeciesDef }) {
   const recipe = species.kind === 'hybrid' ? RECIPES.find((r) => r.hybrid === species.id) : undefined;
   const recipeFound = recipe !== undefined && c.recipes?.[recipe.id] !== undefined;
-  const adult = hasAdultArt(species.key) ? ADULT_ART : ART;
   return (
     <section class="journal-details panel notch" aria-label={`${species.name} details`}>
       <h3>{species.name}</h3>
@@ -42,7 +41,7 @@ function SpeciesDetails({ c, species }: { c: CoopState; species: SpeciesDef }) {
       <div class="journal-stages">
         <PixelCanvas soft width={ART} height={ART} label={`${species.name} egg`} class="journal-art" draw={(ctx) => drawSpeciesEgg(ctx, species.id, 0, 0, 1)} />
         <PixelCanvas soft width={ART} height={ART} label={`${species.name} baby`} class="journal-art" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'baby', 0, 0, 1)} />
-        <PixelCanvas soft width={adult} height={adult} label={`${species.name} adult`} class="journal-art adult" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'adult', 0, 0, 1)} />
+        <PixelCanvas soft width={ADULT_ART} height={ADULT_ART} label={`${species.name} adult`} class="journal-art adult" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'adult', 0, 0, 1)} />
       </div>
       {recipe && (
         <p>

@@ -7,7 +7,7 @@ import {
 } from '../softPet';
 
 // Art, not frozen: the hootalope (soft art, phase 2), an owl and jackalope hybrid redrawn by hand from the old sheets
-// (art/sprites/hootalope.txt and art/sprites/adult/hootalope.txt): the owl's round body facing us, a light face of two
+// (art/old/hootalope.txt and art/old/adult/hootalope.txt): the owl's round body facing us, a light face of two
 // rings round big eyes run down into a light belly, a small beak and little toes in the accent, wings folded at its
 // sides; and from the jackalope, long ears (lined in the light colour) splayed out from its top corners with a pair of
 // small branching antlers in the extra colour between them. The Baby is nearly one wide ball; the Adult stands taller,

@@ -110,9 +110,8 @@ export function decorSpotSprites(placements: readonly DecorPlacement[] | undefin
 /**
  * One world frame: the area's soft ground (the Yard's by default) and the grass past it, the ground's motion at tMs when
  * `moving` (tufts swaying, ponds shimmering), then every sprite by feet y (a tie keeps list order), then the light over
- * it all. The sprites draw unsmoothed on the smooth canvas, as they did while some were pixel art; every one is a soft
- * picture now (pets, their hats, eggs and, since soft art phase 3, their overlays), blitted unscaled, so it does not touch
- * them. Smoothing is given back for the light.
+ * it all. Every sprite is a soft picture (pets, their hats, eggs and their overlays), blitted unscaled, so the smoothing
+ * is left as the canvas has it.
  */
 export function drawWorldFrame(
   ctx: CanvasRenderingContext2D, cam: Pt, view: View, season: SeasonKey | undefined, sprites: readonly WorldSprite[], area: Area = AREAS.yard,
@@ -120,9 +119,6 @@ export function drawWorldFrame(
 ): void {
   drawGround(ctx, cam, view, season, area);
   drawGroundMotion(ctx, area, cam, tMs, season, moving);
-  const smooth = ctx.imageSmoothingEnabled ?? true;
-  ctx.imageSmoothingEnabled = false;
   for (const s of [...sprites].sort((a, b) => a.feet - b.feet)) s.draw(ctx);
-  ctx.imageSmoothingEnabled = smooth;
   drawLight(ctx, view, season);
 }

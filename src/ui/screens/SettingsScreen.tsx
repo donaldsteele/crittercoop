@@ -277,7 +277,6 @@ function Keeper({ c }: { c: CoopState }) {
             width={KEEPER_SIZE}
             height={KEEPER_SIZE}
             density={density}
-            smooth
             label="Your keeper"
             class="keeper-preview"
             maxFps={4}

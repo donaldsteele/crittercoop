@@ -88,7 +88,7 @@ export function KeeperCreator({ start, onDone, onLater, laterLabel, heading = tr
   return (
     <div class="keeper-creator stack">
       {heading && <h3 class="keeper-head" tabIndex={-1}>{KEEPER_HEAD}</h3>}
-      <PixelCanvas width={SIZE} height={SIZE} density={density} smooth label="Your keeper" class="keeper-preview" maxFps={30} draw={draw} />
+      <PixelCanvas width={SIZE} height={SIZE} density={density} label="Your keeper" class="keeper-preview" maxFps={30} draw={draw} />
       <p class="hint">{KEEPER_HINT}</p>
       {GROUPS.map((g) => (
         <Choice key={g.key} label={g.label} options={g.options} value={look[g.key]} onPick={pick(g.key)} />

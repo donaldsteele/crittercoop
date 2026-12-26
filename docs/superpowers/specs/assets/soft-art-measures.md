@@ -505,6 +505,8 @@ Size after `npm run build` (`npm run size`): **901919 bytes** (gzip 320465, 14 f
 the other 128 are the CSS (the `@font-face` rules, the Big text layout fixes) and the postcard's new frame. **28,227
 under the 930,146 gate.**
 
+Fix round (Latin-1, licence): the subset keeps U+00A1–00FF too (202 characters; Fredoka lacks U+00AD, the arrows, ∞ and ♥): `fredoka-400.woff2` 14,656 bytes, `fredoka-700.woff2` 14,376 (29,032 together, +8,276), and the licence ships as `dist/assets/fredoka-OFL.txt` (4,388). Size after the fix: **914132 bytes** (gzip 330298, 14 files), +8,276 on 905,856 (the font files), **16,014 under the 930,146 gate**.
+
 ## Phase 3, task 5 (the menus)
 
 Buttons, panels, cards, banners, toasts, inputs, pills, meters, tabs and both bars are rounded and softly shaded in
@@ -520,3 +522,33 @@ two rounded-tile SVGs) and the hearts' picture code the other 443. **11,878 unde
 page's longest frame 7.3 ms, the Yard's from a reload 17.8 ms. `npm run perf:world`: no long frame or long task at DPR 1
 or 2; Yard `workMeanMs` 0.998 (DPR 1) and 1.21 (DPR 2), `enterMaxMs` 3.7 at most, off-screen memory 7.5 and 30.0 MB in
 the areas, 13.6 and 47.1 after the season change.
+
+## Phase 3, task 6 (the app icon)
+
+The app icon is the soft red fox (adult, `idle0`, form 1) drawn by the game's own `drawSoftPet`, made by `npm run
+icons` (`scripts/build-icons.mjs`, which replaces `scripts/build-sprites.mjs`; the old icon grid is kept in
+`art/old/icon.txt`). Drawn soft at full size and full colour (40 colours and a smooth cream-to-butter ground) the four
+icons came to 33,422 bytes, past what the budget for them allowed (the old total plus 4,000). So each is quantised to 16
+colours (4-bit indexed PNGs: the ground and 15 for the fox, by k-means weighted toward the rare colours), the fox's edge
+on the ground is crisp (its soft shadow goes with it), the ground is flat cream (a gradient shows as bands in 16 colours,
+and drawn smooth costs about 2 KB more), and the two 512 px icons are drawn at 256 and each pixel doubled (they are shown
+scaled down on phones; the 192 and Apple's 180 are drawn at full size).
+
+| File                    | pixel art | soft   |
+|-------------------------|-----------|--------|
+| `icon-192.png`          | 1,178     | 2,385  |
+| `icon-512.png`          | 2,651     | 3,399  |
+| `icon-maskable-512.png` | 2,646     | 2,641  |
+| `apple-touch-icon.png`  | 1,136     | 2,063  |
+| all four                | 7,611     | 10,488 (+2,877) |
+
+This task's own cost, measured on a clean worktree of Task 5's `7c240c1` with only this task's changes: 918,268 to
+920,841 bytes, **+2,573** (gzip 331,290 to 337,957, +6,667: the old flat icons gzipped to a fraction of their size, the
+indexed ones hardly at all). The icons are +2,877 of it; the code is 304 bytes smaller (the crisp-canvas path and the
+smoothing switches are gone). Size after `npm run build` (`npm run size`) with the menu review fixes (`404a87e`) in
+too: **921549 bytes** (gzip 338093, 14 files), **8,597 under the 930,146 gate.**
+
+Speed, `npm run perf:world` run three times each, alternating with Task 5's build under the same load: no long frame
+or long task in either; median Yard `workMeanMs` 1.418 against 1.489 at DPR 1 and 1.279 against 1.332 at DPR 2 (the
+Meadow and Orchard within 0.12 of Task 5's either way). `npm run perf:pets` (DPR 1): no long task; the pet page's
+longest frame 8.1 ms, the Yard's from a reload 17.4 ms.

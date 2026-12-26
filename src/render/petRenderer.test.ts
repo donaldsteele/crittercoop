@@ -422,13 +422,15 @@ describe('soft pets', () => {
     }
   });
 
-  it('drawPet keeps its box, smoothing off, the hat and the overlay for a soft pet', () => {
+  // Changed (soft art phase 3, task 6): this pinned smoothing forced off, which the pixel sheets needed. The pet, its hat
+  // and its overlay are soft pictures blitted unscaled, so drawPet leaves the smoothing as it found it.
+  it('drawPet keeps its box, the smoothing as it found it, the hat and the overlay for a soft pet', () => {
     const { ctx, drawn, raw } = blitCtx();
     const e = entry('fox', 'adult', 'chonky', 0, { sleeping: true });
     drawPet(ctx, { ...e, life: { ...e.life, hat: 3 } }, 10, 100, 2, 0, true);
     expect(drawn).toHaveLength(1);
-    expect(drawn[0]!.smooth).toBe(false);
-    expect(raw.imageSmoothingEnabled).toBe(false);
+    expect(drawn[0]!.smooth).toBe(true);
+    expect(raw.imageSmoothingEnabled).toBe(true);
     const m = margin(72, 'adult');
     expect([drawn[0]!.x, drawn[0]!.y + drawn[0]!.h]).toEqual([10 - m, 100 + 72]);
     expect(drawHat).toHaveBeenCalledWith(ctx, 3, 'fox', 'adult', 'sleep', 10, 100, 3, false);

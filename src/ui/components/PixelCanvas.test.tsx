@@ -107,17 +107,22 @@ describe('PixelCanvas label', () => {
   });
 });
 
-describe('PixelCanvas density and smooth', () => {
+describe('PixelCanvas density', () => {
+  // Changed (soft art phase 3, task 6): this also pinned that a canvas given a density is not a soft-canvas. The crisp
+  // canvas (smoothing off, for the pixel sheets) is gone: every canvas is smooth, and has the class.
   it('sizes the backing store by density', () => {
     render(<PixelCanvas width={100} height={60} label="D" density={1.5} draw={() => {}} />);
     const el = screen.getByRole<HTMLCanvasElement>('img', { name: 'D' });
     expect([el.width, el.height]).toEqual([150, 90]);
-    expect(el.classList.contains('soft-canvas')).toBe(false);
+    expect(el.classList.contains('soft-canvas')).toBe(true);
   });
 
-  it('smooth adds the soft-canvas class', () => {
-    render(<PixelCanvas width={100} height={60} label="S" smooth draw={() => {}} />);
+  // Replaced (soft art phase 3, task 6): "smooth adds the soft-canvas class". There is no crisp canvas left to tell apart.
+  it('every canvas has the soft-canvas class, soft or at a set density', () => {
+    render(<PixelCanvas width={100} height={60} label="S" density={2} draw={() => {}} />);
+    render(<PixelCanvas width={100} height={60} label="T" soft draw={() => {}} />);
     expect(screen.getByRole('img', { name: 'S' }).classList.contains('soft-canvas')).toBe(true);
+    expect(screen.getByRole('img', { name: 'T' }).classList.contains('soft-canvas')).toBe(true);
   });
 
   it.each([1, 2])('keeps pointer points in canvas pixels at density %i', (density) => {
@@ -157,14 +162,16 @@ describe('PixelCanvas frame rate', () => {
     delete (document as { hidden?: boolean }).hidden;
   });
 
-  it('smooth paints with smoothing on and otherwise off', () => {
+  // Replaced (soft art phase 3, task 6): "smooth paints with smoothing on and otherwise off". The crisp canvas, for the
+  // pixel sheets, went with them.
+  it('every canvas paints with smoothing on, soft or at a set density', () => {
     const smoothing: boolean[] = [];
     const ctx = { setTransform: () => {}, clearRect: () => {}, set imageSmoothingEnabled(v: boolean) { smoothing.push(v); } };
     const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext);
     getContext.mockImplementation((() => ctx) as never);
-    render(<PixelCanvas width={10} height={10} label="" smooth draw={() => {}} />);
-    render(<PixelCanvas width={10} height={10} label="" draw={() => {}} />);
-    expect(smoothing).toEqual([true, false]);
+    render(<PixelCanvas width={10} height={10} label="" soft draw={() => {}} />);
+    render(<PixelCanvas width={10} height={10} label="" density={2} draw={() => {}} />);
+    expect(smoothing).toEqual([true, true]);
     getContext.mockImplementation((() => stubCtx()) as never); // back to the block's own stub
   });
 

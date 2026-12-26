@@ -83,7 +83,6 @@ export function drawPet(
   const py = y + pose.dy * s;
   const flip = pose.flip !== mirror;
   // every picture here (the pet, its hat, its overlay) blits unscaled on a device pixel, so smoothing does not touch it
-  ctx.imageSmoothingEnabled = false;
   if (!drawFrame(ctx, species, stage, pose.frame, genes.formId, genes.patternId, px, py, s, flip)) return;
   // the worn hat moves and flips with the sprite, and sits under the overlay
   if (entry.life.hat !== undefined) drawHat(ctx, entry.life.hat, species.key, stage, pose.frame, px, py, s, flip);
@@ -137,7 +136,6 @@ export function drawPetStill(ctx: CanvasRenderingContext2D, entry: PetEntry, x: 
   if (!species) return;
   const s = sizeScale(genes.size, base);
   const stage = entry.pet.stage;
-  ctx.imageSmoothingEnabled = false;
   if (!drawFrame(ctx, species, stage, 'idle0', genes.formId, genes.patternId, x, y, s, false)) return;
   if (entry.life.hat !== undefined && opts?.hat !== false) drawHat(ctx, entry.life.hat, species.key, stage, 'idle0', x, y, s, false);
 }
@@ -149,7 +147,6 @@ export const SILHOUETTE_COLOR: string = PALETTE[14]!;
 export function drawSpeciesStill(ctx: CanvasRenderingContext2D, speciesId: number, stage: Stage, x: number, y: number, base: number): void {
   const species = getSpecies(speciesId);
   if (!species) return;
-  ctx.imageSmoothingEnabled = false;
   drawFrame(ctx, species, stage, 'idle0', 1, 0, x, y, base, false);
 }
 

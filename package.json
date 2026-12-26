@@ -10,7 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
-    "sprites": "node scripts/build-sprites.mjs",
+    "icons": "node scripts/build-icons.mjs",
     "font": "node scripts/build-font.mjs",
     "fixtures": "vite-node scripts/make-fixtures.ts",
     "league": "vite-node scripts/make-league.ts",

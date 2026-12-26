@@ -148,7 +148,6 @@ function footerText(entry: PetEntry, coopName: string, date: number): string {
 
 /** Draws the whole card on a POSTCARD_W × POSTCARD_H context with no transform. */
 export function drawPostcard(ctx: CanvasRenderingContext2D, o: { entry: PetEntry; coopName: string; backdrop: Backdrop; caption: string; date: number; season?: SeasonKey; decor?: readonly DecorPlacement[] }): void {
-  ctx.imageSmoothingEnabled = false;
   drawCard(ctx);
   ctx.save();
   ctx.beginPath();

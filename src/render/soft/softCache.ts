@@ -1,5 +1,10 @@
-import { ART_SCALE } from '../sprites';
 import { SOFT_DENSITY_MAX, softDensity } from './softKit';
+
+/**
+ * Backing px per canvas px when nothing says otherwise: a canvas no PixelCanvas has recorded, and a soft PixelCanvas
+ * before its laid-out width is known. Twice the layout, as the game's art has been drawn since v0.5.0.
+ */
+export const FALLBACK_DENSITY = 2;
 
 const densities = new WeakMap<object, number>();
 
@@ -9,10 +14,10 @@ export function setCanvasDensity(ctx: object, density: number): void {
 }
 
 /**
- * Backing px per canvas px of the canvas `ctx` draws on: what its PixelCanvas set, else `fallback` (the art scale, 2).
- * The default density of the pictures drawn on it.
+ * Backing px per canvas px of the canvas `ctx` draws on: what its PixelCanvas set, else `fallback` (FALLBACK_DENSITY,
+ * 2). The default density of the pictures drawn on it.
  */
-export function canvasDensity(ctx: object, fallback: number = ART_SCALE): number {
+export function canvasDensity(ctx: object, fallback: number = FALLBACK_DENSITY): number {
   return densities.get(ctx) ?? fallback;
 }
 

@@ -65,7 +65,9 @@ describe('drawPostcard', () => {
     for (const backdrop of backdrops) {
       const c = fakeCtx();
       drawPostcard(c.ctx, { entry: e, coopName: 'C'.repeat(24), backdrop, caption: 'W'.repeat(40), date: Date.UTC(2026, 11, 8, 12) });
-      expect(c.raw.imageSmoothingEnabled).toBe(false);
+      // (changed, soft art phase 3, task 6: smoothing was forced off for the pixel sheets; every picture on the card is
+      // soft and lands unscaled, so the card leaves it as it found it)
+      expect(c.raw.imageSmoothingEnabled).toBe(true);
       expect(c.texts).toContain('W'.repeat(40));
       expect(c.texts.some((t) => t.startsWith(`${'N'.repeat(24)} · ${'C'.repeat(24)} · `) && t.endsWith(' · Critter Coop'))).toBe(true);
       expect(c.fractional).toEqual([]);

@@ -147,8 +147,10 @@ describe('the soft icons', () => {
 
   it('Pounce, Guard and Trick differ by outline, and so do hit and crit', () => {
     // a paw of five pads, a shield and a disc (the old cells' shapes); a burst with rays and a five-pointed star
-    const pairs: [SoftIcon, SoftIcon][] = [['pounce', 'guard'], ['guard', 'trick'], ['pounce', 'trick'], ['hit', 'crit']];
-    for (const [a, b] of pairs) expect(apart(mask(a), mask(b)), `${a} and ${b}`).toBeGreaterThan(0.15);
+    // each pair kept near its own margin (measured 0.40, 0.28 and 0.32): the paw against either is well apart, and so
+    // are the burst and the star, glows and all; the shield and the disc are closest, so their shapes are checked below
+    const pairs: [SoftIcon, SoftIcon, number][] = [['pounce', 'guard', 0.25], ['pounce', 'trick', 0.25], ['hit', 'crit', 0.25], ['guard', 'trick', 0.15]];
+    for (const [a, b, least] of pairs) expect(apart(mask(a), mask(b)), `${a} and ${b}`).toBeGreaterThan(least);
     // the shield has square shoulders and a point below; the disc is round, its edge clear of the corners and as low
     const shield = fillCtx(), disc = fillCtx();
     paintSoftIcon(shield.ctx, 'guard', 100);

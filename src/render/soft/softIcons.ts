@@ -247,8 +247,20 @@ const RAYS: readonly Path[] = [1, 3, 5, 7].map((k) => {
   return capsule(d(31), d(42), 8.5, 6.5);
 });
 
+/**
+ * A soft cream glow behind a gold part, following its outline (not a line round it): the part grown in three steps,
+ * fainter as it grows, so a gold star or burst over a gold pet stands clear of it.
+ */
+function halo(g: G, shape: Path): void {
+  for (const [d, a] of [[8, 0.22], [5.5, 0.3], [3, 0.4]] as const) {
+    const grown = union(...Array.from({ length: RING_STEPS }, (_, i) => moved(shape, d * Math.cos((i * 2 * Math.PI) / RING_STEPS), d * Math.sin((i * 2 * Math.PI) / RING_STEPS))));
+    fillPath(g, grown, rgba(CREAM, a));
+  }
+}
+
 function hit(g: G): void {
   for (const ray of RAYS) part(g, ray, tone(ROSE), lit(30, 30, 80), BOLD);
+  halo(g, BURST);
   part(g, BURST, gold(), lit(40, 38, 46), BOLD);
   glow(g, BURST, 50, 50, 16);
 }
@@ -256,6 +268,7 @@ function hit(g: G): void {
 const CRIT = star(50, 53, 5, 44, 20, 0, 5);
 
 function crit(g: G): void {
+  halo(g, CRIT);
   part(g, CRIT, gold(), lit(38, 36, 56), BOLD);
   glow(g, CRIT, 50, 55, 18);
   glint(g, CRIT, 44, 30, 3.5, 8, 0.75, 0.15);
@@ -270,7 +283,7 @@ const TAILS: readonly Path[] = [
 ];
 
 function ribbon(g: G): void {
-  const tails: Ink = { ...tone(shade(ROSE, -0.06)) };
+  const tails: Ink = tone(shade(ROSE, -0.06));
   for (const t of TAILS) part(g, t, tails, lit(40, 60, 40), BOLD);
   part(g, ROSETTE, tone(ROSE), lit(34, 26, 56), BOLD);
   part(g, ROSETTE_HEART, gold(), lit(44, 36, 22), BOLD);
@@ -368,7 +381,7 @@ const SEA = box(4, 58, 92, 34, 8);
 function sunkenShore(g: G): void {
   part(g, SUN, gold(), lit(64, 42, 22), FINE);
   glint(g, SUN, 64, 43, 5, 3, 0.6);
-  part(g, SANDBANK, pale(SAND), lit(22, 40, 34), FINE);
+  part(g, SANDBANK, pale(mix(SAND, SAND_DEEP, 0.45)), lit(22, 40, 34), FINE); // deeper than pale sand, so it reads on cream and butter
   part(g, SEA, tone(TEAL), lit(30, 60, 80), FINE);
   // the sea's foam, in two rows of short crests
   const foam = union(

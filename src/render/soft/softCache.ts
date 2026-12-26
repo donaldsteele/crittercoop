@@ -22,10 +22,10 @@ export function canvasDensity(ctx: object, fallback: number = FALLBACK_DENSITY):
 }
 
 /**
- * The most pictures kept at once; the least recently used go first. Each canvas draws in its own animation-frame
- * callback, so to the cache each is its own frame, and the pictures of one screen are not spared from this cap: it is
- * room for the busiest screen (300 stills, the world's pictures and the icons) several times over, so no screen
- * repaints its pictures every frame. The byte budget below is what bounds their memory.
+ * The most pictures kept at once; the least recently used go first. Unlike the byte budget, this cap does not spare
+ * the pictures the current frame has used: it is room for the busiest screen (300 stills, the world's pictures and the
+ * icons) several times over, so no screen repaints its pictures every frame. The byte budget below is what bounds their
+ * memory.
  */
 export const SOFT_CACHE_MAX = 1024;
 
@@ -38,8 +38,17 @@ export const SOFT_CACHE_BYTES = 12 * 1024 * 1024 * SOFT_DENSITY_MAX ** 2;
 /** How long a picture that could not be made (no 2D context: a phone short of memory) is not tried again, in ms. */
 export const RETRY_MS = 2000;
 
-/** Half-painted pictures (pictureInSlices) kept at once; starting another gives back the oldest. */
+/**
+ * Half-painted pictures (pictureInSlices) kept at once. Starting another gives back the oldest that is no longer in use;
+ * while every one is, the newcomer waits its turn.
+ */
 const PENDING_MAX = 2;
+
+/**
+ * How long a half-painted picture stays in use after it was last asked for, in ms. Its painter asks every frame (or,
+ * painting ahead, every idle slice, from a task of its own), so one not asked for in this long was left behind.
+ */
+export const PENDING_IN_USE_MS = 500;
 
 type Factory = (w: number, h: number) => HTMLCanvasElement | undefined;
 type Paint = (g: CanvasRenderingContext2D) => void;
@@ -62,7 +71,15 @@ interface Entry {
   lost: () => void;
 }
 
-interface Pending { canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; next: number }
+interface Pending {
+  canvas: HTMLCanvasElement;
+  g: CanvasRenderingContext2D;
+  /** The next slice to paint. */
+  next: number;
+  /** The frame that last asked for it, and when (performance.now() ms). */
+  frame: number;
+  asked: number;
+}
 
 let make: Factory = realCanvas;
 // Map keeps insertion order: the first key is the least recently used.
@@ -75,17 +92,35 @@ const failed = new Map<string, number>();
 /** Pictures being painted a slice at a time, oldest first. */
 const pending = new Map<string, Pending>();
 
-// A frame is one synchronous run of drawing: every picture a frame draws is asked for before anything awaits, so the
-// frame ends at the next turn of the microtask queue.
+// A frame is one browser frame: everything drawn until the next task. A browser runs every canvas's animation-frame
+// callback of one frame in one task (with a turn of the microtask queue after each), so the canvases drawn in one
+// frame share it and cannot push each other's pictures out. Work outside animation frames (an idle step, a hidden tab,
+// a test) is a frame of its own each task. The frame ends on a message posted to itself, which runs as the next task
+// and, unlike a timer, is not held back in a hidden tab; a timer where there is no MessageChannel.
 let frame = 0;
 let framing = false;
+let channel: MessageChannel | undefined;
+const endFrame = (): void => {
+  framing = false;
+};
+function endFrameNextTask(): void {
+  if (typeof MessageChannel === 'undefined') {
+    setTimeout(endFrame, 0);
+    return;
+  }
+  if (!channel) {
+    channel = new MessageChannel();
+    channel.port1.onmessage = endFrame;
+    // Node (the tests) keeps running while a port listens; a browser has no unref and needs none
+    (channel.port1 as { unref?: () => void }).unref?.();
+  }
+  channel.port2.postMessage(0);
+}
 function thisFrame(): number {
   if (!framing) {
     framing = true;
     frame++;
-    queueMicrotask(() => {
-      framing = false;
-    });
+    endFrameNextTask();
   }
   return frame;
 }
@@ -147,7 +182,7 @@ function begin(k: string, w: number, h: number, density: number): Pending | unde
   }
   g.scale(density, density);
   g.imageSmoothingEnabled = true;
-  return { canvas, g, next: 0 };
+  return { canvas, g, next: 0, frame: 0, asked: 0 };
 }
 
 function keep(k: string, canvas: HTMLCanvasElement, g: CanvasRenderingContext2D): HTMLCanvasElement {
@@ -224,7 +259,8 @@ export function picture(key: string, w: number, h: number, paint: Paint, density
 /**
  * Paints the next slice of a picture that `slices`, run in order on one context, paint whole (as `picture` would with
  * a paint that runs them all), and keeps it once the last is done. True when the picture is kept (or cannot be made:
- * there is nothing to wait for); false while slices remain. A frame can spread a long paint over several calls.
+ * there is nothing to wait for); false while slices remain, or while it waits for a turn (PENDING_MAX others are half
+ * painted and still asked for). A frame can spread a long paint over several calls.
  */
 export function pictureInSlices(key: string, w: number, h: number, slices: readonly Paint[], density: number = softDensity()): boolean {
   const k = `${key}@${density}`;
@@ -238,11 +274,20 @@ export function pictureInSlices(key: string, w: number, h: number, slices: reado
     p = undefined;
   }
   if (!p) {
+    if (pending.size >= PENDING_MAX) {
+      // Full: give back the oldest no one is painting any more. While each is still asked for, this one waits (not
+      // ready yet) rather than undo another's slices: three painters each giving back the next would never finish.
+      const now = thisFrame();
+      const left = [...pending].find(([, q]) => q.frame !== now && clock() - q.asked >= PENDING_IN_USE_MS);
+      if (!left) return false;
+      dropPending(left[0]);
+    }
     p = begin(k, w, h, density);
     if (!p) return true;
     pending.set(k, p);
-    for (const old of pending.keys()) if (pending.size > PENDING_MAX) dropPending(old);
   }
+  p.frame = thisFrame();
+  p.asked = clock();
   slices[p.next++]!(p.g);
   if (p.next < slices.length) return false;
   pending.delete(k);

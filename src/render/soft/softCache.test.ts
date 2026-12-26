@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  clearPictures, drawPicture, finishPaint, hasPicture, picture, pictureBytes, pictureCount, pictureFailed, pictureInSlices, RETRY_MS, SOFT_CACHE_BYTES, SOFT_CACHE_MAX, setCanvasFactory,
+  clearPictures, drawPicture, finishPaint, hasPicture, PENDING_IN_USE_MS, picture, pictureBytes, pictureCount, pictureFailed, pictureInSlices, RETRY_MS, SOFT_CACHE_BYTES, SOFT_CACHE_MAX,
+  setCanvasFactory,
 } from './softCache';
 import { SOFT_DENSITY_MAX } from './softKit';
 
@@ -153,8 +154,20 @@ function eventCanvas(w: number, h: number): HTMLCanvasElement & { ctx: { lost: b
   return Object.assign(new EventTarget(), { width: w, height: h, getContext: () => ctx, ctx }) as unknown as HTMLCanvasElement & { ctx: { lost: boolean } };
 }
 
-/** The next frame: a frame is one synchronous run of drawing, so a turn of the microtask queue ends it. */
-const nextFrame = (): Promise<void> => Promise.resolve();
+/**
+ * The next frame. The cache's frame is a browser frame: it ends at the next task (a message the cache posts to itself,
+ * after the drawing), so a message posted after that one, on a channel of its own, comes after it.
+ */
+const nextFrame = (): Promise<void> => new Promise((resolve) => {
+  const c = new MessageChannel();
+  c.port1.onmessage = () => {
+    c.port1.close();
+    resolve();
+  };
+  c.port2.postMessage(0);
+});
+/** The turn of the microtask queue a browser takes after each animation-frame callback, inside one frame. */
+const nextCallback = (): Promise<void> => Promise.resolve();
 
 /** A square side whose picture (density 1) is about `share` of the byte budget. */
 const sideFor = (share: number): number => Math.floor(Math.sqrt((SOFT_CACHE_BYTES * share) / 4));
@@ -204,6 +217,28 @@ describe('the byte budget', () => {
     picture('small', 4, 4, vi.fn());
     expect(pictureBytes()).toBeLessThanOrEqual(SOFT_CACHE_BYTES);
     expect([pics[0]!.width, pics[0]!.height]).toEqual([0, 0]);
+  });
+
+  it('spares every picture drawn in one browser frame: two canvases whose pictures pass the budget together do not push each other out', async () => {
+    const s = sideFor(0.6);
+    const paintA = vi.fn();
+    const paintB = vi.fn();
+    for (let f = 0; f < 3; f++) {
+      const a = picture('canvas-a', s, s, paintA)!; // canvas A's animation-frame callback
+      await nextCallback();
+      const b = picture('canvas-b', s, s, paintB)!; // canvas B's, in the same browser frame
+      await nextCallback();
+      expect([a.width, b.width], `frame ${f}`).toEqual([s, s]); // neither was given back
+      await nextFrame();
+    }
+    // each painted once: no thrashing
+    expect(paintA).toHaveBeenCalledTimes(1);
+    expect(paintB).toHaveBeenCalledTimes(1);
+    // the frame ends at the next task, so a later frame catches up: the least recently used go
+    picture('later', 4, 4, vi.fn());
+    expect(pictureBytes()).toBeLessThanOrEqual(SOFT_CACHE_BYTES);
+    expect(hasPicture('canvas-a')).toBe(false);
+    expect(hasPicture('canvas-b')).toBe(true);
   });
 
   it('still keeps the count cap within one frame', () => {
@@ -355,17 +390,70 @@ describe('pictureInSlices', () => {
     expect(pictureInSlices('l', 4, 4, s)).toBe(true);
   });
 
-  it('keeps at most two half-painted pictures, giving back the oldest', () => {
+  it('keeps at most two half-painted pictures: a third waits while both are in use, then takes the place of the oldest left behind', async () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
     const made: HTMLCanvasElement[] = [];
     setCanvasFactory((w, h) => {
       const c = stubCanvas(w, h);
       made.push(c);
       return c;
     });
-    for (const k of ['p1', 'p2', 'p3']) pictureInSlices(k, 4, 4, slices(2));
+    const [p1, p2, p3] = [slices(4), slices(4), slices(4)];
+    pictureInSlices('p1', 4, 4, p1);
+    pictureInSlices('p2', 4, 4, p2);
+    // both asked for this frame: the third waits, made and painted not at all
+    expect(pictureInSlices('p3', 4, 4, p3)).toBe(false);
+    expect(made.map((c) => c.width)).toEqual([4, 4]);
+    expect(p3[0]).not.toHaveBeenCalled();
+    await nextFrame();
+    now += PENDING_IN_USE_MS - 1;
+    pictureInSlices('p2', 4, 4, p2);
+    // p1 was not asked for this frame, but it was not long ago: it may be painted from a task of its own (idle time)
+    expect(pictureInSlices('p3', 4, 4, p3)).toBe(false);
+    expect(made).toHaveLength(2);
+    await nextFrame();
+    now += 1;
+    // p1 has not been asked for in PENDING_IN_USE_MS: it was left behind, and p3 takes its place
+    expect(pictureInSlices('p3', 4, 4, p3)).toBe(false);
+    expect(p3[0]).toHaveBeenCalledTimes(1);
     expect(made.map((c) => c.width)).toEqual([0, 4, 4]);
+    expect(p2.map((f) => f.mock.calls.length)).toEqual([1, 1, 0, 0]); // p2's slices are its own still
     clearPictures();
     expect(made.map((c) => c.width)).toEqual([0, 0, 0]);
+  });
+
+  it('lets three painters asked for every frame all finish, none undoing another\'s slices', async () => {
+    const made: HTMLCanvasElement[] = [];
+    setCanvasFactory((w, h) => {
+      const c = stubCanvas(w, h);
+      made.push(c);
+      return c;
+    });
+    const painters = { a: slices(3), b: slices(3), c: slices(3) };
+    for (let f = 0; f < 12 && !Object.keys(painters).every((k) => hasPicture(k)); f++) {
+      for (const [k, s] of Object.entries(painters)) pictureInSlices(k, 4, 4, s);
+      await nextFrame();
+    }
+    for (const [k, s] of Object.entries(painters)) {
+      expect(hasPicture(k), k).toBe(true);
+      expect(s.map((f) => f.mock.calls.length), k).toEqual([1, 1, 1]); // each slice once: nothing was started again
+    }
+    expect(made).toHaveLength(3);
+  });
+
+  it('lets two painters in animation frames and a third in idle time (a task of its own) all finish', async () => {
+    const painters = { ground: slices(3), gate: slices(3), ahead: slices(3) };
+    const done = (): boolean => Object.keys(painters).every((k) => hasPicture(k));
+    for (let f = 0; f < 12 && !done(); f++) {
+      pictureInSlices('ground', 4, 4, painters.ground); // the frame's callbacks
+      pictureInSlices('gate', 4, 4, painters.gate);
+      await nextFrame();
+      pictureInSlices('ahead', 4, 4, painters.ahead); // an idle slice between frames
+      await nextFrame();
+    }
+    expect(done()).toBe(true);
+    for (const [k, s] of Object.entries(painters)) expect(s.map((f) => f.mock.calls.length), k).toEqual([1, 1, 1]);
   });
 });
 

@@ -9,8 +9,9 @@
 // It checks, and exits 1 if any fails: the old build precaches sprite sheets and the pixel font (so the run means
 // something); on the new build the update prompt appears and Update hands over to the new worker; afterwards no cache
 // holds a /sprites/ file or a pixelify file, the save (coop name, id and pets) is the one made on the old build, the
-// text is set in Fredoka and no canvas is drawn pixelated; and offline, a reload opens the game from the precache alone.
-// It prints the files the new worker stores, with their sizes.
+// text is set in Fredoka, no canvas is drawn pixelated and the world's canvas has drawn the yard; offline, a reload
+// opens the game from the precache alone, the yard drawn; and no page, on either build, had a page error or a console
+// error. It prints the files the new worker stores, with their sizes.
 import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,9 +71,9 @@ const check = (ok, what) => {
 const open = async () => {
   const context = await chromium.launchPersistentContext(profile, { viewport: { width: 360, height: 740 }, timezoneId: 'UTC' });
   const page = context.pages()[0] ?? (await context.newPage());
-  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message} (${page.url()})`));
   page.on('console', (m) => {
-    if (m.type() === 'error') problems.push(`console error: ${m.text()}`);
+    if (m.type() === 'error') problems.push(`console error: ${m.text()} (${page.url()})`);
   });
   return { context, page };
 };
@@ -120,6 +121,37 @@ const look = (page) =>
       text: document.body.innerText.split('\n').filter(Boolean).slice(0, 3).join(' | '),
     };
   });
+
+/**
+ * Whether the world's canvas has drawn the yard: waits up to 15 s for most of its pixels to be painted, in many colours
+ * (grass, paths, the house, the keeper), not one flat fill. Its pixels and colours are printed.
+ */
+const drew = async (page, when) => {
+  const read = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('canvas.world-canvas');
+      const g = c?.getContext('2d');
+      if (!c || !g || c.width === 0 || c.height === 0) return { painted: 0, colours: 0, size: '0x0' };
+      const { data } = g.getImageData(0, 0, c.width, c.height);
+      let painted = 0;
+      let seen = 0;
+      const colours = new Set();
+      // every 7th pixel: enough to see the picture, cheap to read
+      for (let i = 0; i < data.length; i += 4 * 7) {
+        seen++;
+        if (data[i + 3] === 0) continue;
+        painted++;
+        colours.add(((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3));
+      }
+      return { painted: painted / seen, colours: colours.size, size: `${c.width}x${c.height}` };
+    });
+  let r = await read();
+  for (let i = 0; i < 30 && !(r.painted > 0.9 && r.colours >= 20); i++) {
+    await page.waitForTimeout(500);
+    r = await read();
+  }
+  check(r.painted > 0.9 && r.colours >= 20, `${when}, the world's canvas drew the yard (${r.size}: ${Math.round(r.painted * 100)}% of its pixels painted, ${r.colours} colours)`);
+};
 
 try {
   // 1. The old build: a new coop, its first pet hatched (on a clock started 15 minutes back, so the save is in the
@@ -169,6 +201,7 @@ try {
   const shown = await look(page);
   check(/^"?Fredoka"?,/.test(shown.font) && shown.fredoka, `the text is set in Fredoka (${shown.font})`);
   check(shown.pixelated.length === 0, `nothing is drawn pixelated (${shown.pixelated.join(' ') || 'none'})`);
+  await drew(page, 'after the update');
   console.log(`after the update: ${shown.text}`);
 
   // 4. Offline: the new build opens from its precache alone, the save and the font with it.
@@ -184,6 +217,7 @@ try {
   check(asked.length === 0, `offline, the page asked the network for nothing (${asked.join(', ') || 'none'}; the worker's own update check: ${served.length - asked.length})`);
   check(/^"?Fredoka"?,/.test(offline.font) && offline.fredoka && offline.pixelated.length === 0, `offline, the game opens soft and in Fredoka: ${offline.text}`);
   check(JSON.stringify(await stored(page)) === JSON.stringify(saveBefore), 'offline, the save is still there');
+  await drew(page, 'offline');
 
   // What the new worker stores.
   const precache = after.filter((e) => /precache/.test(e.cache)).sort((a, b) => a.path.localeCompare(b.path));
@@ -201,6 +235,8 @@ try {
   rmSync(profile, { recursive: true, force: true });
 }
 console.log(problems.length ? `\npage errors and console errors:\n${problems.join('\n')}` : '\nno page errors or console errors');
+// An error on either build fails the run: an update that throws on its first load must not pass.
+failures.push(...problems);
 if (failures.length) {
   console.log(`\n${failures.length} check(s) failed`);
   process.exit(1);

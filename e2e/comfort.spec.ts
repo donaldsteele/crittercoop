@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { cutLabels, lowContrastText, sideScroll, smallTargets, squareBehindRounded } from './comfort-checks';
-import { onboard } from './helpers';
+import { onboard, storedCoop } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -31,6 +31,8 @@ test('Big text sticks across a reload and nothing scrolls sideways at 360px', as
   await page.goto('/#/settings');
   await page.getByRole('button', { name: 'Big text: off' }).click();
   await expect(page.getByRole('button', { name: 'Big text: on' })).toBeVisible();
+  // The screen updates before the write lands: wait until the stored save has Big text on, then reload.
+  await expect.poll(async () => ((await storedCoop(page))?.settings as { comfort?: { big?: boolean } } | undefined)?.comfort?.big).toBe(true);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Big text: on' })).toBeVisible();
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  clearPictures, drawPicture, hasPicture, picture, pictureBytes, pictureCount, pictureFailed, pictureInSlices, RETRY_MS, SOFT_CACHE_BYTES, SOFT_CACHE_MAX, setCanvasFactory,
+  clearPictures, drawPicture, finishPaint, hasPicture, picture, pictureBytes, pictureCount, pictureFailed, pictureInSlices, RETRY_MS, SOFT_CACHE_BYTES, SOFT_CACHE_MAX, setCanvasFactory,
 } from './softCache';
 import { SOFT_DENSITY_MAX } from './softKit';
 
@@ -366,5 +366,33 @@ describe('pictureInSlices', () => {
     expect(made.map((c) => c.width)).toEqual([0, 4, 4]);
     clearPictures();
     expect(made.map((c) => c.width)).toEqual([0, 0, 0]);
+  });
+});
+
+describe('finishPaint', () => {
+  it('draws the canvas once onto a 1 × 1 canvas, made the first time and kept (made again after a new factory)', () => {
+    const made: [number, number, ReturnType<typeof vi.fn>][] = [];
+    const factory = (w: number, h: number): HTMLCanvasElement => {
+      const drawImage = vi.fn();
+      made.push([w, h, drawImage]);
+      return { width: w, height: h, getContext: () => ({ drawImage }) } as unknown as HTMLCanvasElement;
+    };
+    setCanvasFactory(factory);
+    const a = stubCanvas(30, 20), b = stubCanvas(8, 8);
+    finishPaint(a);
+    finishPaint(b);
+    expect(made.map(([w, h]) => [w, h])).toEqual([[1, 1]]);
+    expect(made[0]![2].mock.calls).toEqual([[a, 0, 0, 1, 1], [b, 0, 0, 1, 1]]);
+    setCanvasFactory(factory);
+    finishPaint(a);
+    expect(made).toHaveLength(2);
+    expect(made[1]![2]).toHaveBeenCalledWith(a, 0, 0, 1, 1);
+  });
+
+  it('does nothing (and does not throw) when no canvas can be made, or the canvas cannot be drawn from', () => {
+    setCanvasFactory(() => undefined);
+    expect(() => finishPaint(stubCanvas(4, 4))).not.toThrow();
+    setCanvasFactory(() => ({ width: 1, height: 1, getContext: () => ({ drawImage: () => { throw new Error('broken'); } }) }) as unknown as HTMLCanvasElement);
+    expect(() => finishPaint(stubCanvas(4, 4))).not.toThrow();
   });
 });

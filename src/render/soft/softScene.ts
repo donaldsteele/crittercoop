@@ -3,12 +3,12 @@ import type { DecorPlacement } from '../../data';
 import type { SeasonKey } from '../../data/seasons';
 import { drawBackDecor } from '../decorArt';
 import type { SceneColors, Tufts, YardLook } from '../scenery';
-import type { ArenaProp } from '../sparArt';
-import { fillCircle, fillEllipse, fillRoundRect, linear, mix, radial, rgba, rng, roundRectPath, shade, softLook } from './softKit';
+import { fillCircle, fillEllipse, fillRoundRect, linear, mix, radial, rgba, rng, shade, softLook } from './softKit';
 import { capsule, clipToBody, fillPath, moved, oval, rounded, star, tone, union, type Path, type Pt } from './softPet';
-import { box, drawSquarePicture, glint, gold, inlay, lit, part, type Ink, type Weight } from './softIcons';
+import { box, drawSquarePicture, glint, lit, type Ink } from './softIcons';
 import { cloudPaint } from './softGameArt';
-import { canvasDensityOf, drawRectPicture, rectPicture } from './softPetDraw';
+import { finishPaint, hasPicture, pictureFailed, pictureInSlices } from './softCache';
+import { canvasDensityOf, deviceScaleOf, drawRectPicture, rectPicture, rectPictureKey } from './softPetDraw';
 
 // Art, not frozen, never in a save: the side-on scenes in the soft style (soft art, phase 3). The Coop's Scene, the pet
 // page, Hop and Snack Catch (Scene's drawBackdrop), a postcard and the spar arena all stand in one: a pale sky, the sun
@@ -25,9 +25,8 @@ type G = CanvasRenderingContext2D;
 type Paint = (g: G) => void;
 
 const TAU = Math.PI * 2;
-const PLUM = PALETTE[0]!, DEEP_PLUM = PALETTE[1]!, CREAM = PALETTE[2]!, SAND = PALETTE[3]!, ORANGE = PALETTE[4]!, ROSE = PALETTE[5]!;
-const PINK = PALETTE[6]!, GOLD = PALETTE[7]!, BUTTER = PALETTE[8]!, TEAL = PALETTE[9]!, LAVENDER = PALETTE[13]!, DUSK = PALETTE[14]!;
-const FROST = PALETTE[15]!;
+const PLUM = PALETTE[0]!, CREAM = PALETTE[2]!, SAND = PALETTE[3]!;
+const PINK = PALETTE[6]!, GOLD = PALETTE[7]!, BUTTER = PALETTE[8]!, LAVENDER = PALETTE[13]!, DUSK = PALETTE[14]!;
 const SAND_DEEP = '#c9a979';
 
 // ---------- the look ----------
@@ -108,6 +107,14 @@ export function sceneTones(colors: SceneColors | YardLook): SceneTones {
 
 // ---------- the ridges ----------
 
+/**
+ * Canvas px per half block of the hills: half a block, as the old ridge was, but at least groundY / 78, so a scene in
+ * 1 px blocks (Hop's, Snack Catch's) keeps hills as tall for its sky as the Coop's (156 / 78 = its 2 px half block).
+ */
+export function hillHalf(p: number, groundY: number): number {
+  return p >= 2 ? p / 2 : Math.max(p / 2, groundY / 78);
+}
+
 /** The near ridge's height over the ground line in half blocks, `t` of the way across: the old ridge, smooth. */
 export function ridgeHalfBlocks(t: number): number {
   return 5.5 + 3 * Math.sin(t * Math.PI * 2.2 + 0.6) + 1.4 * Math.sin(t * Math.PI * 5.3 + 1.7);
@@ -145,15 +152,18 @@ const seedOf = (...n: readonly number[]): number => n.reduce((s, v, i) => (Math.
 
 // ---------- the sky ----------
 
+/** How far the sky's warm glow reaches from the sun at most, in the sun's radii (half the width, on a small scene). */
+const GLOW_SUNS = 15;
+
 /** The sky: pale at the top, hazier down to the horizon, warm round the sun (when there is one), down to `h`. */
-function paintSky(g: G, w: number, h: number, groundY: number, t: SceneTones, sun?: Pt): void {
+function paintSky(g: G, w: number, h: number, groundY: number, t: SceneTones, sun?: { x: number; y: number; r: number }): void {
   g.fillStyle = linear(g, 0, 0, 0, groundY, [[0, t.sky[0]], [0.55, t.sky[1]], [0.88, t.sky[2]], [1, t.sky[2]]]);
   g.fillRect(0, 0, w, h);
   if (sun && !t.dark) {
     // (only over the glow's own box: outside it the glow is clear)
-    const R = w * 0.55, x0 = Math.max(0, Math.floor(sun[0] - R)), x1 = Math.min(w, Math.ceil(sun[0] + R));
-    g.fillStyle = radial(g, sun[0], sun[1], 0, R, [[0, rgba('#fff6d8', 0.5)], [1, rgba('#fff6d8', 0)]]);
-    g.fillRect(x0, 0, x1 - x0, Math.min(groundY, Math.ceil(sun[1] + R)));
+    const R = Math.min(w * 0.55, GLOW_SUNS * sun.r), x0 = Math.max(0, Math.floor(sun.x - R)), x1 = Math.min(w, Math.ceil(sun.x + R));
+    g.fillStyle = radial(g, sun.x, sun.y, 0, R, [[0, rgba('#fff6d8', 0.5)], [1, rgba('#fff6d8', 0)]]);
+    g.fillRect(x0, 0, x1 - x0, Math.min(groundY, Math.ceil(sun.y + R)));
   }
 }
 
@@ -194,14 +204,15 @@ export function drawSoftCloud(ctx: G, bx: number, by: number, p: number): void {
 /** Blossom on the hills (spring) and snow on them (winter), along each ridge's top. */
 function paintHillTouches(g: G, w: number, groundY: number, f: number, t: SceneTones, near: Path, far: Path): void {
   if (t.touch === 'snow') {
-    for (const [path, height, a] of [[far, farHalfBlocks, 0.75], [near, ridgeHalfBlocks, 1]] as const) {
+    // a deep cap on the far ridge; on the near one a thinner cap, so the hill below it shows its body
+    for (const [path, height, a, deep] of [[far, farHalfBlocks, 0.75, 1.6], [near, ridgeHalfBlocks, 1, 0.95]] as const) {
       clipToBody(g, path, () => {
         const n = Math.max(32, Math.ceil(w / f));
         g.beginPath();
         for (let i = 0; i <= n; i++) g.lineTo((i / n) * w, groundY - height(i / n) * f - f);
         for (let i = n; i >= 0; i--) {
           const x = (i / n) * w;
-          g.lineTo(x, groundY - height(i / n) * f + f * (1.6 + 0.7 * Math.sin(x / (3.1 * f)) + 0.4 * Math.sin(x / (1.3 * f) + 1)));
+          g.lineTo(x, groundY - height(i / n) * f + f * (deep + 0.45 * deep * Math.sin(x / (3.1 * f)) + 0.25 * deep * Math.sin(x / (1.3 * f) + 1)));
         }
         g.closePath();
         g.fillStyle = linear(g, 0, groundY - 11 * f, 0, groundY - f, [[0, rgba('#ffffff', a)], [1, rgba('#eef4fa', a)]]);
@@ -223,7 +234,7 @@ function paintHillTouches(g: G, w: number, groundY: number, f: number, t: SceneT
  * near ridge hides its foot); then the near ridge, lit along its top, with a few soft patches, and the season on both.
  */
 function paintHills(g: G, w: number, groundY: number, p: number, t: SceneTones, back?: () => void, touches = true): void {
-  const f = p / 2;
+  const f = hillHalf(p, groundY);
   const far = ridgePath(w, groundY, f, farHalfBlocks), near = ridgePath(w, groundY, f, ridgeHalfBlocks);
   fillPath(g, far, linear(g, 0, groundY - 12 * f, 0, groundY, [[0, t.far[0]], [1, t.far[1]]]));
   back?.();
@@ -236,6 +247,11 @@ function paintHills(g: G, w: number, groundY: number, p: number, t: SceneTones, 
     g.lineCap = 'round';
     g.lineJoin = 'round';
     g.stroke();
+    // in snow, the hill's foot in a cool shade, so it stands out from the snow lying in front of it
+    if (t.touch === 'snow') {
+      g.fillStyle = linear(g, 0, groundY - 4 * f, 0, groundY, [[0, rgba(t.hill[2], 0)], [1, rgba(shade(t.hill[2], -0.12), 0.55)]]);
+      g.fillRect(0, groundY - 4 * f, w, 5 * f);
+    }
     const r = rng(seedOf(w, groundY, p, 3));
     for (let i = 0, n = Math.max(4, Math.round(w / (5 * p))); i < n; i++) {
       const x = r() * w, top = groundY - ridgeHalfBlocks(x / w) * f;
@@ -291,89 +307,130 @@ function fallen(g: G, x: number, y: number, s: number, colour: string, leaf: boo
   }
 }
 
-/**
- * The meadow from the ground line down to `h`: the season's grass in a soft gradient, mottled with light and shade,
- * blades over it and along its top edge (so it meets the hills as grass), tufts at `tufts` (the old tuft spots: an x
- * share of the width and rows below the ground line), flowers between them, and the season's touch: fallen petals,
- * fallen leaves, or snow lying in drifts (no flowers). Sizes grow a little toward the bottom, which is nearer.
- */
-function paintGround(g: G, w: number, h: number, groundY: number, p: number, t: SceneTones, tufts: Tufts): void {
-  const f = p / 2, depth = Math.max(1, h - groundY);
-  const near = (y: number): number => 0.8 + 0.5 * ((y - groundY) / depth);
-  const snow = t.touch === 'snow';
+/** A meadow to paint: its size and look, and what its three slices share. */
+interface Meadow {
+  w: number; h: number; groundY: number; p: number; t: SceneTones; tufts: Tufts;
+  /** Half a block; the meadow's depth below the ground line; its area in blocks. */
+  f: number; depth: number; area: number;
+  snow: boolean;
+  /** How much nearer (bigger) things are at `y`: 0.8 at the ground line, 1.3 at the bottom. */
+  near: (y: number) => number;
+}
+
+function meadowOf(w: number, h: number, groundY: number, p: number, t: SceneTones, tufts: Tufts): Meadow {
+  const depth = Math.max(1, h - groundY);
+  return {
+    w, h, groundY, p, t, tufts, f: p / 2, depth, area: (w * depth) / (p * p), snow: t.touch === 'snow',
+    near: (y) => 0.8 + 0.5 * ((y - groundY) / depth),
+  };
+}
+
+/** The meadow's grass: the season's colours in a soft gradient, the horizon's haze at its far edge, soft mottles flattened by the distance. */
+function paintMeadowGrass(g: G, m: Meadow): void {
+  const { w, h, groundY, p, t, depth, area, snow, near } = m;
   g.fillStyle = linear(g, 0, groundY, 0, h, [[0, t.grass[0]], [0.45, t.grass[1]], [1, t.grass[2]]]);
   g.fillRect(0, groundY, w, h - groundY);
-  // the far edge of the meadow, in the horizon's haze
   g.fillStyle = linear(g, 0, groundY, 0, groundY + 3 * p, [[0, rgba(t.sky[2], t.dark ? 0.1 : 0.2)], [1, rgba(t.sky[2], 0)]]);
   g.fillRect(0, groundY, w, Math.min(3 * p, depth));
-  const r = rng(seedOf(w, h, groundY, p));
-  const area = (w * depth) / (p * p);
-  // soft mottles, flattened by the distance
+  const r = rng(seedOf(w, h, groundY, p, 1));
   const light = rgba(shade(t.grass[0], 0.22), snow ? 0.32 : 0.24), dark = rgba(t.blade[0], snow ? 0.08 : 0.14);
-  for (let i = 0, n = Math.min(60, Math.round(area * 0.03) + 4); i < n; i++) {
+  for (let i = 0, n = Math.min(36, Math.round(area * 0.018) + 4); i < n; i++) {
     const y = groundY + (0.1 + r() * 0.9) * depth, x = r() * w;
-    const rx = p * (1.2 + r() * 3) * near(y), col = r() < 0.5 ? light : dark;
+    const rx = p * (1.4 + r() * 3.2) * near(y), col = r() < 0.5 ? light : dark;
     g.save();
     g.translate(x, y);
     g.scale(1, 0.32);
     fillCircle(g, 0, 0, rx, radial(g, 0, 0, 0, rx, [[0, col], [0.55, col], [1, rgba(col, 0)]]));
     g.restore();
   }
-  // blades over the meadow, and along its top edge where it meets the hills
-  g.lineCap = 'round';
+}
+
+/**
+ * The meadow's blades, and along its far edge, where it meets the hills, clumps of blades a little darker than the
+ * grass; or, in snow, a few blades, a soft bank along the far edge and low drifts here and there. The blades are
+ * gathered by colour and width (three widths, thinner far off) and each lot stroked at once.
+ */
+function paintMeadowBlades(g: G, m: Meadow): void {
+  const { w, h, groundY, p, t, f, depth, area, snow, near } = m;
+  const r = rng(seedOf(w, h, groundY, p, 2));
+  const lots = new Map<string, { col: string; wide: number; blades: number[] }>();
   const blade = (x: number, y: number, hgt: number, lean: number, col: string, wide: number): void => {
-    g.strokeStyle = col;
-    g.lineWidth = wide;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.quadraticCurveTo(x + lean * 0.3, y - hgt * 0.6, x + lean, y - hgt);
-    g.stroke();
+    const key = `${col}|${wide}`;
+    let lot = lots.get(key);
+    if (!lot) lots.set(key, (lot = { col, wide, blades: [] }));
+    lot.blades.push(x, y, hgt, lean);
   };
-  const share = snow ? 0.3 : 1;
-  for (let i = 0, n = Math.min(520, Math.round(area * 0.2 * share)); i < n; i++) {
+  const band = (s: number): number => 0.8 + Math.round(((s - 0.8) / 0.5) * 2) * 0.25;
+  const cols = [rgba(t.blade[1], 0.55), rgba(t.blade[0], 0.45)] as const;
+  for (let i = 0, n = Math.min(520, Math.round(area * 0.2 * (snow ? 0.3 : 1))); i < n; i++) {
     const y = groundY + f + r() * (depth - f), x = r() * w, s = near(y);
-    blade(x, y, f * (1 + r() * 0.9) * s, (r() - 0.5) * f * s, r() < 0.5 ? rgba(t.blade[1], 0.55) : rgba(t.blade[0], 0.45), f * 0.3 * s);
+    blade(x, y, f * (1 + r() * 0.9) * s, (r() - 0.5) * f * s, cols[r() < 0.5 ? 0 : 1], f * 0.3 * band(s));
   }
   if (!snow) {
-    // clumps of blades along the far edge, where the meadow meets the hills, a little darker than the grass
+    const edge = [0.25, 0.35, 0.45].map((k) => mix(t.grass[1], t.blade[0], k));
     for (let x = r() * 4 * f; x < w; x += f * (2.5 + r() * 5)) {
       const n = 2 + Math.floor(r() * 3);
       for (let k = 0; k < n; k++) {
         const lean = (k - (n - 1) / 2) * f * 0.35;
-        blade(x + (k - (n - 1) / 2) * f * 0.4, groundY + f * 0.6, f * (0.9 + r() * 1.2), lean, mix(t.grass[1], t.blade[0], 0.25 + r() * 0.2), f * 0.36);
+        blade(x + (k - (n - 1) / 2) * f * 0.4, groundY + f * 0.6, f * (0.9 + r() * 1.2), lean, edge[Math.min(2, Math.floor(r() * 3))]!, f * 0.36);
       }
     }
-  } else {
-    // a soft bank of snow along the far edge, rising a little against the hills, and drifts here and there
-    const n = Math.max(32, Math.ceil(w / f));
-    g.beginPath();
-    g.moveTo(0, groundY + 1.6 * f);
-    for (let i = 0; i <= n; i++) {
-      const x = (i / n) * w;
-      g.lineTo(x, groundY - f * (0.3 + 0.3 * Math.sin(x / (2.3 * f)) + 0.2 * Math.sin(x / (0.9 * f) + 2)));
-    }
-    g.lineTo(w, groundY + 1.6 * f);
-    g.closePath();
-    g.fillStyle = linear(g, 0, groundY - f, 0, groundY + 1.6 * f, [[0, '#ffffff'], [0.55, rgba('#ffffff', 0.8)], [1, rgba('#ffffff', 0)]]);
-    g.fill();
-    for (let i = 0, n2 = Math.round(area * 0.006) + 2; i < n2; i++) {
-      const y = groundY + (0.25 + r() * 0.75) * depth, x = r() * w, rx = p * (1.2 + r() * 1.8) * near(y);
-      g.save();
-      g.translate(x, y);
-      g.scale(1, 0.32);
-      fillCircle(g, rx * 0.12, rx * 0.55, rx, radial(g, rx * 0.12, rx * 0.55, 0, rx, [[0, rgba(t.blade[0], 0.2)], [1, rgba(t.blade[0], 0)]]));
-      fillCircle(g, 0, 0, rx, radial(g, -rx * 0.25, -rx * 0.3, 0, rx * 1.1, [[0, '#ffffff'], [0.6, rgba('#ffffff', 0.85)], [1, rgba('#ffffff', 0)]]));
-      g.restore();
-    }
   }
-  // the season lying on the ground: blossom petals, or leaves
+  g.lineCap = 'round';
+  for (const { col, wide, blades } of lots.values()) {
+    g.strokeStyle = col;
+    g.lineWidth = wide;
+    g.beginPath();
+    for (let i = 0; i < blades.length; i += 4) {
+      const x = blades[i]!, y = blades[i + 1]!, hgt = blades[i + 2]!, lean = blades[i + 3]!;
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + lean * 0.3, y - hgt * 0.6, x + lean, y - hgt);
+    }
+    g.stroke();
+  }
+  if (!snow) return;
+  // the bank along the far edge, rising a little against the hills' shaded foot
+  const n = Math.max(32, Math.ceil(w / f));
+  g.beginPath();
+  g.moveTo(0, groundY + 1.6 * f);
+  for (let i = 0; i <= n; i++) {
+    const x = (i / n) * w;
+    g.lineTo(x, groundY - f * (0.15 + 0.2 * Math.sin(x / (2.3 * f)) + 0.12 * Math.sin(x / (0.9 * f) + 2)));
+  }
+  g.lineTo(w, groundY + 1.6 * f);
+  g.closePath();
+  g.fillStyle = linear(g, 0, groundY - f, 0, groundY + 1.6 * f, [[0, '#ffffff'], [0.55, rgba('#ffffff', 0.8)], [1, rgba('#ffffff', 0)]]);
+  g.fill();
+  // drifts: low mounds, lit from the top left, their shade side to the lower right, a cool shadow on the snow at their foot
+  const cool = mix(t.grass[2], t.blade[0], 0.35);
+  for (let i = 0, n2 = Math.round(area * 0.006) + 2; i < n2; i++) {
+    const y = groundY + (0.3 + r() * 0.7) * depth, x = r() * w, rx = p * (1.3 + r() * 1.7) * near(y), hgt = rx * 0.34;
+    g.save();
+    g.translate(x + rx * 0.3, y + hgt * 0.1);
+    g.scale(1, 0.26);
+    fillCircle(g, 0, 0, rx * 1.1, radial(g, 0, 0, 0, rx * 1.1, [[0, rgba(cool, 0.45)], [1, rgba(cool, 0)]]));
+    g.restore();
+    const mound: Path = (q) => {
+      q.moveTo(x - rx, y);
+      q.bezierCurveTo(x - rx * 0.62, y - hgt * 1.25, x + rx * 0.45, y - hgt * 1.3, x + rx, y);
+      q.quadraticCurveTo(x, y + hgt * 0.32, x - rx, y);
+      q.closePath();
+    };
+    fillPath(g, mound, linear(g, x - rx * 0.55, y - hgt, x + rx * 0.7, y + hgt * 0.3, [[0, '#ffffff'], [0.5, '#f4f8fb'], [1, cool]]));
+    fillEllipse(g, x - rx * 0.28, y - hgt * 0.72, rx * 0.36, hgt * 0.2, rgba('#ffffff', 0.85), -0.12);
+  }
+}
+
+/** What lies on the meadow: fallen petals or leaves, the tufts at the old spots (those on the horizon poke up into the hills), and flowers between them. */
+function paintMeadowDetail(g: G, m: Meadow): void {
+  const { w, h, groundY, p, t, tufts, f, depth, area, snow, near } = m;
+  const r = rng(seedOf(w, h, groundY, p, 3));
   if (t.touch === 'blossom' || t.touch === 'leaves') {
     for (let i = 0, n = Math.round(area * 0.012) + 3; i < n; i++) {
       const y = groundY + (0.15 + r() * 0.85) * depth, x = r() * w;
       fallen(g, x, y, p * 0.9 * near(y), t.petals[i % 2]!, t.touch === 'leaves', (r() - 0.5) * 1.6);
     }
   }
-  // tufts at the old tuft spots (those standing on the horizon poke up into the hills), flowers between them
   const cols = Math.ceil(w / p), gy = Math.round(groundY / p);
   for (const [fx, dy] of tufts) {
     const x = (Math.round(fx * (cols - 3)) + 1.25) * p, y = (gy + dy + 1) * p;
@@ -389,6 +446,19 @@ function paintGround(g: G, w: number, h: number, groundY: number, p: number, t: 
     flowerAt(x, (gy + 1 + ((Math.abs(da) + i * 2) % rows) + 0.5) * p, i);
   }
   for (let i = 0, n = Math.round(area * 0.006) + 2; i < n; i++) flowerAt(r() * w, groundY + p + r() * (depth - 1.5 * p), i + 1);
+}
+
+/**
+ * The meadow from the ground line down to `h`: the season's grass in a soft gradient, mottled with light and shade,
+ * blades over it and along its top edge (so it meets the hills as grass), tufts at `tufts` (the old tuft spots: an x
+ * share of the width and rows below the ground line), flowers between them, and the season's touch: fallen petals,
+ * fallen leaves, or snow lying in drifts (no flowers). Sizes grow a little toward the bottom, which is nearer.
+ */
+function paintGround(g: G, w: number, h: number, groundY: number, p: number, t: SceneTones, tufts: Tufts): void {
+  const m = meadowOf(w, h, groundY, p, t, tufts);
+  paintMeadowGrass(g, m);
+  paintMeadowBlades(g, m);
+  paintMeadowDetail(g, m);
 }
 
 // ---------- the backdrop picture ----------
@@ -412,23 +482,38 @@ function backdropKey(w: number, h: number, groundY: number, t: SceneTones, parts
   return `scene:${t.key}:${w}x${h}:${groundY}:${parts.p}:${sun}:${tufts}:${back}`;
 }
 
-/** Paints everything still of a scene `w` × `h` with ground line `groundY`: sky, sun, hills (and hilltop pieces), meadow. */
-export function paintSoftBackdrop(g: G, w: number, h: number, groundY: number, look: SceneColors | YardLook, parts: BackdropParts): void {
+/**
+ * Everything still of a scene `w` × `h` with ground line `groundY`, in the order it is painted, as slices that can be
+ * painted one at a time: the sky and sun, the hills (and hilltop pieces), and the meadow's grass, blades and detail.
+ */
+function backdropSlices(w: number, h: number, groundY: number, look: SceneColors | YardLook, parts: BackdropParts): Paint[] {
   const t = sceneTones(look);
   const { p } = parts;
   const sun = parts.sun ? sunAt(parts.sun[0], parts.sun[1], p) : undefined;
-  paintSky(g, w, Math.min(h, groundY + 1), groundY, t, sun ? [sun.x, sun.y] : undefined); // (the meadow covers the rest)
-  if (sun) paintSun(g, sun.x, sun.y, sun.r);
-  const back = parts.back;
-  paintHills(g, w, groundY, p, t, back && backOf(back).length ? () => drawBackDecor(g, back, w, groundY, p, canvasDensityOf(g)) : undefined);
-  paintGround(g, w, h, groundY, p, t, parts.tufts ?? []);
+  const back = parts.back && backOf(parts.back).length ? parts.back : undefined;
+  const m = meadowOf(w, h, groundY, p, t, parts.tufts ?? []);
+  return [
+    (g) => {
+      paintSky(g, w, Math.min(h, groundY + 1), groundY, t, sun); // (the meadow covers the rest)
+      if (sun) paintSun(g, sun.x, sun.y, sun.r);
+    },
+    (g) => paintHills(g, w, groundY, p, t, back ? () => drawBackDecor(g, back, w, groundY, p, canvasDensityOf(g)) : undefined),
+    (g) => paintMeadowGrass(g, m),
+    (g) => paintMeadowBlades(g, m),
+    (g) => paintMeadowDetail(g, m),
+  ];
+}
+
+/** Paints everything still of a scene `w` × `h` with ground line `groundY`: sky, sun, hills (and hilltop pieces), meadow. */
+export function paintSoftBackdrop(g: G, w: number, h: number, groundY: number, look: SceneColors | YardLook, parts: BackdropParts): void {
+  for (const slice of backdropSlices(w, h, groundY, look, parts)) slice(g);
 }
 
 /**
  * Everything still of a scene as one cached picture, `w` × `h` at `density` device px per canvas px (whole device px):
- * one per size, look and density. Undefined when no picture can be made. drawSoftBackdrop blits it.
+ * one per size, look, parts and density. Undefined when no picture can be made. drawSoftBackdrop blits it.
  */
-export function softBackdrop(w: number, h: number, groundY: number, look: SceneColors | YardLook, density: number, parts: BackdropParts = { p: 4 }): HTMLCanvasElement | undefined {
+export function softBackdrop(w: number, h: number, groundY: number, look: SceneColors | YardLook, density: number, parts: BackdropParts): HTMLCanvasElement | undefined {
   const t = sceneTones(look);
   return rectPicture(backdropKey(w, h, groundY, t, parts), w, h, density, (g) => paintSoftBackdrop(g, w, h, groundY, look, parts));
 }
@@ -437,6 +522,43 @@ export function softBackdrop(w: number, h: number, groundY: number, look: SceneC
 export function drawSoftBackdrop(ctx: G, w: number, h: number, groundY: number, look: SceneColors | YardLook, parts: BackdropParts): void {
   const t = sceneTones(look);
   drawRectPicture(ctx, backdropKey(w, h, groundY, t, parts), 0, 0, w, h, (g) => paintSoftBackdrop(g, w, h, groundY, look, parts), canvasDensityOf(ctx));
+}
+
+/** drawSoftBackdrop's picture for this canvas (at its transform's scale): its cache key at density 1, and its size. */
+function backdropPicture(ctx: G, w: number, h: number, groundY: number, look: SceneColors | YardLook, parts: BackdropParts): { key: string; pw: number; ph: number } {
+  return rectPictureKey(backdropKey(w, h, groundY, sceneTones(look), parts), w, h, deviceScaleOf(ctx, canvasDensityOf(ctx)));
+}
+
+/** softBackdropReady's answer without painting anything: the picture is kept, or none can be made. */
+export function softBackdropKept(ctx: G, w: number, h: number, groundY: number, look: SceneColors | YardLook, parts: BackdropParts): boolean {
+  const { key } = backdropPicture(ctx, w, h, groundY, look, parts);
+  return hasPicture(key, 1) || pictureFailed(key, 1);
+}
+
+/** How long softBackdropReady paints slices for at a time, in ms (at least one slice). */
+export const BACKDROP_SLICE_MS = 6;
+
+/**
+ * Whether drawSoftBackdrop's picture for this canvas (at its transform's scale, as drawSoftBackdrop makes it) is kept,
+ * so drawing it is one blit. If not, paints its next slices now, each finished on the spot (softCache's finishPaint),
+ * for up to `ms` (at least one slice), and answers false, even when that was the last: a canvas can hold its first
+ * frame (PixelCanvas's ready) while the picture is painted over a few frames, and then draw it in a frame of its own, so
+ * the picture's paint is never one long task with the rest of that frame. True, too, when no picture can be made: then
+ * drawSoftBackdrop paints straight and there is nothing to wait for.
+ */
+export function softBackdropReady(ctx: G, w: number, h: number, groundY: number, look: SceneColors | YardLook, parts: BackdropParts, ms: number = BACKDROP_SLICE_MS): boolean {
+  const { key, pw, ph } = backdropPicture(ctx, w, h, groundY, look, parts);
+  if (hasPicture(key, 1) || pictureFailed(key, 1)) return true;
+  const slices = backdropSlices(w, h, groundY, look, parts).map((slice): Paint => (g) => {
+    g.save();
+    g.scale(pw / w, ph / h);
+    slice(g);
+    g.restore();
+    finishPaint(g.canvas);
+  });
+  const start = performance.now();
+  while (!pictureInSlices(key, pw, ph, slices, 1)) if (performance.now() - start >= ms) break;
+  return pictureFailed(key, 1);
 }
 
 /** The sky alone (drawSky), down to `h`: one picture per size and look. */
@@ -448,7 +570,7 @@ export function drawSoftSky(ctx: G, w: number, h: number, groundY: number, look:
 /** The hills alone (drawHills), without the season's touches on them: one picture per size and look. */
 export function drawSoftHills(ctx: G, w: number, groundY: number, p: number, look: SceneColors | YardLook): void {
   const t = sceneTones(look);
-  const top = Math.max(0, groundY - 13 * (p / 2));
+  const top = Math.max(0, groundY - 13 * hillHalf(p, groundY));
   drawRectPicture(ctx, `scene:hills:${t.key}:${w}:${groundY}:${p}`, 0, top, w, groundY + p - top, (g) => {
     g.translate(0, -top);
     paintHills(g, w, groundY, p, t, undefined, false);
@@ -459,7 +581,7 @@ export function drawSoftHills(ctx: G, w: number, groundY: number, p: number, loo
 export function drawSoftHillTouches(ctx: G, w: number, groundY: number, p: number, look: SceneColors | YardLook): void {
   const t = sceneTones(look);
   if (t.touch !== 'blossom' && t.touch !== 'snow') return;
-  const f = p / 2, top = Math.max(0, groundY - 13 * f);
+  const f = hillHalf(p, groundY), top = Math.max(0, groundY - 13 * f);
   drawRectPicture(ctx, `scene:hill-touches:${t.key}:${w}:${groundY}:${p}`, 0, top, w, groundY + p - top, (g) => {
     g.translate(0, -top);
     paintHillTouches(g, w, groundY, f, t, ridgePath(w, groundY, f, ridgeHalfBlocks), ridgePath(w, groundY, f, farHalfBlocks));
@@ -546,10 +668,18 @@ export function paintCord(g: G, x1: number, y: (x: number) => number, f: number)
   }
 }
 
-/** A colour's ink for cloth and paper: pale colours deepened at the edge so they read on the pale sky. */
+/** How far dark cloth's face is lifted toward white (clothInk). */
+const DARK_CLOTH_LIFT = 0.42;
+
+/**
+ * A colour's ink for cloth and paper, so every cloth sits as lightly on the pastel sky: pale colours deepened at the
+ * edge so they read on it, dark ones (trail-parade's dusk) lightened, keeping their own colour for the edge.
+ */
 function clothInk(c: string): Ink {
-  const t = tone(c);
-  return lightness(c) > 0.85 ? { ...t, shade: mix(c, SAND_DEEP, 0.35), rim: mix(SAND, SAND_DEEP, 0.85) } : t;
+  const l = lightness(c);
+  if (l > 0.85) return { ...tone(c), shade: mix(c, SAND_DEEP, 0.35), rim: mix(SAND, SAND_DEEP, 0.85) };
+  if (l < 0.5) return { ...tone(mix(c, '#ffffff', DARK_CLOTH_LIFT)), shade: mix(c, '#ffffff', 0.15), rim: c };
+  return tone(c);
 }
 
 /**
@@ -607,230 +737,6 @@ export function paintLantern(g: G, x: number, y: number, sway: number, f: number
   fillRoundRect(g, cx - f * 1.5, cy - f * 3.1, f * 3, f * 1.1, f * 0.5, linear(g, cx - f * 1.5, 0, cx + f * 1.5, 0, [[0, cap.lit], [1, cap.base]]));
   fillRoundRect(g, cx - f * 1.3, cy + f * 2.1, f * 2.6, f * 1, f * 0.45, linear(g, cx - f * 1.3, 0, cx + f * 1.3, 0, [[0, cap.lit], [1, cap.base]]));
   fillPath(g, capsule([cx, cy + f * 3], [cx, cy + f * 4.4], f * 0.7, f * 0.45), cap.base);
-}
-
-// ---------- the arena ----------
-
-/**
- * The ring between two posts, in the old blocks (`p` px, the ground line at block `gy`): a soft sand mat with a
- * stitched border, two sagging rose ropes, and two rounded wooden posts with padded pink caps.
- */
-export function paintArenaRing(g: G, w: number, h: number, p: number, gy: number): void {
-  const cols = Math.floor(w / p), rows = Math.floor(h / p);
-  const postW = 3, postH = 15, left = 3, right = cols - 3 - postW, top = gy + 2 - postH;
-  // the mat: lit from the top left, its front edge deeper, a soft shadow on the grass round it
-  const mx = (left + 1) * p, my = (gy + 1) * p, mw = (right - left + 1) * p, mh = (rows - gy - 3) * p;
-  fillRoundRect(g, mx + p * 0.3, my + p * 0.5, mw, mh, p * 1.4, rgba('#2f6a4a', 0.2));
-  fillRoundRect(g, mx, my, mw, mh, p * 1.4, mix(SAND, SAND_DEEP, 0.55));
-  fillRoundRect(g, mx, my, mw, mh - p * 0.9, p * 1.4, linear(g, mx, my, mx + mw * 0.6, my + mh, [[0, mix(SAND, '#ffffff', 0.45)], [0.6, SAND], [1, mix(SAND, SAND_DEEP, 0.25)]]));
-  g.save();
-  g.beginPath();
-  roundRectPath(g, mx + p * 0.8, my + p * 0.7, mw - p * 1.6, mh - p * 2.2, p * 0.8);
-  g.setLineDash([p * 0.7, p * 0.55]);
-  g.strokeStyle = rgba(mix(BUTTER, '#ffffff', 0.3), 0.95);
-  g.lineWidth = p * 0.32;
-  g.stroke();
-  g.restore();
-  // the ropes, behind the posts: a deeper underside, the rope, a twisted light along its top
-  for (const ry of [top + 3, top + 8]) {
-    const x0 = (left + postW) * p - p * 0.3, x1 = right * p + p * 0.3, y = (ry + 0.5) * p;
-    const trace = (dy: number): void => {
-      g.beginPath();
-      g.moveTo(x0, y + dy);
-      g.quadraticCurveTo((x0 + x1) / 2, y + 2 * p + dy, x1, y + dy);
-    };
-    g.lineCap = 'round';
-    trace(p * 0.22);
-    g.strokeStyle = shade(ROSE, -0.22);
-    g.lineWidth = p * 0.95;
-    g.stroke();
-    trace(0);
-    g.strokeStyle = ROSE;
-    g.lineWidth = p * 0.85;
-    g.stroke();
-    g.save();
-    trace(-p * 0.18);
-    g.setLineDash([p * 0.45, p * 0.55]);
-    g.strokeStyle = rgba(mix(PINK, '#ffffff', 0.35), 0.9);
-    g.lineWidth = p * 0.3;
-    g.stroke();
-    g.restore();
-  }
-  // the posts
-  const wood = softLook('summer').wood;
-  const post = tone(mix(wood[2], SAND, 0.35));
-  for (const x of [left, right]) {
-    const px = x * p + p * 0.35, pw = p * 2.3, py = (top + 1.4) * p, ph = (postH - 1.4) * p;
-    fillEllipse(g, px + pw / 2 + p * 0.3, (top + postH) * p, pw * 0.9, p * 0.45, rgba('#2f6a4a', 0.22));
-    fillRoundRect(g, px + p * 0.18, py + p * 0.25, pw, ph, p * 1.1, post.rim);
-    fillRoundRect(g, px, py, pw, ph, p * 1.1, linear(g, px, 0, px + pw, 0, [[0, post.lit], [0.45, post.base], [1, post.shade]]));
-    fillRoundRect(g, px + pw * 0.2, py + p, pw * 0.18, ph - 2 * p, pw * 0.09, rgba('#ffffff', 0.35));
-    const cap = tone(PINK), cx = x * p - p * 0.55, cw = (postW + 1.1) * p, ch = p * 2.6, cy = (top - 0.9) * p;
-    fillRoundRect(g, cx + p * 0.2, cy + p * 0.3, cw, ch, p * 1.2, cap.rim);
-    fillRoundRect(g, cx, cy, cw, ch, p * 1.2, radial(g, cx + cw * 0.3, cy + ch * 0.25, 0, cw, [[0, cap.lit], [0.5, cap.base], [1, cap.shade]]));
-    fillEllipse(g, cx + cw * 0.32, cy + ch * 0.3, cw * 0.18, ch * 0.13, rgba('#ffffff', 0.7), -0.3);
-  }
-}
-
-/** The lights going down for The Dark: a deep plum veil, thicker at the edges, `alpha` thick at its middle. */
-export function drawDarkVeil(ctx: G, w: number, h: number, alpha: number): void {
-  ctx.save();
-  ctx.fillStyle = radial(ctx, w / 2, h * 0.6, 0, Math.hypot(w, h) * 0.6, [[0, rgba(DEEP_PLUM, alpha * 0.8)], [1, rgba(DEEP_PLUM, Math.min(0.9, alpha * 1.35))]]);
-  ctx.fillRect(0, 0, w, h);
-  ctx.restore();
-}
-
-/** How an arena prop's parts stand out: drawn 16 blocks (32 layout px) square, so a fine ring and edge. */
-const PROP: Weight = { ring: 1.4, edge: [1.3, 1.9] };
-
-/** A crescent: the circle (x, y, r) less the circle (ix, iy, ir) over its right side, its two tips rounded. */
-function crescent(x: number, y: number, r: number, ix: number, iy: number, ir: number): Path {
-  const dx = ix - x, dy = iy - y, d = Math.hypot(dx, dy);
-  const a = (r * r - ir * ir + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, r * r - a * a));
-  const mx = x + (a * dx) / d, my = y + (a * dy) / d;
-  const tips: [Pt, Pt] = [[mx + (hh * dy) / d, my - (hh * dx) / d], [mx - (hh * dy) / d, my + (hh * dx) / d]];
-  const angle = (p: Pt, ox: number, oy: number): number => Math.atan2(p[1] - oy, p[0] - ox);
-  const pts: Pt[] = [];
-  /** Points round the circle (ox, oy, or) from `from` to `to`, the way that passes (or, `through` false, misses) angle `at`. */
-  const sweep = (ox: number, oy: number, or: number, from: Pt, to: Pt, at: number, through: boolean): void => {
-    const a0 = angle(from, ox, oy);
-    let span = (((angle(to, ox, oy) - a0) % TAU) + TAU) % TAU;
-    const passes = (((at - a0) % TAU) + TAU) % TAU < span;
-    if (passes !== through) span -= TAU;
-    for (let i = 0; i < 24; i++) {
-      const t = a0 + (span * i) / 24;
-      pts.push([ox + Math.cos(t) * or, oy + Math.sin(t) * or]);
-    }
-  };
-  // the outer circle round the side away from the inner one, then the inner circle back round the side facing the outer's middle
-  sweep(x, y, r, tips[0], tips[1], Math.atan2(dy, dx), false);
-  sweep(ix, iy, ir, tips[1], tips[0], Math.atan2(-dy, -dx), true);
-  return rounded(pts, 2.5);
-}
-
-/** A teardrop, its round bottom about (x, y) `r` across, its point `tall` above that middle. */
-function drop(x: number, y: number, r: number, tall: number): Path {
-  return (g) => {
-    g.moveTo(x, y - tall);
-    g.bezierCurveTo(x + r * 0.3, y - tall * 0.55, x + r, y - r * 0.7, x + r, y);
-    g.arc(x, y, r, 0, Math.PI);
-    g.bezierCurveTo(x - r, y - r * 0.7, x - r * 0.3, y - tall * 0.55, x, y - tall);
-    g.closePath();
-  };
-}
-
-const STORM = union(oval(30, 30, 20, 16), oval(53, 22, 23, 19), oval(75, 31, 19, 15), box(8, 28, 86, 21, 10));
-const BOLT = rounded([[38, 50], [60, 50], [52, 64], [72, 64], [36, 98], [45, 75], [27, 75]], 2.6);
-
-function thunderProp(g: G): void {
-  part(g, STORM, { ...tone(mix(FROST, DUSK, 0.12)), lit: '#ffffff' }, lit(34, 14, 70), PROP);
-  inlay(g, STORM, oval(50, 68, 54, 26), tone(mix(DUSK, FROST, 0.3)), lit(40, 44, 60));
-  glint(g, STORM, 30, 20, 9, 5, 0.6);
-  part(g, BOLT, gold(), lit(44, 56, 40), PROP);
-  glint(g, BOLT, 46, 55, 4, 2.4, 0.7, -0.3);
-}
-
-const MOON = crescent(32, 46, 30, 47, 38, 25);
-const TWINKLES: readonly [number, number, number][] = [[76, 18, 11], [80, 78, 10], [93, 46, 5]];
-
-function darkProp(g: G): void {
-  part(g, MOON, gold(), lit(14, 30, 60), PROP);
-  glint(g, MOON, 12, 40, 3, 9, 0.6, 0.2);
-  for (const [x, y, r] of TWINKLES) part(g, star(x, y, 4, r, r * 0.38, 0, 1.4), tone(LAVENDER), lit(x - r * 0.4, y - r * 0.4, r * 1.4), PROP);
-  for (const [x, y, r] of [[62, 46, 2.6], [88, 60, 2.2], [56, 82, 2.4]] as const) fillCircle(g, x, y, r, CREAM);
-}
-
-const BIG_DROP = drop(50, 44, 15, 40);
-const SMALL_DROPS: readonly Path[] = [drop(14, 24, 6, 15), drop(86, 24, 6, 15), drop(24, 56, 5, 13), drop(76, 56, 5, 13)];
-const PUDDLE = oval(50, 79, 46, 15);
-
-function waterProp(g: G): void {
-  const water = tone(TEAL);
-  part(g, PUDDLE, water, lit(30, 70, 60), PROP);
-  inlay(g, PUDDLE, oval(50, 80, 28, 7), tone(mix(TEAL, '#ffffff', 0.25)), lit(40, 76, 30));
-  glint(g, PUDDLE, 26, 74, 9, 2.6, 0.55, 0);
-  for (const d of SMALL_DROPS) part(g, d, water, lit(40, 30, 60), PROP);
-  part(g, BIG_DROP, water, lit(44, 30, 30), PROP);
-  glint(g, BIG_DROP, 44, 36, 3.6, 7, 0.75, 0.3);
-}
-
-const SPEAKER = box(6, 37, 30, 27, 6);
-const HORN = rounded([[33, 40], [66, 12], [72, 14], [72, 86], [66, 88], [33, 60]], 4);
-const MOUTH = oval(70, 50, 7, 37);
-const WAVES: readonly Path[] = [capsule([81, 27], [90, 18], 7), capsule([84, 50], [93, 50], 6.5), capsule([81, 73], [90, 82], 7)];
-
-function noiseProp(g: G): void {
-  const orange = tone(ORANGE);
-  part(g, SPEAKER, orange, lit(14, 40, 30), PROP);
-  part(g, HORN, orange, lit(42, 24, 60), PROP);
-  inlay(g, HORN, box(36, 44, 30, 12, 4), tone(mix(ORANGE, CREAM, 0.55)), lit(40, 46, 30));
-  part(g, MOUTH, tone(shade(ORANGE, -0.18)), lit(68, 30, 40), PROP);
-  glint(g, HORN, 48, 32, 8, 3, 0.55, -0.6);
-  for (const w of WAVES) part(g, w, gold(), lit(84, 30, 30), PROP);
-}
-
-const BEETLE = oval(50, 60, 31, 29);
-const HEAD = oval(50, 31, 15, 10);
-const LEGS: readonly Path[] = [
-  capsule([24, 50], [8, 44], 4), capsule([22, 64], [6, 70], 4), capsule([28, 78], [14, 92], 4),
-  capsule([76, 50], [92, 44], 4), capsule([78, 64], [94, 70], 4), capsule([72, 78], [86, 92], 4),
-  capsule([44, 23], [36, 8], 3.4), capsule([56, 23], [64, 8], 3.4),
-];
-
-function bugsProp(g: G): void {
-  const legs = tone(DUSK);
-  for (const l of LEGS) part(g, l, legs, lit(40, 40, 60), PROP);
-  for (const [x, y] of [[36, 7], [64, 7]] as const) part(g, oval(x, y, 4.5, 4.5), legs, lit(x - 2, y - 2, 6), PROP);
-  part(g, HEAD, tone(DUSK), lit(44, 26, 18), PROP);
-  part(g, BEETLE, tone(LAVENDER), lit(36, 42, 50), PROP);
-  inlay(g, BEETLE, capsule([50, 34], [50, 90], 2.6), tone(shade(LAVENDER, -0.25)), lit(50, 40, 40));
-  for (const [x, y, r] of [[36, 58, 5], [64, 58, 5], [40, 74, 3.6], [61, 75, 3.6]] as const) inlay(g, BEETLE, oval(x, y, r, r), tone(mix(LAVENDER, CREAM, 0.6)), lit(x - 1, y - 1, r * 2));
-  glint(g, BEETLE, 34, 44, 7, 4, 0.6);
-}
-
-const GHOST: Path = (g) => {
-  g.moveTo(17, 82);
-  g.lineTo(17, 42);
-  g.arc(50, 42, 33, Math.PI, TAU);
-  g.lineTo(83, 82);
-  for (let i = 0; i < 4; i++) {
-    const x = 83 - i * 16.5;
-    g.quadraticCurveTo(x - 4, 92, x - 8.25, 86);
-    g.quadraticCurveTo(x - 12.5, 80, x - 16.5, 84);
-  }
-  g.closePath();
-};
-
-function ghostProp(g: G): void {
-  for (const [x0, x1, y, a] of [[6, 30, 93, 0.55], [38, 62, 95, 0.4], [70, 94, 93, 0.55]] as const) fillPath(g, capsule([x0, y], [x1, y], 4.5), rgba(LAVENDER, a));
-  part(g, GHOST, { ...tone(FROST), lit: '#ffffff', shade: mix(FROST, LAVENDER, 0.25), rim: mix(FROST, LAVENDER, 0.55) }, lit(34, 20, 70), PROP);
-  for (const x of [38, 62]) {
-    fillPath(g, oval(x, 40, 4.6, 6.4), PLUM);
-    fillCircle(g, x - 1.5, 37.6, 1.6, rgba('#ffffff', 0.85));
-  }
-  fillPath(g, oval(50, 53, 3.4, 4.2), mix(PLUM, DUSK, 0.4));
-  for (const x of [28, 72]) fillPath(g, oval(x, 50, 6, 3.4), rgba(LAVENDER, 0.45));
-  glint(g, GHOST, 32, 24, 7, 4, 0.6);
-}
-
-const PROP_PAINTS: Readonly<Record<ArenaProp, Paint>> = {
-  thunder: thunderProp, 'the-dark': darkProp, water: waterProp, 'loud-noises': noiseProp, bugs: bugsProp, ghosts: ghostProp,
-};
-
-/** Paints a prop into its 100-unit box (for the gallery). An unknown prop paints nothing. */
-export function paintArenaProp(g: G, prop: ArenaProp, size: number): void {
-  const paint = Object.hasOwn(PROP_PAINTS, prop) ? PROP_PAINTS[prop] : undefined;
-  if (!paint) return;
-  g.save();
-  g.scale(size / 100, size / 100);
-  paint(g);
-  g.restore();
-}
-
-/** Draws an arena prop in the square `size` at (x, y): one picture per prop and size, blitted unscaled. */
-export function drawArenaProp(ctx: G, prop: ArenaProp, x: number, y: number, size: number): void {
-  const paint = Object.hasOwn(PROP_PAINTS, prop) ? PROP_PAINTS[prop] : undefined;
-  if (paint) drawSquarePicture(ctx, `arena:${prop}`, x, y, size, paint, canvasDensityOf(ctx));
 }
 
 // ---------- the Scene's nest, and a postcard's glow ----------

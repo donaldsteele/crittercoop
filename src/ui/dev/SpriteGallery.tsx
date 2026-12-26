@@ -16,7 +16,7 @@ import { GAME_SPRITES, drawGameSprite, faceSprite } from '../../render/gameArt';
 import { drawCopyLight, drawDanceFlash, drawGameField, drawPatienceBar, drawStackGround, drawStackHills, drawStackRock, drawThoughtBubble } from '../../render/soft/softGameArt';
 import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
 import { drawPostcard } from '../../render/postcard';
-import { drawArenaProp } from '../../render/soft/softScene';
+import { drawArenaProp } from '../../render/soft/softArena';
 import { setCanvasDensity } from '../../render/soft/softCache';
 import type { ArenaProp, SparIcon } from '../../render/sparArt';
 import { FESTIVAL_LOOKS } from '../../render/festivalArt';

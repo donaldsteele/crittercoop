@@ -9,7 +9,7 @@ import { SWAY } from '../../render/habits';
 import { sizeScale } from '../../render/petRenderer';
 import { ADULT_SIZE, BABY_SIZE } from '../../render/sprites';
 import { recordingCtx } from '../../test/recordingCtx';
-import { PET_CANVASES, STILL_REACH, drawnSize, petScale, sceneInset, sceneLane, sceneWander, stillCanvas, tapBox } from '../layout';
+import { PET_CANVASES, STILL_REACH, drawnSize, feetY, petScale, sceneInset, sceneLane, sceneWander, stillCanvas } from '../layout';
 import { JournalScreen } from '../screens/JournalScreen';
 import { WinnerStill } from './SparResultCard';
 import { StillCanvas } from './StillCanvas';
@@ -221,7 +221,9 @@ describe('the Scene: no pet\'s art is cut by the canvas edge', () => {
     ['four chonky adults', 'adult', 'chonky'], ['four small adults', 'adult', 'small'], ['four chonky babies', 'baby', 'chonky'], ['four normal babies', 'baby', 'normal'],
   ] as const)('%s, a full coop: each pet paints inside the canvas, its tap box where it was', async (_name, stage, size) => {
     const pets = [0, 1, 2, 3].map((n) => petOf(KNOWN[n * 3]!.id, stage, size, n));
-    const { container } = render(<Scene pets={pets} eggs={[]} notes={[]} awayCount={0} onPet={() => {}} onNote={() => {}} />);
+    for (const p of pets) p.life.sleeping = true; // asleep: each stays put, so a tap lands where the pet stands
+    const onPet = vi.fn();
+    const { container } = render(<Scene pets={pets} eggs={[]} notes={[]} awayCount={0} onPet={onPet} onNote={() => {}} />);
     const canvas = container.querySelector('canvas')!;
     await waitFor(() => expect(petBoxes.filter((b) => b.ctx === contexts.get(canvas)?.ctx).length).toBeGreaterThanOrEqual(4), { timeout: 10_000 });
     const boxes = petBoxes.filter((b) => b.ctx === contexts.get(canvas)!.ctx);
@@ -231,9 +233,25 @@ describe('the Scene: no pet\'s art is cut by the canvas edge', () => {
       expect(x1, `${x0},${y0} to ${x1},${y1} on ${canvas.width}×${canvas.height}`).toBeLessThanOrEqual(canvas.width + 1e-6);
       expect(y1).toBeLessThanOrEqual(canvas.height + 1e-6);
     }
-    // the outer pets' art is drawn in from the edge, but their lanes and tap boxes are the lanes' as before
+    // The outer pets' art is drawn in from the edge, but their tap boxes are where they were: a tap across the canvas at
+    // an outer pet's middle height opens that pet only inside its own lane, never in its neighbour's (where its art now
+    // reaches), and the outer pets' tap boxes still reach the canvas's edges when they fill their lanes.
+    Object.defineProperty(canvas, 'clientWidth', { value: W, configurable: true });
+    Object.defineProperty(canvas, 'clientHeight', { value: PET_CANVASES.scene.h, configurable: true });
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: W, bottom: PET_CANVASES.scene.h, width: W, height: PET_CANVASES.scene.h, x: 0, y: 0, toJSON: () => ({}) });
+    const tapAt = (x: number, y: number): string | undefined => {
+      onPet.mockClear();
+      fireEvent.click(canvas, { clientX: x, clientY: y });
+      return onPet.mock.calls[0]?.[0] as string | undefined;
+    };
     const side = drawnSize(pets[0]!.pet, 'scene');
-    expect(tapBox(0, 100, side, sceneLane(0, 4)).x).toBe(0);
-    expect(tapBox(W - side, 100, side, sceneLane(3, 4)).x + tapBox(W - side, 100, side, sceneLane(3, 4)).w).toBe(W);
+    for (const i of [0, 3]) {
+      const lane = sceneLane(i, 4), y = feetY('scene', i) - side / 2, id = pets[i]!.pet.id;
+      const hits = Array.from({ length: W }, (_, x) => x + 0.5).filter((x) => tapAt(x, y) === id);
+      expect(hits.length, `pet ${i}`).toBeGreaterThan(0);
+      expect(Math.min(...hits), `pet ${i}`).toBeGreaterThanOrEqual(lane.x);
+      expect(Math.max(...hits), `pet ${i}`).toBeLessThan(lane.x + lane.w);
+      if (side >= lane.w) expect(tapAt(i === 0 ? 0.5 : W - 0.5, y), `pet ${i}`).toBe(id); // (chonky adults fill their lanes)
+    }
   });
 });

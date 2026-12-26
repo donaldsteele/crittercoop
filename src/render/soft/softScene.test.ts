@@ -5,10 +5,9 @@ import { recordingCtx } from '../../test/recordingCtx';
 import { drawBackdrop } from '../../ui/components/Scene';
 import { DECO_FLOOR, FESTIVAL_LOOKS, drawFestivalDeco } from '../festivalArt';
 import { SEASON_LOOKS, drawSeasonSky } from '../scenery';
-import { ARENA_PROPS, drawArena, type ArenaProp } from '../sparArt';
 import { clearPictures, setCanvasFactory } from './softCache';
 import { SPOT_SCENES } from '../postcard';
-import { paintArenaProp, paintSoftBackdrop, sceneTones, softBackdrop } from './softScene';
+import { drawSoftBackdrop, hillHalf, paintSoftBackdrop, sceneTones, softBackdrop, softBackdropReady, type BackdropParts } from './softScene';
 
 /** Where (how many ops into the recording `ops`) drawBackDecor was called with placements. */
 const back = vi.hoisted(() => ({ ops: undefined as unknown[][] | undefined, at: [] as number[] }));
@@ -24,13 +23,16 @@ vi.mock('../decorArt', async (importActual) => {
 });
 
 // The side-on scenes in the soft style (soft art phase 3): the Coop's Scene (Scene's drawBackdrop, which the pet page,
-// Hop and Snack Catch draw too) in every season and festival look, and the spar arena with every event prop.
+// Hop and Snack Catch draw too) in every season and festival look. The spar arena's are in softArena.test.ts.
 
 /** The Scene's canvas: 288 × 200, its ground line at 156, in 4 px blocks. */
 const W = 288, H = 200, GROUND = 156, P = 4;
+/** What Scene's drawBackdrop puts in its still picture at that size: the sun's box at the top right, and the Scene's tufts. */
+const SCENE_PARTS: BackdropParts = {
+  p: P, sun: [Math.ceil(W / P) - 9, 1], tufts: [[0.04, -1], [0.33, -1], [0.62, -1], [0.93, -1], [0.18, 2], [0.78, 3], [0.47, 4]],
+};
 const SEASONS: readonly (SeasonKey | undefined)[] = ['spring', 'summer', 'autumn', 'winter', undefined];
 const FESTIVALS: readonly (string | undefined)[] = [...Object.keys(FESTIVAL_LOOKS), undefined];
-const PROPS: readonly (ArenaProp | null)[] = [...ARENA_PROPS, null];
 
 function recordingCanvas(w: number, h: number): HTMLCanvasElement {
   const { ctx } = recordingCtx();
@@ -55,7 +57,6 @@ function frame(draw: (g: CanvasRenderingContext2D) => void): string {
 }
 const scene = (season: SeasonKey | undefined, festival: string | undefined, t: number, reduced: boolean) =>
   frame((g) => drawBackdrop(g, W, H, GROUND, P, t, reduced, festival, season));
-const arena = (prop: ArenaProp | null, t: number, reduced: boolean) => frame((g) => drawArena(g, 144, 84, prop, t, reduced));
 
 /** True when every point of a grid over the canvas (every `step` px) is painted. */
 function paintsAll(draw: (g: CanvasRenderingContext2D) => void, w: number, h: number, step = 8): boolean {
@@ -159,6 +160,11 @@ describe('the side-on scene in every season and festival look', () => {
 
   it('softBackdrop is the picture the scene blits: one per size, season and density', () => {
     setCanvasFactory(recordingCanvas);
+    // drawBackdrop blits the very canvas softBackdrop makes for its parts
+    const scene = softBackdrop(W, H, GROUND, SEASON_LOOKS.summer, 2, SCENE_PARTS)!;
+    const rec = canvasCtx(2);
+    drawBackdrop(rec.ctx, W, H, GROUND, P, 0, true);
+    expect(blits(rec.ops)[0]![1]).toBe(scene);
     const summer = softBackdrop(W, H, GROUND, SEASON_LOOKS.summer, 2, { p: P })!;
     expect([summer.width, summer.height]).toEqual([2 * W, 2 * H]);
     expect(softBackdrop(W, H, GROUND, SEASON_LOOKS.summer, 2, { p: P })).toBe(summer);
@@ -209,77 +215,90 @@ describe('the side-on scene in every season and festival look', () => {
   });
 });
 
-describe('the spar arena', () => {
-  /** The arena's 144 × 84 canvas: 2 px blocks, 72 columns, the ground line at block 31. */
-  it('paints the whole canvas with every prop and none', () => {
-    for (const prop of PROPS) expect(paintsAll((g) => drawArena(g, 144, 84, prop, 1234, false), 144, 84, 4), String(prop)).toBe(true);
-  });
-
-  it('any two props differ, and none differs from them all', () => {
-    expect(new Set(PROPS.map((p) => arena(p, 1234, false))).size).toBe(PROPS.length);
-    const shapes = ARENA_PROPS.map((p) => frame((g) => paintArenaProp(g, p, 100)));
-    expect(new Set(shapes).size).toBe(ARENA_PROPS.length);
-  });
-
-  it('holds still with reduced motion, with every prop and none', () => {
-    for (const prop of PROPS) {
-      expect(arena(prop, 5000, true), String(prop)).toBe(arena(prop, 0, true));
-      expect(arena(prop, 123456, true), String(prop)).toBe(arena(prop, 0, true));
-    }
-  });
-
-  /** Where the prop's picture lands at `t` (its blit's top-left and side), at density 2. */
-  function propAt(prop: ArenaProp, t: number, reduced = false): [number, number, number] {
-    setCanvasFactory(recordingCanvas);
-    const rec = canvasCtx(2);
-    drawArena(rec.ctx, 144, 84, prop, t, reduced);
-    const b = blits(rec.ops).at(-1)!;
-    return [b[2], b[3], b[4]];
+describe('the backdrop painted in slices (softBackdropReady)', () => {
+  /** Pictures on recording canvases (their ops kept by canvas), and the 1 × 1 canvas finishPaint draws on, its blits kept. */
+  function slicedCanvases() {
+    const ops = new Map<HTMLCanvasElement, unknown[][]>();
+    const finished: unknown[] = [];
+    setCanvasFactory((w, h) => {
+      if (w === 1 && h === 1) return { width: 1, height: 1, getContext: () => ({ drawImage: (c: unknown) => finished.push(c) }) } as unknown as HTMLCanvasElement;
+      const rec = recordingCtx();
+      const c = { width: w, height: h, getContext: () => rec.ctx } as unknown as HTMLCanvasElement;
+      (rec.ctx as { canvas: HTMLCanvasElement }).canvas = c;
+      rec.ops.length = 0; // (not the canvas set just now)
+      ops.set(c, rec.ops);
+      return c;
+    });
+    return { ops, finished };
   }
+  /** The calls softBackdropReady takes (ms 0: one slice each) until it says ready; the last one finds the picture kept. */
+  const callsUntilReady = (g: CanvasRenderingContext2D, ms = 0): number => {
+    let n = 1;
+    while (!softBackdropReady(g, W, H, GROUND, SEASON_LOOKS.winter, SCENE_PARTS, ms)) if (++n > 50) throw new Error('never ready');
+    return n;
+  };
 
-  it('each prop keeps its old place and its 16-block box, and moves as it did: bob, shake, scuttle, drift', () => {
-    // [x, y] in 2 px blocks at t = 0: the old places
-    const at0: Record<ArenaProp, [number, number]> = {
-      thunder: [28, 1], 'the-dark': [6, 1], water: [28, 19], 'loud-noises': [51, 2], bugs: [27, 20], ghosts: [28, 3],
-    };
-    for (const prop of ARENA_PROPS) {
-      const [x, y, side] = propAt(prop, 0);
-      expect([x, y, side], prop).toEqual([at0[prop][0] * 2, at0[prop][1] * 2, 32]);
-    }
-    // bob: a block down on every other 400 ms beat; shake: a block right
-    for (const prop of ['thunder', 'water'] as const) expect(propAt(prop, 400)[1] - propAt(prop, 0)[1], prop).toBe(2);
-    expect(propAt('loud-noises', 400)[0] - propAt('loud-noises', 0)[0]).toBe(2);
-    expect(propAt('loud-noises', 800)[0] - propAt('loud-noises', 0)[0]).toBe(0);
-    // scuttle: 0, 1, 2, 3, 3, 2, 1, 0 blocks along, every 250 ms
-    expect([0, 1, 2, 3, 4, 5, 6, 7].map((i) => (propAt('bugs', i * 250)[0] - propAt('bugs', 0)[0]) / 2)).toEqual([0, 1, 2, 3, 3, 2, 1, 0]);
-    // drift: 0, 1, 1, 0 blocks down, every 600 ms
-    expect([0, 1, 2, 3].map((i) => (propAt('ghosts', i * 600)[1] - propAt('ghosts', 0)[1]) / 2)).toEqual([0, 1, 1, 0]);
-    // the dark holds its place; the lights flicker instead
-    expect(propAt('the-dark', 400)).toEqual(propAt('the-dark', 0));
-    expect(arena('the-dark', 100, false)).not.toBe(arena('the-dark', 300, false));
+  it('paints the picture a slice a call, each finished on the spot, says ready only once it is kept, and the scene then blits it', () => {
+    const { ops, finished } = slicedCanvases();
+    const rec = canvasCtx(3);
+    expect(callsUntilReady(rec.ctx)).toBe(6); // five slices (sky, hills, grass, blades, what lies on the meadow), then ready
+    const [pic, ...others] = [...ops.keys()];
+    expect(others).toEqual([]);
+    expect([pic!.width, pic!.height]).toEqual([3 * W, 3 * H]);
+    expect(finished).toEqual([pic, pic, pic, pic, pic]);
+    // drawn now, it is one blit of that picture, and no backdrop is painted again
+    const frame = canvasCtx(3);
+    drawBackdrop(frame.ctx, W, H, GROUND, P, 0, true, undefined, 'winter');
+    expect(blits(frame.ops)[0]![1]).toBe(pic);
+    expect([...ops.keys()].filter((c) => c.width === 3 * W)).toEqual([pic]);
   });
 
-  it('the dark veils the arena; no other prop does', () => {
-    const veils = (prop: ArenaProp | null): number => {
-      setCanvasFactory(recordingCanvas);
-      const rec = canvasCtx(2);
-      drawArena(rec.ctx, 144, 84, prop, 0, true);
-      return rec.ops.filter((o) => o[0] === 'fillRect').length;
-    };
-    expect(veils('the-dark')).toBe(1);
-    for (const prop of PROPS.filter((p) => p !== 'the-dark')) expect(veils(prop), String(prop)).toBe(0);
+  it('the picture painted in slices is the one painted whole: the same paint, in the same order', () => {
+    const { ops } = slicedCanvases();
+    callsUntilReady(canvasCtx(2).ctx);
+    const sliced = [...ops.values()][0]!;
+    clearPictures();
+    const whole = softBackdrop(W, H, GROUND, SEASON_LOOKS.winter, 2, SCENE_PARTS)!;
+    // (each slice is wrapped in save, scale and restore of its own; the cache asks after a lost context between them)
+    const paint = (o: unknown[][]): string => JSON.stringify(o.filter((op) => !['save', 'restore', 'scale', 'isContextLost'].includes(op[0] as string)));
+    expect(paint(sliced).length).toBeGreaterThan(1000);
+    expect(paint(sliced)).toBe(paint(ops.get(whole)!));
   });
 
-  it('the arena\'s still part is one picture, painted once across 10 frames', () => {
-    const made: [number, number][] = [];
-    setCanvasFactory((w, h) => (made.push([w, h]), recordingCanvas(w, h)));
-    let first = 0;
-    for (let i = 0; i < 10; i++) {
-      const rec = canvasCtx(2);
-      drawArena(rec.ctx, 144, 84, 'bugs', i * 250, false);
-      if (i === 0) first = made.length;
-    }
-    expect(made.filter(([w, h]) => w === 288 && h === 168)).toHaveLength(1);
-    expect(made.length).toBe(first);
+  it('with time to spare, paints every slice in one call (and draws in the next); with no picture to be had, is ready at once', () => {
+    slicedCanvases();
+    expect(callsUntilReady(canvasCtx(2).ctx, Infinity)).toBe(2);
+    setCanvasFactory(() => undefined);
+    expect(callsUntilReady(canvasCtx(2).ctx)).toBe(1);
+  });
+
+  it('a backdrop drawn straight (drawSoftBackdrop) meanwhile does not paint it twice', () => {
+    const { ops } = slicedCanvases();
+    const rec = canvasCtx(2);
+    expect(softBackdropReady(rec.ctx, W, H, GROUND, SEASON_LOOKS.winter, SCENE_PARTS, 0)).toBe(false);
+    drawSoftBackdrop(rec.ctx, W, H, GROUND, SEASON_LOOKS.winter, SCENE_PARTS);
+    expect(softBackdropReady(rec.ctx, W, H, GROUND, SEASON_LOOKS.winter, SCENE_PARTS, 0)).toBe(true);
+    // the half-painted canvas was given back
+    expect([...ops.keys()].map((c) => c.width)).toEqual([0, 2 * W]);
+  });
+});
+
+describe('the hills\' height', () => {
+  it('in 2 px blocks and up, a half block, as the old ridge; in 1 px blocks (Hop, Snack Catch), as tall for the sky as the Coop\'s', () => {
+    expect(hillHalf(4, 156)).toBe(2);
+    expect(hillHalf(3, 114)).toBe(1.5);
+    expect(hillHalf(2, 62)).toBe(1);
+    expect(hillHalf(12, 480)).toBe(6);
+    expect(hillHalf(1, 78)).toBe(1);
+    expect(hillHalf(1, 117)).toBe(1.5);
+    expect(hillHalf(1, 20)).toBe(0.5); // never lower than the old ridge
+    // the hills painted: at p = 1 they rise 1.5 times as high as at p = 2 over the same ground line (the old ridge: half)
+    const rise = (p: number, ground: number): number => {
+      const rec = recordingCtx();
+      paintSoftBackdrop(rec.ctx, 120, 140, ground, SEASON_LOOKS.summer, { p });
+      return ground - Math.min(...rec.ops.filter((o) => o[0] === 'lineTo' && (o[2] as number) < ground).map((o) => o[2] as number));
+    };
+    expect(rise(2, 117)).toBeGreaterThan(8);
+    expect(rise(1, 117) / rise(2, 117)).toBeCloseTo(1.5, 1);
   });
 });

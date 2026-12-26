@@ -1,10 +1,11 @@
 import { SEASON_LOOKS, drawClouds } from './scenery';
 import { drawSoftIcon } from './soft/softIcons';
-import { drawArenaProp, drawDarkVeil, paintArenaRing, paintSoftBackdrop } from './soft/softScene';
+import { drawArenaProp, drawDarkVeil, paintArenaRing } from './soft/softArena';
+import { paintSoftBackdrop } from './soft/softScene';
 import { canvasDensityOf, drawRectPicture } from './soft/softPetDraw';
 
 // Spar art: the move icons and bursts, the six event props and the arena, all in the soft style since soft art phase 3
-// (soft/softIcons.ts, soft/softScene.ts). The old pixel cells are kept for the dev gallery only (art/old/spar.txt and
+// (soft/softIcons.ts, soft/softArena.ts). The old pixel cells are kept for the dev gallery only (art/old/spar.txt and
 // art/old/arena.txt).
 
 export type SparIcon = 'pounce' | 'guard' | 'trick' | 'flinch' | 'hit' | 'crit' | 'ribbon' | 'shield';

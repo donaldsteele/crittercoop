@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../data';
 import { recordingCtx } from '../test/recordingCtx';
 import { DECO_FLOOR, FESTIVAL_LOOKS, drawFestivalDeco } from './festivalArt';
+import { mix, shade } from './soft/softKit';
 
 const KEYS = ['kitchen-fair', 'trail-parade', 'spar-cup', 'games-gala', 'snuggle-festival', 'friendship-feast', 'meadow-picnic', 'starry-night'];
 
@@ -64,6 +65,14 @@ describe('festival yard decoration', () => {
       return [...used].sort().join();
     });
     expect(new Set(sets).size).toBe(KEYS.length);
+  });
+
+  it('dark cloth (trail-parade\'s dusk) is lightened, keeping its own colour for the edge and no deeper rim', () => {
+    const dusk = PALETTE[14]!;
+    const used = coloursUsed(draw('trail-parade', 1234).ops);
+    expect(used.has(mix(dusk, '#ffffff', 0.42).toLowerCase())).toBe(true);
+    expect(used.has(dusk.toLowerCase())).toBe(true);
+    expect(used.has(shade(dusk, -0.3).toLowerCase())).toBe(false); // a plain soft tone's rim
   });
 
   it('nothing is painted over the sun (top right), whichever festival, at any sway', () => {

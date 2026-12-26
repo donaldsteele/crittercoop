@@ -43,6 +43,7 @@ import { TrophyLinkScreen, TrophyScreen } from './screens/TrophyScreen';
 import { clearPendingAdopt, clearPendingSpar } from './sharing';
 import { useComfort } from './comfort';
 import { coop, onboarding, storage } from './state';
+import { warmDatesWhenIdle } from './warmUp';
 import { WorldScreen } from './world/WorldScreen';
 
 
@@ -95,6 +96,8 @@ export function App() {
   const c = coop.value;
   const muted = c?.settings.muted ?? false;
   useEffect(() => sfx.setMuted(muted), [muted]);
+  // the browser's first date formatting is slow: done in idle time now, not in a pet page's or a postcard's first open
+  useEffect(() => warmDatesWhenIdle(), []);
   useComfort(c);
   // A code stashed for after onboarding only counts while its adopt or spar link is open.
   useEffect(() => {

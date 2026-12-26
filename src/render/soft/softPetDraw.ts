@@ -47,6 +47,11 @@ function deviceScale(m: DOMMatrix | undefined, density: number): number {
   return k > 0 ? k : density > 0 ? density : 1;
 }
 
+/** Device px per unit drawn in on `ctx` (its transform's scale; `density` when it cannot tell): the scale drawRectPicture paints at. */
+export function deviceScaleOf(ctx: G, density: number): number {
+  return deviceScale(transformOf(ctx), density);
+}
+
 /** (x, y) moved onto the nearest device pixel under the transform `m`. */
 function snap(m: DOMMatrix | undefined, x: number, y: number, k: number): Pt {
   if (!m || m.b !== 0 || m.c !== 0 || m.a === 0 || m.d === 0) return [Math.round(x * k) / k, Math.round(y * k) / k];
@@ -130,13 +135,19 @@ export function drawRectPicture(ctx: G, key: string, x: number, y: number, w: nu
   ctx.drawImage(pic, sx, sy, pw / k, ph / k);
 }
 
+/** The cache key (at density 1) and device size of rectPicture's picture for the box `w` × `h` at `k` device px per unit. */
+export function rectPictureKey(key: string, w: number, h: number, k: number): { key: string; pw: number; ph: number } {
+  const pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+  return { key: `${key}:${pw}x${ph}`, pw, ph };
+}
+
 /**
  * The picture drawRectPicture blits for the box `w` × `h` at `k` device px per unit (made now if it is not kept):
  * round(w × k) × round(h × k) device px, `paint` scaled to fill it. Undefined when no picture can be made.
  */
 export function rectPicture(key: string, w: number, h: number, k: number, paint: (g: G) => void): HTMLCanvasElement | undefined {
-  const pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
-  return picture(`${key}:${pw}x${ph}`, pw, ph, (g) => {
+  const { key: full, pw, ph } = rectPictureKey(key, w, h, k);
+  return picture(full, pw, ph, (g) => {
     g.scale(pw / w, ph / h);
     paint(g);
   }, 1);

@@ -218,6 +218,18 @@ describe('PixelCanvas frame rate', () => {
     expect([asked, drawn]).toEqual([3, 1]);
   });
 
+  it('ready is asked with the canvas\'s context, its transform already set as draw will get it', () => {
+    const transforms: number[][] = [];
+    const ctx = { setTransform: (...m: number[]) => transforms.push(m), clearRect: () => {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation((() => ctx) as never);
+    const asked: [CanvasRenderingContext2D, number][] = [];
+    render(<PixelCanvas width={16} height={16} label="" density={3} ready={(c) => (asked.push([c, transforms.length]), false)} draw={() => {}} />);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]![0]).toBe(ctx);
+    expect(asked[0]![1]).toBe(1);
+    expect(transforms[0]).toEqual([3, 0, 0, 3, 0, 0]);
+  });
+
   it('passes tabIndex and onKeyDown to the canvas', () => {
     const keys: string[] = [];
     const { container } = render(<PixelCanvas width={16} height={16} label="Yard" tabIndex={0} onKeyDown={(e) => keys.push(e.key)} draw={() => {}} />);

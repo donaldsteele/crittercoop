@@ -5,7 +5,7 @@ import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawFestivalDeco } from '../../render/festivalArt';
 import { drawEgg, drawPet, sizeScale } from '../../render/petRenderer';
 import { drawClouds, drawSeasonSky, yardLook } from '../../render/scenery';
-import { drawSoftBackdrop, drawSoftNest } from '../../render/soft/softScene';
+import { drawSoftBackdrop, drawSoftNest, softBackdropKept, softBackdropReady, type BackdropParts } from '../../render/soft/softScene';
 import type { SeasonKey } from '../../data/seasons';
 import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneInset, sceneLane, sceneWander, tapBox } from '../layout';
 import type { Lane, PetScale } from '../layout';
@@ -31,10 +31,49 @@ export function drawBackdrop(
   ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, tMs: number, reducedMotion: boolean,
   festival?: string, season?: SeasonKey, back?: readonly DecorPlacement[],
 ): void {
-  drawSoftBackdrop(ctx, w, h, groundY, yardLook(season), { p, sun: [Math.ceil(w / p) - 9, 1], tufts: TUFTS, ...(back ? { back } : {}) });
+  drawSoftBackdrop(ctx, w, h, groundY, yardLook(season), backdropParts(w, p, back));
+  const canvas = (ctx as { canvas?: HTMLCanvasElement }).canvas;
+  if (canvas) drawnAt.set(canvas, backingSize(canvas));
   drawClouds(ctx, w, p, CLOUDS, tMs, reducedMotion);
   drawSeasonSky(ctx, season, w, groundY, p, tMs, reducedMotion);
   drawFestivalDeco(ctx, festival, w, groundY, p, tMs, reducedMotion);
+}
+
+/** Each canvas drawBackdrop has drawn on, and its backing size then. */
+const drawnAt = new WeakMap<HTMLCanvasElement, string>();
+/** Each canvas backdropReady has been asked about, and whether an animation frame has begun since it was first asked. */
+const framed = new WeakMap<HTMLCanvasElement, boolean>();
+const backingSize = (c: HTMLCanvasElement): string => `${c.width}x${c.height}`;
+
+/** What drawBackdrop's still picture holds besides the look: the sun's box at the top right, the tufts, the hilltop decor. */
+function backdropParts(w: number, p: number, back?: readonly DecorPlacement[]): BackdropParts {
+  return { p, sun: [Math.ceil(w / p) - 9, 1], tufts: TUFTS, ...(back ? { back } : {}) };
+}
+
+/**
+ * Whether drawBackdrop with these arguments draws its still part as one blit, its picture painted; if not, paints a few
+ * slices of it now and answers false (softScene's softBackdropReady). A canvas's ready: it holds its first frame until
+ * then, so the picture's paint is spread over a few frames, never one long task with the pets' first paint.
+ *
+ * Until an animation frame has begun since a canvas first asked, it only looks (softBackdropKept): those asks come in
+ * the task that renders the screen (PixelCanvas paints its first frame in a layout effect, and again when its measured
+ * size comes in), which has enough to do, so the slices start in the frames after it. And it is always true for a canvas
+ * drawBackdrop has drawn on at another backing size: the new size cleared it, so holding its frame would leave it blank,
+ * and this frame paints the picture for the new size instead.
+ */
+export function backdropReady(ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number, p: number, season?: SeasonKey, back?: readonly DecorPlacement[]): boolean {
+  const canvas = (ctx as { canvas?: HTMLCanvasElement }).canvas;
+  const was = canvas ? drawnAt.get(canvas) : undefined;
+  if (was !== undefined && was !== backingSize(canvas!)) return true;
+  const look = yardLook(season), parts = backdropParts(w, p, back);
+  if (canvas && framed.get(canvas) !== true) {
+    if (!framed.has(canvas)) {
+      framed.set(canvas, false);
+      requestAnimationFrame(() => framed.set(canvas, true));
+    }
+    return softBackdropKept(ctx, w, h, groundY, look, parts);
+  }
+  return softBackdropReady(ctx, w, h, groundY, look, parts);
 }
 
 const { w: W, h: H, ground: GROUND_Y, base: BASE } = PET_CANVASES.scene;
@@ -44,8 +83,9 @@ const SPRITE = 16;
 interface Placed { entry: PetEntry; x: number; y: number; size: number; scale: PetScale; lane: Lane; inset: number }
 
 /**
- * Where each pet stands at `tMs`: each wanders inside its own lane, so no two pets overlap. Sleeping pets (and
- * everyone, with reduced motion) stay put.
+ * Where each pet stands at `tMs`: each wanders inside its own lane, so no two pets' places or tap boxes overlap. (In a
+ * full coop the outer pets' art is drawn in from the edge, by sceneInset, and may overlap a neighbour's by up to 6 px.)
+ * Sleeping pets (and everyone, with reduced motion) stay put.
  */
 function place(pets: PetEntry[], tMs: number, reducedMotion: boolean): Placed[] {
   return pets.map((entry, i) => {
@@ -154,5 +194,6 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
 
   const names = pets.map((p) => p.pet.name).join(', ');
   const label = pets.length > 0 ? `The coop, with ${names}` : 'The coop';
-  return <PixelCanvas soft width={W} height={H} label={label} class="scene notch" draw={draw} onTap={tap} />;
+  const ready = (ctx: CanvasRenderingContext2D): boolean => backdropReady(ctx, W, H, GROUND_Y, BASE, season, decor);
+  return <PixelCanvas soft width={W} height={H} label={label} class="scene notch" draw={draw} ready={ready} onTap={tap} />;
 }

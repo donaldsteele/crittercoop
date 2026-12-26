@@ -6,9 +6,11 @@ import type { PetEntry } from '../../core/types';
 import type { DecorPlacement } from '../../data';
 import { PET_CANVASES, drawnSize, feetY, sceneLane, tapBox } from '../layout';
 import { wanderX } from '../wander';
-import { Scene, drawBackdrop } from './Scene';
+import { Scene, backdropReady, drawBackdrop } from './Scene';
 
 const log = vi.hoisted((): string[] => []);
+/** Whether the backdrop's picture is painted, how often softBackdropReady was asked, and how often softBackdropKept. */
+const picture = vi.hoisted(() => ({ ready: true, asked: 0, looked: 0 }));
 
 // Decor and pet drawing log by name; the real decorArt does the work (its soft pieces paint on the stand-in below, which
 // logs none of their calls).
@@ -37,12 +39,15 @@ vi.mock('../../render/scenery', async (importActual) => {
     drawSeasonSky: markSeason('seasonSky'), drawSeasonHills: markSeason('seasonHills'), yardLook: actual.yardLook,
   };
 });
-// The still part of the backdrop (soft art phase 3: one picture) logs its look's touch and how many decor placements it got.
+// The still part of the backdrop (soft art phase 3: one picture) logs its look's touch and how many decor placements it
+// got; its picture is ready, or not, as `picture.ready` says (softScene.test.ts paints it in slices for real).
 vi.mock('../../render/soft/softScene', async (importActual) => ({
   ...(await importActual<typeof import('../../render/soft/softScene')>()),
   drawSoftBackdrop: (_c: unknown, _w: number, _h: number, _g: number, look: { touch?: string }, parts: { back?: readonly unknown[] }) => {
     log.push(`backdrop:${look.touch}:${parts.back?.length ?? 0}`);
   },
+  softBackdropReady: () => (picture.asked++, picture.ready),
+  softBackdropKept: () => (picture.looked++, picture.ready),
 }));
 
 /**
@@ -64,7 +69,12 @@ function fakeCtx(): CanvasRenderingContext2D {
 
 beforeEach(() => {
   log.length = 0;
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeCtx() as never);
+  picture.ready = true;
+  picture.asked = 0;
+  picture.looked = 0;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    return Object.assign(fakeCtx(), { canvas: this });
+  } as never);
   vi.stubGlobal('requestAnimationFrame', () => 0); // draw once, on mount
   vi.stubGlobal('cancelAnimationFrame', () => {});
 });
@@ -97,6 +107,49 @@ describe('Scene festival decoration', () => {
     const deco = decorated.slice(2);
     expect(deco.length).toBeGreaterThan(0);
     expect(new Set(deco)).toEqual(new Set(['fill']));
+  });
+});
+
+describe('Scene first frame', () => {
+  it('Scene holds its first frame (draws nothing) while its backdrop picture is not painted, and paints none of it then', () => {
+    picture.ready = false;
+    expect(renderScene(undefined, 'winter')).toEqual([]);
+    expect([picture.looked, picture.asked]).toEqual([1, 0]);
+  });
+
+  it('Scene draws its first frame at once when the picture is painted already', () => {
+    expect(renderScene(undefined, 'winter')).toEqual(['backdrop:snow:0', 'clouds', 'seasonSky']);
+    expect([picture.looked, picture.asked]).toEqual([1, 0]);
+  });
+
+  it('backdropReady only looks until a frame begins, then paints slices (softBackdropReady), but never holds a canvas a new size cleared', () => {
+    const frames: (() => void)[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => frames.push(cb));
+    const canvas = { width: 576, height: 400 } as HTMLCanvasElement;
+    const ctx = Object.assign(fakeCtx(), { canvas });
+    picture.ready = false;
+    // in the task that renders the screen: only looks, however often asked
+    expect(backdropReady(ctx, 288, 200, 156, 4, 'winter')).toBe(false);
+    expect(backdropReady(ctx, 288, 200, 156, 4, 'winter')).toBe(false);
+    expect([picture.looked, picture.asked, frames.length]).toEqual([2, 0, 1]);
+    frames[0]!(); // a frame begins
+    expect(backdropReady(ctx, 288, 200, 156, 4, 'winter')).toBe(false);
+    expect([picture.looked, picture.asked]).toEqual([2, 1]);
+    drawBackdrop(ctx, 288, 200, 156, 4, 0, true, undefined, 'winter');
+    // drawn at this size: its last frame is still there, so it may wait
+    expect(backdropReady(ctx, 288, 200, 156, 4, 'winter')).toBe(false);
+    expect(picture.asked).toBe(2);
+    // a new backing size cleared it: no waiting on a blank canvas
+    canvas.width = 864;
+    canvas.height = 600;
+    expect(backdropReady(ctx, 288, 200, 156, 4, 'winter')).toBe(true);
+    expect(picture.asked).toBe(2);
+    // drawn again at the new size, it may wait again
+    drawBackdrop(ctx, 288, 200, 156, 4, 0, true, undefined, 'winter');
+    expect(backdropReady(ctx, 288, 200, 156, 4, 'winter')).toBe(false);
+    picture.ready = true;
+    expect(backdropReady(ctx, 288, 200, 156, 4, 'winter')).toBe(true);
+    expect(frames).toHaveLength(1);
   });
 });
 

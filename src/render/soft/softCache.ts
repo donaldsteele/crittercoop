@@ -173,8 +173,29 @@ function hit(k: string): Entry | undefined {
   return e;
 }
 
+/** The 1 × 1 canvas finishPaint draws onto: made on first use (null when none can be), again after a new factory. */
+let finisher: CanvasRenderingContext2D | null | undefined;
+
+/**
+ * Has the browser finish painting `canvas` now, by drawing it once onto a 1 × 1 canvas. A browser may record a
+ * canvas's drawing and do the work only when the canvas is first drawn from, which would put a picture painted in
+ * slices (pictureInSlices) back into one long task at its first blit.
+ */
+export function finishPaint(canvas: HTMLCanvasElement): void {
+  if (finisher === undefined) {
+    const c = make(1, 1);
+    finisher = c?.getContext('2d') ?? null;
+  }
+  try {
+    finisher?.drawImage(canvas, 0, 0, 1, 1);
+  } catch {
+    // a canvas that cannot be drawn from has nothing to finish
+  }
+}
+
 /** Tests only: swap how backing canvases are made (jsdom has no 2D context). Undefined restores the real one. */
 export function setCanvasFactory(factory: Factory | undefined): void {
+  finisher = undefined;
   make = factory ?? realCanvas;
   clearPictures();
 }

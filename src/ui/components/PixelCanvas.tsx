@@ -58,11 +58,11 @@ interface Props {
   /** Called every animation frame on a cleared canvas. */
   draw: (ctx: CanvasRenderingContext2D) => void;
   /**
-   * Asked before each frame. While it answers false the canvas keeps its last frame (no clear, no draw) and it is
-   * asked again the next animation frame: room for work the frame needs first, done a little at a time (a picture
-   * painted in slices). Absent: every frame draws.
+   * Asked before each frame, with the canvas's context (its transform already set, as draw gets it). While it answers
+   * false the canvas keeps its last frame (no clear, no draw) and it is asked again the next animation frame: room for
+   * work the frame needs first, done a little at a time (a picture painted in slices). Absent: every frame draws.
    */
-  ready?: () => boolean;
+  ready?: (ctx: CanvasRenderingContext2D) => boolean;
   /** Called on a click or tap with the point in canvas pixels. */
   onTap?: (x: number, y: number) => void;
   /** Pointer down, move (while down) and up, with the point in canvas pixels. The canvas captures the pointer. */
@@ -139,11 +139,11 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth: s
      * their time: then false, and the last frame (or the blank canvas) stays.
      */
     const paint = (): boolean => {
-      if (readyRef.current && !readyRef.current()) return false;
+      ctx.setTransform(soft ? bw / width : density, 0, 0, soft ? bh / height : density, 0, 0);
+      if (readyRef.current && !readyRef.current(ctx)) return false;
       const first = soft && !shown.current;
       if (first && !mayPaintFirst()) return false;
       const from = first ? performance.now() : 0;
-      ctx.setTransform(soft ? bw / width : density, 0, 0, soft ? bh / height : density, 0, 0);
       ctx.imageSmoothingEnabled = smooth;
       ctx.clearRect(0, 0, width, height);
       drawRef.current(ctx);

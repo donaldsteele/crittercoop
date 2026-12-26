@@ -33,13 +33,14 @@ describe('sprite sheets', () => {
 
 /** Every pixel is fully opaque and a palette colour (so never black). */
 function expectPaletteOnly(png: PNG, name: string): void {
-  const palette = new Set(PALETTE.map((hex) => hex.slice(1)));
-  for (let i = 0; i < png.width * png.height; i++) {
-    const hex = Array.from(png.data.subarray(i * 4, i * 4 + 3), (v) => v.toString(16).padStart(2, '0')).join('');
-    const where = `${name}: #${hex} at ${i % png.width},${Math.floor(i / png.width)}`;
-    expect(png.data[i * 4 + 3], where).toBe(255);
-    expect(palette.has(hex), where).toBe(true);
+  const palette = new Set(PALETTE.map((hex) => parseInt(hex.slice(1), 16)));
+  const d = png.data;
+  let bad: string | undefined; // the first pixel that is not opaque or not a palette colour (one check: 262,144 expects are slow)
+  for (let i = 0; i < png.width * png.height && bad === undefined; i++) {
+    const rgb = (d[i * 4]! << 16) | (d[i * 4 + 1]! << 8) | d[i * 4 + 2]!;
+    if (d[i * 4 + 3] !== 255 || !palette.has(rgb)) bad = `#${rgb.toString(16).padStart(6, '0')} alpha ${d[i * 4 + 3]} at ${i % png.width},${Math.floor(i / png.width)}`;
   }
+  expect(bad, name).toBeUndefined();
 }
 
 describe('app icons', () => {

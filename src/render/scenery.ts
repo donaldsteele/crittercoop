@@ -2,7 +2,7 @@ import { PALETTE } from '../data';
 import type { SeasonKey } from '../data/seasons';
 import { DECO_FLOOR } from './festivalArt';
 import {
-  drawSkyBit, drawSoftCloud, drawSoftGround, drawSoftHillTouches, drawSoftHills, drawSoftSky, drawSoftSun, ridgeHalfBlocks, sceneTones,
+  drawSkyBit, drawSoftCloud, drawSoftGround, drawSoftHillTouches, drawSoftHills, drawSoftSky, drawSoftSun, hillHalf, ridgeHalfBlocks, sceneTones,
 } from './soft/softScene';
 
 // Art data, not content: retunable, not frozen, never in a save.
@@ -76,7 +76,7 @@ export function drawClouds(ctx: CanvasRenderingContext2D, w: number, p: number, 
 /** The canvas y of the near ridge's top at canvas x on a `w`-wide canvas with ground line `groundY` and `p` px blocks (what drawHills paints). */
 export function ridgeTop(x: number, w: number, groundY: number, p: number): number {
   const t = Math.min(1, Math.max(0, x / w));
-  return groundY - (ridgeHalfBlocks(t) * p) / 2;
+  return groundY - ridgeHalfBlocks(t) * hillHalf(p, groundY);
 }
 
 /** Far hills: a pale far ridge and a rolling near ridge of sprout (or colors.hill) behind the ground line, up to about five blocks tall. */

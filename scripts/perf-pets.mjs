@@ -7,7 +7,8 @@
 // pictures), every hat owned, and a family of five generations' species behind one pet.
 //
 // Each screen is opened cold: the page is reloaded in the Yard, left there IDLE_MS (default 1500) while the world paints
-// ahead in idle time, and then the screen is opened. Over the next 1.5 s: `maxMs` the longest frame callback,
+// ahead in idle time, and then the screen is opened (the Journal's pages, Combine, the hat picker, a spar's first
+// frame, Hop's, a pet's page and a postcard). Over the next 1.5 s: `maxMs` the longest frame callback,
 // `maxGapMs` the longest gap between frames, `longMs` the longest long task (0 when none, the target), each as
 // measured from the tap, and `fillMs` when the last soft canvas on the page first drew a picture (soft canvases' first
 // paints are spread over frames, so a long list fills in over a few). `deep` opens straight from a reload (no Yard
@@ -23,7 +24,8 @@
 //
 // `npm run perf:pets -- scenes` measures the first show of the side-on scenes (soft art, phase 3), each opened cold the
 // same way: the pet page, a spar's first frame, a postcard, Hop's and Snack Catch's first frames, and last the sitter's
-// Coop with a full coop (the sitter turned on in Settings, then the Coop opened from there). The same target.
+// Coop with a full coop (the sitter turned on in Settings, then the Coop opened from there). The same target. Without
+// DPR it runs twice, at DPR 2 and at DPR 3 (the scenes' pictures are as big as the screen is sharp), and gives both.
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
@@ -32,6 +34,19 @@ const mode = ['games', 'scenes'].includes(process.argv[2]) ? process.argv[2] : '
 const deviceScaleFactor = Number(process.env.DPR ?? 1);
 const idleMs = Number(process.env.IDLE_MS ?? 1500);
 const viewport = { width: 360, height: 740 };
+
+// The scenes without a DPR: this script again at DPR 2 and at DPR 3, and both results.
+if (mode === 'scenes' && process.env.DPR === undefined) {
+  const { execFileSync } = await import('node:child_process');
+  const runs = {};
+  for (const dpr of [2, 3]) {
+    const out = execFileSync(process.execPath, [process.argv[1], 'scenes'], { env: { ...process.env, DPR: String(dpr) }, encoding: 'utf8', maxBuffer: 1 << 24 });
+    runs[`dpr${dpr}`] = JSON.parse(out);
+  }
+  const worstMs = Math.max(...Object.values(runs).map((r) => r.worstMs));
+  console.log(JSON.stringify({ ...runs, worstMs, under50: worstMs <= 50 }, null, 2));
+  process.exit(0);
+}
 const ROWAN = '7f0c7f0c0001', HUSH = '7ea17ea10002';
 
 // ---------- the save ----------
@@ -184,6 +199,8 @@ const SCREENS = {
     before: async () => { await go(`#/play/${HUSH}`); await page.getByRole('button', { name: 'Play Hop' }).click(); await page.getByRole('button', { name: 'Start' }).waitFor(); },
     open: async () => { await page.getByRole('button', { name: 'Start' }).click(); await page.locator('canvas.game-canvas').waitFor(); },
   },
+  petPage: { open: async () => { await go(`#/pet/${HUSH}`); await page.locator('canvas.scene').first().waitFor(); } },
+  postcard: { open: async () => { await go(`#/pet/${HUSH}/postcard`); await page.locator('main canvas').first().waitFor(); } },
 };
 
 /** The mini-games, for the games mode: each reached at its Ready card (`before`), then Start tapped (`open`). */
@@ -215,9 +232,9 @@ const GAMES = {
 
 /** The side-on scenes, for the scenes mode (the sitter's Coop is measured after them: it needs the sitter on). */
 const SCENES = {
-  petPage: { open: async () => { await go(`#/pet/${HUSH}`); await page.locator('canvas.scene').first().waitFor(); } },
+  petPage: SCREENS.petPage,
   sparFight: SCREENS.sparFight,
-  postcard: { open: async () => { await go(`#/pet/${HUSH}/postcard`); await page.locator('main canvas').first().waitFor(); } },
+  postcard: SCREENS.postcard,
   hop: GAMES.hop,
   snackCatch: GAMES.snackCatch,
 };

@@ -1,6 +1,6 @@
 # Critter Coop
 
-A retro pixel-art virtual pet PWA. TypeScript, Vite, Preact.
+A cosy virtual pet PWA. TypeScript, Vite, Preact.
 
 ## Scripts
 

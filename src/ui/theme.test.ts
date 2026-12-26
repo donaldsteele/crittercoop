@@ -70,6 +70,12 @@ describe('theme.css', () => {
     expect(/html\.big-text \.world-bar\.navbar \{[^}]*repeat\(4, auto\)/.test(css)).toBe(true);
   });
 
+  it("with Big text the Journal's species tiles are three to a row, so a name like Puddleguin fits whole on a 320 px phone", () => {
+    // four to a row leave a name 63.5 px at 320 px; Puddleguin, the widest, is 76 px in Fredoka 700 at 15 px
+    expect(declOf('.journal-grid', 'grid-template-columns')).toBe('repeat(4, minmax(0, 1fr))');
+    expect(declOf('html.big-text .journal-grid', 'grid-template-columns')).toBe('repeat(3, minmax(0, 1fr))');
+  });
+
   it('news strip items are 44 px tap targets; the status line moves up with a panel open; App banners lay out unwrapped', () => {
     expect(/\.news-text a, \.news-open \{[^}]*min-height: 44px;/.test(css)).toBe(true);
     expect(/\.world \.world-status\.at-top \{[^}]*bottom: auto;[^}]*z-index: 2;/.test(css)).toBe(true);
@@ -267,6 +273,12 @@ describe('theme.css: the soft menus (soft art phase 3)', () => {
     expect([...now].sort()).toEqual(FONT_SIZES_AT_START.map(([sel, size]) => `${sel} → ${size}`).sort());
   });
 
+  it("the postcard's preview is cut to the card's round corners, so no square rim shows round them on the page", () => {
+    // drawCard (src/render/postcard.ts) fills the 1200 × 800 card square with its rim, so the picture shared has no
+    // see-through corners, and rounds the cream face over it from 32 units: on the page the canvas is cut to that curve
+    expect(declOf('.postcard-preview', 'border-radius')).toBe(`${+(3200 / 1200).toFixed(3)}% / ${3200 / 800}%`);
+  });
+
   it('a button is rounded, raised by a soft shadow, and has its own focus ring', () => {
     expect(declOf('.pixel-btn', 'border-radius')).not.toBe('');
     // the drop shadow is one that is not inset, and only that one moves it off the page
@@ -281,6 +293,13 @@ describe('theme.css: the soft menus (soft art phase 3)', () => {
     expect(shadow).not.toBe('');
     // only inset shadows are left: nothing lifts it off the page
     for (const part of shadow.split(/,(?![^(]*\))/)) expect(part.trim()).toMatch(/^inset\b|^none$/);
+  });
+
+  it("a game's play area, focused for its keys, has the game's own rounded ring clear of its tiles, not the browser's", () => {
+    // GameShell and KitchenShell focus .game-view (tabindex -1) when a round starts; a Kitchen game's tiles reach its edges
+    expect(declOf('.game-view:focus-visible', 'outline')).toBe('3px solid var(--deep-plum)');
+    expect(parseFloat(declOf('.game-view:focus-visible', 'outline-offset'))).toBeGreaterThanOrEqual(2);
+    expect(declOf('.game-view:focus-visible', 'border-radius')).not.toBe('');
   });
 
   it('every focus ring is a solid line at least 3 px wide, 3:1 or more against every light surface it can sit on', () => {

@@ -772,6 +772,8 @@ a.family-card:active { transform: translateY(2px); box-shadow: var(--raised); }
 /* Focus: a deep plum ring just outside the control (nothing clips it now the corners are rounded, not notched), 3:1 or
    more against every surface it can sit on: the page, cream, sand, butter, frost, gold and the grass. */
 .notch:focus-visible, .pixel-btn:focus-visible { outline: 3px solid var(--deep-plum); outline-offset: 2px; }
+/* A game's play area, focused when a round starts so its keys work: the same ring, rounded, clear of the tiles at its edges. */
+.game-view:focus-visible { outline: 3px solid var(--deep-plum); outline-offset: 4px; border-radius: var(--round); }
 
 /* Burrow Bop: six hole buttons in a 2×3 grid. The hole art sits under the mole or bee, which pops up (no animation under reduced motion). */
 .bop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
@@ -878,7 +880,7 @@ a.family-card:active { transform: translateY(2px); box-shadow: var(--raised); }
 .diary-card-btn { grid-column: 2; justify-self: start; padding: 4px 8px; font-size: calc(16px * var(--text-scale)); }
 
 /* Postcards (v0.13.0): the 1200 × 800 card, scaled down to fit a 360 px phone. */
-.postcard-preview { display: block; width: 100%; max-width: 600px; height: auto; align-self: center; }
+.postcard-preview { display: block; width: 100%; max-width: 600px; height: auto; align-self: center; border-radius: 2.667% / 4%; }
 .postcard-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .postcard-choice { padding: 6px 10px; font-size: calc(16px * var(--text-scale)); }
 
@@ -984,6 +986,8 @@ html.big-text .navbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.big-text .navbar a { font-size: calc(14.4px * var(--text-scale)); padding: 0; min-height: 48px; }
 html.big-text .journal-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 html.big-text .journal-tabs a { text-align: center; overflow-wrap: anywhere; }
+/* Species tiles three to a row, so every species name fits whole (the pictures keep their size). */
+html.big-text .journal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* The world bar holds its normal 15px, as the nav bar does, and grows to 48 px; panels and the status line move up with it.
    Its four columns stay label-wide (the two-tab rule above would otherwise win on specificity). */
 html.big-text .world-bar.navbar { grid-template-columns: repeat(4, auto); }

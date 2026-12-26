@@ -1,7 +1,7 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  body, capsule, cheeks, crownAnchors, eggPath, eyes, faceMask, faceOf, frameOf, groundShadow, head, leaf, mark, mouth,
+  body, cheeks, chevron, crownAnchors, eggPath, eyes, faceMask, faceOf, frameOf, groundShadow, head, leaf, mark, mouth,
   nose, oval, patch, paw, quillPath, spikes, spines, tailPath, tone, turned, union, type Path, type PetPaint, type Pt,
   type SoftSpecies, type SpineRing,
 } from '../softPet';
@@ -76,9 +76,6 @@ const POSES: Record<FrameKey, Pose> = {
   sad: { drop: 3, len: 0.86, bloom: 0.88, droop: 0.3 },
 };
 
-/** A short mark of lichen at (x, y): a little chevron. */
-const fleck = (x: number, y: number): Path => union(capsule([x - 2.4, y + 1.4], [x, y - 1], 1.7), capsule([x, y - 1], [x + 2.4, y + 1.4], 1.7));
-
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const b = BUILDS[p.stage === 'adult' ? 'adult' : 'baby'];
   const pose = POSES[frameOf(p.frame)];
@@ -92,7 +89,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   // the spines behind, round the back and sides
   const coat: SpineRing = { ...b.coat, len: b.coat.len * pose.len };
   const coatShape = spines(g, coatTone, coat, t.accent);
-  if (p.pattern === 3) mark(g, t, coatShape, union(...b.lichen.map(([x, y]) => fleck(x, y))));
+  if (p.pattern === 3) mark(g, t, coatShape, union(...b.lichen.map(([x, y]) => chevron(x, y, 2.4, 1.4, 1, 1.7))));
 
   // the leaves out of the top corners, the ears (Adult), the fringe of spines behind the head
   const leaves: Path[] = [], tips: Path[] = [];

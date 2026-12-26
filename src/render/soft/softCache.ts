@@ -16,8 +16,13 @@ export function canvasDensity(ctx: object, fallback: number = ART_SCALE): number
   return densities.get(ctx) ?? fallback;
 }
 
-/** The most pictures kept at once; the least recently used go first. */
-export const SOFT_CACHE_MAX = 256;
+/**
+ * The most pictures kept at once; the least recently used go first. Each canvas draws in its own animation-frame
+ * callback, so to the cache each is its own frame, and the pictures of one screen are not spared from this cap: it is
+ * room for the busiest screen (300 stills, the world's pictures and the icons) several times over, so no screen
+ * repaints its pictures every frame. The byte budget below is what bounds their memory.
+ */
+export const SOFT_CACHE_MAX = 1024;
 
 /**
  * The most bytes the pictures hold at once (each its backing width × height × 4): 48 MiB at density 2, scaled with the
@@ -107,8 +112,8 @@ function dropPending(k: string): void {
 }
 
 /**
- * Keeps both bounds. The count cap is strict, oldest first (a frame never draws anything near SOFT_CACHE_MAX
- * pictures). The byte budget is kept oldest first too, but spares the pictures the current frame has used: a frame
+ * Keeps both bounds. The count cap is strict, oldest first (no screen draws anything near SOFT_CACHE_MAX pictures).
+ * The byte budget is kept oldest first too, but spares the pictures the current frame has used: a frame
  * whose own pictures exceed the budget exceeds it, rather than repaint them every frame.
  */
 function evict(): void {
@@ -268,6 +273,12 @@ export function clearPictures(prefix?: string): void {
 
 export function pictureCount(): number {
   return cache.size;
+}
+
+// For the speed scripts (scripts/perf-pets.mjs), which measure a build from outside: how many pictures are kept, and
+// their bytes. Read only; never used by the game.
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, '__softPictures', { configurable: true, value: (): { count: number; bytes: number } => ({ count: pictureCount(), bytes }) });
 }
 
 /** How many kept pictures have been dropped so far: while it is unchanged, pictures found kept are still kept (unless lost). */

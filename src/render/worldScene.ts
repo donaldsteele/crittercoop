@@ -110,8 +110,8 @@ export function decorSpotSprites(placements: readonly DecorPlacement[] | undefin
 /**
  * One world frame: the area's soft ground (the Yard's by default) and the grass past it, the ground's motion at tMs when
  * `moving` (tufts swaying, ponds shimmering), then every sprite by feet y (a tie keeps list order), then the light over
- * it all. What is still pixel art among the sprites (a pet's hat and overlay) must stay crisp, so the sprites draw
- * unsmoothed on the smooth canvas (the soft pictures, pets and eggs among them, blit unscaled, so it does not touch them);
+ * it all. What is still pixel art among the sprites (a pet's overlay) must stay crisp, so the sprites draw unsmoothed on
+ * the smooth canvas (the soft pictures, pets, their hats and eggs among them, blit unscaled, so it does not touch them);
  * smoothing is given back for the light.
  */
 export function drawWorldFrame(

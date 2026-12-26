@@ -5,15 +5,16 @@ import { HOP_RISE } from '../habits';
 import { ADULT_SIZE, BABY_SIZE, FRAME_ORDER } from '../sprites';
 import type { FrameKey } from '../sprites';
 import { mix, radial, rgba } from './softKit';
-import { clipToBody, leafPath, moved, oval, patch, tone, union, type Lit, type Path, type Pt, type Tone } from './softPet';
+import { clipToBody, curve, fillPath, leafPath, moved, oval, patch, rounded, star, tone, union, type Lit, type Path, type Pt, type Tone } from './softPet';
 import { canvasDensityOf, drawBox } from './softPetDraw';
 import { SOFT_SPECIES } from './pets';
 import type { SoftSpecies } from './softPet';
 
 // Art, not frozen, never in a save: the 22 hats in the soft style (soft art, phase 2), redrawn by hand from the old
-// cells (art/old/hats.txt and hats-adult.txt): each is the same thing in the same main colours (the old cells'
-// HAT_COLORS: plum, rose, gold, teal, cream, lavender, dusk and sand), drawn as the pets are drawn: soft rounded parts,
-// no outlines (an edge in a darker shade of the part's own colour, to its lower right), lit from the top left, a sheen.
+// cells (art/old/hats.txt and hats-adult.txt): each is the same thing in the same main colours (the old cells' fixed
+// colours, OLD_HAT_COLORS in src/ui/dev/oldArt.ts: plum, rose, gold, teal, cream, lavender, dusk and sand), drawn as
+// the pets are drawn: soft rounded parts, no outlines (an edge in a darker shade of the part's own colour, to its lower
+// right), lit from the top left, a sheen.
 //
 // A hat is drawn in its own units, 100 being the width of the head (or neck) it fits. A head hat's origin is the middle
 // of its bottom edge, where it sits on top of the head, and it rises above it (y < 0); a neck item's origin is the
@@ -45,13 +46,6 @@ export interface SoftHatArt {
 const EDGE: Pt = [3, 4.4];
 
 const lit = (x: number, y: number, r: number): Lit => ({ x, y, r });
-
-function fillPath(g: G, path: Path, fill: string | CanvasGradient): void {
-  g.beginPath();
-  path(g);
-  g.fillStyle = fill;
-  g.fill();
-}
 
 /** A tone with a thin edge all the way round, `ring` (a darker shade of its own colour), as well as its lower-right rim. */
 type Ringed = Tone & { ring: string };
@@ -88,33 +82,6 @@ function sheen(g: G, inside: Path, colour: string, x: number, y: number, rx: num
 /** A small bright glint. */
 const glint = (g: G, x: number, y: number, r: number): void => fillPath(g, oval(x, y, r, r * 0.9), rgba(mix(CREAM, '#ffffff', 0.6), 0.9));
 
-/** `n` + 1 points along the curve from `a` pulled toward `c` to `b`. */
-function curve(a: Pt, c: Pt, b: Pt, n = 8): Pt[] {
-  const out: Pt[] = [];
-  for (let i = 0; i <= n; i++) {
-    const s = i / n, u = 1 - s;
-    out.push([u * u * a[0] + 2 * u * s * c[0] + s * s * b[0], u * u * a[1] + 2 * u * s * c[1] + s * s * b[1]]);
-  }
-  return out;
-}
-
-/** A closed shape through `pts` (wound either way) with each corner rounded by up to `r`. */
-const rounded = (pts: readonly Pt[], r: number): Path => (g) => {
-  const n = pts.length;
-  const at = (i: number): Pt => pts[((i % n) + n) % n]!;
-  const toward = (p: Pt, q: Pt, d: number): Pt => {
-    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, k = Math.min(d, l / 2) / l;
-    return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
-  };
-  for (let i = 0; i < n; i++) {
-    const p = at(i), a = toward(p, at(i - 1), r), b = toward(p, at(i + 1), r);
-    if (i === 0) g.moveTo(...a);
-    else g.lineTo(...a);
-    g.quadraticCurveTo(p[0], p[1], b[0], b[1]);
-  }
-  g.closePath();
-};
-
 /**
  * A band across from x0 to x1 between `top` and `bottom` (at its ends), both edges sagging `sag` in the middle as a
  * ring round a head or a neck does seen from a little above; its ends rounded by `r`.
@@ -145,16 +112,6 @@ function fluff(x: number, y: number, r: number, n = 9): Path {
     pts.push([x + Math.cos(a) * r * k, y + Math.sin(a) * r * k]);
   }
   return rounded(pts, r * 0.3);
-}
-
-/** A star of `n` points about (x, y), from `r1` (the points) to `r0` (between them), turned `a` from upright; its points rounded `round`. */
-function star(x: number, y: number, n: number, r1: number, r0: number, a = 0, round = 2.5): Path {
-  const pts: Pt[] = [];
-  for (let i = 0; i < 2 * n; i++) {
-    const t = a + (i / (2 * n)) * Math.PI * 2, r = i % 2 ? r0 : r1;
-    pts.push([x + Math.sin(t) * r, y - Math.cos(t) * r]);
-  }
-  return rounded(pts, round);
 }
 
 /** A flower of `n` round petals about (x, y), `r` from its middle to the petals' tips, turned `a`. */

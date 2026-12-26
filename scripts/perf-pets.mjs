@@ -13,7 +13,8 @@
 // paints are spread over frames, so a long list fills in over a few). `deep` opens straight from a reload (no Yard
 // first, no idle time): the Yard, the Journal, and Settings (no pets) as a control; their numbers include the app's
 // start. Then `tour` visits every screen in a row without a reload and gives the off-screen canvas memory after each,
-// after a GC, in MB. Usage: npm run perf:pets (BASE_URL, DPR and IDLE_MS as above).
+// after a GC, in MB, and `pictures` the soft pictures kept after each (pictureCount(), against SOFT_CACHE_MAX), with
+// `picturesCold` the count after each cold open. Usage: npm run perf:pets (BASE_URL, DPR and IDLE_MS as above).
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
@@ -144,6 +145,8 @@ const offscreenMB = async () => {
   const bytes = await page.evaluate(() => window.__canvases.reduce((sum, r) => { const c = r.deref(); return c && !c.isConnected ? sum + c.width * c.height * 4 : sum; }, 0));
   return f(bytes / 1e6);
 };
+/** The soft pictures the page keeps (softCache's pictureCount()), or null when the build has no probe. */
+const pictures = () => page.evaluate(() => window.__softPictures?.().count ?? null);
 const go = (hash) => page.goto(`${base}/${hash}`);
 const inYard = () => page.waitForFunction(() => document.querySelector('canvas.world-canvas')?.getAttribute('data-area') === 'yard');
 const settle = () => page.waitForTimeout(1500);
@@ -173,7 +176,7 @@ const SCREENS = {
   },
 };
 
-const result = { pets: Object.keys(coop.pets).length, idleMs, cold: {}, deep: {}, tour: {} };
+const result = { pets: Object.keys(coop.pets).length, idleMs, cold: {}, deep: {}, tour: {}, picturesCold: {}, pictures: {} };
 for (const [name, s] of Object.entries(SCREENS)) {
   await go('#/');
   await page.reload();
@@ -184,6 +187,7 @@ for (const [name, s] of Object.entries(SCREENS)) {
   await s.open();
   await settle();
   result.cold[name] = await hitch();
+  result.picturesCold[name] = await pictures();
 }
 // Straight from a reload, no Yard and no idle time: the Yard, the Journal, and Settings (no pets) for the app's own start.
 for (const [name, hash, ready] of [['yard', '#/', 'canvas.world-canvas'], ['journal', '#/journal', '.journal-grid canvas'], ['settingsControl', '#/settings', 'input[type=file]']]) {
@@ -199,16 +203,19 @@ await page.reload();
 await inYard();
 await settle();
 result.tour.yard = await offscreenMB();
+result.pictures.yard = await pictures();
 for (const [name, s] of Object.entries(SCREENS)) {
   if (s.before) await s.before();
   await s.open();
   await settle();
   result.tour[name] = await offscreenMB();
+  result.pictures[name] = await pictures();
 }
 await go('#/');
 await inYard();
 await settle();
 result.tour.yardAgain = await offscreenMB();
+result.pictures.yardAgain = await pictures();
 result.problems = problems;
 console.log(JSON.stringify(result, null, 2));
 await browser.close();

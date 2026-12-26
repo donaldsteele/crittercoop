@@ -121,6 +121,21 @@ describe('the cache bound', () => {
     expect(paint).toHaveBeenCalledTimes(1);
   });
 
+  it('holds a busy screen: 300 small stills (each drawn in its own canvas\'s frame) and the world\'s pictures are each painted once across three frames', async () => {
+    const stills = Array.from({ length: 300 }, () => vi.fn());
+    const world = Array.from({ length: 200 }, () => vi.fn());
+    for (let f = 0; f < 3; f++) {
+      world.forEach((paint, i) => picture(`world${i}`, 64, 64, paint));
+      await nextFrame();
+      for (const [i, paint] of stills.entries()) {
+        picture(`still${i}`, 24, 24, paint, 2);
+        await nextFrame(); // each canvas draws in its own animation-frame callback
+      }
+    }
+    for (const paint of [...stills, ...world]) expect(paint).toHaveBeenCalledTimes(1);
+    expect(pictureCount()).toBe(500);
+  });
+
   it('clearPictures drops by prefix, or all', () => {
     picture('a:1', 4, 4, vi.fn());
     picture('a:2', 4, 4, vi.fn());

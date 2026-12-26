@@ -450,6 +450,38 @@ describe('soft pets', () => {
     expect(drawSoftPet).toHaveBeenCalledWith(ctx, 'fox', { stage: 'adult', frame: 'sleep', tones: petTones(fox.forms[2]!), pattern: 2 }, fox.forms[2]!.id, 10, 100, 48, true);
   });
 
+  it('an unknown form id draws the first form, and an unknown pattern id no pattern, through drawPet and drawPetStill, without throwing', () => {
+    for (const key of ['fox', 'slime', 'owl']) {
+      const s = species(key);
+      const first = s.forms[0]!;
+      for (const stage of ['baby', 'adult'] as const) {
+        // the fallback itself: the first form, no pattern
+        const plain = blitCtx();
+        const known = entry(key, stage, 'normal', 0, { sleeping: true });
+        known.pet.genes.formId = first.id;
+        drawPetStill(plain.ctx, known, 10, 20, 2);
+        drawPet(plain.ctx, known, 10, 20, 2, 0, true);
+        expect(plain.drawn, `${key} ${stage}`).toHaveLength(2);
+        for (const [formId, patternId] of [[0, 0], [99, 0], [Number.NaN, 0], [first.id, 7], [first.id, -1], [first.id, Number.NaN], [-3, 99]] as [number, number][]) {
+          const where = `${key} ${stage} form ${formId} pattern ${patternId}`;
+          const odd = entry(key, stage, 'normal', patternId, { sleeping: true });
+          odd.pet.genes.formId = formId;
+          const { ctx, drawn } = blitCtx();
+          drawSoftPet.mockClear();
+          expect(() => drawPetStill(ctx, odd, 10, 20, 2), where).not.toThrow();
+          expect(() => drawPet(ctx, odd, 10, 20, 2, 0, true), where).not.toThrow();
+          // the very pictures the fallback drew, from the first form's colours and no pattern
+          expect(drawn.map((d) => d.img), where).toEqual(plain.drawn.map((d) => d.img));
+          for (const call of drawSoftPet.mock.calls) {
+            expect(call[2], where).toEqual({ stage, frame: call[2].frame, tones: petTones(first), pattern: 0 });
+            expect(call[3], where).toBe(first.id);
+          }
+          expect(drawSoftPet, where).toHaveBeenCalledTimes(2);
+        }
+      }
+    }
+  });
+
   it('drawSpeciesStill draws the fox in form 1 with no pattern, and drawSilhouette its baby in dusk, both soft', () => {
     const { ctx } = blitCtx();
     const fox = species('fox');

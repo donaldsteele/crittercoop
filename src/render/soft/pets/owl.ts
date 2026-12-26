@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  beak, blob, body, cheeks, clipToBody, ear, eggPath, eyes, faceMask, faceOf, frameOf, groundShadow, head, mark, oval,
-  patch, toes, tone, union, wing, type Path, type PetPaint, type Pt, type SoftSpecies,
+  beak, blob, body, cheeks, clipToBody, crownAnchors, ear, eggPath, eyes, faceMask, faceOf, frameOf, groundShadow,
+  head, mark, oval, patch, toes, tone, union, wing, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the owl (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/owl.txt and
@@ -40,7 +40,7 @@ const BUILDS: Record<Stage, Build> = {
   baby: {
     hx: 50, hy: 38,
     head: [[0, -25], [24, -24], [36, -15], [39, 2], [33, 17], [17, 24], [0, 25.5], [-17, 24], [-33, 17], [-39, 2], [-36, -15], [-24, -24]],
-    tuftBase: [-26, -17], tuftTip: [-39, -34], tuftW: 13,
+    tuftBase: [-27, -16], tuftTip: [-44, -32], tuftW: 9,
     disc: [2, 29, 15.5, 15, 14], eyeY: 2, eyeGap: 29, eyeR: 6.6,
     beak: [9, 8.4, 9], blushY: 12, blushGap: 50,
     body: [44, 97.5, 72], belly: [58, 96.5, 46],
@@ -54,7 +54,7 @@ const BUILDS: Record<Stage, Build> = {
   adult: {
     hx: 50, hy: 32,
     head: [[0, -20], [19, -19], [28.5, -11], [31, 3], [26, 14], [13, 19.5], [0, 20.5], [-13, 19.5], [-26, 14], [-31, 3], [-28.5, -11], [-19, -19]],
-    tuftBase: [-21, -13], tuftTip: [-31.5, -28], tuftW: 10.5,
+    tuftBase: [-22, -12], tuftTip: [-35.5, -26.5], tuftW: 7.5,
     disc: [1.5, 24, 12.8, 12.2, 11], eyeY: 1.5, eyeGap: 24, eyeR: 5.3,
     beak: [7.5, 7, 7.6], blushY: 9.5, blushGap: 40,
     body: [38, 97.5, 64], belly: [50, 96.5, 42],
@@ -159,10 +159,5 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
 
 export const OWL: SoftSpecies = {
   paint,
-  anchor(stage, frame, spot) {
-    const b = BUILDS[stage === 'adult' ? 'adult' : 'baby'];
-    const hy = b.hy + POSES[frameOf(frame)].drop;
-    const [dy, w] = spot === 'head' ? b.crown : b.neck;
-    return { x: b.hx, y: hy + dy, w };
-  },
+  anchor: crownAnchors(BUILDS, POSES),
 };

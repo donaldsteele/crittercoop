@@ -8,8 +8,10 @@ import { recordingCtx } from '../test/recordingCtx';
 // Sheets are hand-built: frame f of every sheet is filled with role 1 (outline), except the mask frames
 // of the baby and adult sheets, which hold one pattern pixel each at (n, n) for pattern n. The dragon has no adult sheet,
 // the griffin no Baby sheet, and the Wyrmlotl's own egg fails to load. Every species has its art now, so the
-// test injects a pending species (Sunjelly) to prove that pending art is never requested or drawn. The fox has soft
-// art (SOFT_SPECIES): it draws a soft picture, not its sheets, so the tests that pin sheet calls use a species without.
+// test injects a pending species (Sunjelly) to prove that pending art is never requested or drawn. A species with soft
+// art (SOFT_SPECIES) draws a soft picture, not its sheets, so the tests that pin sheet calls use SHEET (and SHEET_2): the
+// first species, in order, still drawn from sheets that all load, found at run time, so each batch of soft art leaves
+// these tests alone.
 const sheet = (size: number, frames: number): IndexedSprite => ({
   w: size, h: size,
   frames: Array.from({ length: frames }, (_, f) => {
@@ -67,6 +69,9 @@ const drawSoftPet = vi.mocked(softDraw.drawSoftPet);
 const softPetSilhouette = vi.mocked(softDraw.softPetSilhouette);
 
 const species = (key: string) => SPECIES.find((s) => s.key === key)!;
+const SHEET_KEYS = SPECIES.map((s) => s.key)
+  .filter((key) => !SOFT_SPECIES[key] && !ART_PENDING.has(key) && !FAILING.some((url) => url.startsWith(`/sprites/${key}`)));
+const SHEET = SHEET_KEYS[0]!, SHEET_2 = SHEET_KEYS[1]!;
 
 function entry(key: string, stage: Stage, size: Size = 'normal', patternId = 0, extra: { sleeping?: boolean; seed?: number } = {}): PetEntry {
   const s = species(key);
@@ -139,9 +144,9 @@ describe('adult art loading', () => {
     const { ctx, drawn } = fakeCtx();
     drawPetStill(ctx, entry('griffin', 'baby'), 0, 0, 2);
     expect(drawn).toHaveLength(0);
-    drawPetStill(ctx, entry('bogalotl', 'baby'), 0, 0, 2); // a species still drawn from its sheet
+    drawPetStill(ctx, entry(SHEET, 'baby'), 0, 0, 2); // a species still drawn from its sheet
     expect(drawn).toHaveLength(1);
-    expect(drawn[0]!.img.sprite).toBe(loaded.get('/sprites/bogalotl.png'));
+    expect(drawn[0]!.img.sprite).toBe(loaded.get(`/sprites/${SHEET}.png`));
   });
 });
 
@@ -194,7 +199,7 @@ describe('spriteSize', () => {
 describe('drawing adults', () => {
   it('an adult draws its 48 px adult frame in a 24 px layout box, and its pattern comes from the mask frame', () => {
     const { ctx, drawn } = fakeCtx();
-    drawPetStill(ctx, entry('bogalotl', 'adult', 'normal', 2), 0, 0, 2);
+    drawPetStill(ctx, entry(SHEET, 'adult', 'normal', 2), 0, 0, 2);
     expect(drawn).toHaveLength(1);
     expect(drawn[0]!.img.sprite.w).toBe(48);
     expect(drawn[0]!.img.frame).toBe(0); // idle0
@@ -206,17 +211,17 @@ describe('drawing adults', () => {
 
   it('patternId 0 paints no pattern pixels', () => {
     const { ctx } = fakeCtx();
-    drawPetStill(ctx, entry('bogalotl', 'adult', 'normal', 0), 0, 0, 2);
+    drawPetStill(ctx, entry(SHEET, 'adult', 'normal', 0), 0, 0, 2);
     expect(paintFrame.mock.calls[0]![3].pixels).toEqual([]);
   });
 
   it('a baby draws its 32 px baby frame in a 16 px layout box, and its pattern comes from the baby mask frame', () => {
     const { ctx, drawn } = fakeCtx();
-    drawPetStill(ctx, entry('bogalotl', 'baby', 'normal', 1), 0, 0, 2);
+    drawPetStill(ctx, entry(SHEET, 'baby', 'normal', 1), 0, 0, 2);
     expect(drawn[0]!.img.sprite.w).toBe(32);
     expect([drawn[0]!.w, drawn[0]!.h]).toEqual([32, 32]);
     const p = paintFrame.mock.calls[0]![3];
-    expect([p.id, p.key]).toEqual([1, species('bogalotl').patterns[1]!.key]);
+    expect([p.id, p.key]).toEqual([1, species(SHEET).patterns[1]!.key]);
     expect(p.pixels).toEqual([[1, 1]]); // pattern1's mask on the baby sheet
   });
 
@@ -230,8 +235,8 @@ describe('drawing adults', () => {
 
   it('the paint cache keys on the stage: baby and adult of the same genes paint separately, once each', () => {
     const { ctx } = fakeCtx();
-    const baby = entry('bogalotl', 'baby', 'normal', 3);
-    const adult = entry('bogalotl', 'adult', 'normal', 3);
+    const baby = entry(SHEET, 'baby', 'normal', 3);
+    const adult = entry(SHEET, 'adult', 'normal', 3);
     drawPetStill(ctx, baby, 0, 0, 2);
     drawPetStill(ctx, adult, 0, 0, 2);
     drawPetStill(ctx, baby, 0, 0, 2);
@@ -242,7 +247,7 @@ describe('drawing adults', () => {
 
   it('drawPet uses the adult sheet for the pose frame', () => {
     const { ctx, drawn } = fakeCtx();
-    drawPet(ctx, entry('bogalotl', 'adult', 'normal', 0, { sleeping: true }), 0, 0, 2, 0, true);
+    drawPet(ctx, entry(SHEET, 'adult', 'normal', 0, { sleeping: true }), 0, 0, 2, 0, true);
     expect(drawn[0]!.img.sprite.w).toBe(48);
     expect(drawn[0]!.img.frame).toBe(3); // sleep
   });
@@ -251,10 +256,10 @@ describe('drawing adults', () => {
     const { ctx, drawn } = fakeCtx();
     // A sleeping adult at x 0, scale 2: the zzz would start at 0 + 14·2 = 28 and run 16 px wide.
     const bounds = { left: 0, right: 48, overlayLeft: 0, overlayRight: 40 };
-    drawPet(ctx, entry('bogalotl', 'adult', 'normal', 0, { sleeping: true }), 0, 100, 2, 0, true, bounds);
+    drawPet(ctx, entry(SHEET, 'adult', 'normal', 0, { sleeping: true }), 0, 100, 2, 0, true, bounds);
     expect(drawOverlay).toHaveBeenLastCalledWith(ctx, 'zzz', 40 - 16, 100 - 12, 2);
     // A swaying pet (habit 5, sway) drawn flush against both bounds never crosses them.
-    const sway = entry('bogalotl', 'adult', 'normal');
+    const sway = entry(SHEET, 'adult', 'normal');
     sway.pet.genes.habit = 5;
     for (let t = 0; t < 3000; t += 100) {
       drawPet(ctx, sway, 0, 0, 2, t, false, { left: 0, right: 48, overlayLeft: 0, overlayRight: 48 });
@@ -286,19 +291,19 @@ describe('Journal still art and silhouettes', () => {
 
   it('drawSpeciesStill paints form 1 with no pattern', () => {
     const { ctx, drawn } = fakeCtx();
-    drawSpeciesStill(ctx, species('bogalotl').id, 'baby', 0, 0, 4);
+    drawSpeciesStill(ctx, species(SHEET).id, 'baby', 0, 0, 4);
     expect(drawn).toHaveLength(1);
-    expect(spriteOf(drawn)).toBe(sheetOf('/sprites/bogalotl.png'));
+    expect(spriteOf(drawn)).toBe(sheetOf(`/sprites/${SHEET}.png`));
     expect(drawn[0]!.img.frame).toBe(0);
     expect(drawn[0]!.img.pattern.id).toBe(0);
-    expect(drawn[0]!.img.form).toBe(species('bogalotl').forms[0]);
+    expect(drawn[0]!.img.form).toBe(species(SHEET).forms[0]);
   });
 
   it('drawSpeciesStill uses the adult sheet, and falls back when it is missing', () => {
     const { ctx, drawn } = fakeCtx();
-    drawSpeciesStill(ctx, species('bogalotl').id, 'adult', 0, 0, 4);
+    drawSpeciesStill(ctx, species(SHEET).id, 'adult', 0, 0, 4);
     drawSpeciesStill(ctx, species('dragon').id, 'adult', 0, 0, 4);
-    expect(spriteOf(drawn, 0)).toBe(sheetOf('/sprites/bogalotl-adult.png'));
+    expect(spriteOf(drawn, 0)).toBe(sheetOf(`/sprites/${SHEET}-adult.png`));
     expect(spriteOf(drawn, 1)).toBe(sheetOf('/sprites/dragon.png'));
   });
 
@@ -310,10 +315,10 @@ describe('Journal still art and silhouettes', () => {
 
   it('drawSilhouette paints the baby idle0 in dusk', () => {
     const { ctx, drawn } = fakeCtx();
-    drawSilhouette(ctx, species('bogalotl').id, 0, 0, 4);
+    drawSilhouette(ctx, species(SHEET).id, 0, 0, 4);
     expect(SILHOUETTE_COLOR).toBe(PALETTE[14]);
     expect(drawn).toHaveLength(1);
-    expect(drawn[0]!.img).toMatchObject({ sprite: sheetOf('/sprites/bogalotl.png'), frame: 0, color: PALETTE[14] });
+    expect(drawn[0]!.img).toMatchObject({ sprite: sheetOf(`/sprites/${SHEET}.png`), frame: 0, color: PALETTE[14] });
   });
 
   it("drawSilhouette('egg') and an unknown species both use the shared egg", () => {
@@ -341,8 +346,8 @@ describe('Journal still art and silhouettes', () => {
 
   it('silhouettes are cached', () => {
     const { ctx, drawn } = fakeCtx();
-    drawSilhouette(ctx, species('thistlehog').id, 0, 0, 4);
-    drawSilhouette(ctx, species('thistlehog').id, 8, 8, 4);
+    drawSilhouette(ctx, species(SHEET_2).id, 0, 0, 4);
+    drawSilhouette(ctx, species(SHEET_2).id, 8, 8, 4);
     expect(paintSilhouette).toHaveBeenCalledTimes(1);
     expect(drawn[1]!.img).toBe(drawn[0]!.img);
   });

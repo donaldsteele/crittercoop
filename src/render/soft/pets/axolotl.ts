@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  blob, body, cheeks, eggPath, eyes, faceOf, frameOf, gill, groundShadow, head, limb, mark, mouth, oval, patch, paw,
-  tail, tailPath, tone, union, type MouthLook, type Path, type PetPaint, type Pt, type SoftSpecies,
+  blob, body, cheeks, crownAnchors, eggPath, eyes, faceOf, frameOf, gill, groundShadow, head, limb, mark, mouth, oval,
+  patch, paw, tail, tailPath, tone, union, type MouthLook, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the axolotl (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/axolotl.txt and
@@ -69,13 +69,13 @@ const POSES: Record<FrameKey, Pose> = {
 };
 
 /** How wide each mouth is drawn, of the build's mouth width. */
-const MOUTH_W: Record<MouthLook, number> = { small: 1.55, smile: 1, open: 0.62, grin: 0.95, frown: 0.8 };
+const MOUTH_W: Record<MouthLook, number> = { wide: 2.3, small: 1.55, smile: 1, open: 0.62, grin: 0.95, frown: 0.8 };
 
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const b = BUILDS[p.stage === 'adult' ? 'adult' : 'baby'];
   const pose = POSES[frameOf(p.frame)];
-  // a wide, single-curve smile at rest (not the shared two-curve one)
-  const face = faceOf(p.frame, { idle0: { mouth: 'small' }, idle1: { mouth: 'small' } });
+  // a long, shallow smile at rest, about as wide as the eyes are apart (not the shared two-curve one)
+  const face = faceOf(p.frame, { idle0: { mouth: 'wide' }, idle1: { mouth: 'wide' } });
   const t = p.tones;
   const skin = tone(t.main), pale = tone(t.light), frill = tone(t.accent);
   const hx = b.hx, hy = b.hy + pose.drop;
@@ -128,15 +128,10 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   // the face: small wide-set eyes, a wide smile
   eyes(g, t, face.eyes, hx, hy + b.eyeY, b.eyeGap, b.eyeR);
   cheeks(g, t, hx, hy + b.blushY, b.blushGap, b.eyeR * 1.1, b.eyeR * 0.62);
-  mouth(g, t, face.mouth, hx, hy + b.mouthY - (face.mouth === 'small' ? b.mouthW * 0.12 : 0), b.mouthW * MOUTH_W[face.mouth]);
+  mouth(g, t, face.mouth, hx, hy + b.mouthY, b.mouthW * MOUTH_W[face.mouth]);
 }
 
 export const AXOLOTL: SoftSpecies = {
   paint,
-  anchor(stage, frame, spot) {
-    const b = BUILDS[stage === 'adult' ? 'adult' : 'baby'];
-    const hy = b.hy + POSES[frameOf(frame)].drop;
-    const [dy, w] = spot === 'head' ? b.crown : b.neck;
-    return { x: b.hx, y: hy + dy, w };
-  },
+  anchor: crownAnchors(BUILDS, POSES),
 };

@@ -42,7 +42,9 @@ export interface SoftSpecies {
   /**
    * Where a worn item sits, in the unit box, for the stage and frame (it moves with the pose):
    * - 'head': the point where a hat's BOTTOM centre sits, on top of the head (the head painted within 3 units under
-   *   it, every eye below it); `w` is the head's own width at that height.
+   *   it, every eye below it); `w` is the SOLID head's width at that height: the head as `head` paints it, which is
+   *   the solid head alone, so quills, tufts, gills and ears (other parts) never count. A hat is as wide as the head
+   *   it sits on, not the spikes round it.
    * - 'neck': the point where a neck item's TOP centre sits, just under the chin (below the head's lowest painted point
    *   and below the mouth); `w` is the neck's width there, inside the body's painted width.
    */
@@ -52,6 +54,20 @@ export interface SoftSpecies {
 /** A frame a species knows how to paint: any other (a frame from a newer version) paints as idle0. */
 export function frameOf(frame: FrameKey): FrameKey {
   return frame === 'idle1' || frame === 'eat' || frame === 'sleep' || frame === 'happy' || frame === 'sad' ? frame : 'idle0';
+}
+
+/**
+ * The anchor most species use (see SoftSpecies.anchor): each stage's build holds its head centre (hx, hy) and its
+ * crown and neck (a y offset from the head centre, and the width there); each pose drops the head by `drop`.
+ */
+export function crownAnchors(
+  builds: Record<Stage, { hx: number; hy: number; crown: Pt; neck: Pt }>, poses: Record<FrameKey, { drop: number }>,
+): SoftSpecies['anchor'] {
+  return (stage, frame, spot) => {
+    const b = builds[stage === 'adult' ? 'adult' : 'baby'];
+    const [dy, w] = spot === 'head' ? b.crown : b.neck;
+    return { x: b.hx, y: b.hy + poses[frameOf(frame)].drop + dy, w };
+  };
 }
 
 /** A pattern a species knows: any other paints as none. */
@@ -183,13 +199,13 @@ export interface Marking { shape: Path; c: Tone; lit: Lit }
  * it. Where a marking reaches the head's edge, the edge below it is the marking's own shade, softer than the fur's
  * (a pale mask over a pale chest must not read as a shelf).
  */
-export function head(g: G, shape: Path, c: Tone, lit: Lit, sheen: readonly [number, number, number, number], marks: readonly Marking[] = []): void {
+export function head(g: G, shape: Path, c: Tone, lit: Lit, sheen: readonly [number, number, number, number] | null, marks: readonly Marking[] = []): void {
   const edge = moved(shape, EDGE[0], EDGE[1]);
   fillPath(g, edge, c.rim);
   if (marks.length) clipToBody(g, edge, () => { for (const m of marks) fillPath(g, moved(m.shape, EDGE[0], EDGE[1]), mix(m.c.shade, m.c.rim, 0.45)); });
   fillPath(g, shape, radial(g, lit.x, lit.y, 0, lit.r, [[0, c.lit], [0.5, c.base], [1, c.shade]]));
   clipToBody(g, shape, () => {
-    if (!flat) {
+    if (!flat && sheen) {
       const [x, y, rx, ry] = sheen;
       fillPath(g, oval(x, y, rx, ry, -0.5), rgba(lift(c.base, 0.7), 0.34));
     }
@@ -406,31 +422,40 @@ export const spinePath = (r: SpineRing, from = 0): Path => (g) => {
 };
 
 /**
- * The dark in a ring's quills (see spinePath): a streak down the middle of each, and with `inner`, a short dash
- * between each pair a little inside the oval, so the quills read as lying in rows. In `colour`, kept to the quills'
- * `shape` (the spines, or a head drawn on the ring). Nothing in silhouette.
+ * The dark in a ring's quills (see spinePath), as a path: a streak down the middle of each quill and, for each of
+ * `rows` rows inside the oval, a short dash per quill, each row further in and set half a quill along from the last
+ * (the first lies between each pair), so the quills read as lying in rows down over the body.
  */
-export function quillStreaks(g: G, r: SpineRing, colour: string, shape: Path, inner = false): void {
-  if (flat) return;
-  const step = (r.a1 - r.a0) / r.n;
+export function quillPath(r: SpineRing, rows = 0): Path {
+  const step = (r.a1 - r.a0) / r.n, lean = (r.sweep ?? 0) * step;
   const lines: Path[] = [];
+  let wide = 0;
   for (let i = 0; i < r.n; i++) {
-    const m = lerp(ringAt(r, r.a0 + i * step), ringAt(r, r.a0 + (i + 1) * step), 0.5), tip = ringAt(r, r.a0 + (i + 0.5 + (r.sweep ?? 0)) * step, r.len);
-    const wide = Math.hypot(tip[0] - m[0], tip[1] - m[1]) * 0.26;
+    const m = lerp(ringAt(r, r.a0 + i * step), ringAt(r, r.a0 + (i + 1) * step), 0.5), tip = ringAt(r, r.a0 + (i + 0.5) * step + lean, r.len);
+    wide = Math.hypot(tip[0] - m[0], tip[1] - m[1]) * 0.26;
     lines.push(capsule(lerp(m, tip, 0.05), lerp(m, tip, 0.8), wide, wide * 0.4));
-    if (inner && i) {
-      const a = r.a0 + i * step;
-      lines.push(capsule(ringAt(r, a, -r.len * 0.95), ringAt(r, a + (r.sweep ?? 0) * step, -r.len * 0.2), wide * 0.8, wide * 0.4));
+  }
+  for (let k = 1; k <= rows; k++) {
+    const off = k % 2 ? 0 : 0.5;
+    for (let i = off ? 0 : 1; i < r.n; i++) {
+      const at = r.a0 + (i + off) * step;
+      lines.push(capsule(ringAt(r, at, -r.len * (0.85 * k + 0.1)), ringAt(r, at + lean, -r.len * (0.85 * k - 0.65)), wide * 0.8, wide * 0.4));
     }
   }
-  clipToBody(g, shape, () => fillPath(g, union(...lines), colour));
+  return union(...lines);
+}
+
+/** The dark in a ring's quills (see quillPath) in `colour`, kept to the quills' `shape` (the spines, or a body under them). Nothing in silhouette. */
+export function quillStreaks(g: G, r: SpineRing, colour: string, shape: Path, rows = 0): void {
+  if (flat) return;
+  clipToBody(g, shape, () => fillPath(g, quillPath(r, rows), colour));
 }
 
 /** Spines (see spinePath) as a body part, lit from the top left, with a `streak` in each when given (see quillStreaks: the dark in a hedgehog's quills). Its path. */
 export function spines(g: G, c: Tone, r: SpineRing, streak?: string): Path {
   const shape = spinePath(r);
   body(g, shape, c, { x: r.cx - r.rx * 0.45, y: r.cy - r.ry * 0.6, r: Math.max(r.rx, r.ry) * 1.6 });
-  if (streak) quillStreaks(g, r, streak, shape, true);
+  if (streak) quillStreaks(g, r, streak, shape, 1);
   return shape;
 }
 
@@ -478,8 +503,15 @@ export function toes(g: G, c: Tone, x: number, y: number, w: number, h: number, 
   return shape;
 }
 
-/** Bands across a tail (its curve from, via, to, as tailPath): one at each fraction `at` along it, `w` along the curve and `across` wide (as wide as the tail, or more), square to the curve there, or with `level`, all lying level (rings that stay even, not fanned, round a thick, tightly curled tail that stands up). Their path, to fill kept to the tail. */
-export function bandsPath(from: Pt, via: Pt, to: Pt, at: readonly number[], w: number, across = 36, level = false): Path {
+/**
+ * Bands across a tail: its curve (from, via, to, as tailPath), a band at each fraction `at` along it, `w` along the
+ * curve and `across` wide (as wide as the tail, or more), square to the curve there or, with `level`, lying level
+ * (rings that stay even, not fanned, round a thick, tightly curled tail that stands up).
+ */
+export interface Bands { from: Pt; via: Pt; to: Pt; at: readonly number[]; w: number; across?: number; level?: boolean }
+
+/** The bands' path (see Bands), to fill kept to the tail. */
+export function bandsPath({ from, via, to, at, w, across = 36, level = false }: Bands): Path {
   return union(...at.map((s): Path => {
     const u = 1 - s;
     const x = u * u * from[0] + 2 * u * s * via[0] + s * s * to[0], y = u * u * from[1] + 2 * u * s * via[1] + s * s * to[1];
@@ -492,9 +524,9 @@ export function bandsPath(from: Pt, via: Pt, to: Pt, at: readonly number[], w: n
   }));
 }
 
-/** Bands across a tail (rings, as a red panda's; see bandsPath) in `c`, lit as the tail is, kept to the tail's `shape`. */
-export function tailBands(g: G, c: Tone, shape: Path, from: Pt, via: Pt, to: Pt, at: readonly number[], w: number, lit: Lit, across = 36, level = false): void {
-  clipToBody(g, shape, () => patch(g, bandsPath(from, via, to, at, w, across, level), c, lit));
+/** Bands across a tail (rings, as a red panda's; see Bands) in `c`, lit as the tail is, kept to the tail's `shape`. */
+export function tailBands(g: G, c: Tone, shape: Path, bands: Bands, lit: Lit): void {
+  clipToBody(g, shape, () => patch(g, bandsPath(bands), c, lit));
 }
 
 /** A face disc or mask (an owl's, a penguin's): two ovals `rx` by `ry` round the eyes, `gap` apart about (cx, cy), run together, a notch between them on top, and with `chin`, a soft point that far below. Its path. */
@@ -572,11 +604,11 @@ export function nose(g: G, t: PetTones, x: number, y: number, w: number): void {
   if (!flat) fillPath(g, oval(x - w * 0.14, y + h * 0.26, w * 0.2, h * 0.16), rgba(t.shine, 0.75));
 }
 
-export type MouthLook = 'smile' | 'open' | 'grin' | 'frown' | 'small';
+export type MouthLook = 'smile' | 'open' | 'grin' | 'frown' | 'small' | 'wide';
 
 /**
  * A mouth hanging from (x, y), `w` wide: a small smile (two soft curves), open (eating, a tongue showing), a grin (open
- * and smiling), a frown, or a small relaxed line.
+ * and smiling), a frown, a small relaxed line, or a wide one (a long shallow smile across the face).
  */
 export function mouth(g: G, t: PetTones, look: MouthLook, x: number, y: number, w: number): void {
   const inside = mouthInside(t);
@@ -598,6 +630,12 @@ export function mouth(g: G, t: PetTones, look: MouthLook, x: number, y: number, 
     line(() => {
       g.moveTo(x - w * 0.3, y + w * 0.18);
       g.quadraticCurveTo(x, y + w * 0.36, x + w * 0.3, y + w * 0.18);
+    });
+  } else if (look === 'wide') {
+    // a long, shallow smile across the face, its ends turned up (an axolotl's)
+    line(() => {
+      g.moveTo(x - w / 2, y);
+      g.quadraticCurveTo(x, y + w * 0.2, x + w / 2, y);
     });
   } else if (look === 'frown') {
     line(() => {

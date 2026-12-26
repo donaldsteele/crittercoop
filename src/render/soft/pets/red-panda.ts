@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  bandsPath, blob, body, cheeks, eggPath, eyes, faceOf, frameOf, groundShadow, head, limb, mark, mouth, nose, oval,
-  patch, paw, tail, tailBands, tailPath, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  bandsPath, blob, body, cheeks, crownAnchors, eggPath, eyes, faceOf, frameOf, groundShadow, head, limb, mark, mouth,
+  nose, oval, patch, paw, tail, tailBands, tailPath, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the red panda (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/red-panda.txt and
@@ -91,8 +91,8 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const tailShape = tailPath(from, via, end, w0, wm, we);
   const tailLit = { x: end[0] - 12, y: end[1] + 6, r: 60 };
   tail(g, fur, tailShape, tailLit);
-  tailBands(g, tone(t.extra), tailShape, from, via, end, b.rings, 6.5, tailLit, wm + 4, true);
-  if (p.pattern === 2) mark(g, t, tailShape, bandsPath(from, via, end, b.more, 4.5, wm + 1, true));
+  tailBands(g, tone(t.extra), tailShape, { from, via, to: end, at: b.rings, w: 6.5, across: wm + 4, level: true }, tailLit);
+  if (p.pattern === 2) mark(g, t, tailShape, bandsPath({ from, via, to: end, at: b.more, w: 4.5, across: wm + 1, level: true }));
 
   // the body, its dark chest and legs; the Adult's arms down its sides
   const [bt, bb, bw] = b.body;
@@ -143,10 +143,5 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
 
 export const RED_PANDA: SoftSpecies = {
   paint,
-  anchor(stage, frame, spot) {
-    const b = BUILDS[stage === 'adult' ? 'adult' : 'baby'];
-    const hy = b.hy + POSES[frameOf(frame)].drop;
-    const [dy, w] = spot === 'head' ? b.crown : b.neck;
-    return { x: b.hx, y: hy + dy, w };
-  },
+  anchor: crownAnchors(BUILDS, POSES),
 };

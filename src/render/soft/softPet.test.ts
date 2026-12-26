@@ -6,7 +6,7 @@ import { recordingCtx } from '../../test/recordingCtx';
 import { FRAME_ORDER, type FrameKey } from '../sprites';
 import { rgba } from './softKit';
 import { clearPictures, hasPicture, picture, pictureBytes, pictureCount, SOFT_CACHE_BYTES, setCanvasFactory } from './softCache';
-import { FACES, beak, eggPath, faceMask, faceOf, gill, limb, oval, paintFlat, petTones, quillStreaks, spinePath, spines, tailBands, tailPath, toes, tone, wing, type PetPaint, type PetTones, type Pt, type SpineRing } from './softPet';
+import { FACES, beak, crownAnchors, eggPath, faceMask, faceOf, gill, limb, mouth, oval, paintFlat, petTones, quillStreaks, spinePath, spines, tailBands, tailPath, toes, tone, wing, type PetPaint, type PetTones, type Pt, type SpineRing } from './softPet';
 import { drawSoftPet, softPetMargin, softPetSilhouette } from './softPetDraw';
 import { SOFT_SPECIES } from './pets';
 
@@ -258,6 +258,24 @@ describe.each(KEYS)('soft %s', (key) => {
       // none of the face above it
       expect(eyes.bounds, where).not.toBeNull();
       expect(a.y, `${where}: eyes from y ${eyes.bounds!.y0.toFixed(1)}`).toBeLessThanOrEqual(eyes.bounds!.y0);
+    }
+  });
+
+  it('the head painted with head() is solid at and above the head anchor, one run a row: quills, tufts, gills and ears are other parts, so w is the solid head\'s width', () => {
+    for (const stage of STAGES) for (const frame of ['idle0', 'sleep', 'happy'] as const) {
+      const where = `${stage} ${frame}`;
+      const a = species.anchor(stage, frame, 'head');
+      const { head } = anatomy(key, paintOf(stage, frame));
+      const b = head.bounds!;
+      for (let y = Math.max(b.y0, a.y - 14); y <= a.y + 1; y += 0.5) {
+        let runs = 0, inRun = false;
+        for (let x = b.x0 - 1; x <= b.x1 + 1; x += 0.5) {
+          const on = head.fill.paintedAt(x, y);
+          if (on && !inRun) runs++;
+          inRun = on;
+        }
+        expect(runs, `${where}: the head is in ${runs} pieces at y ${y.toFixed(1)}`).toBeLessThanOrEqual(1);
+      }
     }
   });
 
@@ -590,6 +608,29 @@ describe('the face table', () => {
   });
 });
 
+describe('the wide mouth', () => {
+  it("'wide' is a long, shallow smile: w across, dipping a fifth of that at most", () => {
+    const rec = recordingCtx();
+    mouth(rec.ctx, MARKED, 'wide', 50, 60, 30);
+    const b = rec.bounds()!;
+    expect(b.x1 - b.x0).toBeGreaterThanOrEqual(30);
+    expect(b.x1 - b.x0).toBeLessThanOrEqual(32.5);
+    expect(b.y1 - b.y0).toBeLessThanOrEqual(30 * 0.2 + 2);
+    expect(b.y0).toBeGreaterThanOrEqual(60 - 1.5);
+  });
+});
+
+describe('crownAnchors', () => {
+  it('puts the head and neck anchors at each build\'s crown and neck, from its head centre as the pose drops it; an unknown frame as idle0', () => {
+    const builds = { baby: { hx: 44, hy: 40, crown: [-20, 30] as Pt, neck: [26, 32] as Pt }, adult: { hx: 40, hy: 31, crown: [-17, 26] as Pt, neck: [22, 28] as Pt } };
+    const poses = { idle0: { drop: 0 }, idle1: { drop: 0 }, eat: { drop: 1 }, sleep: { drop: 5 }, happy: { drop: -2 }, sad: { drop: 3 } };
+    const anchor = crownAnchors(builds, poses);
+    expect(anchor('baby', 'sleep', 'head')).toEqual({ x: 44, y: 25, w: 30 });
+    expect(anchor('adult', 'happy', 'neck')).toEqual({ x: 40, y: 51, w: 28 });
+    expect(anchor('adult', 'yawn' as FrameKey, 'head')).toEqual({ x: 40, y: 14, w: 26 });
+  });
+});
+
 describe('the soft species', () => {
   it('are the fox and Task 3\'s owl, axolotl, red panda, hedgehog and penguin (and later batches)', () => {
     for (const key of ['fox', 'owl', 'axolotl', 'red-panda', 'hedgehog', 'penguin']) expect(SOFT_SPECIES[key], key).toBeDefined();
@@ -741,9 +782,9 @@ describe('the parts for spines, gills, bird bodies, toes, tail bands and face ma
     }
   });
 
-  it('quillStreaks: a streak in each quill and, inside, a dash between each pair, all kept to the shape; none in silhouette', () => {
+  it('quillStreaks: a streak in each quill and, inside, rows of dashes (the first between each pair, the next half a quill along and further in), all kept to the shape; none in silhouette', () => {
     const f = fillCtx();
-    quillStreaks(f.ctx, ring, MARKED.accent, spinePath(ring), true);
+    quillStreaks(f.ctx, ring, MARKED.accent, oval(50, 50, 60, 60), 2);
     const step = (ring.a1 - ring.a0) / ring.n;
     const at = (a: number, d: number): Pt => {
       const nx = ring.ry * Math.cos(a), ny = ring.rx * Math.sin(a), l = Math.hypot(nx, ny);
@@ -752,13 +793,20 @@ describe('the parts for spines, gills, bird bodies, toes, tail bands and face ma
     for (let i = 0; i < ring.n; i++) {
       expect(f.paintedAt(...at(ring.a0 + (i + 0.5) * step, ring.len * 0.4)), `streak ${i}`).toBe(true);
       if (i) expect(f.paintedAt(...at(ring.a0 + i * step, -ring.len * 0.55)), `dash ${i}`).toBe(true);
+      expect(f.paintedAt(...at(ring.a0 + (i + 0.5) * step, -ring.len * 1.4)), `second row ${i}`).toBe(true);
+      expect(f.paintedAt(...at(ring.a0 + i * step, -ring.len * 1.4)), `second row, between ${i}`).toBe(false);
     }
+    // no rows asked for: the streaks alone
+    const bare = fillCtx();
+    quillStreaks(bare.ctx, ring, MARKED.accent, oval(50, 50, 60, 60));
+    expect(bare.paintedAt(...at(ring.a0 + 4 * step, -ring.len * 0.55))).toBe(false);
+    expect(bare.paintedAt(...at(ring.a0 + 4.5 * step, ring.len * 0.4))).toBe(true);
     // only where the shape is: a smaller shape keeps them out of the rest
     const kept = fillCtx();
-    quillStreaks(kept.ctx, ring, MARKED.accent, oval(50, 50, 10, 10), true);
+    quillStreaks(kept.ctx, ring, MARKED.accent, oval(50, 50, 10, 10), 1);
     expect(kept.paintedAt(...at(ring.a0 + 4.5 * step, ring.len * 0.4))).toBe(false);
     const sil = recordingCtx();
-    paintFlat(() => quillStreaks(sil.ctx, ring, MARKED.accent, spinePath(ring), true));
+    paintFlat(() => quillStreaks(sil.ctx, ring, MARKED.accent, spinePath(ring), 2));
     expect(sil.ops.some((o) => o[0] === 'fill')).toBe(false);
   });
 
@@ -806,14 +854,46 @@ describe('the parts for spines, gills, bird bodies, toes, tail bands and face ma
     expect(peaks(lows, 0.1)).toBe(3);
   });
 
-  it('tailBands: bands across a tail at the given places, each kept to the tail', () => {
+  it('tailBands: a band across the tail at each place along it, square to the curve (or with level, lying level), each kept to the tail', () => {
+    const curve = { from: [30, 90] as Pt, via: [80, 90] as Pt, to: [70, 40] as Pt };
+    const tailShape = tailPath(curve.from, curve.via, curve.to, 10, 20, 14);
+    const along = (s: number): { p: Pt; t: Pt } => {
+      const u = 1 - s, { from: a, via: b, to: c } = curve;
+      const tx = 2 * u * (b[0] - a[0]) + 2 * s * (c[0] - b[0]), ty = 2 * u * (b[1] - a[1]) + 2 * s * (c[1] - b[1]), l = Math.hypot(tx, ty);
+      return { p: [u * u * a[0] + 2 * u * s * b[0] + s * s * c[0], u * u * a[1] + 2 * u * s * b[1] + s * s * c[1]], t: [tx / l, ty / l] };
+    };
+    const lit = { x: 60, y: 50, r: 40 };
     const rec = recordingCtx();
-    const tailShape = tailPath([30, 90], [80, 90], [70, 40], 10, 20, 14);
-    tailBands(rec.ctx, tone(MARKED.extra), tailShape, [30, 90], [80, 90], [70, 40], [0.3, 0.55, 0.8], 5, { x: 60, y: 50, r: 40 });
-    const fills = rec.ops.filter((o) => o[0] === 'fill').length;
-    expect(fills).toBeGreaterThanOrEqual(1);
+    tailBands(rec.ctx, tone(MARKED.extra), tailShape, { ...curve, at: [0.3, 0.55, 0.8], w: 5 }, lit);
     expect(rec.ops.some((o) => o[0] === 'clip')).toBe(true);
     expect(coloursUsed(rec.ops).has(tone(MARKED.extra).base)).toBe(true);
+
+    const f = fillCtx();
+    tailBands(f.ctx, tone(MARKED.extra), tailShape, { ...curve, at: [0.3, 0.55, 0.8], w: 5 }, lit);
+    for (const s of [0.3, 0.55, 0.8]) {
+      const { p: [x, y], t: [tx, ty] } = along(s);
+      expect(f.paintedAt(x, y), `band at ${s}`).toBe(true);
+      // across the tail, square to the curve: 4 units to either side along the normal
+      expect(f.paintedAt(x - ty * 4, y + tx * 4), `band at ${s}, one side`).toBe(true);
+      expect(f.paintedAt(x + ty * 4, y - tx * 4), `band at ${s}, other side`).toBe(true);
+      // 2.5 wide along it, no more
+      expect(f.paintedAt(x + tx * 3.5, y + ty * 3.5), `band at ${s}, past its edge`).toBe(false);
+    }
+    const gap = along(0.43).p;
+    expect(f.paintedAt(...gap), 'between bands').toBe(false);
+    // kept to the tail: nothing far off the curve
+    const { p: [x5, y5], t: [tx5, ty5] } = along(0.55);
+    expect(f.paintedAt(x5 - ty5 * 16, y5 + tx5 * 16)).toBe(false);
+
+    // level: each band a level strip through its place, whatever the curve's slant
+    const lv = fillCtx();
+    tailBands(lv.ctx, tone(MARKED.extra), tailShape, { ...curve, at: [0.8], w: 5, level: true }, lit);
+    const { p: [x8, y8] } = along(0.8);
+    expect(lv.paintedAt(x8, y8)).toBe(true);
+    expect(lv.paintedAt(x8 - 4, y8)).toBe(true);
+    expect(lv.paintedAt(x8 + 4, y8)).toBe(true);
+    expect(lv.paintedAt(x8, y8 - 3.5)).toBe(false);
+    expect(lv.paintedAt(x8, y8 + 3.5)).toBe(false);
   });
 
   it('faceMask: two ovals round the eyes run together, a notch between them on top, and a chin below', () => {

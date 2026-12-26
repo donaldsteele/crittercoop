@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  beak, blob, body, capsule, cheeks, eggPath, eyes, faceMask, faceOf, frameOf, groundShadow, head, limb, mark, oval,
-  patch, tailPath, toes, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  beak, blob, body, capsule, cheeks, crownAnchors, eggPath, eyes, faceMask, faceOf, frameOf, groundShadow, head, limb,
+  mark, oval, patch, tailPath, toes, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the penguin (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/penguin.txt and
@@ -130,10 +130,5 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
 
 export const PENGUIN: SoftSpecies = {
   paint,
-  anchor(stage, frame, spot) {
-    const b = BUILDS[stage === 'adult' ? 'adult' : 'baby'];
-    const hy = b.hy + POSES[frameOf(frame)].drop;
-    const [dy, w] = spot === 'head' ? b.crown : b.neck;
-    return { x: b.hx, y: hy + dy, w };
-  },
+  anchor: crownAnchors(BUILDS, POSES),
 };

@@ -2,8 +2,8 @@ import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import { mix } from '../softKit';
 import {
-  blob, body, cheeks, ear, earTip, eyes, faceOf, frameOf, groundShadow, head, limb, mark, mouth, nose, oval, patch, paw,
-  tail, tailPath, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  blob, body, cheeks, crownAnchors, ear, earTip, eyes, faceOf, frameOf, groundShadow, head, limb, mark, mouth, nose,
+  oval, patch, paw, tail, tailPath, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the fox (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/fox.txt and
@@ -163,10 +163,5 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
 
 export const FOX: SoftSpecies = {
   paint,
-  anchor(stage, frame, spot) {
-    const b = BUILDS[stage === 'adult' ? 'adult' : 'baby'];
-    const hy = b.hy + POSES[frameOf(frame)].drop;
-    const [dy, w] = spot === 'head' ? b.crown : b.neck;
-    return { x: b.hx, y: hy + dy, w };
-  },
+  anchor: crownAnchors(BUILDS, POSES),
 };

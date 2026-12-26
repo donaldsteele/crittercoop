@@ -1156,7 +1156,7 @@ function PetParts({ alone }: { alone?: boolean }) {
       const from: Pt = [10, 90], via: Pt = [60, 92], to: Pt = [50, 30];
       const tailShape = tailPath(from, via, to, 12, 24, 18);
       tail(ctx, fur, tailShape, { x: 40, y: 40, r: 60 });
-      tailBands(ctx, bill, tailShape, from, via, to, [0.3, 0.5, 0.7, 0.9], 6, { x: 40, y: 40, r: 60 });
+      tailBands(ctx, bill, tailShape, { from, via, to, at: [0.3, 0.5, 0.7, 0.9], w: 6 }, { x: 40, y: 40, r: 60 });
       ctx.restore();
     }} />
   );

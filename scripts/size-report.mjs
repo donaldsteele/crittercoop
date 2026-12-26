@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const walk = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
-const matches = /\.(js|css|html|png|woff2|svg)$/;
+// The extensions vite.config.ts's globPatterns precaches, read from it so the two cannot drift apart.
+const glob = /globPatterns:\s*\[\s*'\*\*\/\*\.\{([\w,]+)\}'\s*\]/.exec(readFileSync('vite.config.ts', 'utf8'));
+if (!glob) throw new Error("size-report: no globPatterns: ['**/*.{…}'] in vite.config.ts");
+const matches = new RegExp(`\\.(${glob[1].split(',').join('|')})$`);
 let bytes = 0;
 let gzipBytes = 0;
 let files = 0;

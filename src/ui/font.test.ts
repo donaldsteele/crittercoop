@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Blob as FontBlob, Face } from 'harfbuzzjs';
 import { describe, expect, it } from 'vitest';
 
 // The game's font (since soft art phase 3): Fredoka, bundled as two subset .woff2 files made by scripts/build-font.mjs.
@@ -22,6 +24,18 @@ const script = (): Promise<FontScript> =>
   import(/* @vite-ignore */ new URL('../../scripts/build-font.mjs', import.meta.url).href) as Promise<FontScript>;
 
 const theme = (): string => readFileSync(join(ROOT, 'src/ui/theme.css'), 'utf8');
+const range = (from: number, to: number): string[] => Array.from({ length: to - from + 1 }, (_, i) => String.fromCodePoint(from + i));
+const named = (chars: Iterable<string>): string[] =>
+  [...chars].map((c) => c.codePointAt(0)!).sort((a, b) => a - b).map((n) => `U+${n.toString(16).toUpperCase().padStart(4, '0')} ${String.fromCodePoint(n)}`);
+
+// fontverter's own typings declare no module, so it is required.
+const { convert } = createRequire(import.meta.url)('fontverter') as { convert(font: Buffer, to: 'truetype'): Promise<Buffer> };
+
+/** The characters a font file maps to glyphs (its cmap), read with HarfBuzz. */
+async function mapped(file: string): Promise<Set<string>> {
+  const sfnt = await convert(readFileSync(file), 'truetype');
+  return new Set(Array.from(new Face(new FontBlob(sfnt), 0).collectUnicodes(), (n) => String.fromCodePoint(n)));
+}
 
 describe('the game text collector (scripts/build-font.mjs)', () => {
   it('reads string literals, template text and JSX text, and skips comments', async () => {
@@ -41,14 +55,26 @@ describe('the game text collector (scripts/build-font.mjs)', () => {
 });
 
 describe('the game font', () => {
-  it("charset.txt lists Basic Latin and every character the game's own text uses", async () => {
+  it("charset.txt lists Basic Latin, Latin-1's letters and punctuation, and every character the game's own text uses", async () => {
     const { gameChars, parseCharset } = await script();
     const listed = parseCharset(readFileSync(join(FONTS, 'charset.txt'), 'utf8'));
-    const basicLatin = Array.from({ length: 0x7e - 0x20 + 1 }, (_, i) => String.fromCodePoint(0x20 + i));
-    expect(basicLatin.filter((c) => !listed.has(c))).toEqual([]);
+    // Latin-1 so that a caption a player types with é or ñ stays in the game's font
+    expect(named([...range(0x20, 0x7e), ...range(0xa1, 0xff)].filter((c) => !listed.has(c)))).toEqual([]);
     const used = gameChars();
     expect(used.length).toBeGreaterThan(60);
-    expect(used.filter((c) => !listed.has(c)).map((c) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')} ${c}`)).toEqual([]);
+    expect(named(used.filter((c) => !listed.has(c)))).toEqual([]);
+  });
+
+  it("each font file maps exactly charset.txt's characters, less the ones it says are not in Fredoka", async () => {
+    const { WEIGHTS, parseCharset } = await script();
+    const text = readFileSync(join(FONTS, 'charset.txt'), 'utf8');
+    const listed = parseCharset(text);
+    const line = /^# Not in Fredoka, so shown in the fallback font: (.*)\.$/m.exec(text)?.[1];
+    expect(line).toBeDefined();
+    const lacking = new Set([...line!.matchAll(/U\+([0-9A-F]{4,6})/g)].map((m) => String.fromCodePoint(Number.parseInt(m[1]!, 16))));
+    expect(named([...lacking].filter((c) => !listed.has(c)))).toEqual([]);
+    const expected = named([...listed].filter((c) => !lacking.has(c)));
+    for (const w of WEIGHTS) expect(named(await mapped(join(FONTS, `fredoka-${w}.woff2`))), `fredoka-${w}.woff2`).toEqual(expected);
   });
 
   it('theme.css names Fredoka first, then the rounded fallbacks, and declares one blocking .woff2 face per weight', async () => {
@@ -69,7 +95,7 @@ describe('the game font', () => {
     }
   });
 
-  it('the two font files are .woff2, beside the licence, and together under 60 KB', async () => {
+  it('the two font files are .woff2 and together under 60 KB', async () => {
     const { WEIGHTS } = await script();
     let bytes = 0;
     for (const w of WEIGHTS) {
@@ -78,7 +104,14 @@ describe('the game font', () => {
       bytes += data.length;
     }
     expect(bytes).toBeLessThan(60_000);
-    expect(readFileSync(join(FONTS, 'OFL.txt'), 'utf8')).toContain('SIL OPEN FONT LICENSE Version 1.1');
+  });
+
+  it('the licence ships with the font: beside the font files in src/, and in the built app beside theirs', () => {
+    const licence = readFileSync(join(FONTS, 'OFL.txt'));
+    expect(licence.toString('utf8')).toContain('SIL OPEN FONT LICENSE Version 1.1');
+    expect(licence.toString('utf8')).toContain('Copyright 2016 The Fredoka Project Authors');
+    // public/ is copied into dist/ as it is, so this lands in dist/assets/, where the build puts the font files.
+    expect(readFileSync(join(ROOT, 'public/assets/fredoka-OFL.txt'))).toEqual(licence);
   });
 
   it('the old pixel font is named nowhere in src/ and is not a dependency', () => {

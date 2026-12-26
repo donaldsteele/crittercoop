@@ -56,7 +56,7 @@ async function fontFaces(page: Page): Promise<string[]> {
   });
 }
 
-test('text the font lacks (an emoji, accents, other scripts) shows in a fallback font offline, and fetches nothing', async ({ browser }) => {
+test('text the font lacks (an emoji, letters beyond Latin-1, other scripts) shows in a fallback font offline, and fetches nothing', async ({ browser }) => {
   const page = await freshPage(browser);
   const context = page.context();
   const petId = await onboard(page, 'Fallback barn');
@@ -74,7 +74,7 @@ test('text the font lacks (an emoji, accents, other scripts) shows in a fallback
 
   // A pet's or coop's name keeps to the letters, digits, spaces and hyphens of share code v1 (core/names.ts), so a
   // postcard's caption is where a player's own characters show: in its box and drawn on the card.
-  const text = 'Hi 🐣 Ёжик ふわ café';
+  const text = 'Hi 🐣 Ёжик ふわ Łódź';
   await page.goto(`/#/pet/${petId}/postcard`);
   const caption = page.getByRole('textbox', { name: 'Caption' });
   await caption.fill(text);
@@ -85,7 +85,7 @@ test('text the font lacks (an emoji, accents, other scripts) shows in a fallback
     const ctx = document.createElement('canvas').getContext('2d')!;
     ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     return chars.map((c) => ctx.measureText(c).width);
-  }, ['🐣', 'Ё', 'ふ', 'é']);
+  }, ['🐣', 'Ё', 'ふ', 'Ł', 'ó']);
   for (const w of widths) expect(w).toBeGreaterThan(0);
   expect(await fontFaces(page)).toEqual(['400', '700']);
   expect(outside).toEqual([]);

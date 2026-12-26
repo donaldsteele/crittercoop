@@ -7,7 +7,7 @@ import { recordingCtx } from '../test/recordingCtx';
 
 // Sheets are hand-built: frame f of every sheet is filled with role 1 (outline), except the mask frames
 // of the baby and adult sheets, which hold one pattern pixel each at (n, n) for pattern n. The Puddleguin has no adult
-// sheet, the Rustgriff no Baby sheet, and the Wyrmlotl's own egg fails to load. Every species has its art now, so the
+// sheet, the Rustgriff no Baby sheet and no egg of its own (its egg sheet fails to load). Every species has its art now, so the
 // test injects a pending species (Sunjelly) to prove that pending art is never requested or drawn. A species with soft
 // art (SOFT_SPECIES) draws a soft picture, not its sheets, so the tests that pin sheet calls use SHEET: the first
 // species, in order, still drawn from sheets that all load, found at run time. SHEET_2, a second species for the
@@ -29,7 +29,7 @@ const sheet = (size: number, frames: number): IndexedSprite => ({
 
 const loads: [string, number, number][] = []; // recorded by hand: beforeAll loads, and mock call history does not survive into the tests
 const loaded = new Map<string, IndexedSprite>(); // url → the sheet the mock returned
-const FAILING = ['/sprites/puddleguin-adult.png', '/sprites/rustgriff.png', '/sprites/wyrmlotl-egg.png'];
+const FAILING = ['/sprites/puddleguin-adult.png', '/sprites/rustgriff.png', '/sprites/rustgriff-egg.png'];
 const loadSpriteSheet = vi.fn(async (url: string, w: number, h: number) => {
   loads.push([url, w, h]);
   if (FAILING.includes(url)) throw new Error(`Failed to load sprite sheet ${url}`);
@@ -62,6 +62,11 @@ const drawHat = vi.fn();
 let hatPreloads = 0; // counted by hand, like loads
 const preloadHats = async () => { hatPreloads++; };
 vi.mock('./hats', async (importOriginal) => ({ ...(await importOriginal<typeof import('./hats')>()), drawHat, preloadHats }));
+// Eggs are soft too (soft art, Task 7), for a species with soft art: the soft eggs are real, and watched.
+vi.mock('./soft/softEgg', async (importOriginal) => {
+  const egg = await importOriginal<typeof import('./soft/softEgg')>();
+  return { ...egg, drawSoftEgg: vi.fn(egg.drawSoftEgg), softEggSilhouette: vi.fn(egg.softEggSilhouette) };
+});
 // The soft draw path is real, and watched: what each soft pet was asked to draw.
 vi.mock('./soft/softPetDraw', async (importOriginal) => {
   const draw = await importOriginal<typeof import('./soft/softPetDraw')>();
@@ -77,6 +82,9 @@ const { petTones } = await import('./soft/softPet');
 const softDraw = await import('./soft/softPetDraw');
 const drawSoftPet = vi.mocked(softDraw.drawSoftPet);
 const softPetSilhouette = vi.mocked(softDraw.softPetSilhouette);
+const softEgg = await import('./soft/softEgg');
+const drawSoftEgg = vi.mocked(softEgg.drawSoftEgg);
+const softEggSilhouette = vi.mocked(softEgg.softEggSilhouette);
 
 const species = (key: string) => SPECIES.find((s) => s.key === key)!;
 const SHEET_KEYS = SPECIES.map((s) => s.key)
@@ -118,7 +126,7 @@ function recordingCanvas(w: number, h: number): HTMLCanvasElement {
 beforeAll(async () => { setCanvasFactory(recordingCanvas); await preloadSprites(); });
 beforeEach(() => {
   paintFrame.mockClear(); paintSilhouette.mockClear(); drawOverlay.mockClear(); drawHat.mockClear();
-  drawSoftPet.mockClear(); softPetSilhouette.mockClear();
+  drawSoftPet.mockClear(); softPetSilhouette.mockClear(); drawSoftEgg.mockClear(); softEggSilhouette.mockClear();
 });
 
 describe('adult art loading', () => {
@@ -180,15 +188,80 @@ describe('eggs', () => {
     expect(loads.filter(([url]) => url.endsWith('-egg.png'))).toEqual(EGG_ART.map((key) => [`/sprites/${key}-egg.png`, 32, 32]));
   });
 
+  // Re-targeted (soft art, Task 7): an egg of a species with soft art is soft now, so the sheet path is pinned on the
+  // hybrids drawn from their sheets here (SHEET_PATH): the Puddleguin for the Emberfox, the Rustgriff for the Wyrmlotl
+  // (its own egg fails to load). The Fox's line moved to the soft eggs below: a base species hatches from the plain egg.
   it('a hybrid egg draws from its own sheet, any other egg from the shared egg', () => {
-    expect(drawnSheet('emberfox')).toBe(loaded.get('/sprites/emberfox-egg.png'));
-    expect(drawnSheet('fox')).toBe(loaded.get('/sprites/egg.png'));
+    expect(drawnSheet('puddleguin')).toBe(loaded.get('/sprites/puddleguin-egg.png'));
     expect(drawnSheet('bogalotl')).toBe(loaded.get('/sprites/bogalotl-egg.png'));
     expect(drawnSheet('sunjelly')).toBe(loaded.get('/sprites/egg.png')); // pending art (injected): shared egg
   });
 
   it('a hybrid whose own egg fails to load draws the shared egg', () => {
-    expect(drawnSheet('wyrmlotl')).toBe(loaded.get('/sprites/egg.png'));
+    expect(drawnSheet('rustgriff')).toBe(loaded.get('/sprites/egg.png'));
+  });
+});
+
+describe('soft eggs', () => {
+  const egg = (key: string, extra: Partial<Egg> = {}): Egg => ({
+    id: `e-${key}`, speciesId: species(key).id, parents: [], hatchSeed: 0, incubating: false, arrivedAt: 0,
+    origin: { coopId: 'test', coopName: 'Test', how: 'hatched' }, ...extra,
+  });
+  /** The species' form 1 colours with the pattern role replaced by extra, as eggs have always been coloured. */
+  const eggTones = (key: string) => {
+    const form = species(key).forms[0]!;
+    return petTones({ ...form, colors: { ...form.colors, pattern: form.colors.extra } });
+  };
+  /** The frame drawEgg asks for at tMs. */
+  const frameAt = (e: Egg, tMs: number) => {
+    drawSoftEgg.mockClear();
+    drawEgg(fakeCtx().ctx, e, 0, 0, 2, tMs);
+    expect(drawSoftEgg).toHaveBeenCalledTimes(1);
+    return drawSoftEgg.mock.calls[0]![2];
+  };
+
+  it('a base species hatches from the plain soft egg, a hybrid from its own, in form 1 with the pattern as extra, 16 layout px at base', () => {
+    const { ctx, drawn } = fakeCtx();
+    drawEgg(ctx, egg('fox'), 10, 20, 2, 0);
+    expect(drawSoftEgg).toHaveBeenLastCalledWith(ctx, 'plain', 'egg0', eggTones('fox'), 10, 20, 32);
+    drawEgg(ctx, egg('emberfox'), 10, 20, 4, 0);
+    expect(drawSoftEgg).toHaveBeenLastCalledWith(ctx, 'emberfox', 'egg0', eggTones('emberfox'), 10, 20, 64);
+    drawEgg(ctx, egg('wyrmlotl'), 0, 0, 2, 0); // its egg sheet failing to load does not matter: no sheet is drawn
+    expect(drawSoftEgg).toHaveBeenLastCalledWith(ctx, 'wyrmlotl', 'egg0', eggTones('wyrmlotl'), 0, 0, 32);
+    expect(eggTones('fox').pattern).toBe(eggTones('fox').extra);
+    expect(drawn).toHaveLength(3);
+    expect(paintFrame).not.toHaveBeenCalled();
+  });
+
+  it('egg0 and egg1 alternate every 600 ms; an unknown species draws nothing', () => {
+    const e = egg('owl');
+    expect([0, 599, 600, 1199, 1200, 1800, 6_000_599].map((t) => frameAt(e, t))).toEqual(['egg0', 'egg0', 'egg1', 'egg1', 'egg0', 'egg1', 'egg0']);
+    drawSoftEgg.mockClear();
+    drawEgg(fakeCtx().ctx, { ...e, speciesId: 9999 }, 0, 0, 2, 0);
+    expect(drawSoftEgg).not.toHaveBeenCalled();
+  });
+
+  it('the crack shows within 60 s of hatching, while incubating: not before, and not for an egg that is not incubating', () => {
+    const at = 1_000_000;
+    const warm = egg('fox', { incubating: true, hatchAt: at });
+    expect(frameAt(warm, at - 60_001)).not.toBe('crack');
+    expect(frameAt(warm, at - 60_000)).not.toBe('crack');
+    expect(frameAt(warm, at - 59_999)).toBe('crack');
+    expect(frameAt(warm, at)).toBe('crack');
+    expect(frameAt(warm, at + 5_000)).toBe('crack');
+    expect(frameAt(egg('fox', { incubating: false, hatchAt: at }), at - 1_000)).not.toBe('crack');
+    expect(frameAt(egg('fox', { incubating: true }), at)).not.toBe('crack');
+  });
+
+  it('drawSpeciesEgg draws the soft egg0, as drawEgg colours it', () => {
+    const { ctx } = fakeCtx();
+    drawSpeciesEgg(ctx, species('thistlehog').id, 3, 4, 1);
+    expect(drawSoftEgg).toHaveBeenLastCalledWith(ctx, 'thistlehog', 'egg0', eggTones('thistlehog'), 3, 4, 16);
+    drawSpeciesEgg(ctx, species('penguin').id, 3, 4, 3);
+    expect(drawSoftEgg).toHaveBeenLastCalledWith(ctx, 'plain', 'egg0', eggTones('penguin'), 3, 4, 48);
+    drawSoftEgg.mockClear();
+    drawSpeciesEgg(ctx, 9999, 0, 0, 1);
+    expect(drawSoftEgg).not.toHaveBeenCalled();
   });
 });
 
@@ -333,26 +406,34 @@ describe('Journal still art and silhouettes', () => {
     expect(drawn[0]!.img).toMatchObject({ sprite: sheetOf(`/sprites/${SHEET}.png`), frame: 0, color: PALETTE[14] });
   });
 
-  it("drawSilhouette('egg') and an unknown species both use the shared egg", () => {
+  // Replaced (soft art, Task 7): these two pinned the shared egg sheet's egg0 as the egg silhouette. The egg silhouette
+  // is the soft plain egg's shape now, so the same behaviour (an egg for 'egg', for an unknown species, and for a species
+  // whose sheet failed, never blank) is pinned on the soft egg silhouette.
+  it("drawSilhouette('egg') and an unknown species both draw the soft egg silhouette in dusk, one cached picture", () => {
     const { ctx, drawn } = fakeCtx();
     drawSilhouette(ctx, 'egg', 0, 0, 4);
-    drawSilhouette(ctx, 9999, 0, 0, 4);
+    drawSilhouette(ctx, 9999, 2, 3, 3);
+    expect(softEggSilhouette.mock.calls).toEqual([[ctx, 0, 0, 64, SILHOUETTE_COLOR], [ctx, 2, 3, 48, SILHOUETTE_COLOR]]);
     expect(drawn).toHaveLength(2);
-    for (const d of drawn) expect(d.img).toMatchObject({ sprite: sheetOf('/sprites/egg.png'), frame: 0 });
+    expect(paintSilhouette).not.toHaveBeenCalled();
+    drawSilhouette(ctx, 'egg', 8, 8, 4);
+    expect(drawn[2]!.img).toBe(drawn[0]!.img);
   });
 
-  it('drawSilhouette falls back to the shared egg when the species sheet failed to load (never blank)', () => {
+  it('drawSilhouette falls back to the egg silhouette when the species sheet failed to load (never blank)', () => {
     const { ctx, drawn } = fakeCtx();
     drawSilhouette(ctx, species('rustgriff').id, 0, 0, 4);
     expect(drawn).toHaveLength(1);
-    expect(spriteOf(drawn)).toBe(sheetOf('/sprites/egg.png'));
+    expect(softEggSilhouette).toHaveBeenCalledWith(ctx, 0, 0, 64, SILHOUETTE_COLOR);
   });
 
+  // Re-targeted (soft art, Task 7): the Emberfox and Wyrmlotl draw soft eggs now; the Puddleguin and Rustgriff (whose
+  // egg sheet fails to load) are drawn from their sheets here.
   it("drawSpeciesEgg uses a hybrid's own egg sheet, and the shared egg when it failed to load", () => {
     const { ctx, drawn } = fakeCtx();
-    drawSpeciesEgg(ctx, species('emberfox').id, 0, 0, 4);
-    drawSpeciesEgg(ctx, species('wyrmlotl').id, 0, 0, 4);
-    expect(spriteOf(drawn, 0)).toBe(sheetOf('/sprites/emberfox-egg.png'));
+    drawSpeciesEgg(ctx, species('puddleguin').id, 0, 0, 4);
+    drawSpeciesEgg(ctx, species('rustgriff').id, 0, 0, 4);
+    expect(spriteOf(drawn, 0)).toBe(sheetOf('/sprites/puddleguin-egg.png'));
     expect(spriteOf(drawn, 1)).toBe(sheetOf('/sprites/egg.png'));
   });
 

@@ -78,6 +78,7 @@ function EggStep({ egg }: { egg: Egg }) {
   return (
     <div class="stack center">
       <PixelCanvas
+        soft
         width={SPRITE * SCALE}
         height={SPRITE * SCALE}
         label={`A ${species} egg`}

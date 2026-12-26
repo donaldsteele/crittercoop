@@ -1,7 +1,7 @@
 import { PALETTE, SPECIES, getSpecies } from '../data';
 import type { FormDef, PatternDef, SpeciesDef } from '../data';
 import type { Egg, Pet, PetEntry, Size, Stage } from '../core/types';
-import { ADULT_ART_SIZE, ADULT_SIZE, ART_SCALE, BABY_ART_SIZE, BABY_SIZE, EGG_ART_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, SHEET_FRAME_ORDER, loadSpriteSheet, maskPixels } from './sprites';
+import { ADULT_ART_SIZE, ADULT_SIZE, ART_SCALE, BABY_ART_SIZE, BABY_SIZE, EGG_ART_SIZE, EGG_FRAME_ORDER, EGG_SIZE, FRAME_ORDER, SHEET_FRAME_ORDER, loadSpriteSheet, maskPixels } from './sprites';
 import type { EggFrameKey, FrameKey, IndexedSprite } from './sprites';
 import { paintFrame, paintSilhouette } from './recolor';
 import { ART_PENDING } from './artPending';
@@ -12,6 +12,7 @@ import { preloadGameArt } from './gameArt';
 import { drawHat, preloadHats } from './hats';
 import { petTones, type PetPaint, type PetTones } from './soft/softPet';
 import { drawSoftPet, softPetSilhouette } from './soft/softPetDraw';
+import { drawSoftEgg, softEggSilhouette } from './soft/softEgg';
 import { SOFT_SPECIES } from './soft/pets';
 
 const sheets = new Map<string, IndexedSprite>();
@@ -215,8 +216,9 @@ export function drawPet(
 }
 
 /**
- * Eggs use the species' form 1 colours and the pattern from role `extra`; frames: egg0, egg1, crack.
- * A hybrid with its own egg sheet (EGG_ART) is drawn from it, any other egg from the shared egg.png.
+ * Eggs use the species' form 1 colours and the pattern from role `extra`; frames: egg0, egg1, crack. A species with soft
+ * art hatches from a soft egg: a hybrid from its own, any other from the plain one. Otherwise (the sheet path, until it is
+ * retired) a hybrid with its own egg sheet (EGG_ART) is drawn from it, any other egg from the shared egg.png.
  */
 export function drawEgg(ctx: CanvasRenderingContext2D, egg: Egg, x: number, y: number, base: number, tMs: number): void {
   const species = getSpecies(egg.speciesId);
@@ -226,11 +228,31 @@ export function drawEgg(ctx: CanvasRenderingContext2D, egg: Egg, x: number, y: n
   drawEggFrame(ctx, species, frame, x, y, base);
 }
 
-/** One egg frame in the species' form 1 colours, from its own egg sheet when loaded, else the shared egg. */
-function drawEggFrame(ctx: CanvasRenderingContext2D, species: SpeciesDef, frame: EggFrameKey, x: number, y: number, base: number): void {
+/** A species' egg colours: its form 1, the `extra` colour as the pattern (the speckles), as a FormDef. */
+function eggFormOf(species: SpeciesDef): FormDef {
   const form = species.forms[0]!;
+  return { ...form, colors: { ...form.colors, pattern: form.colors.extra } };
+}
+
+const eggTonesOf = new WeakMap<SpeciesDef, PetTones>();
+/** A species' soft egg colours, worked out once per species. */
+function eggTones(species: SpeciesDef): PetTones {
+  let t = eggTonesOf.get(species);
+  if (!t) { t = petTones(eggFormOf(species)); eggTonesOf.set(species, t); }
+  return t;
+}
+
+/**
+ * One egg frame in the species' form 1 colours, in the square EGG_SIZE × base at (x, y): its soft egg (a hybrid's own,
+ * else the plain one) when the species has soft art; else from its own egg sheet when loaded, else the shared egg.
+ */
+function drawEggFrame(ctx: CanvasRenderingContext2D, species: SpeciesDef, frame: EggFrameKey, x: number, y: number, base: number): void {
+  if (hasSoftArt(species.key)) {
+    drawSoftEgg(ctx, species.kind === 'hybrid' ? species.key : 'plain', frame, eggTones(species), x, y, EGG_SIZE * base);
+    return;
+  }
   // the egg sheet is indexed by role like pets; `extra` colour is used for its speckle pattern
-  const eggForm: FormDef = { ...form, colors: { ...form.colors, pattern: form.colors.extra } };
+  const eggForm = eggFormOf(species);
   const sheetKey = sheets.has(eggSheetKey(species.key)) ? eggSheetKey(species.key) : 'egg';
   const img = cached(`${sheetKey}:${frame}:${species.key}`, sheetKey, EGG_FRAME_ORDER.indexOf(frame), eggForm, species.patterns[0]!);
   if (!img) return;
@@ -283,15 +305,18 @@ function silhouette(key: string, sheetKey: string, frame: number): HTMLCanvasEle
 }
 
 /**
- * A flat dusk silhouette for an undiscovered entry: a species' baby `idle0` (its soft shape when it has soft art), or
- * the shared egg's `egg0` for 'egg', an unknown species, or a species whose baby sheet failed to load (never blank).
+ * A flat dusk silhouette for an undiscovered entry: a species' baby `idle0` (its soft shape when it has soft art, else
+ * from its Baby sheet), or the soft plain egg's shape for 'egg', an unknown species, or a species whose baby sheet failed
+ * to load (never blank).
  */
 export function drawSilhouette(ctx: CanvasRenderingContext2D, of: number | 'egg', x: number, y: number, base: number): void {
   const species = of === 'egg' ? undefined : getSpecies(of);
   if (species && softPetSilhouette(ctx, species.key, 'baby', x, y, BABY_SIZE * base, SILHOUETTE_COLOR)) return;
-  const img = (species && silhouette(species.key, species.key, FRAME_ORDER.indexOf('idle0')))
-    || silhouette('egg', 'egg', EGG_FRAME_ORDER.indexOf('egg0'));
-  if (!img) return;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, x, y, side(img) * base, side(img) * base);
+  const img = species && silhouette(species.key, species.key, FRAME_ORDER.indexOf('idle0'));
+  if (img) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, x, y, side(img) * base, side(img) * base);
+    return;
+  }
+  softEggSilhouette(ctx, x, y, EGG_SIZE * base, SILHOUETTE_COLOR);
 }

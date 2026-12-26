@@ -3,11 +3,11 @@ import { DECOR, HABITS, HATS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIR
 import type { KeeperOption } from '../../data';
 import type { SpeciesDef } from '../../data';
 import type { Egg, KeeperLook, PetEntry, Size, Stage } from '../../core/types';
-import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, ADULT_SIZE, BABY_ART_SIZE, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
-import type { FrameKey, IndexedSprite } from '../../render/sprites';
+import { ADULT_ART_SIZE, ADULT_FRAME_ORDER, ADULT_SIZE, BABY_ART_SIZE, EGG_ART_SIZE, EGG_FRAME_ORDER, FRAME_ORDER, loadSpriteSheet, maskPixels } from '../../render/sprites';
+import type { EggFrameKey, FrameKey, IndexedSprite } from '../../render/sprites';
 import { drawHat, drawHatIcon } from '../../render/hats';
 import { paintFrame } from '../../render/recolor';
-import { ADULT_ART, ART_PENDING, drawEgg, drawPet, preloadSprites, sizeScale, spriteSize } from '../../render/petRenderer';
+import { ADULT_ART, ART_PENDING, EGG_ART, drawEgg, drawPet, drawSilhouette, preloadSprites, sizeScale, spriteSize } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import type { OverlayKey } from '../../render/habits';
 import { EXPEDITION_ICONS, drawExpeditionIcon, preloadExpeditionArt } from '../../render/expeditionArt';
@@ -23,6 +23,7 @@ import { ambientSprites } from '../../render/soft/softAmbient';
 import { softDensity } from '../../render/soft/softKit';
 import { beak, body, eggPath, faceMask, gill, limb, oval, patch, petTones, spines, tail, tailBands, tailPath, toes, tone, wing, type Pt } from '../../render/soft/softPet';
 import { drawSoftPet, softPetSilhouette } from '../../render/soft/softPetDraw';
+import { drawSoftEgg } from '../../render/soft/softEgg';
 import { SOFT_SPECIES } from '../../render/soft/pets';
 import { SOFT_THINGS, THING_BOX, drawSoftThing, paintSoftThing } from '../../render/soft/softThings';
 import { decorSprites, drawWorldFrame, thingSprites, type ThingState } from '../../render/worldScene';
@@ -1182,6 +1183,165 @@ const PET_STILLS: readonly PetStillSpec[] = SOFT_KEYS.flatMap((key) => {
   { name: 'pet-all', render: (alone: boolean) => <PetAll alone={alone} /> },
 ]);
 
+// ---------- egg stills (soft art, phase 2) ----------
+
+/** The eggs, for the egg stills: the plain egg (in a species' colours) and each hybrid's own. */
+const EGG_KINDS: readonly { kind: string; species: SpeciesDef }[] = [
+  { kind: 'plain', species: SPECIES[0]! },
+  ...SPECIES.filter((s) => s.kind === 'hybrid').map((species) => ({ kind: species.key, species })),
+];
+/** A species' egg colours: form 1, the `extra` colour as the pattern (as petRenderer colours eggs). */
+function eggColours(species: SpeciesDef) {
+  const form = species.forms[0]!;
+  return { ...form, colors: { ...form.colors, pattern: form.colors.extra } };
+}
+
+/** The old egg sheets (the shared egg and each hybrid's own), loaded for old-beside-new; none until they load. */
+function useOldEggs(): Map<string, IndexedSprite> | null {
+  const [eggs, setEggs] = useState<Map<string, IndexedSprite> | null>(null);
+  useEffect(() => {
+    void Promise.all([
+      loadSpriteSheet('/sprites/egg.png', EGG_ART_SIZE, EGG_ART_SIZE).then((e) => ['plain', e] as const, () => null),
+      ...EGG_ART.map((key) => loadSpriteSheet(`/sprites/${key}-egg.png`, EGG_ART_SIZE, EGG_ART_SIZE).then((e) => [key, e] as const, () => null)),
+    ]).then((loaded) => setEggs(new Map(loaded.filter((l) => l !== null))));
+  }, []);
+  return eggs;
+}
+
+/** An old egg frame, crisp, in its square. */
+function oldEggAt(ctx: CanvasRenderingContext2D, sheet: IndexedSprite, species: SpeciesDef, frame: EggFrameKey, x: number, y: number, side: number): void {
+  const img = paintFrame(sheet, EGG_FRAME_ORDER.indexOf(frame), eggColours(species), species.patterns[0]!);
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, x, y, side, side);
+  ctx.imageSmoothingEnabled = smooth;
+}
+
+/** A soft egg frame in its square, as drawEgg colours it. */
+const softEggAt = (ctx: CanvasRenderingContext2D, kind: string, species: SpeciesDef, frame: EggFrameKey, x: number, y: number, side: number, d: number): void =>
+  drawSoftEgg(ctx, kind, frame, petTones(eggColours(species)), x, y, side, d);
+
+/** Old above new for every egg at 6x: the plain egg (in the Fox's colours) and each hybrid's own, egg0, egg1 and crack. */
+function EggSheet({ alone }: { alone?: boolean }) {
+  const old = useOldEggs();
+  const z = 6, side = 16 * z, gap = 6, block = 3 * side + 2 * gap + 24, perRow = 3;
+  const rowH = PET_LABEL + 2 * (side + gap) + 10;
+  const w = perRow * block, h = Math.ceil(EGG_KINDS.length / perRow) * rowH;
+  if (!old) return null;
+  return (
+    <SoftCanvasStill name="egg-sheet" w={w} h={h} alone={alone} caption="egg-sheet: old (top) above soft (below) at 6x, egg0, egg1, crack: the plain egg (Fox colours), then each hybrid's own." draw={(ctx, d) => {
+      ctx.fillStyle = KEEPER_GRASS;
+      ctx.fillRect(0, 0, w, h);
+      ctx.font = '11px monospace';
+      EGG_KINDS.forEach(({ kind, species }, i) => {
+        const x0 = (i % perRow) * block + 8, y0 = Math.floor(i / perRow) * rowH;
+        ctx.fillStyle = INK;
+        ctx.fillText(kind === 'plain' ? 'plain (fox)' : kind, x0, y0 + 11);
+        EGG_FRAME_ORDER.forEach((frame, f) => {
+          const x = x0 + f * (side + gap), y = y0 + PET_LABEL;
+          boxLine(ctx, x, y, side, d);
+          boxLine(ctx, x, y + side + gap, side, d);
+          const sheet = old.get(kind);
+          if (sheet) oldEggAt(ctx, sheet, species, frame, x, y, side);
+          softEggAt(ctx, kind, species, frame, x, y + side + gap, side, d);
+        });
+      });
+    }} />
+  );
+}
+
+/**
+ * Every egg at its true sizes: each species' egg (egg0) at base 2 (the world's nest, 32 px) and base 4 (the coop,
+ * onboarding and Combine, 64 px), on grass and on a card; then every egg's three frames at base 2; then the egg
+ * silhouette (the family tree's, base 3) and the Journal's 16 px eggs drawn at 1 canvas px each.
+ */
+function EggTrue({ alone }: { alone?: boolean }) {
+  const w = 760, h = 420;
+  return (
+    <SoftCanvasStill name="egg-true" w={w} h={h} alone={alone} caption="egg-true: every species' egg at base 2 and base 4 (on grass, then on a card), every egg's frames at base 2, the egg silhouette at base 3 and the Journal's eggs at base 1." draw={(ctx, d) => {
+      ctx.fillStyle = KEEPER_GRASS;
+      ctx.fillRect(0, 0, w, 300);
+      ctx.fillStyle = '#ffe9a8';
+      ctx.fillRect(0, 300, w, h - 300);
+      ctx.font = '10px monospace';
+      ctx.fillStyle = INK;
+      ctx.fillText('base 2, every species (egg0)', 4, 12);
+      SPECIES.forEach((sp, i) => drawEgg(ctx, fakeEgg(sp, false), 6 + i * 36, 18, 2, 0));
+      ctx.fillStyle = INK;
+      ctx.fillText('base 4, every species (egg0)', 4, 66);
+      SPECIES.forEach((sp, i) => drawEgg(ctx, fakeEgg(sp, false), 6 + (i % 11) * 68, 72 + Math.floor(i / 11) * 68, 4, 0));
+      ctx.fillStyle = INK;
+      ctx.fillText('base 2: egg0 egg1 crack, each egg', 4, 220);
+      EGG_KINDS.forEach(({ kind, species }, i) => EGG_FRAME_ORDER.forEach((frame, f) => softEggAt(ctx, kind, species, frame, 6 + i * 82 + f * 26, 228, 32, d)));
+      ctx.fillStyle = INK;
+      ctx.fillText('on a card: base 4 plain and hybrid; the egg silhouette at base 3; the Journal eggs at base 1', 4, 314);
+      [SPECIES[0]!, SPECIES[12]!, SPECIES[19]!].forEach((sp, i) => drawEgg(ctx, fakeEgg(sp, false), 6 + i * 70, 324, 4, 0));
+      drawSilhouette(ctx, 'egg', 230, 336, 3);
+      SPECIES.forEach((sp, i) => drawEgg(ctx, fakeEgg(sp, false), 300 + (i % 10) * 20, 340 + Math.floor(i / 10) * 20, 1, 0));
+    }} />
+  );
+}
+
+/** The nest with 1 to 4 eggs in it, as the world draws them (base 2), at true size: plain eggs, then hybrids, then both. */
+function EggNest({ alone }: { alone?: boolean }) {
+  const nest = AREAS.yard.things.find((t) => t.kind === 'nest')!;
+  const cx = (nest.tx + nest.w / 2) * TILE, feet = (nest.ty + nest.h) * TILE;
+  const cellW = 100, cellH = 64, w = 4 * cellW, h = 3 * cellH;
+  const sets: readonly (readonly SpeciesDef[])[] = [
+    [SPECIES[0]!, SPECIES[2]!, SPECIES[5]!, SPECIES[8]!],
+    SPECIES.filter((s) => s.kind === 'hybrid').slice(0, 4),
+    [SPECIES[1]!, SPECIES[13]!, SPECIES[4]!, SPECIES[19]!],
+  ];
+  return (
+    <SoftCanvasStill name="egg-nest" w={w} h={h} alone={alone} caption="egg-nest: the Yard's nest with 1, 2, 3 and 4 eggs (world size): plain eggs, hybrid eggs, then both." draw={(ctx) => {
+      ctx.fillStyle = KEEPER_GRASS;
+      ctx.fillRect(0, 0, w, h);
+      sets.forEach((set, r) => [1, 2, 3, 4].forEach((n, c) => {
+        const eggs = set.slice(0, n).map((sp) => ({ ...fakeEgg(sp, false), incubating: true }));
+        const cam = { x: cx - (c * cellW + cellW / 2), y: feet - (r * cellH + cellH - 8) };
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(c * cellW, r * cellH, cellW, cellH);
+        ctx.clip();
+        for (const sp of thingSprites([nest], cam, eggs, 0)) sp.draw(ctx);
+        ctx.restore();
+      }));
+    }} />
+  );
+}
+
+/** The Yard at phone size with the nest holding `eggs` (by species), near the house, as the world shows it. */
+function EggYard({ name, eggs, alone }: { name: string; eggs: readonly SpeciesDef[]; alone?: boolean }) {
+  const A = AREAS.yard;
+  const cam = { x: 60, y: -120 };
+  const nestEggs = eggs.map((sp) => ({ ...fakeEgg(sp, false), incubating: true }));
+  return (
+    <SoftCanvasStill name={name} w={PHONE.w} h={PHONE.h} alone={alone} caption={`${name}: the Yard at phone size, the nest holding ${eggs.map((s) => s.key).join(', ')}.`} draw={(ctx) => {
+      drawWorldFrame(ctx, cam, PHONE, 'summer', thingSprites(A.things, cam, nestEggs, 0, stillState('summer')), A);
+    }} />
+  );
+}
+
+interface EggStillSpec { name: string; render: (alone: boolean) => preact.JSX.Element | null }
+const EGG_STILLS: readonly EggStillSpec[] = [
+  { name: 'egg-sheet', render: (alone) => <EggSheet alone={alone} /> },
+  { name: 'egg-true', render: (alone) => <EggTrue alone={alone} /> },
+  { name: 'egg-nest', render: (alone) => <EggNest alone={alone} /> },
+  { name: 'egg-yard-1', render: (alone) => <EggYard name="egg-yard-1" eggs={[SPECIES[0]!]} alone={alone} /> },
+  { name: 'egg-yard-1-hybrid', render: (alone) => <EggYard name="egg-yard-1-hybrid" eggs={[SPECIES[19]!]} alone={alone} /> },
+  { name: 'egg-yard-4', render: (alone) => <EggYard name="egg-yard-4" eggs={[SPECIES[2]!, SPECIES[12]!, SPECIES[8]!, SPECIES[14]!]} alone={alone} /> },
+];
+
+function SoftEggsSection() {
+  return (
+    <section data-soft-eggs>
+      <h2>Soft art: the eggs</h2>
+      <p>Old above soft for every egg (6x), every egg at true size, the nest with 1 to 4 eggs, and the Yard at phone size.</p>
+      {EGG_STILLS.map((s) => <div key={s.name}>{s.render(false)}</div>)}
+    </section>
+  );
+}
+
 function SoftPetsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
   return (
     <section data-soft-pets>
@@ -1446,10 +1606,11 @@ export function SpriteGallery() {
   const decorYard = only === null ? undefined : DECOR_YARD_STILLS.find((spec) => spec.name === only);
   const motion = only === null ? undefined : MOTION_STILLS.find((spec) => spec.name === only);
   const petStill = only === null ? undefined : PET_STILLS.find((spec) => spec.name === only);
+  const eggStill = only === null ? undefined : EGG_STILLS.find((spec) => spec.name === only);
   if (only !== null) {
     return (
       <main style={{ background: '#fff4e0', color: INK, padding: '0', fontFamily: 'monospace' }}>
-        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name), ...PET_STILLS.map((spec) => spec.name)])}</pre>
+        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name), ...PET_STILLS.map((spec) => spec.name), ...EGG_STILLS.map((spec) => spec.name)])}</pre>
           : one ? sheets && <SoftStill spec={one} alone />
             : sheet ? <ThingSheet spec={sheet} alone />
               : keeperSheet ? <KeeperSheet spec={keeperSheet} alone />
@@ -1458,7 +1619,8 @@ export function SpriteGallery() {
                     : decorYard ? sheets && <DecorYardStill spec={decorYard} alone />
                       : motion ? sheets && <MotionStrip spec={motion} alone />
                         : petStill ? sheets && petStill.render(true, sheets, adults)
-                        : <p role="alert">No still named {only}.</p>}
+                          : eggStill ? sheets && eggStill.render(true)
+                            : <p role="alert">No still named {only}.</p>}
       </main>
     );
   }
@@ -1472,6 +1634,7 @@ export function SpriteGallery() {
         <>
           <SoftStillsSection />
           <SoftPetsSection babies={sheets} adults={adults} />
+          <SoftEggsSection />
           <HatsSection babies={sheets} adults={adults} />
           <AdultsSection babies={sheets} adults={adults} />
           <OverlayStrip />

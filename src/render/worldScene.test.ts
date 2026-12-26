@@ -144,18 +144,23 @@ describe('world scene', () => {
     });
   });
 
-  test('the eggs in the nest keep their spots and draw crisp, and the context gets its smoothing back', () => {
+  // Replaced (soft art, Task 7): this pinned the eggs drawing crisp (smoothing forced off, then given back), which the pixel
+  // eggs needed. Soft eggs are pictures blitted unscaled, so the nest no longer touches the smoothing: the spots stay pinned.
+  test('the eggs in the nest keep their spots, and the nest leaves the smoothing as it found it', () => {
     const nest = YARD_THINGS.find((t) => t.kind === 'nest')!;
     const sp = thingSprites([nest], { x: 0, y: 0 }, [egg('a', true), egg('b', true)], 0);
     const ctx = stubCtx();
-    sp[0]!.draw(ctx);
+    let sets = 0;
+    const watched = new Proxy(ctx, { set(t, k, v) { if (k === 'imageSmoothingEnabled') sets++; (t as unknown as Record<string | symbol, unknown>)[k] = v; return true; } });
+    sp[0]!.draw(watched);
     const cx = (nest.tx + nest.w / 2) * 32, feet = (nest.ty + nest.h) * 32;
     expect(log).toEqual([
       ['thing', 'nest', cx, feet, undefined],
       ['egg', 'a', cx - 16 - 5, feet - 44, 2, 0],
       ['egg', 'b', cx - 16 + 5, feet - 44, 2, 0],
     ]);
-    expect(eggSmoothing).toEqual([false, false]);
+    expect(eggSmoothing).toEqual([true, true]);
+    expect(sets).toBe(0);
     expect(ctx.imageSmoothingEnabled).toBe(true);
   });
 

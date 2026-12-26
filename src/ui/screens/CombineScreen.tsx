@@ -146,6 +146,7 @@ function ResultCard({ c, a, partner, result, count }: { c: CoopState; a: PetEntr
     <section class="panel notch combine-result" aria-labelledby="combine-result-head">
       {egg && (
         <PixelCanvas
+          soft
           width={EGG}
           height={EGG}
           label="The new egg"

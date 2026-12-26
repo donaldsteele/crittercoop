@@ -40,7 +40,7 @@ function SpeciesDetails({ c, species }: { c: CoopState; species: SpeciesDef }) {
       <p class="sub">{kindText(species.kind)}</p>
       <p>Met so far: {metCount(c, species.id)}</p>
       <div class="journal-stages">
-        <PixelCanvas width={ART} height={ART} label={`${species.name} egg`} class="journal-art" draw={(ctx) => drawSpeciesEgg(ctx, species.id, 0, 0, 1)} />
+        <PixelCanvas soft width={ART} height={ART} label={`${species.name} egg`} class="journal-art" draw={(ctx) => drawSpeciesEgg(ctx, species.id, 0, 0, 1)} />
         <PixelCanvas soft width={ART} height={ART} label={`${species.name} baby`} class="journal-art" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'baby', 0, 0, 1)} />
         <PixelCanvas soft width={adult} height={adult} label={`${species.name} adult`} class="journal-art adult" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'adult', 0, 0, 1)} />
       </div>

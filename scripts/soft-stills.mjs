@@ -15,7 +15,9 @@
 // stills (pet-*) are, per species with soft art, old beside new for each form (pet-compare-<key>-<form>, 6x), every
 // frame and pattern (pet-sheet-<key>, 3x), true sizes on grass (pet-true-<key>, with an enlarged copy -x4.png so each
 // device pixel shows), pets in the Yard at phone size (pet-yard-<key>) and the pet card (pet-card-<key>); then the
-// kit's parts (pet-parts) and every soft species together, with their silhouettes (pet-all, also enlarged -x4.png). Name
+// kit's parts (pet-parts) and every soft species together, with their silhouettes (pet-all, also enlarged -x4.png). Its
+// egg stills (egg-*) are old above soft for every egg at 6x (egg-sheet), every egg at true size (egg-true) and the nest
+// with 1 to 4 eggs (egg-nest), both also enlarged -x4.png, and the Yard at phone size with eggs in the nest (egg-yard-*). Name
 // prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
@@ -87,7 +89,7 @@ try {
     const path = join(out, `${name}.png`);
     await still.screenshot({ path });
     saved.push(path);
-    if (name.startsWith('pet-true') || name === 'pet-all') {
+    if (name.startsWith('pet-true') || name === 'pet-all' || name === 'egg-true' || name === 'egg-nest') {
       const big = join(out, `${name}-x4.png`);
       enlarged(path, big, 4);
       saved.push(big);

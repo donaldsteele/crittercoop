@@ -26,7 +26,7 @@ export const softPetMargin = (stage: Stage): number => 2 / (stage === 'adult' ? 
 const MOST_PX = 1024;
 
 /** Backing px per canvas px of the canvas `ctx` draws on, when the context cannot say: the world's soft density, else 2. */
-function canvasDensityOf(ctx: G): number {
+export function canvasDensityOf(ctx: G): number {
   const c = (ctx as { canvas?: { classList?: DOMTokenList } }).canvas;
   return canvasDensity(ctx, c?.classList?.contains?.('world-canvas') ? softDensity() : ART_SCALE);
 }
@@ -51,14 +51,16 @@ function snap(m: DOMMatrix | undefined, x: number, y: number, k: number): Pt {
 }
 
 const speciesFor = (key: string): SoftSpecies | undefined => (Object.hasOwn(SOFT_SPECIES, key) ? SOFT_SPECIES[key] : undefined);
-const tonesKey = (t: PetTones): string => `${t.dark}${t.main}${t.light}${t.accent}${t.eye}${t.shine}${t.pattern}${t.extra}`;
+/** A picture key part for a set of tones. */
+export const tonesKey = (t: PetTones): string => `${t.dark}${t.main}${t.light}${t.accent}${t.eye}${t.shine}${t.pattern}${t.extra}`;
 
 /**
  * Blits (or, without a picture, paints) `paint` for the square `size` at (x, y): one picture made at the size it lands
  * on the screen (the box × the context's device scale, in whole device px, with `margin` of the box round its top and
  * sides), blitted unscaled on a device pixel; mirrored, the same picture is blitted mirrored into the same square.
+ * `paint` paints into the unit box (100 × 100). Pets and eggs (softEgg.ts) are both drawn through it.
  */
-function drawBox(ctx: G, key: string, x: number, y: number, size: number, flip: boolean, density: number, margin: number, paint: (g: G) => void): void {
+export function drawBox(ctx: G, key: string, x: number, y: number, size: number, flip: boolean, density: number, margin: number, paint: (g: G) => void): void {
   const t = transformOf(ctx); // read once: everything below works from it
   const k = deviceScale(t, density);
   const want = Math.max(1, Math.round(size * k));

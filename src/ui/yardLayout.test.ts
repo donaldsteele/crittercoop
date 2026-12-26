@@ -1,20 +1,13 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { SPECIES, YARD_SLOTS } from '../data';
 import type { Pet } from '../core/types';
-import type { IndexedSprite } from '../render/sprites';
 
 // Pins the yard's geometry against the usual full coop: four 72 px adults in their lanes, feet 164 to 188. Hilltop
 // pieces read above the heads with their feet behind the ridge, ground pieces stay visible beside the pets, and with
 // every spot filled each pet stays visible with its head clear.
 
-const blank = (size: number, frames: number): IndexedSprite => ({ w: size, h: size, frames: Array.from({ length: frames }, () => new Uint8Array(size * size)) });
-vi.mock('../render/sprites', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../render/sprites')>()),
-  loadSpriteSheet: async (url: string, w: number) => blank(w, url.endsWith('-adult.png') ? 9 : 6),
-}));
 vi.mock('../render/overlays', () => ({ preloadOverlays: async () => {}, drawOverlay: () => {} }));
 vi.mock('../render/expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
-vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
 const { preloadSprites } = await import('../render/petRenderer');
 const { PET_CANVASES, drawnSize, feetY, sceneLane } = await import('./layout');

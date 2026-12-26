@@ -4,7 +4,7 @@ import { ARROW_NAMES, currentStroke, newStir, ringAt, stepStir, stirInput } from
 import type { Arrow, StirState } from '../../core/games/stir';
 import { kitchenTier } from '../../core/kitchen';
 import { KITCHEN_TUNING, STIR_RULES as R } from '../../data';
-import { GAME_SPRITES } from '../../render/gameArt';
+import { GameFace } from './GameFace';
 import type { KitchenViewProps } from './KitchenShell';
 import { arrowOfKey } from './keys';
 import { useGameKeys, useGameLoop } from './useGameLoop';
@@ -13,10 +13,8 @@ const DURATION = KITCHEN_TUNING.stir.durationMs;
 /** The ring's closing-in below which a press is in the good window (reduced motion shows this as a filled ring). */
 const NOW = R.goodMs / R.ringMs;
 const secondsLeft = (s: StirState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
-const cellOf = (name: 'stirPot' | 'stirArrow'): string => String(GAME_SPRITES.indexOf(name));
 /** The arrow sprite points up; this turns it to each arrow. */
 const TURN = [-90, 0, 90, 180] as const;
-const GLYPH = ['←', '↑', '→', '↓'] as const;
 const UPCOMING = 3;
 
 interface Look { cur: number; arrow: Arrow | null; ring: number; next: readonly Arrow[]; locked: boolean }
@@ -93,7 +91,7 @@ export function StirGame({ seed, running, reducedMotion, onScore, onEnd }: Kitch
         <span key={said.n}>{said.text}</span>
       </p>
       <div class={`stir-stage${reducedMotion ? ' still' : ''}${look.locked ? ' locked' : ''}`} aria-hidden="true" data-testid="stir-stage">
-        <span class="game-card-face stir-pot" style={{ '--cell': cellOf('stirPot') }} />
+        <GameFace class="stir-pot" sprite="stirPot" />
         {look.arrow !== null && (
           <span class="stir-cue" data-testid="stir-cue" data-arrow={look.arrow}>
             <span
@@ -103,12 +101,12 @@ export function StirGame({ seed, running, reducedMotion, onScore, onEnd }: Kitch
               // Under reduced motion the ring holds still; the filled "now" state is the cue.
               style={reducedMotion ? {} : { transform: `scale(${(1 + look.ring * 1.2).toFixed(3)})` }}
             />
-            <span class="game-card-face stir-arrow" style={{ '--cell': cellOf('stirArrow'), transform: `rotate(${TURN[look.arrow]}deg)` }} />
+            <GameFace class="stir-arrow" sprite="stirArrow" style={{ transform: `rotate(${TURN[look.arrow]}deg)` }} />
           </span>
         )}
         <span class="stir-queue" data-testid="stir-queue">
           {look.next.map((a, i) => (
-            <span key={`${look.cur}-${i}`} class="game-card-face stir-next" data-arrow={a} style={{ '--cell': cellOf('stirArrow'), transform: `rotate(${TURN[a]}deg)` }} />
+            <GameFace key={`${look.cur}-${i}`} class="stir-next" arrow={a} sprite="stirArrow" style={{ transform: `rotate(${TURN[a]}deg)` }} />
           ))}
         </span>
       </div>
@@ -135,7 +133,8 @@ export function StirGame({ seed, running, reducedMotion, onScore, onEnd }: Kitch
               if (!e.repeat) press(k);
             }}
           >
-            {GLYPH[a]}
+            {/* The soft arrow, turned its way (the game font has no arrows); the button's name says which it is. */}
+            <GameFace class="stir-key" sprite="stirArrow" hidden style={{ transform: `rotate(${TURN[a]}deg)` }} />
           </button>
         ))}
       </div>

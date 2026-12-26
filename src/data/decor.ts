@@ -6,8 +6,8 @@ export interface DecorDef { id: number; key: string; name: string; spot: DecorSp
 
 /**
  * Coop decorations (v0.18.0). Frozen and append-only: ids, keys, names, spots and sources are never changed or reused,
- * and decor ids and spot indexes are stored in saves. Their pictures are art/sprites/decor.txt, one cell per row in
- * this order. Imports nothing at runtime (scripts/build-sprites.mjs reads this file).
+ * and decor ids and spot indexes are stored in saves. Their pictures are drawn in code (render/soft/softDecor.ts), one
+ * drawing per row. Imports nothing at runtime.
  */
 export const DECOR: readonly DecorDef[] = [
   { id: 1, key: 'flower-pot', name: 'Flower Pot', spot: 'ground', from: { kind: 'starter' } },

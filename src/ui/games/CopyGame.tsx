@@ -4,6 +4,7 @@ import { PAD_NAMES, copyScore, litPad, newCopy, pressPad, stepCopy } from '../..
 import type { CopyState } from '../../core/games/copy';
 import { COPY_RULES as R, GAME_TUNING } from '../../data';
 import { drawPet, drawPetStill, spriteSize } from '../../render/petRenderer';
+import { drawCopyLight, drawGameField } from '../../render/soft/softGameArt';
 import { PixelCanvas } from '../components/PixelCanvas';
 import type { GameViewProps } from './GameShell';
 import { padOfKey } from './keys';
@@ -79,19 +80,14 @@ export function CopyGame({ entry, seed, giveUp, running, reducedMotion, onScore,
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const s = state.current!;
     const l = litPad(s);
-    ctx.fillStyle = '#f4e4c8';
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#c9a97a';
-    ctx.fillRect(0, 46, W, H - 46);
+    // the music room: a cream wall, the floor from y 46, a warm pool of light where the pet plays
+    drawGameField(ctx, 'copy', W, H, s.t, reducedMotion);
     const size = spriteSize(entry.pet, PET_BASE);
     const px = Math.round((W - size) / 2);
-    // the pet "plays" the pad: a coloured spot over its head, and a little hop (none under reduced motion)
+    // the pet "plays" the pad: a light in the pad's colour over its head, and a little hop (none under reduced motion)
     const hop = l !== null && !reducedMotion ? 2 : 0;
     const py = 50 - size - hop;
-    if (l !== null) {
-      ctx.fillStyle = PAD_COLOURS[l]!;
-      ctx.fillRect(W / 2 - 6, 4, 12, 12);
-    }
+    if (l !== null) drawCopyLight(ctx, W / 2 - 6, 4, 12, PAD_COLOURS[l]!);
     if (reducedMotion) drawPetStill(ctx, entry, px, py, PET_BASE);
     else drawPet(ctx, entry, px, py, PET_BASE, s.t, false);
   };
@@ -101,7 +97,7 @@ export function CopyGame({ entry, seed, giveUp, running, reducedMotion, onScore,
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="copy-live">
         <span key={said.n}>{said.text}</span>
       </p>
-      <PixelCanvas width={W} height={H} label={`Copy Me, score ${score}`} class="game-canvas notch" draw={draw} />
+      <PixelCanvas soft width={W} height={H} label={`Copy Me, score ${score}`} class="game-canvas notch" draw={draw} />
       <div class="copy-grid" role="group" aria-label="Pads">
         {PAD_NAMES.map((name, i) => (
           <button

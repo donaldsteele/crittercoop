@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LANE_W, danceChart, laneOfX } from '../../core/games/dance';
 import type { PetEntry } from '../../core/types';
 import { DANCE_RULES, GAME_TUNING } from '../../data';
-import { DanceGame } from './DanceGame';
+import { SWAY } from '../../render/habits';
+import { ADULT_SIZE, BABY_SIZE } from '../../render/sprites';
+import { STILL_REACH } from '../layout';
+import { DanceGame, dancePetLeft } from './DanceGame';
 import type { GameViewProps } from './GameShell';
 
 const SEED = 4242;
@@ -181,5 +184,15 @@ describe('DanceGame', () => {
     const { score, gaveUp } = onEnd.mock.calls[0]![0] as { score: number; gaveUp: boolean };
     expect(gaveUp).toBe(false);
     expect(score).toBeGreaterThanOrEqual(GAME_TUNING.dance.tiers[1]);
+  });
+});
+
+describe('dancePetLeft', () => {
+  it('keeps the pet\'s art (its box, with STILL_REACH and a sway round it) on the field, in the right-hand lane', () => {
+    for (const size of [BABY_SIZE, ADULT_SIZE]) {
+      const x = dancePetLeft(size);
+      expect(x + size + STILL_REACH + SWAY, `${size}`).toBeLessThanOrEqual(DANCE_RULES.fieldW);
+      expect(x - STILL_REACH - SWAY, `${size}`).toBeGreaterThanOrEqual(2 * LANE_W);
+    }
   });
 });

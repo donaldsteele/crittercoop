@@ -3,7 +3,8 @@ import { sfx } from '../../audio/sfx';
 import { flipCard, matchScore, newMatch, stepMatch } from '../../core/games/match';
 import type { MatchState } from '../../core/games/match';
 import { GAME_TUNING, MATCH_RULES, SNACK_FACES } from '../../data';
-import { GAME_SPRITES } from '../../render/gameArt';
+import { faceSprite } from '../../render/gameArt';
+import { GameFace } from './GameFace';
 import type { GameViewProps } from './GameShell';
 import { GAME_KEYS } from './keys';
 import { useGameKeys, useGameLoop } from './useGameLoop';
@@ -11,7 +12,6 @@ import { useGameKeys, useGameLoop } from './useGameLoop';
 const COLS = MATCH_RULES.cols;
 const ROWS = MATCH_RULES.rows;
 const DURATION = GAME_TUNING.match.durationMs;
-export const BACK_CELL = GAME_SPRITES.indexOf('card');
 
 const turnedBack = (up: readonly number[]): string => `Cards ${up[0]! + 1} and ${up[1]! + 1} turned back`;
 const secondsLeft = (s: MatchState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
@@ -113,7 +113,7 @@ export function MatchGame({ seed, giveUp, running, reducedMotion, onScore, onEnd
               onKeyDown={(e) => onKeyDown(e, i)}
               onClick={() => turn(i)}
             >
-              <span key={shown ? 'up' : 'down'} class="game-card-face card-art" style={{ '--cell': String(shown ? face : BACK_CELL) }} />
+              <GameFace key={shown ? 'up' : 'down'} class="card-art" sprite={shown ? faceSprite(face) : 'card'} />
             </button>
           );
         })}

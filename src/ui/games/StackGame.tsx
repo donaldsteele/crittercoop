@@ -4,6 +4,7 @@ import { dropRock, newStack, rocksLanded, stackScore, stepStack } from '../../co
 import type { Block, StackState } from '../../core/games/stack';
 import { GAME_TUNING, STACK_RULES as R } from '../../data';
 import { drawPet, drawPetStill, spriteSize } from '../../render/petRenderer';
+import { drawGameField, drawStackGround, drawStackHills, drawStackRock } from '../../render/soft/softGameArt';
 import { PixelCanvas } from '../components/PixelCanvas';
 import type { GameViewProps } from './GameShell';
 import { isDropKey } from './keys';
@@ -15,8 +16,6 @@ const H = R.fieldH;
 const PET_BASE = 0;
 /** The swinging rock hangs this far above the top of the stack. */
 const HOVER = 6;
-const TONES = ['#8f8a9c', '#a39eaf', '#7d7889'] as const;
-const OUTLINE = '#463f52';
 
 const secondsLeft = (s: StackState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 
@@ -24,22 +23,9 @@ const secondsLeft = (s: StackState): number => Math.max(0, Math.ceil((DURATION -
 const topOf = (n: number): number => H - R.rockH * n;
 const cameraOf = (n: number): number => Math.max(0, R.topY - topOf(n));
 
-/** A filled bar with a dark outline and clipped corners, in whole pixels. */
-function drawRock(ctx: CanvasRenderingContext2D, b: Block, y: number, tone: string): void {
-  const x = Math.round(b.x);
-  const w = Math.max(1, Math.round(b.w));
-  const h = R.rockH;
-  if (w < 4) {
-    ctx.fillStyle = OUTLINE;
-    ctx.fillRect(x, y, w, h);
-    return;
-  }
-  ctx.fillStyle = OUTLINE;
-  ctx.fillRect(x + 1, y, w - 2, h);
-  ctx.fillRect(x, y + 1, w, h - 2);
-  ctx.fillStyle = tone;
-  ctx.fillRect(x + 2, y + 1, w - 4, h - 2);
-  ctx.fillRect(x + 1, y + 2, w - 2, h - 4);
+/** A rock in its box, in whole pixels: a rounded, shaded slab in one of three stone tones (the `n`th rock's). */
+function drawRock(ctx: CanvasRenderingContext2D, b: Block, y: number, n: number): void {
+  drawStackRock(ctx, Math.round(b.x), y, Math.max(1, Math.round(b.w)), R.rockH, n % 3);
 }
 
 /**
@@ -102,15 +88,14 @@ export function StackGame({ entry, seed, giveUp, running, reducedMotion, onScore
 
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const s = state.current!;
-    ctx.fillStyle = '#d9e6ee';
-    ctx.fillRect(0, 0, W, H);
-    ctx.save();
+    drawGameField(ctx, 'stack', W, H, s.t, reducedMotion);
     const cam = cameraOf(s.stack.length);
+    drawStackHills(ctx, W, H, Math.round(cam / 4)); // far off, they sink slower than the ground
+    ctx.save();
     ctx.translate(0, cam);
-    ctx.fillStyle = '#9bbf7a';
-    ctx.fillRect(0, H - 2, W, 2 + 200); // the ground, which scrolls away with the camera
-    s.stack.forEach((b, i) => drawRock(ctx, b, topOf(i + 1), TONES[i % TONES.length]!));
-    if (!s.done) drawRock(ctx, s.rock, topOf(s.stack.length) - R.rockH - HOVER, TONES[s.stack.length % TONES.length]!);
+    drawStackGround(ctx, H - 2, W); // the ground, which scrolls away with the camera
+    s.stack.forEach((b, i) => drawRock(ctx, b, topOf(i + 1), i));
+    if (!s.done) drawRock(ctx, s.rock, topOf(s.stack.length) - R.rockH - HOVER, s.stack.length);
     const size = spriteSize(entry.pet, PET_BASE);
     const px = 4;
     const py = H - size;
@@ -128,7 +113,7 @@ export function StackGame({ entry, seed, giveUp, running, reducedMotion, onScore
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="stack-live">
         <span key={said.n}>{said.text}</span>
       </p>
-      <PixelCanvas width={W} height={H} label={`Rock Stack, ${rocksLanded(state.current)} rocks, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
+      <PixelCanvas soft width={W} height={H} label={`Rock Stack, ${rocksLanded(state.current)} rocks, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
     </>
   );
 }

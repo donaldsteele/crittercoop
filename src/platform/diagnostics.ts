@@ -137,7 +137,7 @@ export function frameDetail(e: FrameTiming): string {
 
 const PLAIN_KEY = 'crittercoop-plain-corners';
 
-/** True when the player switched the notched corners off (Settings → Freeze report). Kept on this device only. */
+/** True when the player switched Plain corners on (Settings → Freeze report). Kept on this device only. */
 export function plainCorners(): boolean {
   try {
     return localStorage.getItem(PLAIN_KEY) === '1';
@@ -146,12 +146,12 @@ export function plainCorners(): boolean {
   }
 }
 
-/** Put the plain-corners choice on the page: `<html class="plain-corners">` turns off every .notch clip. */
+/** Put the plain-corners choice on the page: `<html class="plain-corners">` (theme.css: square corners, no shadows). */
 export function applyPlainCorners(on: boolean = plainCorners()): void {
   if (typeof document !== 'undefined') document.documentElement.classList.toggle('plain-corners', on);
 }
 
-/** Switch the notched corners off or back on, remember it on this device, and log it. */
+/** Switch Plain corners on or off, remember it on this device, and log it. */
 export function setPlainCorners(on: boolean): void {
   try {
     if (on) localStorage.setItem(PLAIN_KEY, '1');

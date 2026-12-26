@@ -11,11 +11,11 @@ import { diaryLine } from '../diaryText';
 import * as postcardArt from '../../render/postcard';
 import { navigate } from '../router';
 import { act } from 'preact/test-utils';
-import { artReady, boot, coop, createCoop, onboarding, resetState, runTick } from '../state';
+import { boot, coop, createCoop, onboarding, resetState, runTick } from '../state';
 
 vi.mock('../../render/postcard', async (orig) => {
   const m = await orig<typeof import('../../render/postcard')>();
-  return { ...m, drawPostcard: vi.fn(m.drawPostcard) };
+  return { ...m, drawPostcard: vi.fn(m.drawPostcard), postcardReady: vi.fn(m.postcardReady) };
 });
 
 const T0 = Date.UTC(2026, 2, 14, 12);
@@ -102,14 +102,6 @@ describe('PostcardScreen', () => {
     expect(toBlob).toHaveBeenCalled();
   });
 
-  it('draws again once the sprite art has loaded', async () => {
-    const getContext = HTMLCanvasElement.prototype.getContext as unknown as ReturnType<typeof vi.fn>;
-    await open({}, (i) => `#/pet/${i}/postcard`);
-    await screen.findByText('Postcard of Mochi Bean');
-    const before = getContext.mock.calls.length;
-    act(() => { artReady.value = true; });
-    await waitFor(() => expect(getContext.mock.calls.length).toBeGreaterThan(before));
-  });
   it('says so when the picture cannot be made', async () => {
     HTMLCanvasElement.prototype.toBlob = vi.fn(function (cb: BlobCallback) { cb(null); });
     await open({}, (i) => `#/pet/${i}/postcard`);
@@ -201,5 +193,83 @@ describe('PostcardScreen decor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sunken Shore' }));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls.every((a) => a[1].backdrop.kind === 'spot' && a[1].decor === undefined)).toBe(true);
+  });
+});
+
+describe('PostcardScreen first draw', () => {
+  /** A stand-in 2D context: every method a no-op. */
+  const stubCtx = (): CanvasRenderingContext2D => new Proxy({}, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t: Record<string, unknown>, k: string, v) => ((t[k] = v), true) }) as unknown as CanvasRenderingContext2D;
+  const readySpy = (): ReturnType<typeof vi.mocked<typeof postcardArt.postcardReady>> => vi.mocked(postcardArt.postcardReady);
+  const drawSpy = (): ReturnType<typeof vi.mocked<typeof postcardArt.drawPostcard>> => vi.mocked(postcardArt.drawPostcard);
+  /** Waits `ms` of real time (a few animation frames). */
+  const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+  let ctx: CanvasRenderingContext2D;
+
+  beforeEach(() => {
+    ctx = stubCtx();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+  });
+  afterEach(() => {
+    readySpy().mockReset(); // back to the real postcardReady
+    drawSpy().mockReset();
+  });
+
+  it('holds the first draw until the backdrop is ready, asking a frame apart, then draws, makes the PNG, and Share uses it in the tap', async () => {
+    const events: string[] = [];
+    let asks = 0;
+    readySpy().mockImplementation((g, o) => {
+      expect(g).toBe(ctx);
+      expect(o).toEqual({ backdrop: { kind: 'yard' }, season: 'spring' });
+      const yes = ++asks > 3;
+      events.push(yes ? 'ready' : 'not yet');
+      return yes;
+    });
+    drawSpy().mockImplementation(() => { events.push('draw'); });
+    const frames = vi.spyOn(window, 'requestAnimationFrame');
+    const share = vi.fn(async () => {});
+    nav.share = share;
+    nav.canShare = vi.fn(() => true);
+    await open({}, (i) => `#/pet/${i}/postcard`);
+    await waitFor(() => expect(events).toContain('draw'));
+    expect(events.slice(0, 5)).toEqual(['not yet', 'not yet', 'not yet', 'ready', 'draw']);
+    expect(frames.mock.calls.length).toBeGreaterThanOrEqual(3); // each wait is an animation frame
+    await pause(400); // the ready picture is made shortly after the draw
+    const toBlob = HTMLCanvasElement.prototype.toBlob as unknown as ReturnType<typeof vi.fn>;
+    expect(toBlob).toHaveBeenCalled();
+    toBlob.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(share).toHaveBeenCalledTimes(1); // synchronously: nothing awaited before it
+    expect(toBlob).not.toHaveBeenCalled();
+  });
+
+  it('left while it waits: it stops asking, and neither draws nor makes a PNG', async () => {
+    readySpy().mockImplementation(() => false);
+    await open({}, (i) => `#/pet/${i}/postcard`);
+    await waitFor(() => expect(readySpy().mock.calls.length).toBeGreaterThanOrEqual(2));
+    cleanup();
+    const asked = readySpy().mock.calls.length;
+    await pause(150);
+    expect(readySpy().mock.calls.length).toBe(asked);
+    expect(drawSpy()).not.toHaveBeenCalled();
+    expect(HTMLCanvasElement.prototype.toBlob).not.toHaveBeenCalled();
+  });
+
+  it('a caption or backdrop change while it waits: the old card is never drawn, the new one is once ready', async () => {
+    let painted = false;
+    readySpy().mockImplementation(() => painted);
+    await open({ diary: [{ at: T0, k: 14 }, { at: T0 + 1, k: 3, a: 4 }] }, (i) => `#/pet/${i}/postcard`);
+    await waitFor(() => expect(readySpy()).toHaveBeenCalled());
+    fireEvent.input(caption(), { target: { value: 'New words' } });
+    await pause(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Sunken Shore' }));
+    await pause(50);
+    expect(drawSpy()).not.toHaveBeenCalled();
+    const last = readySpy().mock.lastCall!;
+    expect(last[1]).toEqual({ backdrop: { kind: 'spot', placeId: 4 }, season: 'spring' }); // it now waits for the spot
+    painted = true;
+    await waitFor(() => expect(drawSpy()).toHaveBeenCalled());
+    await pause(100); // any stale wait would have come back by now
+    expect(drawSpy().mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(drawSpy().mock.calls.every((a) => a[1].caption === 'New words' && a[1].backdrop.kind === 'spot')).toBe(true);
   });
 });

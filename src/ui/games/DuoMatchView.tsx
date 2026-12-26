@@ -5,7 +5,8 @@ import type { DuoMatch, Side } from '../../core/games/duo';
 import type { Pet } from '../../core/types';
 import { SNACK_FACES } from '../../data';
 import { PetStill } from '../components/PetStill';
-import { BACK_CELL } from './MatchGame';
+import { faceSprite } from '../../render/gameArt';
+import { GameFace } from './GameFace';
 import { useGameLoop } from './useGameLoop';
 
 /** What every two-player game view takes: the two players' pets and names (player 1 first), a seed, and where the result goes. */
@@ -77,7 +78,7 @@ export function DuoMatchView({ players, names, seed, reducedMotion, onEnd }: Duo
               aria-disabled={matched ? 'true' : undefined}
               onClick={() => turn(i)}
             >
-              <span key={shown ? 'up' : 'down'} class="game-card-face card-art" style={{ '--cell': String(shown ? face : BACK_CELL) }} />
+              <GameFace key={shown ? 'up' : 'down'} class="card-art" sprite={shown ? faceSprite(face) : 'card'} />
             </button>
           );
         })}

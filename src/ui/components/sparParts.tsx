@@ -56,7 +56,7 @@ export function MessageLine({ message }: { message: Message | null }) {
 }
 
 export function MoveIcon({ move, label }: { move: Move; label: string }) {
-  return <PixelCanvas width={8} height={8} label={label} class="move-icon" draw={(ctx) => drawSparIcon(ctx, move, 0, 0, 1)} />;
+  return <PixelCanvas soft width={8} height={8} label={label} class="move-icon" draw={(ctx) => drawSparIcon(ctx, move, 0, 0, 1)} />;
 }
 
 /** Three round slots, each cycling Pounce → Guard → Trick, plus "Let <name> decide". Locked plans only show. */

@@ -3,8 +3,13 @@ import type { HatSpot } from '../data';
 import { HAT_ANCHORS } from '../data/hatAnchors';
 import type { AnchorFrame, Point } from '../data/hatAnchors';
 import type { Stage } from '../core/types';
-import { ADULT_ART_SIZE, ART_SCALE, BABY_ART_SIZE } from './sprites';
+import { ADULT_ART_SIZE, ADULT_SIZE, ART_SCALE, BABY_ART_SIZE, BABY_SIZE } from './sprites';
 import type { FrameKey } from './sprites';
+import { drawSoftHat, drawSoftHatIcon } from './soft/softHats';
+
+// Hats on pets. A species with soft art (soft art, phase 2: all of them) wears its hat in the soft style (soft/softHats.ts),
+// placed by its own anchors; the pixel cells (hats.png, hats-adult.png) placed by HAT_ANCHORS stay as the fallback for a
+// species without soft art until the sheets are retired (phase 2, Task 9).
 
 /** A hat cell's side in art px: hats.png cells are drawn over baby art, hats-adult.png cells over adult art. */
 export const HAT_CELL: Record<Stage, number> = { baby: 16, adult: 24 };
@@ -64,8 +69,20 @@ export function preloadHats(): Promise<void> {
   return Promise.all([load('baby'), load('adult')]).then(() => undefined);
 }
 
-/** Draws a worn hat on a pet frame drawn with its top-left at (x, y) at scale `s`, mirrored when `flip`. */
+/**
+ * Draws a worn hat on a pet frame drawn with its top-left at (x, y) at scale `s`, mirrored when `flip`: the soft hat on
+ * a species with soft art (on its anchor for the hat's spot and the pose, its width following the anchor's), else the
+ * pixel cell. An unknown hat id draws nothing.
+ */
 export function drawHat(
+  ctx: CanvasRenderingContext2D, hatId: number, speciesKey: string, stage: Stage, frame: FrameKey, x: number, y: number, s: number, flip: boolean,
+): void {
+  if (drawSoftHat(ctx, hatId, speciesKey, stage, frame, x, y, (stage === 'adult' ? ADULT_SIZE : BABY_SIZE) * s, flip)) return;
+  drawPixelHat(ctx, hatId, speciesKey, stage, frame, x, y, s, flip);
+}
+
+/** The pixel hat cell (the fallback, and the dev gallery's old art) on a pet frame drawn at (x, y) at scale `s`, mirrored when `flip`. */
+export function drawPixelHat(
   ctx: CanvasRenderingContext2D, hatId: number, speciesKey: string, stage: Stage, frame: FrameKey, x: number, y: number, s: number, flip: boolean,
 ): void {
   const sheet = sheets[stage];
@@ -85,8 +102,16 @@ export function drawHat(
   }
 }
 
-/** A hat's picture on its own (the adult cell, 12 layout px square at `scale`), for the hat picker and the Journal. */
+/**
+ * A hat's picture on its own, centred in a tile 12 layout px square at `scale` with its top-left at (x, y), for the hat
+ * picker and the Journal: the soft hat, made at the size it lands on the screen. An unknown id draws nothing.
+ */
 export function drawHatIcon(ctx: CanvasRenderingContext2D, hatId: number, x: number, y: number, scale: number): void {
+  drawSoftHatIcon(ctx, hatId, x, y, (HAT_CELL.adult / ART_SCALE) * scale);
+}
+
+/** The adult pixel cell, 12 layout px square at `scale` (the dev gallery's old art). */
+export function drawPixelHatIcon(ctx: CanvasRenderingContext2D, hatId: number, x: number, y: number, scale: number): void {
   const sheet = sheets.adult;
   const i = HATS.findIndex((h) => h.id === hatId);
   if (!sheet || i < 0) return;

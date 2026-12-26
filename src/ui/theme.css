@@ -801,7 +801,7 @@ a.family-card:active { transform: translateY(2px); }
 
 .hat-picker .pixel-btn { text-align: left; }
 .hat-choice { display: inline-flex; align-items: center; gap: 8px; }
-.hat-icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.hat-icon { width: 24px; height: 24px; flex: none; }
 
 /* Decorating the coop: spot and piece buttons wrap at 360 px; the chosen spot and the piece in it are plum. */
 .decorate-btn { align-self: flex-start; }

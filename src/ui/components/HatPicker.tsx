@@ -26,7 +26,7 @@ export function HatPicker({ c, entry, onPick, onClose, message = '' }: PickerPro
       {ownedHats(c).map((h) => (
         <PixelButton key={h.id} aria-pressed={worn === h.id} onClick={() => onPick(h.id)}>
           <span class="hat-choice">
-            <PixelCanvas width={12} height={12} label="" class="hat-icon" draw={(ctx) => drawHatIcon(ctx, h.id, 0, 0, 1)} />
+            <PixelCanvas soft width={12} height={12} label="" class="hat-icon" draw={(ctx) => drawHatIcon(ctx, h.id, 0, 0, 1)} />
             {h.name}
           </span>
         </PixelButton>

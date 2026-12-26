@@ -21,6 +21,9 @@ const SPRITE = 16;
 /** Logs and rocks fill rows 3..12 of their cell: drawn this far above the ground, they stand on it. */
 const ART_BOTTOM = 13;
 const SHAKE_MS = 200;
+/** The hearts' boxes are 13 px apart, a little less than a soft heart's width: each is drawn at this share of its box, centred, so they keep a gap. */
+const HEART_ART = 0.85;
+const HEART_INSET = (SPRITE * (1 - HEART_ART)) / 2;
 const BLINK_MS = 100;
 
 const secondsLeft = (s: HopState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
@@ -93,11 +96,8 @@ export function HopGame({ entry, seed, giveUp, running, reducedMotion, onScore, 
       drawPet(ctx, entry, px, py, PET_BASE, s.t, false);
     }
     ctx.restore();
-    for (let i = 0; i < HOP_RULES.hearts; i++) {
-      ctx.globalAlpha = i < s.hearts ? 1 : 0.3;
-      drawGameSprite(ctx, 'heart', i * 13, -1, 1);
-    }
-    ctx.globalAlpha = 1;
+    // the hearts left, full, then the ones lost, hollow: they differ by shape as well as colour
+    for (let i = 0; i < HOP_RULES.hearts; i++) drawGameSprite(ctx, i < s.hearts ? 'heart' : 'heartEmpty', i * 13 + HEART_INSET, -1 + HEART_INSET, HEART_ART);
   };
 
   const pointer = (kind: 'down' | 'move' | 'up'): void => {

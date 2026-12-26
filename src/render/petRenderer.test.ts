@@ -4,13 +4,10 @@ import type { Egg, PetEntry, Size, Stage } from '../core/types';
 import { recordingCtx } from '../test/recordingCtx';
 
 // Every species, its egg and its hats are drawn in the soft style (soft art, phase 2), from no sheet: the pet, egg and
-// hat sheets are gone. The soft draw path is real and watched; the overlays, expedition and game art (pixel sheets,
-// phase 3) are stubbed.
+// hat sheets are gone, and since phase 3 so are the overlay, expedition and game sheets. The soft draw path is real and
+// watched; the overlays (where they go is what is tested here) are stubbed.
 const drawOverlay = vi.fn();
-let preloads = { overlays: 0, expedition: 0, games: 0 }; // counted by hand: mock call history does not survive beforeAll
-vi.mock('./overlays', () => ({ preloadOverlays: async () => { preloads.overlays++; }, drawOverlay }));
-vi.mock('./expeditionArt', () => ({ preloadExpeditionArt: async () => { preloads.expedition++; } }));
-vi.mock('./gameArt', () => ({ preloadGameArt: async () => { preloads.games++; } }));
+vi.mock('./overlays', () => ({ drawOverlay }));
 // Hats keep their real placement; drawHat is spied on (each test that needs the real one says so).
 const drawHat = vi.fn();
 vi.mock('./hats', async (importOriginal) => ({ ...(await importOriginal<typeof import('./hats')>()), drawHat }));
@@ -80,7 +77,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('preloadSprites', () => {
-  it('loads the overlays, the expedition icons and the game art, and requests no pet, egg or hat sheet', async () => {
+  it('requests no sheet: no pet, egg, hat, overlay, expedition or game art', async () => {
     const srcs: string[] = [];
     vi.stubGlobal('Image', class {
       onload: (() => void) | null = null;
@@ -88,9 +85,7 @@ describe('preloadSprites', () => {
       set src(v: string) { srcs.push(v); queueMicrotask(() => this.onerror?.()); }
       decode(): Promise<void> { return Promise.reject(new Error('no image')); }
     });
-    preloads = { overlays: 0, expedition: 0, games: 0 };
     await preloadSprites();
-    expect(preloads).toEqual({ overlays: 1, expedition: 1, games: 1 });
     expect(srcs).toEqual([]);
   });
 });
@@ -427,13 +422,15 @@ describe('soft pets', () => {
     }
   });
 
-  it('drawPet keeps its box, smoothing off, the hat and the overlay for a soft pet', () => {
+  // Changed (soft art phase 3, task 6): this pinned smoothing forced off, which the pixel sheets needed. The pet, its hat
+  // and its overlay are soft pictures blitted unscaled, so drawPet leaves the smoothing as it found it.
+  it('drawPet keeps its box, the smoothing as it found it, the hat and the overlay for a soft pet', () => {
     const { ctx, drawn, raw } = blitCtx();
     const e = entry('fox', 'adult', 'chonky', 0, { sleeping: true });
     drawPet(ctx, { ...e, life: { ...e.life, hat: 3 } }, 10, 100, 2, 0, true);
     expect(drawn).toHaveLength(1);
-    expect(drawn[0]!.smooth).toBe(false);
-    expect(raw.imageSmoothingEnabled).toBe(false);
+    expect(drawn[0]!.smooth).toBe(true);
+    expect(raw.imageSmoothingEnabled).toBe(true);
     const m = margin(72, 'adult');
     expect([drawn[0]!.x, drawn[0]!.y + drawn[0]!.h]).toEqual([10 - m, 100 + 72]);
     expect(drawHat).toHaveBeenCalledWith(ctx, 3, 'fox', 'adult', 'sleep', 10, 100, 3, false);
@@ -448,6 +445,38 @@ describe('soft pets', () => {
     drawPet(ctx, e, 10, 100, 2, 0, true, undefined, true);
     expect(drawSoftPet).toHaveBeenCalledTimes(1);
     expect(drawSoftPet).toHaveBeenCalledWith(ctx, 'fox', { stage: 'adult', frame: 'sleep', tones: petTones(fox.forms[2]!), pattern: 2 }, fox.forms[2]!.id, 10, 100, 48, true);
+  });
+
+  it('an unknown form id draws the first form, and an unknown pattern id no pattern, through drawPet and drawPetStill, without throwing', () => {
+    for (const key of ['fox', 'slime', 'owl']) {
+      const s = species(key);
+      const first = s.forms[0]!;
+      for (const stage of ['baby', 'adult'] as const) {
+        // the fallback itself: the first form, no pattern
+        const plain = blitCtx();
+        const known = entry(key, stage, 'normal', 0, { sleeping: true });
+        known.pet.genes.formId = first.id;
+        drawPetStill(plain.ctx, known, 10, 20, 2);
+        drawPet(plain.ctx, known, 10, 20, 2, 0, true);
+        expect(plain.drawn, `${key} ${stage}`).toHaveLength(2);
+        for (const [formId, patternId] of [[0, 0], [99, 0], [Number.NaN, 0], [first.id, 7], [first.id, -1], [first.id, Number.NaN], [-3, 99]] as [number, number][]) {
+          const where = `${key} ${stage} form ${formId} pattern ${patternId}`;
+          const odd = entry(key, stage, 'normal', patternId, { sleeping: true });
+          odd.pet.genes.formId = formId;
+          const { ctx, drawn } = blitCtx();
+          drawSoftPet.mockClear();
+          expect(() => drawPetStill(ctx, odd, 10, 20, 2), where).not.toThrow();
+          expect(() => drawPet(ctx, odd, 10, 20, 2, 0, true), where).not.toThrow();
+          // the very pictures the fallback drew, from the first form's colours and no pattern
+          expect(drawn.map((d) => d.img), where).toEqual(plain.drawn.map((d) => d.img));
+          for (const call of drawSoftPet.mock.calls) {
+            expect(call[2], where).toEqual({ stage, frame: call[2].frame, tones: petTones(first), pattern: 0 });
+            expect(call[3], where).toBe(first.id);
+          }
+          expect(drawSoftPet, where).toHaveBeenCalledTimes(2);
+        }
+      }
+    }
   });
 
   it('drawSpeciesStill draws the fox in form 1 with no pattern, and drawSilhouette its baby in dusk, both soft', () => {

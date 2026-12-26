@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  blob, body, capPath, capsule, cheeks, clover, crownAnchors, eyes, faceOf, frameOf, groundShadow, head, leaf, mark, mouth,
-  oval, tailPath, tone, tuft, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  blob, body, capPath, cheeks, chevron, clover, crownAnchors, eyes, faceOf, frameOf, groundShadow, head, leaf, mark, mouth,
+  oval, tailPath, tone, tuft, union, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the mossling (soft art, phase 2), redrawn by hand from the old sheets (art/old/mossling.txt and
@@ -64,9 +64,6 @@ const POSES: Record<FrameKey, Pose> = {
   sad: { drop: 3, lean: -0.95 },
 };
 
-/** A chevron (a fleck of lichen) at (x, y). */
-const chevron = (x: number, y: number, s: number): Path => union(capsule([x - s, y + s * 0.6], [x, y - s * 0.4], 1.6), capsule([x, y - s * 0.4], [x + s, y + s * 0.6], 1.6));
-
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const b = BUILDS[p.stage === 'adult' ? 'adult' : 'baby'];
   const pose = POSES[frameOf(p.frame)];
@@ -105,7 +102,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   head(g, capShape, cap, lit, [hx - 18, hy + top + 9, 10, 4], b.spots.map(([x, y, r]) => (
     { shape: oval(hx + x, hy + y, r * 1.15, r), c: stalk, lit: { x: hx + x - r * 0.4, y: hy + y - r * 0.5, r: r * 1.6 } })));
   if (p.pattern === 1) mark(g, t, capShape, union(...b.clovers.map(([x, y]) => clover(hx + x, hy + y, 2.3))));
-  if (p.pattern === 2) mark(g, t, capShape, union(...b.lichen.map(([x, y]) => chevron(hx + x, hy + y, 2.6))));
+  if (p.pattern === 2) mark(g, t, capShape, union(...b.lichen.map(([x, y]) => chevron(hx + x, hy + y, 2.6, 2.6 * 0.6, 2.6 * 0.4, 1.6))));
   if (p.pattern === 3) mark(g, t, capShape, union(...b.tufts.map((x) => tuft(hx + x, hy + rim - lift * 0.5, 6))));
 
   // the face, under the rim

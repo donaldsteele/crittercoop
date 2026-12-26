@@ -1,7 +1,7 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  baseBand, cheeks, clipToBody, eyes, faceOf, fillIn, flame, frameOf, gloss, groundShadow, head, jelly, jellyAnchors,
+  baseBand, cheeks, clipToBody, eyes, faceOf, fillIn, flame, frameOf, gloss, groundShadow, head, jelly, JELLY_BASE, jellyAnchors,
   jellyTop, lerp, mark, mouth, oval, patch, spiral, squashed, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
@@ -34,11 +34,9 @@ interface Build {
   crown: Pt; neck: Pt;
 }
 
-const BASE = 97.5;
-
 const BUILDS: Record<Stage, Build> = {
   baby: {
-    outline: [[50, 27], [71, 28], [87, 37], [94.5, 53], [96, 74], [95.5, BASE], [4.5, BASE], [4, 74], [5.5, 53], [13, 37], [29, 28]],
+    outline: [[50, 27], [71, 28], [87, 37], [94.5, 53], [96, 74], [95.5, JELLY_BASE], [4.5, JELLY_BASE], [4, 74], [5.5, 53], [13, 37], [29, 28]],
     shared: 5, edge: [84, 72],
     band: [88, 92], vee: [39, 52],
     crest: [[50, 36], [50.5, 1], 23], horn: [[25, 35], [14, 9], 12],
@@ -50,7 +48,7 @@ const BUILDS: Record<Stage, Build> = {
     crown: [29, 46], neck: [77, 44],
   },
   adult: {
-    outline: [[50, 26], [72, 27], [88, 35], [95, 51], [97, 72], [96, BASE], [4, BASE], [3, 72], [5, 51], [12, 35], [28, 27]],
+    outline: [[50, 26], [72, 27], [88, 35], [95, 51], [97, 72], [96, JELLY_BASE], [4, JELLY_BASE], [3, 72], [5, 51], [12, 35], [28, 27]],
     shared: 4, edge: [84, 64],
     band: [91, 93.5], vee: [36, 48],
     crest: [[50, 35], [51, -1], 25], horn: [[24, 33], [13, 5], 13],
@@ -80,7 +78,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const face = faceOf(p.frame, { idle0: { mouth: 'small' }, idle1: { mouth: 'small' } });
   const t = p.tones;
   const fire = tone(t.extra), gold = tone(t.accent);
-  const P = (q: Pt): Pt => squashed(q, pose.sx, pose.sy, BASE);
+  const P = (q: Pt): Pt => squashed(q, pose.sx, pose.sy);
   /** A flame of the crown, from its base to its tip as high as the fire burns. */
   const lick = (base: Pt, tip: Pt): [Pt, Pt] => { const a = P(base); return [a, [a[0] + (P(tip)[0] - a[0]) * pose.fire, a[1] + (tip[1] - base[1]) * pose.fire]]; };
 
@@ -95,7 +93,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const { top, whole } = jellyTop(b, P);
   const lit = { x: 30, y: P([0, 34])[1], r: 90 };
   head(g, top, tone(t.main), lit, null);
-  jelly(g, whole, t.main, t.shine, lit, P([72, BASE]));
+  jelly(g, whole, t.main, t.shine, lit, P([72, JELLY_BASE]));
   // the fire, one flame lit as one: down into the top of the jelly in a V and up into the crown, its heart low in it
   const [vs, vm] = b.vee, [, ys] = P([0, vs]), [, ym] = P([0, vm]);
   const vee: Path = (h) => {
@@ -139,5 +137,5 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
 
 export const SUNJELLY: SoftSpecies = {
   paint,
-  anchor: jellyAnchors(BUILDS, POSES, BASE),
+  anchor: jellyAnchors(BUILDS, POSES, JELLY_BASE),
 };

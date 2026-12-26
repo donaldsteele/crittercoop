@@ -40,7 +40,7 @@ const UNKNOWN = [0, 23, 99, NaN, -1, 1.5, Infinity];
 const PLUM = PALETTE[0]!, CREAM = PALETTE[2]!, SAND = PALETTE[3]!, ROSE = PALETTE[5]!, GOLD = PALETTE[7]!;
 const TEAL = PALETTE[9]!, LAVENDER = PALETTE[13]!, DUSK = PALETTE[14]!;
 
-/** The main colours of each old hat cell (HAT_COLORS in scripts/build-sprites.mjs), which its soft hat keeps. */
+/** The main colours of each old hat cell (HAT_COLORS in the retired scripts/build-sprites.mjs), which its soft hat keeps. */
 const MAIN: Record<string, string[]> = {
   'party-hat': [ROSE, GOLD, TEAL, CREAM], daisy: [CREAM, GOLD], bandana: [ROSE, CREAM], 'top-hat': [DUSK, LAVENDER, ROSE],
   nightcap: [LAVENDER, CREAM], crown: [GOLD, ROSE, SAND], 'chef-hat': [CREAM], 'explorer-hat': [SAND, DUSK], 'big-bow': [ROSE],

@@ -7,10 +7,12 @@ import { eggFormOf } from '../../render/petRenderer';
 import { HAT_ANCHORS, type AnchorFrame, type Point } from '../../../art/old/hatAnchors';
 
 // Dev only, never shipped (the sprite gallery is imported only in the dev build): the old pixel art of the pets, their
-// eggs and their hats, for the gallery's old-beside-new view. Their sheets left the game in soft art phase 2; their text
-// grids are kept in art/old/ and read here as text, at dev time. A grid file is frames, each `# frame: <key>` then one
-// row per pixel: `.` clear, `1`-`8` the roles in ROLE_ORDER. Pets and eggs are painted in a form's colours (eggs in
-// eggFormOf's), hats in their fixed OLD_HAT_COLORS, each placed as the old renderer placed it.
+// eggs and their hats (whose sheets left the game in soft art phase 2), and of the overlays, the spar icons, the
+// expedition icons, the game sprites and the arena props (phase 3), for the gallery's old-beside-new view. Their text grids are kept in art/old/ and read here
+// as text, at dev time. A grid file is frames, each `# frame: <key>` then one row per pixel: `.` clear, `1`-`8` the
+// roles in ROLE_ORDER. Pets and eggs are painted in a form's colours (eggs in eggFormOf's), hats and icons in their
+// fixed colours (OLD_HAT_COLORS, OLD_ICON_COLORS, OLD_EXPEDITION_COLORS, OLD_GAME_COLORS), each placed as the old
+// renderer placed it.
 
 const GRIDS = import.meta.glob<string>('../../../art/old/**/*.txt', { query: '?raw', import: 'default', eager: true });
 
@@ -107,6 +109,33 @@ function crisp(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, x: number,
     ctx.drawImage(img, x, y, w, h);
   }
   ctx.imageSmoothingEnabled = smooth;
+}
+
+/** The old overlays' and spar icons' fixed colours (one map for both sheets): palette index per role char. */
+export const OLD_ICON_COLORS: Readonly<Record<number, number>> = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 6 /* pink */, 4: 7 /* gold */, 5: 8 /* butter */, 6: 2 /* cream */, 7: 13 /* lavender */, 8: 9 /* teal */ };
+/** The old expedition icons' fixed colours: place scenery in greens, lavender and teal. */
+export const OLD_EXPEDITION_COLORS: Readonly<Record<number, number>> = { 1: 0 /* plum */, 2: 11 /* leaf */, 3: 12 /* sprout */, 4: 13 /* lavender */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 7 /* gold */, 8: 14 /* dusk */ };
+/** The old game sprites' fixed colours: snacks, obstacles and the card back in food colours, with dusk for stone. */
+export const OLD_GAME_COLORS: Readonly<Record<number, number>> = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 7 /* gold */, 4: 11 /* leaf */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 4 /* orange */, 8: 14 /* dusk */ };
+/** The old arena props' fixed colours (the old build's ARENA_COLORS): plum, dusk, frost, gold, teal, cream, lavender, orange. */
+export const OLD_ARENA_COLORS: Readonly<Record<number, number>> = { 1: 0 /* plum */, 2: 14 /* dusk */, 3: 15 /* frost */, 4: 7 /* gold */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 13 /* lavender */, 8: 4 /* orange */ };
+const coloursOf = (map: Readonly<Record<number, number>>): (string | null)[] => [null, ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => PALETTE[map[n]!]!)];
+
+/** The old icon sheets: the overlays and spar icons in 16 px cells, the expedition icons, game sprites and arena props in 32 px cells. */
+export type OldIconSheet = 'overlays' | 'spar' | 'expedition' | 'games' | 'arena';
+const ICON_SHEETS: Readonly<Record<OldIconSheet, { size: number; colours: (string | null)[] }>> = {
+  overlays: { size: 16, colours: coloursOf(OLD_ICON_COLORS) },
+  spar: { size: 16, colours: coloursOf(OLD_ICON_COLORS) },
+  expedition: { size: 32, colours: coloursOf(OLD_EXPEDITION_COLORS) },
+  games: { size: 32, colours: coloursOf(OLD_GAME_COLORS) },
+  arena: { size: 32, colours: coloursOf(OLD_ARENA_COLORS) },
+};
+
+/** An old icon cell (an overlay, a spar icon, an expedition icon, a game sprite or an arena prop, by its frame key), crisp in the square `side` at (x, y). */
+export function oldIconAt(ctx: CanvasRenderingContext2D, from: OldIconSheet, key: string, x: number, y: number, side: number): void {
+  const { size, colours } = ICON_SHEETS[from];
+  const s = sheet(from, size);
+  if (s?.frames.has(key)) crisp(ctx, picture(`icon:${from}:${key}`, size, () => oldColours(s, key, colours)), x, y, side, side);
 }
 
 /** An old pet frame in form `formId` (with pattern 1 to 3, idle0 or any frame with that mask over it), crisp in the square `side` at (x, y). */

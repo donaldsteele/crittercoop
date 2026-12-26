@@ -1,6 +1,6 @@
 import type { Stage } from '../../core/types';
-import { ADULT_SIZE, ART_SCALE, BABY_SIZE } from '../sprites';
-import { canvasDensity, picture } from './softCache';
+import { ADULT_SIZE, BABY_SIZE } from '../sprites';
+import { FALLBACK_DENSITY, canvasDensity, picture } from './softCache';
 import { softDensity } from './softKit';
 import { frameOf, paintFlat, patternOf, type PetPaint, type PetTones, type SoftSpecies } from './softPet';
 import { SOFT_SPECIES } from './pets';
@@ -31,7 +31,7 @@ const MOST_PX = 1024;
 /** Backing px per canvas px of the canvas `ctx` draws on, when the context cannot say: the world's soft density, else 2. */
 export function canvasDensityOf(ctx: G): number {
   const c = (ctx as { canvas?: { classList?: DOMTokenList } }).canvas;
-  return canvasDensity(ctx, c?.classList?.contains?.('world-canvas') ? softDensity() : ART_SCALE);
+  return canvasDensity(ctx, c?.classList?.contains?.('world-canvas') ? softDensity() : FALLBACK_DENSITY);
 }
 
 /** The context's current transform, if it can tell it (a test stub may not). */
@@ -45,6 +45,11 @@ function transformOf(ctx: G): DOMMatrix | undefined {
 function deviceScale(m: DOMMatrix | undefined, density: number): number {
   const k = m ? Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)) : 0;
   return k > 0 ? k : density > 0 ? density : 1;
+}
+
+/** Device px per unit drawn in on `ctx` (its transform's scale; `density` when it cannot tell): the scale drawRectPicture paints at. */
+export function deviceScaleOf(ctx: G, density: number): number {
+  return deviceScale(transformOf(ctx), density);
 }
 
 /** (x, y) moved onto the nearest device pixel under the transform `m`. */
@@ -106,6 +111,46 @@ export function drawBox(ctx: G, key: string, x: number, y: number, size: number,
   } else {
     ctx.drawImage(pic, sx - mw, sy - mw, pic.width / per, pic.height / per);
   }
+}
+
+/**
+ * Blits (or, without a picture, paints) `paint` for the box `w` × `h` at (x, y), as drawBox does a square: one picture
+ * made at the size it lands (the box × the context's device scale, in whole device px), blitted unscaled with its
+ * top-left on a device pixel. `paint` paints in the box's own units, its top-left at the origin, and stays inside it.
+ * The mini-games' backdrops and the shapes they keep (softGameArt.ts) are drawn through it.
+ */
+export function drawRectPicture(ctx: G, key: string, x: number, y: number, w: number, h: number, paint: (g: G) => void, density: number): void {
+  const t = transformOf(ctx);
+  const k = deviceScale(t, density);
+  const pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+  const pic = rectPicture(key, w, h, k, paint);
+  if (!pic) {
+    ctx.save();
+    ctx.translate(x, y);
+    paint(ctx);
+    ctx.restore();
+    return;
+  }
+  const [sx, sy] = snap(t, x, y, k);
+  ctx.drawImage(pic, sx, sy, pw / k, ph / k);
+}
+
+/** The cache key (at density 1) and device size of rectPicture's picture for the box `w` × `h` at `k` device px per unit. */
+export function rectPictureKey(key: string, w: number, h: number, k: number): { key: string; pw: number; ph: number } {
+  const pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+  return { key: `${key}:${pw}x${ph}`, pw, ph };
+}
+
+/**
+ * The picture drawRectPicture blits for the box `w` × `h` at `k` device px per unit (made now if it is not kept):
+ * round(w × k) × round(h × k) device px, `paint` scaled to fill it. Undefined when no picture can be made.
+ */
+export function rectPicture(key: string, w: number, h: number, k: number, paint: (g: G) => void): HTMLCanvasElement | undefined {
+  const { key: full, pw, ph } = rectPictureKey(key, w, h, k);
+  return picture(full, pw, ph, (g) => {
+    g.scale(pw / w, ph / h);
+    paint(g);
+  }, 1);
 }
 
 /**

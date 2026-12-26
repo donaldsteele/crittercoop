@@ -493,7 +493,16 @@ describe('drawSoftPet', () => {
       }
       expect(pictureBytes(), `frame ${frame}`).toBeLessThanOrEqual(SOFT_CACHE_BYTES);
       expect(hasPicture('test-ground', 2), `frame ${frame}`).toBe(true);
-      await Promise.resolve(); // the next frame
+      // the next frame: the cache's frame is a browser frame, which ends at the next task (a message the cache posts to
+      // itself), so a message posted after it comes after it
+      await new Promise<void>((resolve) => {
+        const c = new MessageChannel();
+        c.port1.onmessage = () => {
+          c.port1.close();
+          resolve();
+        };
+        c.port2.postMessage(0);
+      });
     }
     expect(n).toBe(400);
   });

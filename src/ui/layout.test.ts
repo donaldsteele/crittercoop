@@ -4,7 +4,6 @@ import type { Pet, Size, Stage } from '../core/types';
 
 vi.mock('../render/overlays', () => ({ preloadOverlays: async () => {}, drawOverlay: () => {} }));
 vi.mock('../render/expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
-vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
 const { ADULT_OVERLAY_SCALE, clampSpan, drawsAdultArt, preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
 const { OVERLAY_HOME, SPARKLE_SPOTS, SWAY } = await import('../render/habits');

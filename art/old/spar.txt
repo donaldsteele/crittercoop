@@ -1,5 +1,5 @@
 # Spar icons and bursts, 16×16 each, in SparIcon order (src/render/sparArt.ts).
-# Fixed colours (SPAR_COLORS in build-sprites.mjs): 1 plum, 2 rose, 3 pink, 4 gold,
+# Fixed colours (OLD_ICON_COLORS in src/ui/dev/oldArt.ts): 1 plum, 2 rose, 3 pink, 4 gold,
 # 5 butter, 6 cream, 7 lavender, 8 teal.
 
 # frame: pounce

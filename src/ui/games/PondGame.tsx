@@ -3,13 +3,12 @@ import { sfx } from '../../audio/sfx';
 import { newPond, pondInput, stepPond, zoneNow } from '../../core/games/pond';
 import type { PondState } from '../../core/games/pond';
 import { KITCHEN_TUNING } from '../../data';
-import { GAME_SPRITES } from '../../render/gameArt';
+import { GameFace } from './GameFace';
 import type { KitchenViewProps } from './KitchenShell';
 import { useGameKeys, useGameLoop } from './useGameLoop';
 
 const DURATION = KITCHEN_TUNING.pond.durationMs;
 const secondsLeft = (s: PondState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
-const cellOf = (name: 'fish' | 'bobber'): string => String(GAME_SPRITES.indexOf(name));
 
 interface Look { pos: number; zone: { centre: number; width: number } | null; locked: boolean }
 const lookOf = (s: PondState): Look => ({ pos: s.pos, zone: zoneNow(s), locked: s.t < s.lockedUntil });
@@ -77,11 +76,11 @@ export function PondGame({ seed, running, reducedMotion, onScore, onEnd }: Kitch
       <div class={`pond-water${reducedMotion ? ' still' : ''}${look.locked ? ' locked' : ''}`} aria-hidden="true" data-testid="pond-water">
         {z && (
           <span class="pond-zone" data-testid="pond-zone" style={{ left: pct(z.centre - z.width / 2), width: pct(z.width) }}>
-            <span class="game-card-face pond-fish" style={{ '--cell': cellOf('fish') }} />
+            <GameFace class="pond-fish" sprite="fish" />
           </span>
         )}
         <span class="pond-marker" data-testid="pond-marker" style={{ left: pct(look.pos) }}>
-          <span class="game-card-face" style={{ '--cell': cellOf('bobber') }} />
+          <GameFace sprite="bobber" />
         </span>
       </div>
       <button

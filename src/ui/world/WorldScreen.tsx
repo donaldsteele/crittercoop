@@ -606,7 +606,6 @@ export function WorldScreen({ c, backpack, intent }: { c: CoopState; backpack: b
         width={view.w}
         height={view.h}
         density={density}
-        smooth
         label={label}
         class="world-canvas"
         maxFps={30}

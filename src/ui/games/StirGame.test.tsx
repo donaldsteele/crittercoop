@@ -49,6 +49,20 @@ describe('StirGame', () => {
     expect(screen.getByTestId('stir-live').getAttribute('aria-live')).toBe('polite');
   });
 
+  it('each button shows the soft arrow turned its way, hidden from screen readers, and no glyph the game font lacks', () => {
+    setup();
+    const turns = ['rotate(-90deg)', 'rotate(0deg)', 'rotate(90deg)', 'rotate(180deg)'];
+    ARROW_NAMES.forEach((n, a) => {
+      const btn = screen.getByRole('button', { name: n });
+      expect(btn.getAttribute('aria-label')).toBe(n);
+      expect(btn.textContent).not.toMatch(/[←↑→↓]/);
+      const face = btn.querySelector<HTMLElement>('[data-sprite="stirArrow"]');
+      expect(face, n).not.toBeNull();
+      expect(face!.getAttribute('aria-hidden')).toBe('true');
+      expect(face!.style.transform).toBe(turns[a]);
+    });
+  });
+
   it('announces the next arrow once, not every frame', () => {
     setup();
     advance(16);

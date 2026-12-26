@@ -25,7 +25,7 @@ import { NeedsBars } from '../components/NeedsBars';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas, prefersReducedMotion } from '../components/PixelCanvas';
 import { ReportCard } from '../components/ReportCard';
-import { drawBackdrop } from '../components/Scene';
+import { backdropReady, drawBackdrop } from '../components/Scene';
 import { SoundToggle } from '../components/SoundToggle';
 import { SpeechBubble } from '../components/SpeechBubble';
 import { HatRow } from '../components/HatPicker';
@@ -150,6 +150,8 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     if (!inMeadow) navigate('#/');
   };
 
+  // the backdrop's picture is painted a few slices a frame before the first frame shows (Scene's backdropReady)
+  const ready = (ctx: CanvasRenderingContext2D): boolean => backdropReady(ctx, W, H, GROUND_Y, BASE, seasonLook(c.settings, now()));
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const t = now();
     const reduced = prefersReducedMotion();
@@ -162,7 +164,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     if (s === 'ran-away') drawExpeditionIcon(ctx, 'note', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 3 - 16 * BASE, BASE);
     else if (s !== 'home') drawExpeditionIcon(ctx, 'signpost', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 2 - 16 * BASE, BASE);
     else drawPet(ctx, e, Math.round((W - size) / 2), feetY('pet') - size, base, t, reduced, canvasBounds('pet'));
-    // Which art was painted, for tests: an adult whose sheet failed to load is drawn as a baby.
+    // Which art was painted, for tests: an adult of a species the game does not know is drawn as a baby.
     const art = s !== 'home' ? 'none' : drawsAdultArt(e.pet) ? 'adult' : 'baby';
     if (ctx.canvas.dataset.art !== art) ctx.canvas.dataset.art = art;
   };
@@ -204,7 +206,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           onClick={() => void care('pat')}
         >
           <span class={tricks.playing ? `pet-sprite trick-${tricks.playing}` : 'pet-sprite'} onAnimationEnd={(e) => e.target === e.currentTarget && tricks.end()}>
-            <PixelCanvas soft width={W} height={H} label={pet.name} class="scene notch" draw={draw} />
+            <PixelCanvas soft width={W} height={H} label={pet.name} class="scene notch" draw={draw} ready={ready} />
           </span>
         </button>
         {life.away ? (

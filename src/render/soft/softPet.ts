@@ -201,12 +201,57 @@ export const moved = (p: Path, dx: number, dy: number): Path => (g) => {
   g.restore();
 };
 
-function fillPath(g: G, path: Path, fill: string | CanvasGradient): void {
+/** Fills `path` (begun afresh) with `fill`. */
+export function fillPath(g: G, path: Path, fill: string | CanvasGradient): void {
   g.beginPath();
   path(g);
   g.fillStyle = fill;
   g.fill();
 }
+
+/** `n` + 1 points along the curve from `a` pulled toward `c` to `b`. */
+export function curve(a: Pt, c: Pt, b: Pt, n = 8): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i <= n; i++) {
+    const s = i / n, u = 1 - s;
+    out.push([u * u * a[0] + 2 * u * s * c[0] + s * s * b[0], u * u * a[1] + 2 * u * s * c[1] + s * s * b[1]]);
+  }
+  return out;
+}
+
+/** A closed shape through `pts` (wound either way) with each corner rounded by up to `r`. */
+export const rounded = (pts: readonly Pt[], r: number): Path => (g) => {
+  const n = pts.length;
+  const at = (i: number): Pt => pts[((i % n) + n) % n]!;
+  const toward = (p: Pt, q: Pt, d: number): Pt => {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, k = Math.min(d, l / 2) / l;
+    return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+  };
+  for (let i = 0; i < n; i++) {
+    const p = at(i), a = toward(p, at(i - 1), r), b = toward(p, at(i + 1), r);
+    if (i === 0) g.moveTo(...a);
+    else g.lineTo(...a);
+    g.quadraticCurveTo(p[0], p[1], b[0], b[1]);
+  }
+  g.closePath();
+};
+
+/** A star of `n` points about (x, y), from `r1` (the points) to `r0` (between them), turned `a` from upright; its points rounded `round`. */
+export function star(x: number, y: number, n: number, r1: number, r0: number, a = 0, round = 2.5): Path {
+  const pts: Pt[] = [];
+  for (let i = 0; i < 2 * n; i++) {
+    const t = a + (i / (2 * n)) * Math.PI * 2, r = i % 2 ? r0 : r1;
+    pts.push([x + Math.sin(t) * r, y - Math.cos(t) * r]);
+  }
+  return rounded(pts, round);
+}
+
+/**
+ * A small chevron, its point at (x, y - up) and its two arms reaching `half` to each side and `down` below y, `w` thick
+ * (a fleck of lichen).
+ */
+export const chevron = (x: number, y: number, half: number, down: number, up: number, w: number): Path =>
+  union(capsule([x - half, y + down], [x, y - up], w), capsule([x, y - up], [x + half, y + down], w));
 
 // ---------- parts ----------
 
@@ -759,8 +804,11 @@ export function gloss(g: G, shine: string, shape: Path, [x, y]: Pt, len: number)
   });
 }
 
+/** Where a jelly's base sits in the unit box (a slime's, a sunjelly's): the default base of squashed. */
+export const JELLY_BASE = 97.5;
+
 /** A point (x, y) of a jelly squashed across by `sx` about x = 50 and up by `sy` about its base `y = base`: a pose's squash or stretch. */
-export const squashed = ([x, y]: Pt, sx: number, sy: number, base = 97.5): Pt => [50 + (x - 50) * sx, base - (base - y) * sy];
+export const squashed = ([x, y]: Pt, sx: number, sy: number, base = JELLY_BASE): Pt => [50 + (x - 50) * sx, base - (base - y) * sy];
 
 /**
  * A jelly's two shapes, posed by `at` (a pose's squash, see squashed): the whole jelly, from its `outline` (clockwise

@@ -1,7 +1,7 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  baseBand, bubble, cheeks, eyes, faceOf, frameOf, gloss, groundShadow, head, jelly, jellyAnchors, jellyTop, mark, mouth,
+  baseBand, bubble, cheeks, eyes, faceOf, frameOf, gloss, groundShadow, head, jelly, JELLY_BASE, jellyAnchors, jellyTop, mark, mouth,
   oval, patch, spiral, squashed, tone, union, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
@@ -29,11 +29,9 @@ interface Build {
   crown: Pt; neck: Pt;
 }
 
-const BASE = 97.5;
-
 const BUILDS: Record<Stage, Build> = {
   baby: {
-    outline: [[50, 10], [72, 13], [87, 27], [94, 50], [96, 68], [95.5, BASE], [4.5, BASE], [4, 68], [6, 50], [13, 27], [28, 13]],
+    outline: [[50, 10], [72, 13], [87, 27], [94, 50], [96, 68], [95.5, JELLY_BASE], [4.5, JELLY_BASE], [4, 68], [6, 50], [13, 27], [28, 13]],
     shared: 5, edge: [84, 72], band: [88, 92],
     eyeY: 56, eyeGap: 32, eyeR: 4.4, mouthY: 62.5, mouthW: 7.5, blushY: 63, blushGap: 50,
     shine: [31, 27, 24], core: null,
@@ -42,7 +40,7 @@ const BUILDS: Record<Stage, Build> = {
     crown: [12, 28], neck: [78, 44],
   },
   adult: {
-    outline: [[50, 3], [60, 11], [63.5, 25], [70, 10], [81, 18], [91, 35], [96, 55], [97, 74], [95.5, BASE], [4.5, BASE], [3, 74], [4, 55], [9, 35], [19, 18], [30, 10], [36.5, 25], [40, 11]],
+    outline: [[50, 3], [60, 11], [63.5, 25], [70, 10], [81, 18], [91, 35], [96, 55], [97, 74], [95.5, JELLY_BASE], [4.5, JELLY_BASE], [3, 74], [4, 55], [9, 35], [19, 18], [30, 10], [36.5, 25], [40, 11]],
     shared: 8, edge: [84, 76], band: [90, 93],
     eyeY: 54, eyeGap: 31, eyeR: 3.9, mouthY: 61.5, mouthW: 6.6, blushY: 62, blushGap: 52,
     shine: [24, 33, 22], core: [50, 76, 7.2],
@@ -68,7 +66,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const pose = POSES[frameOf(p.frame)];
   const face = faceOf(p.frame);
   const t = p.tones;
-  const P = (q: Pt): Pt => squashed(q, pose.sx, pose.sy, BASE);
+  const P = (q: Pt): Pt => squashed(q, pose.sx, pose.sy);
   const [, sy] = P([0, b.eyeY]);
 
   groundShadow(g, t, 50, 92 * pose.sx);
@@ -77,7 +75,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const { top, whole } = jellyTop(b, P);
   const lit = { x: 32, y: P([0, 24])[1], r: 90 };
   head(g, top, tone(t.main), lit, null);
-  jelly(g, whole, t.main, t.shine, lit, P([72, BASE]));
+  jelly(g, whole, t.main, t.shine, lit, P([72, JELLY_BASE]));
 
   // the light base, its edge curving down toward us
   baseBand(g, tone(t.light), whole, ...b.band);
@@ -108,5 +106,5 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
 
 export const SLIME: SoftSpecies = {
   paint,
-  anchor: jellyAnchors(BUILDS, POSES, BASE),
+  anchor: jellyAnchors(BUILDS, POSES, JELLY_BASE),
 };

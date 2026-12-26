@@ -1,18 +1,24 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { DECOR, HABITS, HATS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS, KEEPER_SKINS, SPECIES } from '../../data';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { DANCE_RULES, DECOR, HABITS, HATS, HOP_RULES, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS, KEEPER_SKINS, PALETTE, PLACES, SNACK_RULES, SPECIES, STACK_RULES } from '../../data';
 import type { KeeperOption } from '../../data';
 import type { SpeciesDef } from '../../data';
-import type { Egg, KeeperLook, PetEntry, Size, Stage } from '../../core/types';
+import type { Egg, KeeperLook, Pet, PetEntry, Size, Stage } from '../../core/types';
+import type { Plan, SparPayload } from '../../core/sharecode';
+import { simulateSpar, type SparResult } from '../../core/spar';
 import { ADULT_SIZE, EGG_FRAME_ORDER, FRAME_ORDER } from '../../render/sprites';
 import type { EggFrameKey, FrameKey } from '../../render/sprites';
 import { drawHat, drawHatIcon } from '../../render/hats';
-import { drawEgg, drawPet, drawPetStill, drawSilhouette, eggFormOf, preloadSprites, sizeScale, spriteSize } from '../../render/petRenderer';
+import { drawEgg, drawPet, drawPetStill, drawSilhouette, eggFormOf, sizeScale, spriteSize } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import { HOP_RISE, type OverlayKey } from '../../render/habits';
 import { EXPEDITION_ICONS, drawExpeditionIcon } from '../../render/expeditionArt';
 import { GAME_SPRITES, drawGameSprite, faceSprite } from '../../render/gameArt';
+import { drawCopyLight, drawDanceFlash, drawGameField, drawPatienceBar, drawStackGround, drawStackHills, drawStackRock, drawThoughtBubble } from '../../render/soft/softGameArt';
 import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
-import type { ArenaProp } from '../../render/sparArt';
+import { drawPostcard } from '../../render/postcard';
+import { drawArenaProp } from '../../render/soft/softArena';
+import { setCanvasDensity } from '../../render/soft/softCache';
+import type { ArenaProp, SparIcon } from '../../render/sparArt';
 import { FESTIVAL_LOOKS } from '../../render/festivalArt';
 import { SEASON_LOOKS } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
@@ -32,8 +38,10 @@ import { TILE, WORLD_P, type Facing } from '../../world/grid';
 import type { DecorPlacement } from '../../data';
 import { Scene, drawBackdrop } from '../components/Scene';
 import { PetPreviewCard } from '../components/PetPreviewCard';
+import { SparFight } from '../components/SparFight';
+import { MoveIcon } from '../components/sparParts';
 import { PET_CANVASES, feetY, petBase } from '../layout';
-import { oldEggAt, oldHatAt, oldHatIconAt, oldPetAt } from './oldArt';
+import { oldEggAt, oldHatAt, oldHatIconAt, oldIconAt, oldPetAt } from './oldArt';
 
 // Dev-only page (#/dev/sprites), never in the production build: the art at phone scale, in page order.
 // - Soft art: the world draws each area's soft ground, in every season and with seasons off, as drawWorldFrame draws it,
@@ -49,8 +57,12 @@ import { oldEggAt, oldHatAt, oldHatIconAt, oldPetAt } from './oldArt';
 //   hats (every hat old beside new on every species, every hat in every frame on four, a few hats on every species, true
 //   sizes, mirrored, the tightest canvas, the Yard) follow. The old art is built from its text grids in art/old/
 //   (oldArt.ts), at dev time only.
-// - Then the pixel art still in the game (overlays, spar, festivals, seasons, decor in the Scene, expedition, games), and
-//   each species' size × habit grid with its egg, animated.
+// - Soft art: the icons (phase 3) shows the four overlays, the eight spar icons and the seven trip icons at 8x, old
+//   above new; at true size (1x and 2x) on the grounds they show on; in the Coop (zzz, sparkle and heart over pets, the
+//   runaways' notes, the signpost) under its zoom; and in the arena at a spar's beats (every move, a flinch, a hit, a
+//   critical hit, the shield and the ribbon), played by the real SparFight.
+// - Then the pixel art still in the game (the arena, festivals, seasons, decor in the Scene, games), and each species'
+//   size × habit grid with its egg, animated.
 // `?still=<name>` in the address shows just that one still (scripts/soft-stills.mjs).
 
 const SCALE = 4;
@@ -82,6 +94,20 @@ function fakeEgg(species: SpeciesDef, hatching: boolean): Egg {
     incubating: hatching, arrivedAt: 0,
     ...(hatching ? { hatchAt: 0 } : {}), // hatchAt in the past: drawEgg shows the crack frame
   };
+}
+
+/** A soft canvas `w` × `h` shown `css` times as wide, at the screen's soft density, set up as PixelCanvas sets one. */
+function softSetup(canvas: HTMLCanvasElement | null, w: number, h: number, css = 1): CanvasRenderingContext2D | null {
+  if (!canvas) return null;
+  const d = softDensity() * css;
+  canvas.width = Math.round(w * d);
+  canvas.height = Math.round(h * d);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  setCanvasDensity(ctx, d);
+  return ctx;
 }
 
 function setup(canvas: HTMLCanvasElement | null, w: number, h: number): CanvasRenderingContext2D | null {
@@ -127,47 +153,8 @@ function HabitGrid({ species }: { species: SpeciesDef }) {
   );
 }
 
-function OverlayStrip() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = setup(ref.current, OVERLAYS.length * 48, 48);
-    if (!ctx) return;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    OVERLAYS.forEach((k, i) => drawOverlay(ctx, k, i * 48 + 8, 8, SCALE));
-  }, []);
-  return (
-    <figure>
-      <canvas ref={ref} />
-      <figcaption>Overlays: {OVERLAYS.join(', ')}.</figcaption>
-    </figure>
-  );
-}
-
 /** Spar figures drop the default side margin so the strips fit a 390 px phone. */
 const SPAR_FIGURE = { margin: '8px 0' };
-
-/** Spar icons at 4× (top row) and 3× (bottom row). */
-function SparIconStrip() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const cell = 8 * SCALE + 8;
-  useEffect(() => {
-    const ctx = setup(ref.current, SPAR_ICONS.length * cell, cell + 8 * 3 + 8);
-    if (!ctx) return;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    SPAR_ICONS.forEach((icon, i) => {
-      drawSparIcon(ctx, icon, i * cell + 4, 4, SCALE);
-      drawSparIcon(ctx, icon, i * cell + 8, cell + 4, 3);
-    });
-  }, []);
-  return (
-    <figure style={SPAR_FIGURE}>
-      <canvas ref={ref} />
-      <figcaption>Spar icons at 4× and 3×: {SPAR_ICONS.join(', ')}.</figcaption>
-    </figure>
-  );
-}
 
 const ARENA_W = 144;
 const ARENA_H = 84;
@@ -176,7 +163,7 @@ const ARENA_H = 84;
 function ArenaView({ prop }: { prop: ArenaProp | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const ctx = setup(ref.current, ARENA_W, ARENA_H);
+    const ctx = softSetup(ref.current, ARENA_W, ARENA_H, 2);
     if (!ctx) return;
     let raf = 0;
     const frame = (t: number) => {
@@ -188,7 +175,7 @@ function ArenaView({ prop }: { prop: ArenaProp | null }) {
   }, [prop]);
   return (
     <figure style={SPAR_FIGURE}>
-      <canvas ref={ref} style={{ width: `${ARENA_W * 2}px`, imageRendering: 'pixelated' }} />
+      <canvas ref={ref} style={{ width: `${ARENA_W * 2}px` }} />
       <figcaption>Arena: {prop ?? 'no event'}.</figcaption>
     </figure>
   );
@@ -197,8 +184,7 @@ function ArenaView({ prop }: { prop: ArenaProp | null }) {
 function SparSection() {
   return (
     <section>
-      <h2>Spar</h2>
-      <SparIconStrip />
+      <h2>Spar arena</h2>
       {[null, ...ARENA_PROPS].map((prop) => <ArenaView key={prop ?? 'none'} prop={prop} />)}
     </section>
   );
@@ -209,7 +195,7 @@ function FestivalView({ festival, season }: { festival?: string; season?: Season
   const ref = useRef<HTMLCanvasElement>(null);
   const { w, h, ground, base } = PET_CANVASES.scene;
   useEffect(() => {
-    const ctx = setup(ref.current, w, h);
+    const ctx = softSetup(ref.current, w, h);
     if (!ctx) return;
     let raf = 0;
     const frame = (t: number) => {
@@ -221,7 +207,7 @@ function FestivalView({ festival, season }: { festival?: string; season?: Season
   }, [festival, season, w, h, ground, base]);
   return (
     <figure style={SPAR_FIGURE}>
-      <canvas ref={ref} style={{ width: `${w}px`, maxWidth: '100%', imageRendering: 'pixelated' }} />
+      <canvas ref={ref} style={{ width: `${w}px`, maxWidth: '100%' }} />
       <figcaption>{season ?? 'no season'}{festival ? `, with the ${festival} ${FESTIVAL_LOOKS[festival]!.deco}` : ''}.</figcaption>
     </figure>
   );
@@ -1496,6 +1482,181 @@ function SoftHatsSection() {
   );
 }
 
+// ---------- icon stills (soft art, phase 3) ----------
+
+const ICON_GAP = 8;
+/** The 8 px icons, the overlays then the spar icons, each with the old sheet it came from. */
+const SMALL_ICONS: readonly { key: OverlayKey | SparIcon; from: 'overlays' | 'spar' }[] = [
+  ...OVERLAYS.map((key) => ({ key, from: 'overlays' as const })),
+  ...SPAR_ICONS.map((key) => ({ key, from: 'spar' as const })),
+];
+/** Draws 8 px icon `i` through the game's own draw function, `scale` canvas px per layout px. */
+function smallIcon(ctx: CanvasRenderingContext2D, i: number, x: number, y: number, scale: number): void {
+  const { key, from } = SMALL_ICONS[i]!;
+  if (from === 'overlays') drawOverlay(ctx, key as OverlayKey, x, y, scale);
+  else drawSparIcon(ctx, key as SparIcon, x, y, scale);
+}
+
+/** Every icon at 8x, the old cell above the soft icon: the 8 px icons (64 here), then the 16 px trip icons (128 here). */
+function IconSheet({ alone }: { alone?: boolean }) {
+  const s = 8, small = 8 * s + ICON_GAP, big = 16 * s + ICON_GAP;
+  const w = Math.max(SMALL_ICONS.length * small, EXPEDITION_ICONS.length * big) + ICON_GAP;
+  const h = ICON_GAP + 2 * small + 2 * big;
+  return (
+    <SoftCanvasStill name="icon-sheet" w={w} h={h} alone={alone} caption={`icon-sheet: the overlays and spar icons (${SMALL_ICONS.map((c) => c.key).join(', ')}), then the trip icons (${EXPEDITION_ICONS.join(', ')}), at 8x: old cells above soft icons, the soft icons' boxes outlined.`} draw={(ctx, d) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+      SMALL_ICONS.forEach(({ key, from }, i) => {
+        const x = ICON_GAP + i * small;
+        oldIconAt(ctx, from, key, x, ICON_GAP, 8 * s);
+        smallIcon(ctx, i, x, ICON_GAP + small, s);
+        boxLine(ctx, x, ICON_GAP + small, 8 * s, d);
+      });
+      EXPEDITION_ICONS.forEach((key, i) => {
+        const x = ICON_GAP + i * big, y = ICON_GAP + 2 * small;
+        oldIconAt(ctx, 'expedition', key, x, y, 16 * s);
+        drawExpeditionIcon(ctx, key, x, y + big, s);
+        boxLine(ctx, x, y + big, 16 * s, d);
+      });
+    }} />
+  );
+}
+
+/** The grounds the icons show on: the Coop's sky and the arena's frost, mint, the grass, the cream panels and the report card's butter. */
+const ICON_GROUNDS: readonly [string, string][] = [['frost', PALETTE[15]!], ['mint', BG], ['grass', PALETTE[11]!], ['cream', PALETTE[2]!], ['butter', PALETTE[8]!]];
+
+/** Every icon at true size, 1x and 2x (8 and 16 layout px, the trip icons 16 and 32), on each ground. */
+function IconTrue({ alone }: { alone?: boolean }) {
+  const smallCell = 8 + 4 + 16 + 6, tripCell = 16 + 4 + 32 + 6, band = 4 + 16 + 6 + 32 + 4;
+  const w = Math.max(SMALL_ICONS.length * smallCell, EXPEDITION_ICONS.length * tripCell) + 6;
+  const h = ICON_GROUNDS.length * band;
+  return (
+    <SoftCanvasStill name="icon-true" w={w} h={h} alone={alone} caption={`icon-true: every icon at 1x and 2x on ${ICON_GROUNDS.map(([n]) => n).join(', ')}.`} draw={(ctx) => {
+      ICON_GROUNDS.forEach(([, colour], r) => {
+        const y = r * band;
+        ctx.fillStyle = colour;
+        ctx.fillRect(0, y, w, band);
+        SMALL_ICONS.forEach((_, i) => {
+          const x = 6 + i * smallCell;
+          smallIcon(ctx, i, x, y + 4 + 8, 1);
+          smallIcon(ctx, i, x + 12, y + 4, 2);
+        });
+        EXPEDITION_ICONS.forEach((key, i) => {
+          const x = 6 + i * tripCell;
+          drawExpeditionIcon(ctx, key, x, y + 26 + 16, 1);
+          drawExpeditionIcon(ctx, key, x + 20, y + 26, 2);
+        });
+      });
+    }} />
+  );
+}
+
+/** The real Coop with icons in it, under its zoom: sleeping pets (zzz), a twinkling one (sparkle), a hopping one (a heart, part of the time), two runaways' notes and the signpost. */
+function IconScene({ alone }: { alone?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => { if (ref.current) ref.current.dataset.ready = '1'; }, 700);
+    return () => clearTimeout(t);
+  }, []);
+  const pets = useMemo(() => {
+    const fox = speciesByKey('fox'), owl = speciesByKey('owl'), slime = speciesByKey('slime');
+    const asleep = (e: PetEntry): PetEntry => ({ ...e, life: { ...e.life, sleeping: true } });
+    return [
+      asleep(fakeEntry(fox, 'baby', 1, 0, 'normal', 1, 9301)),
+      fakeEntry(owl, 'adult', 1, 0, 'normal', 4, 9302),
+      asleep(fakeEntry(slime, 'adult', 2, 0, 'chonky', 1, 9303)),
+      fakeEntry(fox, 'baby', 2, 0, 'small', 1, 9304),
+    ];
+  }, []);
+  const notes = useMemo(() => [fakeEntry(speciesByKey('owl'), 'baby', 1, 0, 'normal', 1, 9305), fakeEntry(speciesByKey('fox'), 'adult', 1, 0, 'normal', 1, 9306)], []);
+  const { w } = PET_CANVASES.scene;
+  return (
+    <div ref={ref} data-still="icon-scene" style={alone ? { position: 'fixed', left: 0, top: 0, width: `${w + 72}px`, background: '#fff4e0', padding: '8px' } : { width: `${w + 72}px`, maxWidth: '100%' }}>
+      <Scene pets={pets} eggs={[]} notes={notes} awayCount={1} season="summer" onPet={() => {}} onNote={() => {}} />
+    </div>
+  );
+}
+
+/** A pet for the spar still: real content ids, so its spar payload round-trips; strong in brawn and speed, or in wits. */
+function sparPet(key: string, id: string, name: string, stats: readonly [number, number, number, number], fear: number): Pet {
+  const sp = speciesByKey(key);
+  return {
+    id, name, seed: 7, stage: 'adult',
+    genes: { speciesId: sp.id, formId: sp.forms[0]!.id, patternId: sp.patterns[0]!.id, size: 'normal', traits: [7, 16], favFood: 2, hatedFood: 1, favGame: 1, fear, habit: 5, speech: 2, quirk: 6 },
+    stats: { brawn: stats[0], speed: stats[1], wits: stats[2], charm: stats[3] },
+    bornAt: 0, coopAgeMs: 0, careScore: 0, lineage: [],
+    origin: { coopId: 'abcdef12', coopName: 'Dev', how: 'copy' },
+  };
+}
+/** A fight found by search whose log holds every move, a critical hit, a flinch (a thunderclap scares the owl), hits and a win. */
+function iconSparResult(): SparResult {
+  const pay = (pet: Pet, plan: Plan, nonce: number): SparPayload => ({ pet, senderCoopId: 'de0de0de', senderCoopName: 'Dev', plan, nonce, simVersion: 1, replyTo: 0 });
+  return simulateSpar(
+    pay(sparPet('fox', '0a0a0a0a0a01', 'Pip', [90, 90, 20, 40], 3), ['guard', 'trick', 'pounce'], 4),
+    pay(sparPet('owl', '0b0b0b0b0b02', 'Hoot', [20, 30, 90, 40], 1), ['pounce', 'guard', 'trick'], 1004),
+  );
+}
+/** The beats shown, by what their icons are: a reveal (Guard, Pounce), its clash (Guard's shield), the critical hit, a flinch's clash (Trick, flinch), a hit, the last clash (Pounce, Trick) and the win (the ribbon). */
+const ICON_SPAR_BEATS: readonly { beat: number; what: string }[] = [
+  { beat: 0, what: 'reveal' }, { beat: 1, what: 'clash' }, { beat: 2, what: 'score.critical' }, { beat: 6, what: 'clash' },
+  { beat: 7, what: 'score.hit' }, { beat: 9, what: 'clash' }, { beat: 11, what: 'result' },
+];
+
+/** The real SparFight, one per beat (shoot it with reduced motion, so each icon holds still): the spar icons in the arena as a fight shows them. */
+function IconSpar({ alone }: { alone?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const result = useMemo(iconSparResult, []);
+  useEffect(() => {
+    const t = setTimeout(() => { if (ref.current) ref.current.dataset.ready = '1'; }, 700);
+    return () => clearTimeout(t);
+  }, []);
+  const wrong = ICON_SPAR_BEATS.filter((b) => result.log[b.beat]?.kind !== b.what && result.log[b.beat]?.key !== b.what);
+  return (
+    <div ref={ref} data-still="icon-spar" style={alone ? { position: 'absolute', left: 0, top: 0, width: '760px', display: 'grid', gridTemplateColumns: '360px 360px', gap: '12px', background: '#fff4e0', padding: '8px' } : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 360px)', gap: '12px' }}>
+      {wrong.length > 0 && <p role="alert">The spar log moved: beats {wrong.map((b) => b.beat).join(', ')} are not what this still shows.</p>}
+      {ICON_SPAR_BEATS.map(({ beat }) => <div key={beat} style={{ width: '360px' }}><SparFight result={result} mySide="a" from={beat} announce={false} onDone={() => {}} /></div>)}
+    </div>
+  );
+}
+
+/** The real MoveIcon (a soft canvas) as the plan shows it (48 CSS px) and in a locked plan's cream frame (32 px, 2 px padding). */
+function IconMoves({ alone }: { alone?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => { if (ref.current) ref.current.dataset.ready = '1'; }, 700);
+    return () => clearTimeout(t);
+  }, []);
+  const moves = ['pounce', 'guard', 'trick'] as const;
+  return (
+    <div ref={ref} data-still="icon-moves" style={alone ? { position: 'fixed', left: 0, top: 0, width: '360px', background: '#fff4e0', padding: '8px' } : { width: '360px' }}>
+      <div style={{ display: 'flex', gap: '12px', background: '#f3e2c4', padding: '8px' }}>{moves.map((m) => <MoveIcon key={m} move={m} label={m} />)}</div>
+      <button type="button" class="locked-watch notch" style={{ marginTop: '8px' }}>
+        <strong>Watch with your locked plan</strong>
+        <span class="locked-plan"><span>Hush</span>{moves.map((m) => <MoveIcon key={m} move={m} label={m} />)}</span>
+      </button>
+    </div>
+  );
+}
+
+interface IconStillSpec { name: string; render: (alone: boolean) => preact.JSX.Element }
+const ICON_STILLS: readonly IconStillSpec[] = [
+  { name: 'icon-sheet', render: (alone) => <IconSheet alone={alone} /> },
+  { name: 'icon-true', render: (alone) => <IconTrue alone={alone} /> },
+  { name: 'icon-scene', render: (alone) => <IconScene alone={alone} /> },
+  { name: 'icon-spar', render: (alone) => <IconSpar alone={alone} /> },
+  { name: 'icon-moves', render: (alone) => <IconMoves alone={alone} /> },
+];
+
+function SoftIconsSection() {
+  return (
+    <section data-soft-icons>
+      <h2>Soft art: the icons</h2>
+      <p>The overlays, the spar icons and the trip icons: old cells above soft icons at 8x, at true size on the grounds they show on, in the Coop and in the arena.</p>
+      {ICON_STILLS.map((s) => <div key={s.name}>{s.render(false)}</div>)}
+    </section>
+  );
+}
+
 // ---------- motion stills ----------
 
 /**
@@ -1666,66 +1827,369 @@ function FestivalSection() {
   );
 }
 
-/** Expedition icons: 4× in two rows of three, then 3× in one row of six (fits a 390 px phone). */
-function ExpeditionSection() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const big = 16 * SCALE + 4;
-  const small = 16 * 3 + 4;
-  const rows = Math.ceil(EXPEDITION_ICONS.length / 3);
-  useEffect(() => {
-    const ctx = setup(ref.current, EXPEDITION_ICONS.length * small, rows * big + small);
-    if (!ctx) return;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    EXPEDITION_ICONS.forEach((icon, i) => {
-      drawExpeditionIcon(ctx, icon, (i % 3) * big + 2, Math.floor(i / 3) * big + 2, SCALE);
-      drawExpeditionIcon(ctx, icon, i * small + 2, rows * big + 2, 3);
-    });
-  }, [big, small, rows]);
+// ---------- the games (soft art, phase 3) ----------
+
+/** How many sprites a band of the game sheet holds. */
+const GAME_ROW = 7;
+
+/** Every game sprite at 8x, the old cell above the soft sprite (the empty heart never had one), boxes outlined. */
+function GameSheet({ alone }: { alone?: boolean }) {
+  const s = 8, cell = 16 * s + ICON_GAP;
+  const bands = Math.ceil(GAME_SPRITES.length / GAME_ROW);
+  const w = GAME_ROW * cell + ICON_GAP, h = bands * 2 * cell + ICON_GAP;
   return (
-    <section>
-      <h2>Expedition</h2>
-      <figure style={SPAR_FIGURE}>
-        <canvas ref={ref} />
-        <figcaption>Expedition icons at 4× and 3×: {EXPEDITION_ICONS.join(', ')}.</figcaption>
-      </figure>
+    <SoftCanvasStill name="game-sheet" w={w} h={h} alone={alone} caption={`game-sheet: the game sprites (${GAME_SPRITES.join(', ')}) at 8x, ${GAME_ROW} a band: old cells above soft sprites, the soft sprites' boxes outlined.`} draw={(ctx, d) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+      GAME_SPRITES.forEach((key, i) => {
+        const x = ICON_GAP + (i % GAME_ROW) * cell, y = ICON_GAP + Math.floor(i / GAME_ROW) * 2 * cell;
+        oldIconAt(ctx, 'games', key, x, y, 16 * s);
+        drawGameSprite(ctx, key, x, y + cell, s);
+        boxLine(ctx, x, y + cell, 16 * s, d);
+      });
+    }} />
+  );
+}
+
+/** The grounds the game sprites show on: cream buttons, the Match card's back and matched cards, the pond, the stove, the sky and Dance Off's stage. */
+const GAME_GROUNDS: readonly [string, string][] = [
+  ['cream', PALETTE[2]!], ['plum', PALETTE[0]!], ['sprout', PALETTE[12]!], ['pond', PALETTE[9]!], ['stove', PALETTE[14]!], ['sky', '#bfe3f2'], ['stage', '#ffdcc8'],
+];
+
+/** Every game sprite at 16, 32 and 48 CSS px (a canvas game shows them at about 44), on each ground. */
+function GameTrue({ alone }: { alone?: boolean }) {
+  const cell = 16 + 4 + 32 + 4 + 48 + 8, band = 4 + 48 + 4;
+  const w = GAME_SPRITES.length * cell + 8, h = GAME_GROUNDS.length * band;
+  return (
+    <SoftCanvasStill name="game-true" w={w} h={h} alone={alone} caption={`game-true: every game sprite at 16, 32 and 48 CSS px on ${GAME_GROUNDS.map(([n]) => n).join(', ')}.`} draw={(ctx) => {
+      GAME_GROUNDS.forEach(([, colour], r) => {
+        const y = r * band;
+        ctx.fillStyle = colour;
+        ctx.fillRect(0, y, w, band);
+        GAME_SPRITES.forEach((key, i) => {
+          const x = 8 + i * cell;
+          drawGameSprite(ctx, key, x, y + 4 + 32, 1);
+          drawGameSprite(ctx, key, x + 20, y + 4 + 16, 2);
+          drawGameSprite(ctx, key, x + 56, y + 4, 3);
+        });
+      });
+    }} />
+  );
+}
+
+/** The four games' own backdrops at 2x (about their size on a phone), each with the shapes the game draws over it. */
+function GameFields({ alone }: { alone?: boolean }) {
+  const z = 2, gap = 12, cw = 120 * z;
+  const rows: readonly (readonly [string, number])[] = [['dance', DANCE_RULES.fieldH], ['visitors', 96], ['stack', STACK_RULES.fieldH], ['copy', 56]];
+  const w = 2 * cw + 3 * gap;
+  const h = gap + Math.max(rows[0]![1], rows[1]![1]) * z + gap + Math.max(rows[2]![1], rows[3]![1]) * z + gap;
+  return (
+    <SoftCanvasStill name="game-fields" w={w} h={h} alone={alone} caption="game-fields: Dance Off's stage (a flash in the middle lane, notes falling, one missed), Visitors' room (a visitor wanting a cake, the bubble, the patience bar at 40%), Rock Stack's sky (hills, ground, a stack, the swinging rock) and Copy Me's room (the gold pad's light), at 2x, reduced motion." draw={(ctx) => {
+      ctx.fillStyle = '#fff4e0';
+      ctx.fillRect(0, 0, w, h);
+      const at = (i: number): [number, number] => [gap + (i % 2) * (cw + gap), gap + Math.floor(i / 2) * (Math.max(rows[0]![1], rows[1]![1]) * z + gap)];
+      const field = (i: number, paint: (fh: number) => void): void => {
+        const [x, y] = at(i);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(z, z);
+        ctx.beginPath();
+        ctx.rect(0, 0, 120, rows[i]![1]); // as the game's canvas edge does
+        ctx.clip();
+        paint(rows[i]![1]);
+        ctx.restore();
+      };
+      field(0, (fh) => {
+        drawGameField(ctx, 'dance', 120, fh, 0, true);
+        drawDanceFlash(ctx, 40, 0, 40, fh, '#f7c84a');
+        drawGameSprite(ctx, 'note', 12, 20, 1);
+        drawGameSprite(ctx, 'note', 52, 50, 1);
+        ctx.globalAlpha = 0.35;
+        drawGameSprite(ctx, 'note', 92, 86, 1);
+        ctx.globalAlpha = 1;
+      });
+      field(1, (fh) => {
+        drawGameField(ctx, 'visitors', 120, fh, 0, true);
+        drawGameSprite(ctx, 'visitor', 12, 46, 2);
+        drawThoughtBubble(ctx, 44, 8, 44, 36, [[42, 42, 4], [41, 48, 3]]);
+        drawGameSprite(ctx, 'cake', 50, 10, 2);
+        drawPatienceBar(ctx, 8, 88, 104, 4, 0.4);
+      });
+      field(2, (fh) => {
+        drawGameField(ctx, 'stack', 120, fh, 0, true);
+        drawStackHills(ctx, 120, fh, 0);
+        drawStackGround(ctx, fh - 2, 120);
+        [[30, 48], [34, 44], [36, 40], [38, 37]].forEach(([x, bw], i) => drawStackRock(ctx, x!, fh - STACK_RULES.rockH * (i + 1), bw!, STACK_RULES.rockH, i % 3));
+        drawStackRock(ctx, 70, fh - STACK_RULES.rockH * 5 - 6, 37, STACK_RULES.rockH, 1);
+      });
+      field(3, (fh) => {
+        drawGameField(ctx, 'copy', 120, fh, 0, true);
+        drawCopyLight(ctx, 54, 4, 12, '#f7c84a');
+      });
+    }} />
+  );
+}
+
+// ---------- the side-on scenes (soft art, phase 3) ----------
+
+/** The festival looks in a scene panel's order: none, then every festival. */
+const SCENE_FESTIVALS: readonly (string | undefined)[] = [undefined, ...Object.keys(FESTIVAL_LOOKS)];
+const SCENE_GAP = 8;
+
+/** The Coop's backdrop in one season (or seasons off) with no festival and each festival's decoration, three a row, at a moment of their motion. */
+function SceneLooks({ season, alone }: { season?: SeasonKey; alone?: boolean }) {
+  const { w: sw, h: sh, ground, base } = PET_CANVASES.scene;
+  const w = 3 * sw + 4 * SCENE_GAP, h = 3 * sh + 4 * SCENE_GAP;
+  const name = `scene-looks-${season ?? 'off'}`;
+  return (
+    <SoftCanvasStill name={name} w={w} h={h} alone={alone} caption={`${name}: the Coop's backdrop, ${season ?? 'seasons off'}, three a row: ${SCENE_FESTIVALS.map((f) => f ?? 'no festival').join(', ')}.`} draw={(ctx) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+      SCENE_FESTIVALS.forEach((festival, i) => {
+        ctx.save();
+        ctx.translate(SCENE_GAP + (i % 3) * (sw + SCENE_GAP), SCENE_GAP + Math.floor(i / 3) * (sh + SCENE_GAP));
+        ctx.beginPath();
+        ctx.rect(0, 0, sw, sh);
+        ctx.clip();
+        drawBackdrop(ctx, sw, sh, ground, base, 4321 + i * 700, false, festival, season);
+        ctx.restore();
+      });
+    }} />
+  );
+}
+
+/** A grid of real Scenes (soft canvases, laid out 360 CSS px wide as on a phone), ready a moment after they mount. */
+function SceneGrid({ name, alone, scenes }: { name: string; alone?: boolean; scenes: readonly { pets: PetEntry[]; festival?: string; season?: SeasonKey; caption: string }[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => { if (ref.current) ref.current.dataset.ready = '1'; }, 900);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div ref={ref} data-still={name} style={{ ...(alone ? { position: 'absolute', left: 0, top: 0 } : {}), width: '760px', display: 'grid', gridTemplateColumns: '360px 360px', gap: '12px', background: '#fff4e0', padding: '8px' }}>
+      {scenes.map((s, i) => (
+        <figure key={i} style={{ margin: 0 }}>
+          <Scene pets={s.pets} eggs={[]} notes={[]} awayCount={0} onPet={() => {}} onNote={() => {}} {...(s.festival ? { festival: s.festival } : {})} {...(s.season ? { season: s.season } : {})} />
+          <figcaption style={{ fontSize: '11px' }}>{s.caption}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+/** A festival for each season's still, so the five show five looks. */
+const SEASON_FESTIVAL: Readonly<Record<SeasonKey | 'off', string>> = { spring: 'snuggle-festival', summer: 'games-gala', autumn: 'friendship-feast', winter: 'starry-night', off: 'spar-cup' };
+
+/** The real Coop in a season (or seasons off): one pet and four, with no festival and with one. */
+function SceneCoop({ season, alone }: { season?: SeasonKey; alone?: boolean }) {
+  const festival = SEASON_FESTIVAL[season ?? 'off'];
+  const one = useMemo(() => yardPets(1, 2), []), four = useMemo(() => yardPets(4, 2), []);
+  return (
+    <SceneGrid name={`scene-coop-${season ?? 'off'}`} alone={alone} scenes={[
+      { pets: one, ...(season ? { season } : {}), caption: `${season ?? 'seasons off'}, one pet` },
+      { pets: four, ...(season ? { season } : {}), caption: `${season ?? 'seasons off'}, four pets` },
+      { pets: one, festival, ...(season ? { season } : {}), caption: `${season ?? 'seasons off'}, ${festival}, one pet` },
+      { pets: four, festival, ...(season ? { season } : {}), caption: `${season ?? 'seasons off'}, ${festival}, four pets` },
+    ]} />
+  );
+}
+
+/** Four pets of one stage and size, of different species, as a full coop. */
+function fullCoop(stage: Stage, size: Size, seed: number): PetEntry[] {
+  const keys = SPECIES.map((sp) => sp.key);
+  return Array.from({ length: 4 }, (_, i) => {
+    const species = SPECIES.find((sp) => sp.key === keys[(seed * 3 + i * 5) % keys.length])!;
+    return fakeEntry(species, stage, species.forms[0]!.id, species.patterns[0]!.id, size, 0, 8100 + seed * 10 + i);
+  });
+}
+
+/** Full coops at the edge: four chonky adults (whose art the edges cut before phase 3), four small adults, four chonky and four normal babies. */
+function SceneFull({ alone }: { alone?: boolean }) {
+  const coops = useMemo(() => [fullCoop('adult', 'chonky', 1), fullCoop('adult', 'small', 2), fullCoop('baby', 'chonky', 3), fullCoop('baby', 'normal', 4)], []);
+  return (
+    <SceneGrid name="scene-coop-full" alone={alone} scenes={[
+      { pets: coops[0]!, caption: 'four chonky adults' }, { pets: coops[1]!, caption: 'four small adults' },
+      { pets: coops[2]!, caption: 'four chonky babies' }, { pets: coops[3]!, caption: 'four normal babies' },
+    ]} />
+  );
+}
+
+/** The arena's six event props at 4x, the old cell above the soft prop, boxes outlined. */
+function SceneArenaProps({ alone }: { alone?: boolean }) {
+  const s = 4, side = 32 * s, cell = side + ICON_GAP;
+  const w = ARENA_PROPS.length * cell + ICON_GAP, h = 2 * cell + ICON_GAP;
+  return (
+    <SoftCanvasStill name="scene-arena-props" w={w} h={h} alone={alone} caption={`scene-arena-props: the arena props (${ARENA_PROPS.join(', ')}) at 4x: old cells above soft props, the soft props' boxes outlined.`} draw={(ctx, d) => {
+      ctx.fillStyle = '#d6eef4';
+      ctx.fillRect(0, 0, w, h);
+      ARENA_PROPS.forEach((prop, i) => {
+        const x = ICON_GAP + i * cell;
+        oldIconAt(ctx, 'arena', prop, x, ICON_GAP, side);
+        drawArenaProp(ctx, prop, x, ICON_GAP + cell, side);
+        boxLine(ctx, x, ICON_GAP + cell, side, d);
+      });
+    }} />
+  );
+}
+
+/** The arena at 2x with no event and each prop, two a row, at one moment. */
+function SceneArena({ alone }: { alone?: boolean }) {
+  const aw = ARENA_W * 2, ah = ARENA_H * 2, props = [null, ...ARENA_PROPS] as const;
+  const w = 2 * aw + 3 * SCENE_GAP, h = Math.ceil(props.length / 2) * (ah + SCENE_GAP) + SCENE_GAP;
+  return (
+    <SoftCanvasStill name="scene-arena" w={w} h={h} alone={alone} caption={`scene-arena: the spar arena at 2x, two a row: ${props.map((p) => p ?? 'no event').join(', ')}.`} draw={(ctx) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+      props.forEach((prop, i) => {
+        ctx.save();
+        ctx.translate(SCENE_GAP + (i % 2) * (aw + SCENE_GAP), SCENE_GAP + Math.floor(i / 2) * (ah + SCENE_GAP));
+        ctx.scale(2, 2);
+        ctx.beginPath();
+        ctx.rect(0, 0, ARENA_W, ARENA_H);
+        ctx.clip();
+        drawArena(ctx, ARENA_W, ARENA_H, prop, 1000, false);
+        ctx.restore();
+      });
+    }} />
+  );
+}
+
+/** The backdrop at the other sizes it is drawn: the pet page (3 px blocks), Hop and Snack Catch (1 px blocks), at 3x. */
+function SceneSizes({ alone }: { alone?: boolean }) {
+  const pet = PET_CANVASES.pet;
+  const panels: readonly [number, number, number, number, SeasonKey | undefined, string][] = [
+    [pet.w, pet.h, pet.ground, pet.base, 'summer', 'the pet page, summer'], [pet.w, pet.h, pet.ground, pet.base, 'winter', 'the pet page, winter'],
+    [HOP_RULES.fieldW, 96, HOP_RULES.groundY, 1, undefined, 'Hop'], [SNACK_RULES.fieldW, SNACK_RULES.fieldH, SNACK_RULES.catchY + 10, 1, undefined, 'Snack Catch'],
+  ];
+  const k = 3, w = panels.reduce((a, [pw]) => a + pw * k + SCENE_GAP, SCENE_GAP), h = Math.max(...panels.map(([, ph]) => ph * k)) + 2 * SCENE_GAP;
+  return (
+    <SoftCanvasStill name="scene-sizes" w={w} h={h} alone={alone} caption={`scene-sizes: the backdrop at 3x as ${panels.map((p) => p[5]).join(', ')} draw it.`} draw={(ctx) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+      let x = SCENE_GAP;
+      for (const [pw, ph, g, p, season] of panels) {
+        ctx.save();
+        ctx.translate(x, SCENE_GAP);
+        ctx.scale(k, k);
+        ctx.beginPath();
+        ctx.rect(0, 0, pw, ph);
+        ctx.clip();
+        drawBackdrop(ctx, pw, ph, g, p, 2500, false, undefined, season);
+        ctx.restore();
+        x += pw * k + SCENE_GAP;
+      }
+    }} />
+  );
+}
+
+/** Postcards (their own 1200 × 800 canvases, shown 600 CSS px wide), two a row. */
+function ScenePostcards({ name, cards, alone }: { name: string; cards: readonly { backdrop: Parameters<typeof drawPostcard>[1]['backdrop']; season?: SeasonKey; caption: string }[]; alone?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pet = useMemo(() => fakeEntry(speciesByKey('fox'), 'adult', 1, 0, 'normal', 0, 9401), []);
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    root.querySelectorAll('canvas').forEach((canvas, i) => {
+      const card = cards[i]!;
+      const ctx = canvas.getContext('2d');
+      if (ctx) drawPostcard(ctx, { entry: pet, coopName: 'Stills barn', backdrop: card.backdrop, caption: card.caption, date: Date.UTC(2026, 11, 26, 12), ...(card.season ? { season: card.season } : {}) });
+    });
+    const t = setTimeout(() => { root.dataset.ready = '1'; }, 300);
+    return () => clearTimeout(t);
+  }, [name]);
+  return (
+    <div ref={ref} data-still={name} style={{ ...(alone ? { position: 'absolute', left: 0, top: 0 } : {}), width: '1232px', display: 'grid', gridTemplateColumns: '600px 600px', gap: '8px', background: '#fff4e0', padding: '8px' }}>
+      {cards.map((c) => <canvas key={c.caption} width={1200} height={800} style={{ width: '600px', height: '400px' }} />)}
+    </div>
+  );
+}
+
+const POSTCARD_SEASONS: readonly SeasonKey[] = ['spring', 'summer', 'autumn', 'winter'];
+
+interface SceneStillSpec { name: string; render: (alone: boolean) => preact.JSX.Element }
+const SCENE_STILLS: readonly SceneStillSpec[] = [
+  ...([...(Object.keys(SEASON_LOOKS) as SeasonKey[]), undefined] as const).map((season): SceneStillSpec => ({ name: `scene-looks-${season ?? 'off'}`, render: (alone) => <SceneLooks season={season} alone={alone} /> })),
+  ...([...(Object.keys(SEASON_LOOKS) as SeasonKey[]), undefined] as const).map((season): SceneStillSpec => ({ name: `scene-coop-${season ?? 'off'}`, render: (alone) => <SceneCoop season={season} alone={alone} /> })),
+  { name: 'scene-coop-full', render: (alone) => <SceneFull alone={alone} /> },
+  { name: 'scene-arena-props', render: (alone) => <SceneArenaProps alone={alone} /> },
+  { name: 'scene-arena', render: (alone) => <SceneArena alone={alone} /> },
+  { name: 'scene-sizes', render: (alone) => <SceneSizes alone={alone} /> },
+  { name: 'scene-postcards-yard', render: (alone) => <ScenePostcards name="scene-postcards-yard" alone={alone} cards={POSTCARD_SEASONS.map((season) => ({ backdrop: { kind: 'yard' as const }, season, caption: `The yard in ${season}` }))} /> },
+  { name: 'scene-postcards-spots', render: (alone) => <ScenePostcards name="scene-postcards-spots" alone={alone} cards={PLACES.map((p) => ({ backdrop: { kind: 'spot' as const, placeId: p.id }, caption: p.name }))} /> },
+];
+
+/** The side-on scenes: every season and festival look, the real Coop, the arena and its props, the other sizes, the postcards. */
+function ScenesSection() {
+  return (
+    <section data-soft-scenes>
+      <h2>Soft art: the side-on scenes</h2>
+      {SCENE_STILLS.map((s) => <div key={s.name}>{s.render(false)}</div>)}
     </section>
   );
 }
 
-/** Game sprites: 4× in rows of four, then the six Match faces at 2× (their size on a card). */
+interface GameStillSpec { name: string; render: (alone: boolean) => preact.JSX.Element }
+const GAME_STILLS: readonly GameStillSpec[] = [
+  { name: 'game-sheet', render: (alone) => <GameSheet alone={alone} /> },
+  { name: 'game-true', render: (alone) => <GameTrue alone={alone} /> },
+  { name: 'game-fields', render: (alone) => <GameFields alone={alone} /> },
+];
+
+/** The mini-games' art: old cells above the soft sprites at 8x, the sprites at true size, and the games' own backdrops. */
 function GamesSection() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const big = 16 * SCALE + 4;
-  const small = 16 * 2 + 4;
-  const rows = Math.ceil(GAME_SPRITES.length / 4);
-  useEffect(() => {
-    const ctx = setup(ref.current, 4 * big, rows * big + small);
-    if (!ctx) return;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    GAME_SPRITES.forEach((key, i) => drawGameSprite(ctx, key, (i % 4) * big + 2, Math.floor(i / 4) * big + 2, SCALE));
-    for (let face = 0; face < 6; face++) drawGameSprite(ctx, faceSprite(face), face * small + 2, rows * big + 2, 2);
-  }, [big, small, rows]);
   return (
-    <section>
-      <h2>Games</h2>
-      <figure style={SPAR_FIGURE}>
-        <canvas ref={ref} />
-        <figcaption>Game sprites at 4×: {GAME_SPRITES.join(', ')}. Bottom row: the six Match faces at 2×.</figcaption>
+    <section data-soft-games>
+      <h2>Soft art: the games</h2>
+      <p>The game sprites, old above soft at 8x and at true size on the grounds they show on, then the backdrops of the games that paint their own. Six Match faces at 2× (their size on a card): {Array.from({ length: 6 }, (_, f) => faceSprite(f)).join(', ')}.</p>
+      {GAME_STILLS.map((s) => <div key={s.name}>{s.render(false)}</div>)}
+    </section>
+  );
+}
+
+/** The app's four icons (public/icons, scripts/build-icons.mjs) at their true size, the maskable one in a round mask too. */
+function AppIcons() {
+  const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+  return (
+    <div data-app-icons style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
+      {icons.map((file) => (
+        <figure key={file} style={{ margin: 0 }}>
+          <img src={`/icons/${file}`} alt="" style={{ display: 'block', width: '96px', height: '96px' }} />
+          <figcaption>{file}</figcaption>
+        </figure>
+      ))}
+      <figure style={{ margin: 0 }}>
+        <img src="/icons/icon-maskable-512.png" alt="" style={{ display: 'block', width: '96px', height: '96px', borderRadius: '50%' }} />
+        <figcaption>maskable, round</figcaption>
       </figure>
+    </div>
+  );
+}
+
+/**
+ * Soft art, phase 3, in one place: the app icons; every small icon (overlays, spar icons, trip and place icons) old
+ * above soft; every game sprite old above soft, at true size, and the games' own fields; the side-on scenes in each
+ * season and with each festival, the real Coop, the spar arena with its props old above soft, and the postcards.
+ */
+function Phase3Section() {
+  return (
+    <section data-phase-3>
+      <h2>Phase 3: icons, games, scenes and the app icon</h2>
+      <p>Old cells sit above the soft art wherever the old grid is kept (icon-sheet, game-sheet, scene-arena-props). Each part below is also a still of its own (`?still=list`).</p>
+      <AppIcons />
+      <SoftIconsSection />
+      <GamesSection />
+      <ScenesSection />
     </section>
   );
 }
 
 export function SpriteGallery() {
-  // the pixel sheets still in the game: preloadSprites loads the overlays, expedition and game art, and the spar art is
-  // its own; the pets, eggs and hats need none
+  // nothing is loaded since soft art phase 3 (preloadSparArt resolves at once): kept so a sheet could be again
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([preloadSprites(), preloadSparArt()])
+    preloadSparArt()
       .then(() => setReady(true))
       .catch((e: unknown) => setError(String(e)));
   }, []);
@@ -1741,10 +2205,13 @@ export function SpriteGallery() {
   const petStill = only === null ? undefined : PET_STILLS.find((spec) => spec.name === only);
   const eggStill = only === null ? undefined : EGG_STILLS.find((spec) => spec.name === only);
   const hatStill = only === null ? undefined : HAT_STILLS.find((spec) => spec.name === only);
+  const iconStill = only === null ? undefined : ICON_STILLS.find((spec) => spec.name === only);
+  const gameStill = only === null ? undefined : GAME_STILLS.find((spec) => spec.name === only);
+  const sceneStill = only === null ? undefined : SCENE_STILLS.find((spec) => spec.name === only);
   if (only !== null) {
     return (
       <main style={{ background: '#fff4e0', color: INK, padding: '0', fontFamily: 'monospace' }}>
-        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name), ...PET_STILLS.map((spec) => spec.name), ...EGG_STILLS.map((spec) => spec.name), ...HAT_STILLS.map((spec) => spec.name)])}</pre>
+        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name), ...PET_STILLS.map((spec) => spec.name), ...EGG_STILLS.map((spec) => spec.name), ...HAT_STILLS.map((spec) => spec.name), ...ICON_STILLS.map((spec) => spec.name), ...GAME_STILLS.map((spec) => spec.name), ...SCENE_STILLS.map((spec) => spec.name)])}</pre>
           : one ? ready && <SoftStill spec={one} alone />
             : sheet ? <ThingSheet spec={sheet} alone />
               : keeperSheet ? <KeeperSheet spec={keeperSheet} alone />
@@ -1755,7 +2222,10 @@ export function SpriteGallery() {
                         : petStill ? ready && petStill.render(true)
                           : eggStill ? ready && eggStill.render(true)
                             : hatStill ? ready && hatStill.render(true)
-                              : <p role="alert">No still named {only}.</p>}
+                              : iconStill ? ready && iconStill.render(true)
+                                : gameStill ? ready && gameStill.render(true)
+                                  : sceneStill ? ready && sceneStill.render(true)
+                                    : <p role="alert">No still named {only}.</p>}
       </main>
     );
   }
@@ -1771,13 +2241,11 @@ export function SpriteGallery() {
           <SoftPetsSection />
           <SoftEggsSection />
           <SoftHatsSection />
-          <OverlayStrip />
+          <Phase3Section />
           <SparSection />
           <FestivalSection />
           <SeasonSection />
           <DecorSection />
-          <ExpeditionSection />
-          <GamesSection />
           {SPECIES.map((s) => (
             <section key={s.key}>
               <h2>{s.name}</h2>

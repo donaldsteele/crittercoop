@@ -6,6 +6,7 @@ import { DANCE_RULES as R, GAME_TUNING } from '../../data';
 import { drawGameSprite } from '../../render/gameArt';
 import { SWAY } from '../../render/habits';
 import { drawPet, drawPetStill, spriteSize } from '../../render/petRenderer';
+import { drawDanceFlash, drawDanceTargets, drawGameField } from '../../render/soft/softGameArt';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { STILL_REACH } from '../layout';
@@ -84,36 +85,32 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
 
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const s = state.current!;
-    ctx.fillStyle = '#2a1d2e';
-    ctx.fillRect(0, 0, W, H);
-    for (let i = 0; i < 3; i++) {
-      ctx.fillStyle = i % 2 === 0 ? '#3d2b40' : '#33243a';
-      ctx.fillRect(i * LANE_W, 0, LANE_W, H);
-    }
+    // the stage: three lanes down to the hit line, lamps over it, boards below
+    drawGameField(ctx, 'dance', W, H, s.t, reducedMotion);
     const f = flash.current;
-    if (f && !reducedMotion && s.t - f.at < FLASH_MS) {
-      ctx.fillStyle = f.type === 'great' ? '#f7c84a' : '#b4d98a';
-      ctx.globalAlpha = 0.4;
-      ctx.fillRect(f.lane * LANE_W, 0, LANE_W, H);
-      ctx.globalAlpha = 1;
-    }
-    ctx.fillStyle = '#fff4e0';
-    ctx.fillRect(0, R.hitY, W, 1);
-    for (let i = 0; i < s.notes.length; i++) {
-      const n = s.notes[i]!;
-      if (n.at - R.fallMs > s.t) break; // the chart is in time order
-      if (s.judged[i] === 'great' || s.judged[i] === 'good') continue;
-      const y = noteY(n, s.t);
-      if (y > H + 8) continue;
-      ctx.globalAlpha = s.judged[i] === 'miss' ? 0.35 : 1;
-      drawGameSprite(ctx, 'note', n.lane * LANE_W + (LANE_W - 16) / 2, Math.round(y) - 8, 1);
-    }
+    if (f && !reducedMotion && s.t - f.at < FLASH_MS) drawDanceFlash(ctx, f.lane * LANE_W, 0, LANE_W, H, f.type === 'great' ? '#f7c84a' : '#9ccf6e');
+    // the missed notes, faint, falling on behind the pet; the pet; the target rings over it (a big pet would hide the
+    // right one); and the notes still to play over them all
+    const notes = (missed: boolean): void => {
+      for (let i = 0; i < s.notes.length; i++) {
+        const n = s.notes[i]!;
+        if (n.at - R.fallMs > s.t) break; // the chart is in time order
+        if ((s.judged[i] === 'miss') !== missed || s.judged[i] === 'great' || s.judged[i] === 'good') continue;
+        const y = noteY(n, s.t);
+        if (y > H + 8) continue;
+        drawGameSprite(ctx, 'note', n.lane * LANE_W + (LANE_W - 16) / 2, Math.round(y) - 8, 1);
+      }
+    };
+    ctx.globalAlpha = 0.35;
+    notes(true);
     ctx.globalAlpha = 1;
     const size = spriteSize(entry.pet, PET_BASE);
     const px = dancePetLeft(size); // below the hit line, in the right corner, clear of the note paths
     const py = H - size;
     if (reducedMotion) drawPetStill(ctx, entry, px, py, PET_BASE);
     else drawPet(ctx, entry, px, py, PET_BASE, s.t, false);
+    drawDanceTargets(ctx, W, H);
+    notes(false);
   };
 
   const pointer = (kind: 'down' | 'move' | 'up', x: number): void => {

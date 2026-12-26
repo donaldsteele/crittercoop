@@ -62,11 +62,16 @@ describe('world scene', () => {
     expect(log).toEqual([['ground', cam, view, undefined, 'yard'], ['light', view, undefined]]);
   });
 
-  test('drawWorldFrame draws the pixel-art sprites crisp, and gives the smooth canvas back', () => {
+  // Replaced (soft art phase 3, task 6): "drawWorldFrame draws the pixel-art sprites crisp, and gives the smooth canvas
+  // back". Every sprite is a soft picture blitted unscaled, so the frame no longer touches the smoothing.
+  test('drawWorldFrame leaves the smoothing as it found it, for the sprites and after', () => {
     const ctx = stubCtx();
+    let sets = 0;
+    const watched = new Proxy(ctx, { set(t, k, v) { if (k === 'imageSmoothingEnabled') sets++; (t as unknown as Record<string | symbol, unknown>)[k] = v; return true; } });
     let during: boolean | undefined;
-    drawWorldFrame(ctx, { x: 0, y: 0 }, { w: 360, h: 640 }, 'summer', [{ feet: 1, draw: (g) => { during = g.imageSmoothingEnabled; } }]);
-    expect(during).toBe(false);
+    drawWorldFrame(watched, { x: 0, y: 0 }, { w: 360, h: 640 }, 'summer', [{ feet: 1, draw: (g) => { during = g.imageSmoothingEnabled; } }]);
+    expect(during).toBe(true);
+    expect(sets).toBe(0);
     expect(ctx.imageSmoothingEnabled).toBe(true);
   });
 

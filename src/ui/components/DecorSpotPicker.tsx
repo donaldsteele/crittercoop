@@ -18,7 +18,7 @@ import { PixelCanvas } from './PixelCanvas';
 export function DecorIcon({ id }: { id: number }) {
   const density = decorIconDensity();
   return (
-    <PixelCanvas width={DECOR_ICON} height={DECOR_ICON} density={density} smooth label="" class="decor-icon" draw={(ctx) => drawDecor(ctx, id, 0, 0, 1, DECOR_ICON, density)} />
+    <PixelCanvas width={DECOR_ICON} height={DECOR_ICON} density={density} label="" class="decor-icon" draw={(ctx) => drawDecor(ctx, id, 0, 0, 1, DECOR_ICON, density)} />
   );
 }
 

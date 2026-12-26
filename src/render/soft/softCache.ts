@@ -1,5 +1,10 @@
-import { ART_SCALE } from '../sprites';
 import { SOFT_DENSITY_MAX, softDensity } from './softKit';
+
+/**
+ * Backing px per canvas px when nothing says otherwise: a canvas no PixelCanvas has recorded, and a soft PixelCanvas
+ * before its laid-out width is known. Twice the layout, as the game's art has been drawn since v0.5.0.
+ */
+export const FALLBACK_DENSITY = 2;
 
 const densities = new WeakMap<object, number>();
 
@@ -9,15 +14,20 @@ export function setCanvasDensity(ctx: object, density: number): void {
 }
 
 /**
- * Backing px per canvas px of the canvas `ctx` draws on: what its PixelCanvas set, else `fallback` (the art scale, 2).
- * The default density of the pictures drawn on it.
+ * Backing px per canvas px of the canvas `ctx` draws on: what its PixelCanvas set, else `fallback` (FALLBACK_DENSITY,
+ * 2). The default density of the pictures drawn on it.
  */
-export function canvasDensity(ctx: object, fallback: number = ART_SCALE): number {
+export function canvasDensity(ctx: object, fallback: number = FALLBACK_DENSITY): number {
   return densities.get(ctx) ?? fallback;
 }
 
-/** The most pictures kept at once; the least recently used go first. */
-export const SOFT_CACHE_MAX = 256;
+/**
+ * The most pictures kept at once; the least recently used go first. Unlike the byte budget, this cap does not spare
+ * the pictures the current frame has used: it is room for the busiest screen (300 stills, the world's pictures and the
+ * icons) several times over, so no screen repaints its pictures every frame. The byte budget below is what bounds their
+ * memory.
+ */
+export const SOFT_CACHE_MAX = 1024;
 
 /**
  * The most bytes the pictures hold at once (each its backing width × height × 4): 48 MiB at density 2, scaled with the
@@ -28,8 +38,17 @@ export const SOFT_CACHE_BYTES = 12 * 1024 * 1024 * SOFT_DENSITY_MAX ** 2;
 /** How long a picture that could not be made (no 2D context: a phone short of memory) is not tried again, in ms. */
 export const RETRY_MS = 2000;
 
-/** Half-painted pictures (pictureInSlices) kept at once; starting another gives back the oldest. */
+/**
+ * Half-painted pictures (pictureInSlices) kept at once. Starting another gives back the oldest that is no longer in use;
+ * while every one is, the newcomer waits its turn.
+ */
 const PENDING_MAX = 2;
+
+/**
+ * How long a half-painted picture stays in use after it was last asked for, in ms. Its painter asks every frame (or,
+ * painting ahead, every idle slice, from a task of its own), so one not asked for in this long was left behind.
+ */
+export const PENDING_IN_USE_MS = 500;
 
 type Factory = (w: number, h: number) => HTMLCanvasElement | undefined;
 type Paint = (g: CanvasRenderingContext2D) => void;
@@ -52,7 +71,15 @@ interface Entry {
   lost: () => void;
 }
 
-interface Pending { canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; next: number }
+interface Pending {
+  canvas: HTMLCanvasElement;
+  g: CanvasRenderingContext2D;
+  /** The next slice to paint. */
+  next: number;
+  /** The frame that last asked for it, and when (performance.now() ms). */
+  frame: number;
+  asked: number;
+}
 
 let make: Factory = realCanvas;
 // Map keeps insertion order: the first key is the least recently used.
@@ -65,17 +92,35 @@ const failed = new Map<string, number>();
 /** Pictures being painted a slice at a time, oldest first. */
 const pending = new Map<string, Pending>();
 
-// A frame is one synchronous run of drawing: every picture a frame draws is asked for before anything awaits, so the
-// frame ends at the next turn of the microtask queue.
+// A frame is one browser frame: everything drawn until the next task. A browser runs every canvas's animation-frame
+// callback of one frame in one task (with a turn of the microtask queue after each), so the canvases drawn in one
+// frame share it and cannot push each other's pictures out. Work outside animation frames (an idle step, a hidden tab,
+// a test) is a frame of its own each task. The frame ends on a message posted to itself, which runs as the next task
+// and, unlike a timer, is not held back in a hidden tab; a timer where there is no MessageChannel.
 let frame = 0;
 let framing = false;
+let channel: MessageChannel | undefined;
+const endFrame = (): void => {
+  framing = false;
+};
+function endFrameNextTask(): void {
+  if (typeof MessageChannel === 'undefined') {
+    setTimeout(endFrame, 0);
+    return;
+  }
+  if (!channel) {
+    channel = new MessageChannel();
+    channel.port1.onmessage = endFrame;
+    // Node (the tests) keeps running while a port listens; a browser has no unref and needs none
+    (channel.port1 as { unref?: () => void }).unref?.();
+  }
+  channel.port2.postMessage(0);
+}
 function thisFrame(): number {
   if (!framing) {
     framing = true;
     frame++;
-    queueMicrotask(() => {
-      framing = false;
-    });
+    endFrameNextTask();
   }
   return frame;
 }
@@ -107,8 +152,8 @@ function dropPending(k: string): void {
 }
 
 /**
- * Keeps both bounds. The count cap is strict, oldest first (a frame never draws anything near SOFT_CACHE_MAX
- * pictures). The byte budget is kept oldest first too, but spares the pictures the current frame has used: a frame
+ * Keeps both bounds. The count cap is strict, oldest first (no screen draws anything near SOFT_CACHE_MAX pictures).
+ * The byte budget is kept oldest first too, but spares the pictures the current frame has used: a frame
  * whose own pictures exceed the budget exceeds it, rather than repaint them every frame.
  */
 function evict(): void {
@@ -137,7 +182,7 @@ function begin(k: string, w: number, h: number, density: number): Pending | unde
   }
   g.scale(density, density);
   g.imageSmoothingEnabled = true;
-  return { canvas, g, next: 0 };
+  return { canvas, g, next: 0, frame: 0, asked: 0 };
 }
 
 function keep(k: string, canvas: HTMLCanvasElement, g: CanvasRenderingContext2D): HTMLCanvasElement {
@@ -168,8 +213,29 @@ function hit(k: string): Entry | undefined {
   return e;
 }
 
+/** The 1 × 1 canvas finishPaint draws onto: made on first use (null when none can be), again after a new factory. */
+let finisher: CanvasRenderingContext2D | null | undefined;
+
+/**
+ * Has the browser finish painting `canvas` now, by drawing it once onto a 1 × 1 canvas. A browser may record a
+ * canvas's drawing and do the work only when the canvas is first drawn from, which would put a picture painted in
+ * slices (pictureInSlices) back into one long task at its first blit.
+ */
+export function finishPaint(canvas: HTMLCanvasElement): void {
+  if (finisher === undefined) {
+    const c = make(1, 1);
+    finisher = c?.getContext('2d') ?? null;
+  }
+  try {
+    finisher?.drawImage(canvas, 0, 0, 1, 1);
+  } catch {
+    // a canvas that cannot be drawn from has nothing to finish
+  }
+}
+
 /** Tests only: swap how backing canvases are made (jsdom has no 2D context). Undefined restores the real one. */
 export function setCanvasFactory(factory: Factory | undefined): void {
+  finisher = undefined;
   make = factory ?? realCanvas;
   clearPictures();
 }
@@ -193,7 +259,8 @@ export function picture(key: string, w: number, h: number, paint: Paint, density
 /**
  * Paints the next slice of a picture that `slices`, run in order on one context, paint whole (as `picture` would with
  * a paint that runs them all), and keeps it once the last is done. True when the picture is kept (or cannot be made:
- * there is nothing to wait for); false while slices remain. A frame can spread a long paint over several calls.
+ * there is nothing to wait for); false while slices remain, or while it waits for a turn (PENDING_MAX others are half
+ * painted and still asked for). A frame can spread a long paint over several calls.
  */
 export function pictureInSlices(key: string, w: number, h: number, slices: readonly Paint[], density: number = softDensity()): boolean {
   const k = `${key}@${density}`;
@@ -207,11 +274,20 @@ export function pictureInSlices(key: string, w: number, h: number, slices: reado
     p = undefined;
   }
   if (!p) {
+    if (pending.size >= PENDING_MAX) {
+      // Full: give back the oldest no one is painting any more. While each is still asked for, this one waits (not
+      // ready yet) rather than undo another's slices: three painters each giving back the next would never finish.
+      const now = thisFrame();
+      const left = [...pending].find(([, q]) => q.frame !== now && clock() - q.asked >= PENDING_IN_USE_MS);
+      if (!left) return false;
+      dropPending(left[0]);
+    }
     p = begin(k, w, h, density);
     if (!p) return true;
     pending.set(k, p);
-    for (const old of pending.keys()) if (pending.size > PENDING_MAX) dropPending(old);
   }
+  p.frame = thisFrame();
+  p.asked = clock();
   slices[p.next++]!(p.g);
   if (p.next < slices.length) return false;
   pending.delete(k);
@@ -268,6 +344,12 @@ export function clearPictures(prefix?: string): void {
 
 export function pictureCount(): number {
   return cache.size;
+}
+
+// For the speed scripts (scripts/perf-pets.mjs), which measure a build from outside: how many pictures are kept, and
+// their bytes. Read only; never used by the game.
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, '__softPictures', { configurable: true, value: (): { count: number; bytes: number } => ({ count: pictureCount(), bytes }) });
 }
 
 /** How many kept pictures have been dropped so far: while it is unchanged, pictures found kept are still kept (unless lost). */

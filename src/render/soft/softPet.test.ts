@@ -6,7 +6,10 @@ import { recordingCtx } from '../../test/recordingCtx';
 import { FRAME_ORDER, type FrameKey } from '../sprites';
 import { rgba } from './softKit';
 import { clearPictures, hasPicture, picture, pictureBytes, pictureCount, SOFT_CACHE_BYTES, setCanvasFactory } from './softCache';
-import { FACES, beak, crownAnchors, eggPath, faceMask, faceOf, gill, limb, mouth, oval, paintFlat, petTones, quillStreaks, spinePath, spines, tailBands, tailPath, toes, tone, wing, type PetPaint, type PetTones, type Pt, type SpineRing } from './softPet';
+import {
+  FACES, antler, antlerEnds, batWing, beak, capPath, crownAnchors, eggPath, faceMask, faceOf, featherWing, flame, gill, gloss, horn, jelly, jellyLook, leaf, limb, mouth, oval,
+  longEar, paintFlat, petTones, quillStreaks, ruffPath, spikes, spinePath, spines, tailBands, tailPath, toes, tone, wing, type PetPaint, type PetTones, type Pt, type SpineRing,
+} from './softPet';
 import { drawSoftPet, softPetMargin, softPetSilhouette } from './softPetDraw';
 import { SOFT_SPECIES } from './pets';
 
@@ -635,6 +638,10 @@ describe('the soft species', () => {
   it('are the fox and Task 3\'s owl, axolotl, red panda, hedgehog and penguin (and later batches)', () => {
     for (const key of ['fox', 'owl', 'axolotl', 'red-panda', 'hedgehog', 'penguin']) expect(SOFT_SPECIES[key], key).toBeDefined();
   });
+
+  it('and Task 4\'s dragon, slime, mossling, phoenix, jackalope and griffin', () => {
+    for (const key of ['dragon', 'slime', 'mossling', 'phoenix', 'jackalope', 'griffin']) expect(SOFT_SPECIES[key], key).toBeDefined();
+  });
 });
 
 /** The fill on top at (x, y) in a flattened paint: its style (a colour, or a gradient stand-in), or null where nothing is painted. */
@@ -906,5 +913,292 @@ describe('the parts for spines, gills, bird bodies, toes, tail bands and face ma
     expect(topAt(50)).toBeGreaterThan(topAt(38) + 2);
     expect(f.paintedAt(50, 40 + 17)).toBe(true);
     expect(f.paintedAt(50, 40 + 19)).toBe(false);
+  });
+});
+
+/** A flattening context whose gradients remember their colours, so the fill on top at a point tells what painted it. */
+function stopsCtx() {
+  const f = fillCtx();
+  const grad = (): Grad => { const g: Grad = { stops: [], addColorStop: (_o, c) => void g.stops.push(c) }; return g; };
+  const ctx = new Proxy(f.ctx, {
+    get(t, k) {
+      if (k === 'createLinearGradient' || k === 'createRadialGradient') return grad;
+      const v = (t as unknown as Record<string | symbol, unknown>)[k];
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+    },
+    set(t, k, v) { (t as unknown as Record<string | symbol, unknown>)[k] = v; return true; },
+  });
+  /** The colours of the fill on top at (x, y): a flat colour, or a gradient's stops; [] where nothing is. */
+  const colourAt = (x: number, y: number): string[] => {
+    const s = topAt(f, x, y, within) as string | Grad | null;
+    return s === null ? [] : typeof s === 'string' ? [s] : s.stops;
+  };
+  return { ...f, ctx, colourAt };
+}
+
+/** The width of the painted run of row y that holds x (0 where it is not painted). */
+const runWidth = (f: ReturnType<typeof fillCtx>, y: number, x: number): number => { const r = f.span(y, x, 0.05); return r ? r[1] - r[0] : 0; };
+
+describe('the parts for horns, spikes, bat wings, flames, antlers, jelly, leaves, caps, feathered wings and ruffs', () => {
+  it('horn: w thick at its base, tapering to a soft point at its tip, bowed to its right by bend; shaded with its own edge', () => {
+    const rec = recordingCtx();
+    const shape = horn(rec.ctx, tone(MARKED.accent), [50, 80], [50, 20], 12);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.accent).rim)).toBe(true);
+    const f = flat(shape);
+    const nearBase = Math.max(...steps(74, 79, 1).map((y) => runWidth(f, y, 50)));
+    expect(nearBase).toBeGreaterThan(10.5);
+    expect(nearBase).toBeLessThanOrEqual(12.5);
+    expect(runWidth(f, 50, 50)).toBeLessThan(runWidth(f, 75, 50) - 2);
+    expect(runWidth(f, 26, 50)).toBeLessThan(4);
+    expect(f.paintedAt(50, 22)).toBe(true);
+    expect(f.paintedAt(50, 18)).toBe(false);
+    // bowed: its middle lies right of the straight line from base to tip
+    const bent = flat(horn(recordingCtx().ctx, tone(MARKED.accent), [50, 80], [50, 20], 12, 0.15));
+    const [x0, x1] = bent.span(50, 54.5)!;
+    expect((x0 + x1) / 2).toBeGreaterThan(53.5);
+  });
+
+  it('spikes: n soft spikes standing up out of the curve, side by side, gaps between them half way up, the middle tallest', () => {
+    const rec = recordingCtx();
+    const shape = spikes(rec.ctx, tone(MARKED.accent), [20, 60], [50, 60], [80, 60], 5, 10);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.accent).rim)).toBe(true);
+    const f = flat(shape);
+    for (let i = 0; i < 5; i++) expect(f.paintedAt(20 + 12 * (i + 0.5), 56), `spike ${i}`).toBe(true);
+    for (let i = 1; i < 5; i++) expect(f.paintedAt(20 + 12 * i, 56), `between ${i - 1} and ${i}`).toBe(false);
+    const top = (x: number): number => { for (let y = 40; y < 61; y += 0.1) if (f.paintedAt(x, y)) return y; return 99; };
+    expect(top(50)).toBeLessThan(top(26) - 1.5);
+    expect(top(50)).toBeGreaterThan(60 - 10.5);
+    expect(f.paintedAt(50, 48)).toBe(false);
+  });
+
+  it('batWing: a membrane between three fingers, mirrored with its side, higher with more raise, its trailing edge three scallops; the fingers in the bone colour, kept to it, none in silhouette', () => {
+    const at: Pt = [50, 50];
+    const boxOf = (side: -1 | 1, raise: number) => {
+      const rec = recordingCtx();
+      const shape = batWing(recordingCtx().ctx, tone(MARKED.extra), MARKED.accent, at, 30, side, raise);
+      rec.ctx.beginPath();
+      shape(rec.ctx);
+      rec.ctx.fill();
+      return rec.bounds()!;
+    };
+    const l = boxOf(-1, 0.7), r = boxOf(1, 0.7);
+    expect(r.x0).toBeCloseTo(100 - l.x1, 6);
+    expect(r.x1).toBeCloseTo(100 - l.x0, 6);
+    expect(r.y0).toBeCloseTo(l.y0, 6);
+    expect(r.x1 - 50).toBeGreaterThan(22);
+    expect(r.x1 - 50).toBeLessThanOrEqual(32);
+    expect(boxOf(1, 1.1).y0).toBeLessThan(r.y0 - 3);
+    // the reach from the shoulder, from straight up round to straight down, peaks at the three finger tips
+    const f = flat(batWing(recordingCtx().ctx, tone(MARKED.extra), MARKED.accent, at, 30, 1, 0.7));
+    const reachOf = steps(-90, 90, 1).map((deg) => {
+      const a = (deg * Math.PI) / 180;
+      let d0 = 0;
+      for (let d = 0; d < 50; d += 0.1) if (f.paintedAt(at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d)) d0 = d;
+      return d0;
+    });
+    expect(peaks(reachOf, 0.3)).toBe(3);
+    const rec = recordingCtx();
+    batWing(rec.ctx, tone(MARKED.extra), MARKED.accent, at, 30, 1, 0.7);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.extra).rim)).toBe(true);
+    let clipped = 0, style: unknown, bones = 0;
+    for (const o of rec.ops) {
+      if (o[0] === 'clip') clipped++;
+      if (o[0] === 'set' && o[1] === 'fillStyle') style = o[2];
+      if (o[0] === 'fill' && style === MARKED.accent) { bones++; expect(clipped).toBeGreaterThan(0); }
+    }
+    expect(bones).toBeGreaterThan(0);
+    const sil = recordingCtx();
+    paintFlat(() => batWing(sil.ctx, tone(MARKED.extra), MARKED.accent, at, 30, 1, 0.7));
+    expect(coloursUsed(sil.ops).has(MARKED.accent)).toBe(false);
+  });
+
+  it('flame: a round base w across, licking up to a point at its tip, bowed by bend; with a core, its heart in that colour, kept to it', () => {
+    const rec = recordingCtx();
+    const shape = flame(rec.ctx, tone(MARKED.extra), [50, 80], [50, 30], 16, 0, MARKED.accent);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.extra).rim)).toBe(true);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.accent).base)).toBe(true);
+    expect(rec.ops.some((o) => o[0] === 'clip')).toBe(true);
+    const f = flat(shape);
+    expect(runWidth(f, 80, 50)).toBeGreaterThan(14);
+    expect(runWidth(f, 80, 50)).toBeLessThanOrEqual(17);
+    expect(f.paintedAt(50, 85)).toBe(true); // the base is round below its centre
+    expect(f.paintedAt(50, 90)).toBe(false);
+    expect(runWidth(f, 36, 50)).toBeLessThan(5);
+    expect(f.paintedAt(50, 33)).toBe(true);
+    expect(f.paintedAt(50, 28.5)).toBe(false);
+    // without a core, no core colour
+    const plain = recordingCtx();
+    flame(plain.ctx, tone(MARKED.extra), [50, 80], [50, 30], 16);
+    expect(coloursUsed(plain.ops).has(tone(MARKED.accent).base)).toBe(false);
+    // bowed to its right
+    const bent = flat(flame(recordingCtx().ctx, tone(MARKED.extra), [50, 80], [50, 30], 16, 0.2));
+    const [x0, x1] = bent.span(55, 55)!;
+    expect((x0 + x1) / 2).toBeGreaterThan(53);
+  });
+
+  it('antler: a beam from its base to its tip, and a tine off it at each place asked, turned to the beam\'s right (or left) and as long as asked', () => {
+    const rec = recordingCtx();
+    const shape = antler(rec.ctx, tone(MARKED.accent), [50, 90], [50, 30], 8, 0, [[0.5, 0.8, 0.4], [0.7, -0.8, 0.3]]);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.accent).rim)).toBe(true);
+    const f = flat(shape);
+    expect(f.paintedAt(50, 88)).toBe(true);
+    expect(f.paintedAt(50, 32)).toBe(true);
+    expect(f.paintedAt(50, 26)).toBe(false);
+    // the tines: 0.8 rad to the right from straight up, at y 60 and 24 long; 0.8 rad to the left at y 48 and 18 long
+    const along = (x: number, y: number, turn: number, d: number): Pt => [x + Math.sin(turn) * d, y - Math.cos(turn) * d];
+    expect(f.paintedAt(...along(50, 60, 0.8, 22))).toBe(true);
+    expect(f.paintedAt(...along(50, 60, 0.8, 28))).toBe(false);
+    expect(f.paintedAt(...along(50, 48, -0.8, 16))).toBe(true);
+    expect(f.paintedAt(...along(50, 48, -0.8, 22))).toBe(false);
+    // and nothing on the other sides
+    expect(f.paintedAt(...along(50, 60, -0.8, 14))).toBe(false);
+  });
+
+  it('longEar: a rabbit\'s ear, long, widest past its middle and round at the tip, its inside in the inner colour (none without one)', () => {
+    const rec = recordingCtx();
+    const shape = longEar(rec.ctx, tone(MARKED.main), MARKED.light, [50, 90], [50, 30], 12);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.main).rim)).toBe(true);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.light).base)).toBe(true);
+    const f = flat(shape);
+    const width = (y: number) => { const r = f.span(y, 50, 0.1); return r ? r[1] - r[0] : 0; };
+    expect(width(56)).toBeGreaterThan(11);
+    expect(width(56)).toBeLessThanOrEqual(12.5);
+    expect(width(56)).toBeGreaterThan(width(86) + 2); // widest past the middle
+    expect(width(33)).toBeGreaterThan(4); // a round tip, not a point
+    expect(f.paintedAt(50, 29)).toBe(false);
+    const none = recordingCtx();
+    longEar(none.ctx, tone(MARKED.main), null, [50, 90], [50, 30], 12);
+    expect(coloursUsed(none.ops).has(tone(MARKED.light).base)).toBe(false);
+  });
+
+  it('antlerEnds: where the beam and each tine end, as antler draws them, and how round: a dot that size there stays on the antler', () => {
+    const tines = [[0.5, 0.8, 0.4], [0.7, -0.8, 0.3]] as const;
+    const ends = antlerEnds([50, 90], [50, 30], 8, 0.1, tines);
+    expect(ends).toHaveLength(3);
+    expect(ends[0]!.at).toEqual([50, 30]);
+    const f = flat(antler(recordingCtx().ctx, tone(MARKED.accent), [50, 90], [50, 30], 8, 0.1, tines));
+    for (const { at: [x, y], r } of ends) {
+      expect(r).toBeGreaterThan(0.8);
+      for (const [dx, dy] of [[0, 0], [r * 0.7, 0], [-r * 0.7, 0], [0, r * 0.7]]) expect(f.paintedAt(x + dx!, y + dy!), `${x} ${y}`).toBe(true);
+    }
+    // the tines end off the beam, to its right then its left
+    expect(ends[1]!.at[0]).toBeGreaterThan(60);
+    expect(ends[2]!.at[0]).toBeLessThan(44);
+  });
+
+  it('jellyLook and jelly: opaque, a glassy rim of light round the top left and the body colour inside it, none past its outline, an own-colour edge; one colour in silhouette', () => {
+    const shape = oval(50, 50, 30, 30);
+    const lit = { x: 36, y: 34, r: 50 };
+    const foot: Pt = [65, 80];
+    const look = jellyLook(MARKED.main, MARKED.shine, shape, lit, foot);
+    expect(look.glass.base).not.toBe(MARKED.main);
+    expect(look.marks.length).toBeGreaterThan(0);
+    const f = stopsCtx();
+    jelly(f.ctx, shape, MARKED.main, MARKED.shine, lit, foot);
+    expect(f.colourAt(21.2, 50)).toContain(look.glass.base); // the rim, at the left inside the edge
+    expect(f.colourAt(50, 21.2)).toContain(look.glass.base); // and at the top
+    expect(f.colourAt(50, 55)).toContain(tone(MARKED.main).base); // the body inside
+    expect(f.colourAt(78.5, 50)).not.toContain(look.glass.base); // no rim to the lower right
+    const rec = recordingCtx();
+    jelly(rec.ctx, shape, MARKED.main, MARKED.shine, lit, foot);
+    // nothing past its own outline (and its own-colour edge)
+    const b = rec.bounds()!;
+    expect(b.x0).toBeGreaterThanOrEqual(20 - 1e-6);
+    expect(b.y0).toBeGreaterThanOrEqual(20 - 1e-6);
+    expect(b.y1).toBeLessThanOrEqual(80 + 2 + 1e-6);
+    const used = coloursUsed(rec.ops);
+    for (const c of used) expect(c.startsWith('rgba'), c).toBe(false);
+    expect(used.has(tone(look.glass.base).rim) || used.has(look.glass.rim)).toBe(true);
+    const sil = recordingCtx();
+    paintFlat(() => jelly(sil.ctx, shape, MARKED.main, MARKED.main, lit, foot));
+    expect(new Set(coloursUsed(sil.ops))).toEqual(new Set([MARKED.main]));
+  });
+
+  it('gloss: a streak and a glint of shine kept to the shape, near where it is put; nothing in silhouette', () => {
+    const shape = oval(50, 50, 30, 30);
+    const rec = recordingCtx();
+    gloss(rec.ctx, MARKED.shine, shape, [36, 30], 16);
+    expect(rec.ops.some((o) => o[0] === 'clip')).toBe(true);
+    const shineRgb = rgba(MARKED.shine, 1).replace(/,1\)$/, ',');
+    expect([...coloursUsed(rec.ops)].some((c) => c === MARKED.shine || c.startsWith(shineRgb))).toBe(true);
+    const b = rec.bounds()!;
+    expect(b.x0).toBeGreaterThan(36 - 16);
+    expect(b.x1).toBeLessThan(36 + 16);
+    expect(b.y0).toBeGreaterThan(30 - 16);
+    expect(b.y1).toBeLessThan(30 + 16);
+    const sil = recordingCtx();
+    paintFlat(() => gloss(sil.ctx, MARKED.shine, shape, [36, 30], 16));
+    expect(sil.ops.some((o) => o[0] === 'fill')).toBe(false);
+  });
+
+  it('leaf: pointed at both ends, w across at its widest (nearer its base), a vein down it in its shade', () => {
+    const rec = recordingCtx();
+    const shape = leaf(rec.ctx, tone(MARKED.extra), [50, 90], [50, 30], 20);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.extra).rim)).toBe(true);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.extra).shade)).toBe(true);
+    const f = flat(shape);
+    const rows = steps(32, 88, 1);
+    const widths = rows.map((y) => runWidth(f, y, 50));
+    expect(Math.max(...widths)).toBeGreaterThan(18);
+    expect(Math.max(...widths)).toBeLessThanOrEqual(20.5);
+    expect(rows[widths.indexOf(Math.max(...widths))]).toBeGreaterThan(55);
+    expect(runWidth(f, 88, 50)).toBeLessThan(6);
+    expect(runWidth(f, 33, 50)).toBeLessThan(5);
+    expect(f.paintedAt(50, 26)).toBe(false);
+    expect(f.paintedAt(50, 94)).toBe(false);
+  });
+
+  it('capPath: a dome w across at its rim, from its top down to its rim, symmetric, its underside lifted in the middle', () => {
+    const f = flat(capPath(50, 20, 60, 80, 6));
+    const widths = steps(22, 59, 0.5).map((y) => runWidth(f, y, 50));
+    expect(Math.max(...widths)).toBeGreaterThan(76);
+    expect(Math.max(...widths)).toBeLessThanOrEqual(80.5);
+    expect(f.paintedAt(50, 21)).toBe(true);
+    expect(f.paintedAt(50, 18.5)).toBe(false);
+    expect(f.paintedAt(50, 58)).toBe(false); // lifted in the middle
+    expect(f.paintedAt(15, 57)).toBe(true); // the rim, low at the sides
+    expect(f.paintedAt(50, 52)).toBe(true);
+    const [x0, x1] = f.span(45, 50)!;
+    expect(50 - x0).toBeCloseTo(x1 - 50, 0);
+  });
+
+  it('featherWing: raised beside the body, mirrored with its side, leaning out with tilt, its outer edge a row of round flight-feather tips', () => {
+    const at: Pt = [50, 80];
+    const boxOf = (side: -1 | 1, tilt: number) => {
+      const rec = recordingCtx();
+      const shape = featherWing(recordingCtx().ctx, tone(MARKED.extra), at, 50, 20, side, tilt);
+      rec.ctx.beginPath();
+      shape(rec.ctx);
+      rec.ctx.fill();
+      return rec.bounds()!;
+    };
+    const l = boxOf(-1, 0.2), r = boxOf(1, 0.2);
+    expect(r.x0).toBeCloseTo(100 - l.x1, 6);
+    expect(r.x1).toBeCloseTo(100 - l.x0, 6);
+    expect(r.y0).toBeCloseTo(l.y0, 6);
+    expect(80 - r.y0).toBeGreaterThan(44); // about len tall
+    expect(80 - r.y0).toBeLessThan(56);
+    expect(boxOf(1, 0.6).x1).toBeGreaterThan(r.x1 + 5);
+    // the outer edge, row by row, bulges out at each feather tip: four of them
+    const f = flat(featherWing(recordingCtx().ctx, tone(MARKED.extra), at, 50, 20, 1, 0));
+    const outer = steps(32, 84, 0.25).map((y) => { for (let x = 90; x > 50; x -= 0.1) if (f.paintedAt(x, y)) return x; return 50; });
+    expect(peaks(outer, 0.25)).toBe(4);
+    const rec = recordingCtx();
+    featherWing(rec.ctx, tone(MARKED.extra), at, 50, 20, 1, 0.2);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.extra).rim)).toBe(true);
+    const sil = recordingCtx();
+    paintFlat(() => featherWing(sil.ctx, tone(MARKED.extra), at, 50, 20, 1, 0.2));
+    expect(new Set(coloursUsed(sil.ops))).toEqual(new Set([MARKED.extra]));
+  });
+
+  it('ruffPath: a band from top down to y between x0 and x1, its lower edge n round scallops', () => {
+    const f = flat(ruffPath(20, 80, 40, 60, 5));
+    expect(f.paintedAt(50, 45)).toBe(true);
+    expect(f.paintedAt(50, 38)).toBe(false);
+    expect(f.paintedAt(18, 50)).toBe(false);
+    const lows = bottomEdge(f, 21, 79, 40, 70).filter((y): y is number => y !== null);
+    expect(peaks(lows, 0.2)).toBe(5);
+    expect(Math.max(...lows)).toBeLessThanOrEqual(60.1);
+    expect(Math.max(...lows)).toBeGreaterThan(58);
   });
 });

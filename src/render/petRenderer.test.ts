@@ -6,8 +6,9 @@ import type { IndexedSprite } from './sprites';
 import { recordingCtx } from '../test/recordingCtx';
 
 // Sheets are hand-built: frame f of every sheet is filled with role 1 (outline), except the mask frames
-// of the baby and adult sheets, which hold one pattern pixel each at (n, n) for pattern n. The dragon has no adult sheet,
-// the griffin no Baby sheet, and the Wyrmlotl's own egg fails to load. Every species has its art now, so the
+// of the baby and adult sheets, which hold one pattern pixel each at (n, n) for pattern n. The Puddleguin has no adult
+// sheet, the Rustgriff no Baby sheet (two of the last batch to get soft art, so both still draw from sheets), and the
+// Wyrmlotl's own egg fails to load. Every species has its art now, so the
 // test injects a pending species (Sunjelly) to prove that pending art is never requested or drawn. A species with soft
 // art (SOFT_SPECIES) draws a soft picture, not its sheets, so the tests that pin sheet calls use SHEET (and SHEET_2): the
 // first species, in order, still drawn from sheets that all load, found at run time, so each batch of soft art leaves
@@ -24,7 +25,7 @@ const sheet = (size: number, frames: number): IndexedSprite => ({
 
 const loads: [string, number, number][] = []; // recorded by hand: beforeAll loads, and mock call history does not survive into the tests
 const loaded = new Map<string, IndexedSprite>(); // url → the sheet the mock returned
-const FAILING = ['/sprites/dragon-adult.png', '/sprites/griffin.png', '/sprites/wyrmlotl-egg.png'];
+const FAILING = ['/sprites/puddleguin-adult.png', '/sprites/rustgriff.png', '/sprites/wyrmlotl-egg.png'];
 const loadSpriteSheet = vi.fn(async (url: string, w: number, h: number) => {
   loads.push([url, w, h]);
   if (FAILING.includes(url)) throw new Error(`Failed to load sprite sheet ${url}`);
@@ -116,7 +117,7 @@ describe('adult art loading', () => {
 
   it('a failed adult load leaves the species without adult art, and the preload still resolves', () => {
     expect(hasAdultArt('fox')).toBe(true);
-    expect(hasAdultArt('dragon')).toBe(false);
+    expect(hasAdultArt('puddleguin')).toBe(false);
   });
 
   it('preloads every Baby sheet at 32×32', () => {
@@ -142,7 +143,7 @@ describe('adult art loading', () => {
 
   it('a failed Baby sheet load is skipped: that species draws nothing, the others still draw, and the preload resolves', () => {
     const { ctx, drawn } = fakeCtx();
-    drawPetStill(ctx, entry('griffin', 'baby'), 0, 0, 2);
+    drawPetStill(ctx, entry('rustgriff', 'baby'), 0, 0, 2);
     expect(drawn).toHaveLength(0);
     drawPetStill(ctx, entry(SHEET, 'baby'), 0, 0, 2); // a species still drawn from its sheet
     expect(drawn).toHaveLength(1);
@@ -192,7 +193,7 @@ describe('spriteSize', () => {
   });
 
   it('falls back to the baby size when the adult sheet is missing', () => {
-    expect(spriteSize(entry('dragon', 'adult').pet, 2)).toBe(32);
+    expect(spriteSize(entry('puddleguin', 'adult').pet, 2)).toBe(32);
   });
 });
 
@@ -227,7 +228,7 @@ describe('drawing adults', () => {
 
   it('an adult without an adult sheet falls back to the baby frame', () => {
     const { ctx, drawn } = fakeCtx();
-    drawPetStill(ctx, entry('dragon', 'adult', 'normal', 1), 0, 0, 2);
+    drawPetStill(ctx, entry('puddleguin', 'adult', 'normal', 1), 0, 0, 2);
     expect(drawn[0]!.img.sprite.w).toBe(32);
     expect([drawn[0]!.w, drawn[0]!.h]).toEqual([32, 32]);
     expect(paintFrame.mock.calls[0]![3].pixels).toEqual([[1, 1]]); // the baby sheet's pattern1 mask
@@ -279,7 +280,7 @@ describe('drawing adults', () => {
     expect(drawOverlay).toHaveBeenLastCalledWith(ctx, 'zzz', 10 + 14 * 2, 100 - 6 * 2, 2);
     drawPet(ctx, entry('owl', 'baby', 'normal', 0, { sleeping: true }), 10, 100, 2, 0, true);
     expect(drawOverlay).toHaveBeenLastCalledWith(ctx, 'zzz', 10 + 9 * 2, 100 - 4 * 2, 2);
-    drawPet(ctx, entry('dragon', 'adult', 'normal', 0, { sleeping: true }), 10, 100, 2, 0, true);
+    drawPet(ctx, entry('puddleguin', 'adult', 'normal', 0, { sleeping: true }), 10, 100, 2, 0, true);
     expect(drawOverlay).toHaveBeenLastCalledWith(ctx, 'zzz', 10 + 9 * 2, 100 - 4 * 2, 2); // baby art, baby offsets
   });
 });
@@ -302,9 +303,9 @@ describe('Journal still art and silhouettes', () => {
   it('drawSpeciesStill uses the adult sheet, and falls back when it is missing', () => {
     const { ctx, drawn } = fakeCtx();
     drawSpeciesStill(ctx, species(SHEET).id, 'adult', 0, 0, 4);
-    drawSpeciesStill(ctx, species('dragon').id, 'adult', 0, 0, 4);
+    drawSpeciesStill(ctx, species('puddleguin').id, 'adult', 0, 0, 4);
     expect(spriteOf(drawn, 0)).toBe(sheetOf(`/sprites/${SHEET}-adult.png`));
-    expect(spriteOf(drawn, 1)).toBe(sheetOf('/sprites/dragon.png'));
+    expect(spriteOf(drawn, 1)).toBe(sheetOf('/sprites/puddleguin.png'));
   });
 
   it('drawSpeciesStill draws nothing for an unknown species', () => {
@@ -331,7 +332,7 @@ describe('Journal still art and silhouettes', () => {
 
   it('drawSilhouette falls back to the shared egg when the species sheet failed to load (never blank)', () => {
     const { ctx, drawn } = fakeCtx();
-    drawSilhouette(ctx, species('griffin').id, 0, 0, 4);
+    drawSilhouette(ctx, species('rustgriff').id, 0, 0, 4);
     expect(drawn).toHaveLength(1);
     expect(spriteOf(drawn)).toBe(sheetOf('/sprites/egg.png'));
   });
@@ -427,9 +428,9 @@ describe('hats', () => {
 
   it('an adult drawn with its baby art (no adult sheet) gets the baby cell and baby anchors', () => {
     const { ctx } = orderCtx();
-    drawPetStill(ctx, wearing(entry('dragon', 'adult'), 5), 0, 0, 2);
-    expect(drawHat).toHaveBeenCalledWith(ctx, 5, 'dragon', 'baby', 'idle0', 0, 0, 2, false);
-    expect(hatBox(5, 'dragon', 'baby', 'idle0', 0, 0, 2, false)!.cell).toBe(16);
+    drawPetStill(ctx, wearing(entry('puddleguin', 'adult'), 5), 0, 0, 2);
+    expect(drawHat).toHaveBeenCalledWith(ctx, 5, 'puddleguin', 'baby', 'idle0', 0, 0, 2, false);
+    expect(hatBox(5, 'puddleguin', 'baby', 'idle0', 0, 0, 2, false)!.cell).toBe(16);
   });
 });
 

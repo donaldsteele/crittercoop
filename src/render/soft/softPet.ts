@@ -266,6 +266,24 @@ export function ear(g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: n
   if (tipColour) earTip(g, base, tip, w, tipColour);
 }
 
+/** A long ear's outline (a rabbit's), from its base centre to its tip, `w` across at its widest, past its middle; round at the tip. */
+function longEarPath(base: Pt, tip: Pt, w: number): Path {
+  const dx = tip[0] - base[0], dy = tip[1] - base[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+  const at = (along: number, across: number): Pt => [base[0] + dx * along + nx * across * w, base[1] + dy * along + ny * across * w];
+  return blob([at(-0.12, 0), at(0, -0.36), at(0.56, -0.5), at(0.9, -0.4), at(1, -0.15), at(1, 0.15), at(0.9, 0.4), at(0.56, 0.5), at(0, 0.36)]);
+}
+
+/**
+ * A long ear (a rabbit's, a jackalope's) from its base centre to its tip, `w` across at its widest, past its middle,
+ * round at the tip; its inside in `inner` (none when it shows none). A body part. Its path.
+ */
+export function longEar(g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: number): Path {
+  const shape = longEarPath(base, tip, w);
+  body(g, shape, c, { x: tip[0] - 3, y: tip[1] + 5, r: Math.hypot(tip[0] - base[0], tip[1] - base[1]) * 1.1 });
+  if (inner) patch(g, longEarPath(lerp(base, tip, 0.16), lerp(base, tip, 0.9), w * 0.48), tone(inner), { x: tip[0] - 2, y: tip[1] + 6, r: w * 3 });
+  return shape;
+}
+
 /** An ear's tip in one colour (its last third), its edge curving across the ear. */
 export function earTip(g: G, base: Pt, tip: Pt, w: number, colour: string): void {
   const from: Pt = [base[0] + (tip[0] - base[0]) * 0.64, base[1] + (tip[1] - base[1]) * 0.64];
@@ -534,6 +552,199 @@ export const faceMask = (cx: number, cy: number, gap: number, rx: number, ry: nu
   oval(cx - gap / 2, cy, rx, ry), oval(cx + gap / 2, cy, rx, ry),
   ...(chin ? [blob([[cx - gap * 0.5, cy], [cx + gap * 0.5, cy], [cx + gap * 0.1, cy + chin * 0.92], [cx, cy + chin * 1.04], [cx - gap * 0.1, cy + chin * 0.92]])] : []),
 );
+
+// ---------- horns, spikes, bat wings, flames, antlers, jelly, leaves, caps, feathered wings, ruffs ----------
+
+/** The point at s (0 to 1) on the curve from `a` pulled toward `c` to `b`, and the unit direction it runs there. */
+function curveAt(a: Pt, c: Pt, b: Pt, s: number): [Pt, Pt] {
+  const u = 1 - s, tx = u * (c[0] - a[0]) + s * (b[0] - c[0]), ty = u * (c[1] - a[1]) + s * (b[1] - c[1]), l = Math.hypot(tx, ty) || 1;
+  return [[u * u * a[0] + 2 * u * s * c[0] + s * s * b[0], u * u * a[1] + 2 * u * s * c[1] + s * s * b[1]], [tx / l, ty / l]];
+}
+
+/** The pull for a curve from `a` to `b` bowed `k` of its length to its right as it runs (to its left when below 0). */
+const bow = (a: Pt, b: Pt, k: number): Pt => [(a[0] + b[0]) / 2 - (b[1] - a[1]) * k, (a[1] + b[1]) / 2 + (b[0] - a[0]) * k];
+
+/** A soft strand along the curve from `a` (pulled toward `c`) to `b`, `width(s)` across at s; its end at `b` rounded while it has width there. */
+function strand(a: Pt, c: Pt, b: Pt, width: (s: number) => number, n = 10): Path {
+  const left: Pt[] = [], right: Pt[] = [];
+  for (let i = 0; i <= n; i++) {
+    const [[x, y], [tx, ty]] = curveAt(a, c, b, i / n), w = width(i / n) / 2;
+    left.push([x - ty * w, y + tx * w]);
+    right.push([x + ty * w, y - tx * w]);
+    if (i === n && w > 0.2) left.push([x + tx * w * 1.1, y + ty * w * 1.1]);
+  }
+  return blob([...left, ...right.reverse()]);
+}
+
+/** Where the light falls on a part from `a` to `b`: toward the top left of the two, reaching past them. */
+const litAlong = (a: Pt, b: Pt, k = 1.1): Lit => ({ x: Math.min(a[0], b[0]) + 1, y: Math.min(a[1], b[1]) + 1, r: Math.hypot(b[0] - a[0], b[1] - a[1]) * k });
+
+/** A horn (a dragon's) from its base centre to its tip, `w` thick at the base, tapering to a soft point, bowed `bend`. A body part. Its path. */
+export function horn(g: G, c: Tone, base: Pt, tip: Pt, w: number, bend = 0): Path {
+  const shape = strand(base, bow(base, tip, bend), tip, (s) => w * (1 - 0.84 * s));
+  body(g, shape, c, litAlong(base, tip));
+  return shape;
+}
+
+/**
+ * A row of `n` soft spikes standing out of a curve (from `a`, pulled toward `c`, to `b`) on its left as it runs (up,
+ * for a curve run left to right), side by side, the middle ones tallest (`len`): a crest, a spiked back, a tail's tip.
+ * A body part. Its path.
+ */
+export function spikes(g: G, tc: Tone, a: Pt, c: Pt, b: Pt, n: number, len: number): Path {
+  const parts: Path[] = [];
+  for (let i = 0; i < n; i++) {
+    const [p, [tx, ty]] = curveAt(a, c, b, (i + 0.5) / n), [q] = curveAt(a, c, b, i / n), [r] = curveAt(a, c, b, (i + 1) / n);
+    const h = len * (1 - 0.4 * Math.abs((2 * i + 1) / n - 1));
+    parts.push(earPath(p, [p[0] + ty * h, p[1] - tx * h], Math.hypot(r[0] - q[0], r[1] - q[1]) * 1.1));
+  }
+  const shape = union(...parts);
+  body(g, shape, tc, { x: a[0], y: Math.min(a[1], b[1]) - len, r: Math.hypot(b[0] - a[0], b[1] - a[1]) + len });
+  return shape;
+}
+
+/**
+ * A bat's wing (a dragon's) from its shoulder `at`, `len` long, on `side` (-1 its left, 1 its right), its leading edge
+ * rising `raise` radians above level: a membrane spread between three fingers, its trailing edge three soft scallops
+ * back down to the body, the fingers in `bone`. A body part. Its path.
+ */
+export function batWing(g: G, c: Tone, bone: string, at: Pt, len: number, side: -1 | 1, raise: number): Path {
+  const P = (r: number, a: number): Pt => [at[0] + side * r * Math.cos(a), at[1] - r * Math.sin(a)];
+  const tips = [P(len, raise), P(len * 0.8, raise - 0.62), P(len * 0.64, raise - 1.2), P(len * 0.18, raise - 2.1)];
+  const shape: Path = (h) => {
+    h.moveTo(...P(len * 0.1, raise + 1.5));
+    h.quadraticCurveTo(...P(len * 0.6, raise + 0.2), ...tips[0]!);
+    for (let i = 1; i < 4; i++) h.quadraticCurveTo(...lerp(lerp(tips[i - 1]!, tips[i]!, 0.5), at, 0.3), ...tips[i]!);
+    h.lineTo(...at);
+    h.closePath();
+  };
+  body(g, shape, c, litAlong(at, tips[0]!, 1.2));
+  if (!flat) clipToBody(g, shape, () => tips.slice(0, 3).forEach((q, i) => fillPath(g, capsule(at, q, len * (i ? 0.07 : 0.1), len * 0.04), bone)));
+  return shape;
+}
+
+/**
+ * A flame (or a plume of fire feathers) from its round base at `base`, `w` across, licking up to a point at `tip`,
+ * bowed `bend`; with `core`, its heart in that colour, low inside it. A body part. Its path.
+ */
+export function flame(g: G, c: Tone, base: Pt, tip: Pt, w: number, bend = 0, core?: string): Path {
+  const via = bow(base, tip, bend);
+  const shape = strand(tip, via, base, (s) => w * (1 - (1 - s) ** 1.4) ** 0.8 * (1.2 - 0.2 * s), 12);
+  body(g, shape, c, litAlong(base, tip, 1));
+  if (core) clipToBody(g, shape, () => patch(g, strand(lerp(base, tip, 0.62), lerp(via, base, 0.4), lerp(base, tip, 0.1), (s) => w * 0.62 * (1 - (1 - s) ** 1.4) ** 0.8, 8), tone(core), litAlong(base, tip, 0.6)));
+  return shape;
+}
+
+/**
+ * An antler (a jackalope's) from its base to its tip, `w` thick at the base and tapering, bowed `bend`, and its tines:
+ * each [where it leaves the beam (0 to 1), its turn from the beam (radians, + to the beam's right), its length (of the
+ * beam's)]. A body part. Its path.
+ */
+export function antler(g: G, c: Tone, base: Pt, tip: Pt, w: number, bend: number, tines: readonly (readonly [number, number, number])[]): Path {
+  const via = bow(base, tip, bend);
+  const parts: Path[] = [strand(base, via, tip, (s) => w * (1 - 0.45 * s))];
+  for (const [i, end] of antlerEnds(base, tip, w, bend, tines).slice(1).entries()) {
+    const [p] = curveAt(base, via, tip, tines[i]![0]);
+    parts.push(capsule(p, end.at, end.r / 0.31, end.r * 2));
+  }
+  const shape = union(...parts);
+  body(g, shape, c, litAlong(base, tip));
+  return shape;
+}
+
+/**
+ * Where an antler's points end (as `antler` draws it, from the same arguments): the beam's tip, then each tine's, and
+ * how round each end is: to mark the tips (a jackalope's antler-tips pattern) with a dot of that size on each.
+ */
+export function antlerEnds(base: Pt, tip: Pt, w: number, bend: number, tines: readonly (readonly [number, number, number])[]): { at: Pt; r: number }[] {
+  const via = bow(base, tip, bend), l = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
+  return [{ at: tip, r: w * 0.275 }, ...tines.map(([at, turn, len]) => {
+    const [p, [tx, ty]] = curveAt(base, via, tip, at), a = Math.atan2(ty, tx) + turn, wt = w * (1 - 0.45 * at) * 0.85;
+    return { at: [p[0] + Math.cos(a) * len * l, p[1] + Math.sin(a) * len * l] as Pt, r: wt * 0.31 };
+  })];
+}
+
+/**
+ * A jelly's look (a slime's), for `head` (or `jelly`): its glassy tone, lighter toward `shine`, and the marking that
+ * lies inside it: the body colour in its own shape drawn `k` as big toward `foot` (a point low on its right), so a
+ * glassy rim of light shows round its top left, thinning to nothing at its foot. Opaque colours only: nothing behind a
+ * jelly shows through it, and nothing of it reaches past its own outline.
+ */
+export function jellyLook(colour: string, shine: string, shape: Path, lit: Lit, foot: Pt, k = 0.94): { glass: Tone; marks: Marking[] } {
+  const inner: Path = (g) => {
+    g.save();
+    g.translate(...foot);
+    g.scale(k, k);
+    g.translate(-foot[0], -foot[1]);
+    shape(g);
+    g.restore();
+  };
+  return { glass: tone(flat ? colour : mix(colour, shine, 0.42)), marks: [{ shape: inner, c: tone(colour), lit }] };
+}
+
+/** A jelly part that is not the head (a slime's body, a jelly penguin's): painted as `head` paints, with `jellyLook`. */
+export function jelly(g: G, shape: Path, colour: string, shine: string, lit: Lit, foot: Pt, k = 0.94): void {
+  const look = jellyLook(colour, shine, shape, lit, foot, k);
+  head(g, shape, look.glass, lit, null, look.marks);
+}
+
+/** The shine on something glossy (a jelly): a soft streak `len` long curving round (x, y) toward the top left, and a small glint below it; kept to `shape`. Nothing in silhouette. */
+export function gloss(g: G, shine: string, shape: Path, [x, y]: Pt, len: number): void {
+  if (flat) return;
+  clipToBody(g, shape, () => {
+    fillPath(g, strand([x - len * 0.42, y + len * 0.42], [x - len * 0.12, y - len * 0.1], [x + len * 0.45, y - len * 0.2], (s) => len * 0.2 * Math.sin(Math.PI * (0.15 + s * 0.7)), 8), rgba(shine, 0.7));
+    fillPath(g, oval(x - len * 0.45, y + len * 0.72, len * 0.1, len * 0.1), rgba(shine, 0.85));
+  });
+}
+
+/** A leaf's path from its base to its tip, `w` across at its widest, nearer the base, pointed at both ends, bowed `bend`. */
+export const leafPath = (base: Pt, tip: Pt, w: number, bend = 0): Path => strand(base, bow(base, tip, bend), tip, (s) => w * Math.sin(Math.PI * s ** 0.86) ** 0.8, 12);
+
+/** A leaf (see leafPath), a vein down its middle in its own shade. A body part. Its path. */
+export function leaf(g: G, c: Tone, base: Pt, tip: Pt, w: number, bend = 0): Path {
+  const shape = leafPath(base, tip, w, bend);
+  body(g, shape, c, litAlong(base, tip, 0.9));
+  clipToBody(g, shape, () => fillPath(g, strand(base, bow(base, tip, bend), lerp(base, tip, 0.86), () => Math.max(0.8, w * 0.07), 6), c.shade));
+  return shape;
+}
+
+/** A mushroom cap (a toadstool's): a dome `w` across at its rim, from `top` down to the rim at `rim`, its underside lifted `lift` in the middle. Its path. */
+export const capPath = (cx: number, top: number, rim: number, w: number, lift = 0): Path => (g) => {
+  const r = w / 2, h = rim - top, k = h * 0.14;
+  g.moveTo(cx - r, rim - k);
+  g.bezierCurveTo(cx - r, top + h * 0.22, cx - r * 0.56, top, cx, top);
+  g.bezierCurveTo(cx + r * 0.56, top, cx + r, top + h * 0.22, cx + r, rim - k);
+  g.quadraticCurveTo(cx + r, rim, cx + r - k, rim);
+  g.quadraticCurveTo(cx, rim - lift * 2, cx - r + k, rim);
+  g.quadraticCurveTo(cx - r, rim, cx - r, rim - k);
+  g.closePath();
+};
+
+/**
+ * A big feathered wing (a griffin's) raised from its shoulder `at` on `side`, `len` tall and `w` across, its long axis
+ * leaning `tilt` radians out from straight up: a rounded top, and down its outer edge four long flight feathers
+ * sloping down and out, overlapping, round at their tips, the lowest shortest, with the lines between them in its
+ * shade. A body part. Its path.
+ */
+export function featherWing(g: G, c: Tone, at: Pt, len: number, w: number, side: -1 | 1, tilt: number): Path {
+  const sx = side * Math.sin(tilt), cy = Math.cos(tilt);
+  const P = (u: number, v: number): Pt => [at[0] + side * u * cy + sx * v * len, at[1] + Math.sin(tilt) * u - cy * v * len];
+  const covert = blob([P(-w * 0.1, -0.02), P(-w * 0.2, 0.6), P(0, 0.98), P(w * 0.55, 1.04), P(w * 0.9, 0.86), P(w * 0.6, 0.3), P(w * 0.3, -0.04)]);
+  const quills = [0.84, 0.62, 0.41, 0.2].map((v, i): Path => capsule(P(w * 0.22, v + 0.05), P(w * (1.02 - i * 0.1), v - 0.09), w * 0.42, w * 0.26));
+  const shape = union(covert, ...quills);
+  const lit = { x: Math.min(at[0], at[0] + sx * len) + side * w * 0.2, y: at[1] - len * 0.8, r: len * 1.1 };
+  body(g, shape, c, lit);
+  clipToBody(g, shape, () => [0.71, 0.5, 0.29].forEach((v, i) => fillPath(g, capsule(P(w * 0.3, v + 0.05), P(w * (0.94 - i * 0.1), v - 0.08), w * 0.08, w * 0.05), c.shade)));
+  return shape;
+}
+
+/** A ruff (a mane, a collar): a band from `top` down to `y` between x0 and x1, its lower edge `n` round scallops. Its path. */
+export function ruffPath(x0: number, x1: number, top: number, y: number, n: number): Path {
+  const r = (x1 - x0) / (2 * n);
+  const parts: Path[] = [(h) => { h.moveTo(x0, top); h.lineTo(x1, top); h.lineTo(x1, y - r); h.lineTo(x0, y - r); h.closePath(); }];
+  for (let i = 0; i < n; i++) parts.push(oval(x0 + r * (2 * i + 1), y - r, r * 1.08, r));
+  return union(...parts);
+}
 
 // ---------- the face ----------
 

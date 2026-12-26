@@ -2,17 +2,19 @@ import type { Backdrop } from '../core/postcard';
 import type { PetEntry } from '../core/types';
 import { PALETTE, TRINKETS, getPlace } from '../data';
 import type { DecorPlacement } from '../data';
-import { drawBackDecor, groundDecor } from './decorArt';
+import { groundDecor } from './decorArt';
 import type { ExpeditionIcon } from './expeditionArt';
 import { drawExpeditionIcon } from './expeditionArt';
 import { drawPetStill, drawsAdultArt, spriteSize } from './petRenderer';
 import type { SeasonKey } from '../data/seasons';
-import { drawClouds, drawGround, drawHills, drawSeasonHills, drawSeasonSky, drawSky, drawSun, yardLook } from './scenery';
+import { drawClouds, drawSeasonSky, yardLook } from './scenery';
 import type { SceneColors } from './scenery';
+import { drawSoftBackdrop, drawSoftGlow } from './soft/softScene';
 
 // The postcard (v0.13.0): a 1200 × 800 picture of one pet in the coop yard or a trip spot, in a cream panel border
-// with its caption on a label across the top and a footer underneath. The backdrop is pixel blocks, scaled by whole
-// numbers; the place icons, the pet and its hat are soft pictures, made at the size they land.
+// with its caption on a label across the top and a footer underneath. The backdrop is the side-on scene in the soft
+// style (soft/softScene.ts), one picture at the card's own size; the place icons, the pet and its hat are soft pictures
+// too, each made at the size it lands.
 
 export const POSTCARD_W = 1200, POSTCARD_H = 800;
 
@@ -82,41 +84,16 @@ function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: n
   const place = backdrop.kind === 'spot' ? getPlace(backdrop.placeId) : undefined;
   const scene = place ? SPOT_SCENES[place.id] : undefined;
   const yard = scene ? undefined : season; // only the yard has a season; a spot is one scene all year
-  const colors = scene ?? yardLook(yard);
+  const colors: SceneColors = scene ?? yardLook(yard);
   const cols = Math.ceil(PIC.w / P);
-  drawSky(ctx, PIC.w, PIC.h, GROUND_Y, P, colors);
-  if (scene?.sunny ?? true) {
-    drawSun(ctx, cols - 14, 10, P);
-    drawClouds(ctx, PIC.w, P, CLOUDS, 0, true);
-  }
+  const sunny = scene?.sunny ?? true;
+  // sky, sun, hills (the yard's hilltop pieces on them) and meadow: one picture
+  drawSoftBackdrop(ctx, PIC.w, PIC.h, GROUND_Y, colors, { p: P, tufts: TUFTS, ...(sunny ? { sun: [cols - 14, 10] as const } : {}), ...(!scene && decor ? { back: decor } : {}) });
+  if (sunny) drawClouds(ctx, PIC.w, P, CLOUDS, 0, true);
   if (!scene) drawSeasonSky(ctx, yard, PIC.w, GROUND_Y, P, 0, true);
-  if (!scene) drawBackDecor(ctx, decor, PIC.w, GROUND_Y, P, 1);
-  drawHills(ctx, PIC.w, GROUND_Y, P, colors);
-  if (!scene) drawSeasonHills(ctx, yard, PIC.w, GROUND_Y, P);
-  drawGround(ctx, PIC.w, PIC.h, GROUND_Y, P, TUFTS, colors);
   if (!scene) for (const row of ['back', 'front'] as const) for (const piece of groundDecor(decor, PIC.w, GROUND_Y, P, row, 1)) piece.draw(ctx);
-  if (scene?.dark) drawGlow(ctx, PIC.w / 2, FEET_Y - petSize * 0.4, petSize * 0.75, petSize * 0.66);
+  if (scene?.dark) drawSoftGlow(ctx, PIC.w / 2, FEET_Y - petSize * 0.4, petSize * 0.75, petSize * 0.66);
   if (place) for (const [x, bottom, scale] of PROPS) drawExpeditionIcon(ctx, place.key as ExpeditionIcon, x, bottom - 16 * scale, scale);
-}
-
-/**
- * A soft glow behind the pet on a dark backdrop: a lavender oval inside a dusk one, with dithered edges, in 6 px
- * cells (one art pixel of the 2x art), centred at (cx, cy) in picture coordinates.
- */
-function drawGlow(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number): void {
-  const cell = 6;
-  const steps: readonly (readonly [number, string, boolean])[] = [
-    [0.5, PALETTE[13]!, false], [0.6, PALETTE[13]!, true], [0.95, PALETTE[14]!, false], [1.1, PALETTE[14]!, true],
-  ];
-  for (let y = Math.floor((cy - ry * 1.1) / cell); y * cell <= cy + ry * 1.1; y++) {
-    for (let x = Math.floor((cx - rx * 1.1) / cell); x * cell <= cx + rx * 1.1; x++) {
-      const d = ((x * cell + cell / 2 - cx) / rx) ** 2 + ((y * cell + cell / 2 - cy) / ry) ** 2;
-      const step = steps.find(([r, , dither]) => d <= r && (!dither || (x + y) % 2 === 0));
-      if (!step) continue;
-      ctx.fillStyle = step[1];
-      ctx.fillRect(x * cell, y * cell, cell, cell);
-    }
-  }
 }
 
 /** The caption on a cream label centred along the top of the picture. */

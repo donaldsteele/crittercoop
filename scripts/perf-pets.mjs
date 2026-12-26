@@ -20,11 +20,15 @@
 // opened cold, then each of the twelve games' Start tapped cold (the Ready card reached first, not measured), and two
 // of the two-player games, each with the same four numbers over the 1.5 s after the tap. The target: no frame and no
 // long task over 50 ms.
+//
+// `npm run perf:pets -- scenes` measures the first show of the side-on scenes (soft art, phase 3), each opened cold the
+// same way: the pet page, a spar's first frame, a postcard, Hop's and Snack Catch's first frames, and last the sitter's
+// Coop with a full coop (the sitter turned on in Settings, then the Coop opened from there). The same target.
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const base = process.env.BASE_URL ?? 'http://localhost:4173';
-const mode = process.argv[2] === 'games' ? 'games' : 'pets';
+const mode = ['games', 'scenes'].includes(process.argv[2]) ? process.argv[2] : 'pets';
 const deviceScaleFactor = Number(process.env.DPR ?? 1);
 const idleMs = Number(process.env.IDLE_MS ?? 1500);
 const viewport = { width: 360, height: 740 };
@@ -208,6 +212,51 @@ const GAMES = {
   duoMatch: { before: duoReady('match'), open: start('.card-art canvas') },
   duoBop: { before: duoReady('bop'), open: start('.bop-hole canvas') },
 };
+
+/** The side-on scenes, for the scenes mode (the sitter's Coop is measured after them: it needs the sitter on). */
+const SCENES = {
+  petPage: { open: async () => { await go(`#/pet/${HUSH}`); await page.locator('canvas.scene').first().waitFor(); } },
+  sparFight: SCREENS.sparFight,
+  postcard: { open: async () => { await go(`#/pet/${HUSH}/postcard`); await page.locator('main canvas').first().waitFor(); } },
+  hop: GAMES.hop,
+  snackCatch: GAMES.snackCatch,
+};
+
+if (mode === 'scenes') {
+  const scenes = { pets: Object.keys(coop.pets).length, idleMs, dpr: deviceScaleFactor, cold: {}, pictures: {} };
+  for (const [name, s] of Object.entries(SCENES)) {
+    await go('#/');
+    await page.reload();
+    await inYard();
+    await page.waitForTimeout(idleMs);
+    if (s.before) await s.before();
+    await reset();
+    await s.open();
+    await settle();
+    scenes.cold[name] = await hitch();
+    scenes.pictures[name] = await pictures();
+  }
+  // the sitter's Coop: four pets at home in the Scene, opened from Settings
+  await go('#/settings');
+  await page.getByRole('button', { name: 'Leave pets with the sitter' }).click();
+  await page.getByRole('alertdialog', { name: 'Confirm pet sitter' }).getByRole('button', { name: /Leave|Yes|Continue/ }).first().click();
+  await page.getByText('The pet sitter has your pets.').waitFor();
+  // (no reload: the save may not be written yet; the sitter's Scene has not been drawn since the last reload)
+  await page.waitForTimeout(idleMs);
+  await reset();
+  await go('#/');
+  await page.locator('canvas.scene').first().waitFor();
+  await settle();
+  scenes.cold.sitterCoop = await hitch();
+  scenes.pictures.sitterCoop = await pictures();
+  const worst = Object.values(scenes.cold).reduce((m, h) => Math.max(m, h.maxMs, h.longMs), 0);
+  scenes.worstMs = worst;
+  scenes.under50 = worst <= 50;
+  scenes.problems = problems;
+  console.log(JSON.stringify(scenes, null, 2));
+  await browser.close();
+  process.exit(0);
+}
 
 if (mode === 'games') {
   const games = { pets: Object.keys(coop.pets).length, idleMs, dpr: deviceScaleFactor, cold: {}, pictures: {} };

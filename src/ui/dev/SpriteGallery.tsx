@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { DANCE_RULES, DECOR, HABITS, HATS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS, KEEPER_SKINS, PALETTE, SPECIES, STACK_RULES } from '../../data';
+import { DANCE_RULES, DECOR, HABITS, HATS, HOP_RULES, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS, KEEPER_SKINS, PALETTE, PLACES, SNACK_RULES, SPECIES, STACK_RULES } from '../../data';
 import type { KeeperOption } from '../../data';
 import type { SpeciesDef } from '../../data';
 import type { Egg, KeeperLook, Pet, PetEntry, Size, Stage } from '../../core/types';
@@ -15,6 +15,9 @@ import { EXPEDITION_ICONS, drawExpeditionIcon } from '../../render/expeditionArt
 import { GAME_SPRITES, drawGameSprite, faceSprite } from '../../render/gameArt';
 import { drawCopyLight, drawDanceFlash, drawGameField, drawPatienceBar, drawStackGround, drawStackHills, drawStackRock, drawThoughtBubble } from '../../render/soft/softGameArt';
 import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
+import { drawPostcard } from '../../render/postcard';
+import { drawArenaProp } from '../../render/soft/softScene';
+import { setCanvasDensity } from '../../render/soft/softCache';
 import type { ArenaProp, SparIcon } from '../../render/sparArt';
 import { FESTIVAL_LOOKS } from '../../render/festivalArt';
 import { SEASON_LOOKS } from '../../render/scenery';
@@ -93,6 +96,20 @@ function fakeEgg(species: SpeciesDef, hatching: boolean): Egg {
   };
 }
 
+/** A soft canvas `w` × `h` shown `css` times as wide, at the screen's soft density, set up as PixelCanvas sets one. */
+function softSetup(canvas: HTMLCanvasElement | null, w: number, h: number, css = 1): CanvasRenderingContext2D | null {
+  if (!canvas) return null;
+  const d = softDensity() * css;
+  canvas.width = Math.round(w * d);
+  canvas.height = Math.round(h * d);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  setCanvasDensity(ctx, d);
+  return ctx;
+}
+
 function setup(canvas: HTMLCanvasElement | null, w: number, h: number): CanvasRenderingContext2D | null {
   if (!canvas) return null;
   canvas.width = w;
@@ -146,7 +163,7 @@ const ARENA_H = 84;
 function ArenaView({ prop }: { prop: ArenaProp | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const ctx = setup(ref.current, ARENA_W, ARENA_H);
+    const ctx = softSetup(ref.current, ARENA_W, ARENA_H, 2);
     if (!ctx) return;
     let raf = 0;
     const frame = (t: number) => {
@@ -158,7 +175,7 @@ function ArenaView({ prop }: { prop: ArenaProp | null }) {
   }, [prop]);
   return (
     <figure style={SPAR_FIGURE}>
-      <canvas ref={ref} style={{ width: `${ARENA_W * 2}px`, imageRendering: 'pixelated' }} />
+      <canvas ref={ref} style={{ width: `${ARENA_W * 2}px` }} />
       <figcaption>Arena: {prop ?? 'no event'}.</figcaption>
     </figure>
   );
@@ -178,7 +195,7 @@ function FestivalView({ festival, season }: { festival?: string; season?: Season
   const ref = useRef<HTMLCanvasElement>(null);
   const { w, h, ground, base } = PET_CANVASES.scene;
   useEffect(() => {
-    const ctx = setup(ref.current, w, h);
+    const ctx = softSetup(ref.current, w, h);
     if (!ctx) return;
     let raf = 0;
     const frame = (t: number) => {
@@ -190,7 +207,7 @@ function FestivalView({ festival, season }: { festival?: string; season?: Season
   }, [festival, season, w, h, ground, base]);
   return (
     <figure style={SPAR_FIGURE}>
-      <canvas ref={ref} style={{ width: `${w}px`, maxWidth: '100%', imageRendering: 'pixelated' }} />
+      <canvas ref={ref} style={{ width: `${w}px`, maxWidth: '100%' }} />
       <figcaption>{season ?? 'no season'}{festival ? `, with the ${festival} ${FESTIVAL_LOOKS[festival]!.deco}` : ''}.</figcaption>
     </figure>
   );
@@ -1913,6 +1930,204 @@ function GameFields({ alone }: { alone?: boolean }) {
   );
 }
 
+// ---------- the side-on scenes (soft art, phase 3) ----------
+
+/** The festival looks in a scene panel's order: none, then every festival. */
+const SCENE_FESTIVALS: readonly (string | undefined)[] = [undefined, ...Object.keys(FESTIVAL_LOOKS)];
+const SCENE_GAP = 8;
+
+/** The Coop's backdrop in one season (or seasons off) with no festival and each festival's decoration, three a row, at a moment of their motion. */
+function SceneLooks({ season, alone }: { season?: SeasonKey; alone?: boolean }) {
+  const { w: sw, h: sh, ground, base } = PET_CANVASES.scene;
+  const w = 3 * sw + 4 * SCENE_GAP, h = 3 * sh + 4 * SCENE_GAP;
+  const name = `scene-looks-${season ?? 'off'}`;
+  return (
+    <SoftCanvasStill name={name} w={w} h={h} alone={alone} caption={`${name}: the Coop's backdrop, ${season ?? 'seasons off'}, three a row: ${SCENE_FESTIVALS.map((f) => f ?? 'no festival').join(', ')}.`} draw={(ctx) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+      SCENE_FESTIVALS.forEach((festival, i) => {
+        ctx.save();
+        ctx.translate(SCENE_GAP + (i % 3) * (sw + SCENE_GAP), SCENE_GAP + Math.floor(i / 3) * (sh + SCENE_GAP));
+        ctx.beginPath();
+        ctx.rect(0, 0, sw, sh);
+        ctx.clip();
+        drawBackdrop(ctx, sw, sh, ground, base, 4321 + i * 700, false, festival, season);
+        ctx.restore();
+      });
+    }} />
+  );
+}
+
+/** A grid of real Scenes (soft canvases, laid out 360 CSS px wide as on a phone), ready a moment after they mount. */
+function SceneGrid({ name, alone, scenes }: { name: string; alone?: boolean; scenes: readonly { pets: PetEntry[]; festival?: string; season?: SeasonKey; caption: string }[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => { if (ref.current) ref.current.dataset.ready = '1'; }, 900);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div ref={ref} data-still={name} style={{ ...(alone ? { position: 'absolute', left: 0, top: 0 } : {}), width: '760px', display: 'grid', gridTemplateColumns: '360px 360px', gap: '12px', background: '#fff4e0', padding: '8px' }}>
+      {scenes.map((s, i) => (
+        <figure key={i} style={{ margin: 0 }}>
+          <Scene pets={s.pets} eggs={[]} notes={[]} awayCount={0} onPet={() => {}} onNote={() => {}} {...(s.festival ? { festival: s.festival } : {})} {...(s.season ? { season: s.season } : {})} />
+          <figcaption style={{ fontSize: '11px' }}>{s.caption}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+/** A festival for each season's still, so the five show five looks. */
+const SEASON_FESTIVAL: Readonly<Record<SeasonKey | 'off', string>> = { spring: 'snuggle-festival', summer: 'games-gala', autumn: 'friendship-feast', winter: 'starry-night', off: 'spar-cup' };
+
+/** The real Coop in a season (or seasons off): one pet and four, with no festival and with one. */
+function SceneCoop({ season, alone }: { season?: SeasonKey; alone?: boolean }) {
+  const festival = SEASON_FESTIVAL[season ?? 'off'];
+  const one = useMemo(() => yardPets(1, 2), []), four = useMemo(() => yardPets(4, 2), []);
+  return (
+    <SceneGrid name={`scene-coop-${season ?? 'off'}`} alone={alone} scenes={[
+      { pets: one, ...(season ? { season } : {}), caption: `${season ?? 'seasons off'}, one pet` },
+      { pets: four, ...(season ? { season } : {}), caption: `${season ?? 'seasons off'}, four pets` },
+      { pets: one, festival, ...(season ? { season } : {}), caption: `${season ?? 'seasons off'}, ${festival}, one pet` },
+      { pets: four, festival, ...(season ? { season } : {}), caption: `${season ?? 'seasons off'}, ${festival}, four pets` },
+    ]} />
+  );
+}
+
+/** Four pets of one stage and size, of different species, as a full coop. */
+function fullCoop(stage: Stage, size: Size, seed: number): PetEntry[] {
+  const keys = SPECIES.map((sp) => sp.key);
+  return Array.from({ length: 4 }, (_, i) => {
+    const species = SPECIES.find((sp) => sp.key === keys[(seed * 3 + i * 5) % keys.length])!;
+    return fakeEntry(species, stage, species.forms[0]!.id, species.patterns[0]!.id, size, 0, 8100 + seed * 10 + i);
+  });
+}
+
+/** Full coops at the edge: four chonky adults (whose art the edges cut before phase 3), four small adults, four chonky and four normal babies. */
+function SceneFull({ alone }: { alone?: boolean }) {
+  const coops = useMemo(() => [fullCoop('adult', 'chonky', 1), fullCoop('adult', 'small', 2), fullCoop('baby', 'chonky', 3), fullCoop('baby', 'normal', 4)], []);
+  return (
+    <SceneGrid name="scene-coop-full" alone={alone} scenes={[
+      { pets: coops[0]!, caption: 'four chonky adults' }, { pets: coops[1]!, caption: 'four small adults' },
+      { pets: coops[2]!, caption: 'four chonky babies' }, { pets: coops[3]!, caption: 'four normal babies' },
+    ]} />
+  );
+}
+
+/** The arena's six event props at 4x, the old cell above the soft prop, boxes outlined. */
+function SceneArenaProps({ alone }: { alone?: boolean }) {
+  const s = 4, side = 32 * s, cell = side + ICON_GAP;
+  const w = ARENA_PROPS.length * cell + ICON_GAP, h = 2 * cell + ICON_GAP;
+  return (
+    <SoftCanvasStill name="scene-arena-props" w={w} h={h} alone={alone} caption={`scene-arena-props: the arena props (${ARENA_PROPS.join(', ')}) at 4x: old cells above soft props, the soft props' boxes outlined.`} draw={(ctx, d) => {
+      ctx.fillStyle = '#d6eef4';
+      ctx.fillRect(0, 0, w, h);
+      ARENA_PROPS.forEach((prop, i) => {
+        const x = ICON_GAP + i * cell;
+        oldIconAt(ctx, 'arena', prop, x, ICON_GAP, side);
+        drawArenaProp(ctx, prop, x, ICON_GAP + cell, side);
+        boxLine(ctx, x, ICON_GAP + cell, side, d);
+      });
+    }} />
+  );
+}
+
+/** The arena at 2x with no event and each prop, two a row, at one moment. */
+function SceneArena({ alone }: { alone?: boolean }) {
+  const aw = ARENA_W * 2, ah = ARENA_H * 2, props = [null, ...ARENA_PROPS] as const;
+  const w = 2 * aw + 3 * SCENE_GAP, h = Math.ceil(props.length / 2) * (ah + SCENE_GAP) + SCENE_GAP;
+  return (
+    <SoftCanvasStill name="scene-arena" w={w} h={h} alone={alone} caption={`scene-arena: the spar arena at 2x, two a row: ${props.map((p) => p ?? 'no event').join(', ')}.`} draw={(ctx) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+      props.forEach((prop, i) => {
+        ctx.save();
+        ctx.translate(SCENE_GAP + (i % 2) * (aw + SCENE_GAP), SCENE_GAP + Math.floor(i / 2) * (ah + SCENE_GAP));
+        ctx.scale(2, 2);
+        ctx.beginPath();
+        ctx.rect(0, 0, ARENA_W, ARENA_H);
+        ctx.clip();
+        drawArena(ctx, ARENA_W, ARENA_H, prop, 1000, false);
+        ctx.restore();
+      });
+    }} />
+  );
+}
+
+/** The backdrop at the other sizes it is drawn: the pet page (3 px blocks), Hop and Snack Catch (1 px blocks), at 3x. */
+function SceneSizes({ alone }: { alone?: boolean }) {
+  const pet = PET_CANVASES.pet;
+  const panels: readonly [number, number, number, number, SeasonKey | undefined, string][] = [
+    [pet.w, pet.h, pet.ground, pet.base, 'summer', 'the pet page, summer'], [pet.w, pet.h, pet.ground, pet.base, 'winter', 'the pet page, winter'],
+    [HOP_RULES.fieldW, 96, HOP_RULES.groundY, 1, undefined, 'Hop'], [SNACK_RULES.fieldW, SNACK_RULES.fieldH, SNACK_RULES.catchY + 10, 1, undefined, 'Snack Catch'],
+  ];
+  const k = 3, w = panels.reduce((a, [pw]) => a + pw * k + SCENE_GAP, SCENE_GAP), h = Math.max(...panels.map(([, ph]) => ph * k)) + 2 * SCENE_GAP;
+  return (
+    <SoftCanvasStill name="scene-sizes" w={w} h={h} alone={alone} caption={`scene-sizes: the backdrop at 3x as ${panels.map((p) => p[5]).join(', ')} draw it.`} draw={(ctx) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+      let x = SCENE_GAP;
+      for (const [pw, ph, g, p, season] of panels) {
+        ctx.save();
+        ctx.translate(x, SCENE_GAP);
+        ctx.scale(k, k);
+        ctx.beginPath();
+        ctx.rect(0, 0, pw, ph);
+        ctx.clip();
+        drawBackdrop(ctx, pw, ph, g, p, 2500, false, undefined, season);
+        ctx.restore();
+        x += pw * k + SCENE_GAP;
+      }
+    }} />
+  );
+}
+
+/** Postcards (their own 1200 × 800 canvases, shown 600 CSS px wide), two a row. */
+function ScenePostcards({ name, cards, alone }: { name: string; cards: readonly { backdrop: Parameters<typeof drawPostcard>[1]['backdrop']; season?: SeasonKey; caption: string }[]; alone?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pet = useMemo(() => fakeEntry(speciesByKey('fox'), 'adult', 1, 0, 'normal', 0, 9401), []);
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    root.querySelectorAll('canvas').forEach((canvas, i) => {
+      const card = cards[i]!;
+      const ctx = canvas.getContext('2d');
+      if (ctx) drawPostcard(ctx, { entry: pet, coopName: 'Stills barn', backdrop: card.backdrop, caption: card.caption, date: Date.UTC(2026, 11, 26, 12), ...(card.season ? { season: card.season } : {}) });
+    });
+    const t = setTimeout(() => { root.dataset.ready = '1'; }, 300);
+    return () => clearTimeout(t);
+  }, [name]);
+  return (
+    <div ref={ref} data-still={name} style={{ ...(alone ? { position: 'absolute', left: 0, top: 0 } : {}), width: '1232px', display: 'grid', gridTemplateColumns: '600px 600px', gap: '8px', background: '#fff4e0', padding: '8px' }}>
+      {cards.map((c) => <canvas key={c.caption} width={1200} height={800} style={{ width: '600px', height: '400px' }} />)}
+    </div>
+  );
+}
+
+const POSTCARD_SEASONS: readonly SeasonKey[] = ['spring', 'summer', 'autumn', 'winter'];
+
+interface SceneStillSpec { name: string; render: (alone: boolean) => preact.JSX.Element }
+const SCENE_STILLS: readonly SceneStillSpec[] = [
+  ...([...(Object.keys(SEASON_LOOKS) as SeasonKey[]), undefined] as const).map((season): SceneStillSpec => ({ name: `scene-looks-${season ?? 'off'}`, render: (alone) => <SceneLooks season={season} alone={alone} /> })),
+  ...([...(Object.keys(SEASON_LOOKS) as SeasonKey[]), undefined] as const).map((season): SceneStillSpec => ({ name: `scene-coop-${season ?? 'off'}`, render: (alone) => <SceneCoop season={season} alone={alone} /> })),
+  { name: 'scene-coop-full', render: (alone) => <SceneFull alone={alone} /> },
+  { name: 'scene-arena-props', render: (alone) => <SceneArenaProps alone={alone} /> },
+  { name: 'scene-arena', render: (alone) => <SceneArena alone={alone} /> },
+  { name: 'scene-sizes', render: (alone) => <SceneSizes alone={alone} /> },
+  { name: 'scene-postcards-yard', render: (alone) => <ScenePostcards name="scene-postcards-yard" alone={alone} cards={POSTCARD_SEASONS.map((season) => ({ backdrop: { kind: 'yard' as const }, season, caption: `The yard in ${season}` }))} /> },
+  { name: 'scene-postcards-spots', render: (alone) => <ScenePostcards name="scene-postcards-spots" alone={alone} cards={PLACES.map((p) => ({ backdrop: { kind: 'spot' as const, placeId: p.id }, caption: p.name }))} /> },
+];
+
+/** The side-on scenes: every season and festival look, the real Coop, the arena and its props, the other sizes, the postcards. */
+function ScenesSection() {
+  return (
+    <section data-soft-scenes>
+      <h2>Soft art: the side-on scenes</h2>
+      {SCENE_STILLS.map((s) => <div key={s.name}>{s.render(false)}</div>)}
+    </section>
+  );
+}
+
 interface GameStillSpec { name: string; render: (alone: boolean) => preact.JSX.Element }
 const GAME_STILLS: readonly GameStillSpec[] = [
   { name: 'game-sheet', render: (alone) => <GameSheet alone={alone} /> },
@@ -1932,8 +2147,7 @@ function GamesSection() {
 }
 
 export function SpriteGallery() {
-  // the pixel sheet still in the game: preloadSparArt loads the arena props; the pets, eggs, hats, icons and game art
-  // need none
+  // nothing is loaded since soft art phase 3 (preloadSparArt resolves at once): kept so a sheet could be again
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1956,10 +2170,11 @@ export function SpriteGallery() {
   const hatStill = only === null ? undefined : HAT_STILLS.find((spec) => spec.name === only);
   const iconStill = only === null ? undefined : ICON_STILLS.find((spec) => spec.name === only);
   const gameStill = only === null ? undefined : GAME_STILLS.find((spec) => spec.name === only);
+  const sceneStill = only === null ? undefined : SCENE_STILLS.find((spec) => spec.name === only);
   if (only !== null) {
     return (
       <main style={{ background: '#fff4e0', color: INK, padding: '0', fontFamily: 'monospace' }}>
-        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name), ...PET_STILLS.map((spec) => spec.name), ...EGG_STILLS.map((spec) => spec.name), ...HAT_STILLS.map((spec) => spec.name), ...ICON_STILLS.map((spec) => spec.name), ...GAME_STILLS.map((spec) => spec.name)])}</pre>
+        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name), ...PET_STILLS.map((spec) => spec.name), ...EGG_STILLS.map((spec) => spec.name), ...HAT_STILLS.map((spec) => spec.name), ...ICON_STILLS.map((spec) => spec.name), ...GAME_STILLS.map((spec) => spec.name), ...SCENE_STILLS.map((spec) => spec.name)])}</pre>
           : one ? ready && <SoftStill spec={one} alone />
             : sheet ? <ThingSheet spec={sheet} alone />
               : keeperSheet ? <KeeperSheet spec={keeperSheet} alone />
@@ -1972,7 +2187,8 @@ export function SpriteGallery() {
                             : hatStill ? ready && hatStill.render(true)
                               : iconStill ? ready && iconStill.render(true)
                                 : gameStill ? ready && gameStill.render(true)
-                                : <p role="alert">No still named {only}.</p>}
+                                  : sceneStill ? ready && sceneStill.render(true)
+                                    : <p role="alert">No still named {only}.</p>}
       </main>
     );
   }
@@ -1994,6 +2210,7 @@ export function SpriteGallery() {
           <SeasonSection />
           <DecorSection />
           <GamesSection />
+          <ScenesSection />
           {SPECIES.map((s) => (
             <section key={s.key}>
               <h2>{s.name}</h2>

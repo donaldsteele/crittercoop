@@ -37,7 +37,15 @@
 // and 48 CSS px on the grounds they show on (game-true, also -x4.png), and the four games' own backdrops with what they
 // draw over them (game-fields); then, in the app (app-games-*: a copy of save.m21.json restored, Rowan rested), the Play
 // screen (app-games-play), each of the twelve games a moment into a round (app-games-<game>, a canvas game's canvas
-// alone -canvas) and two two-player games (app-games-duo-match, app-games-duo-bop). Name
+// alone -canvas) and two two-player games (app-games-duo-match, app-games-duo-bop). Its scene stills (scene-*) are the
+// Coop's backdrop in each season and seasons off with no festival and each festival's decoration (scene-looks-<season>,
+// scene-looks-off), the real Coop in each with one pet and four, with and without a festival (scene-coop-<season>), full
+// coops at the canvas edge (scene-coop-full), the arena props old above soft at 4x (scene-arena-props), the arena with
+// each prop (scene-arena), the backdrop at the pet page's, Hop's and Snack Catch's sizes (scene-sizes) and postcards of
+// the yard in each season and of each trip spot (scene-postcards-yard, scene-postcards-spots); then, in the app
+// (app-scene-*: a copy of save.m21.json restored, its sitter on and four chonky adults at home), the sitter's Coop
+// (app-scene-sitter, the canvas alone -canvas) and, after I'm back, a yard postcard (app-scene-postcard) and the pet
+// page (app-scene-pet, -canvas). Name
 // prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
@@ -102,7 +110,7 @@ try {
   const names = JSON.parse(await page.locator('[data-still-list]').textContent({ timeout: 60_000 }));
   for (const name of names.filter(wanted)) {
     // a contact strip is six phone views wide, and the hat sheets are wide too: give them the room
-    await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : name.startsWith('hat-') ? { width: 3000, height: 1400 } : name.startsWith('icon-') ? { width: 1100, height: 1900 } : name.startsWith('game-') ? { width: 3400, height: 1300 } : { width: 900, height: 900 });
+    await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : name.startsWith('hat-') ? { width: 3000, height: 1400 } : name.startsWith('icon-') ? { width: 1100, height: 1900 } : name.startsWith('game-') ? { width: 3400, height: 1300 } : name.startsWith('scene-') ? { width: 1600, height: 1400 } : { width: 900, height: 900 });
     await page.emulateMedia({ reducedMotion: name === 'icon-spar' ? 'reduce' : 'no-preference' });
     await page.goto(`${base}/?still=${name}#/dev/sprites`);
     const still = page.locator(`[data-still="${name}"][data-ready]`);
@@ -530,6 +538,92 @@ try {
         await shot(`app-games-duo-${game}`, page, true);
       });
     }
+    await context.close();
+  }
+  if (wanted('app-scene')) {
+    // A copy of save.m21.json (never the fixture), its sitter on, and four chonky adults at home: Rowan, Hush (home from
+    // the meadow), Tumble (home from its trip, grown) and a copy of Rowan, Bramble, of another species.
+    const save = JSON.parse(readFileSync('tests/fixtures/save.m21.json', 'utf8'));
+    const pets = save.coop.pets;
+    const rowan = pets['7f0c7f0c0001'], hush = pets['7ea17ea10002'], tumble = pets['ec3e93937b27'];
+    const bramble = JSON.parse(JSON.stringify(rowan));
+    bramble.pet.id = '7f0c7f0c0004';
+    bramble.pet.name = 'Bramble';
+    bramble.pet.seed = 9123;
+    bramble.pet.genes.speciesId = 3;
+    pets[bramble.pet.id] = bramble;
+    hush.life.place = 'coop';
+    delete tumble.life.away;
+    for (const e of [rowan, hush, tumble, bramble]) {
+      e.pet.stage = 'adult';
+      e.pet.genes.size = 'chonky';
+      e.life.sleeping = false;
+    }
+    const backup = { name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'crittercoop', ...save, schema: 2 })) };
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: dpr, timezoneId: 'UTC' });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => console.error('page error:', e.message));
+    await page.clock.install({ time: save.savedAt + 60_000 });
+    await page.goto(`${base}/`);
+    await page.getByLabel('Name your coop').fill('Stills barn');
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByText('Your first egg is getting cosy.').waitFor();
+    await page.clock.fastForward('11:00');
+    await page.getByText(/^Say hi to/).waitFor();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    const file = page.locator('input[type=file]');
+    for (let i = 0; i < 5 && !(await file.count()); i++) {
+      await page.goto(`${base}/#/settings`);
+      await file.waitFor({ state: 'attached', timeout: 4_000 }).catch(() => {});
+    }
+    await file.setInputFiles(backup);
+    await page.getByRole('alertdialog', { name: 'Confirm restore' }).getByRole('button', { name: 'Continue' }).click();
+    await page.getByText('Backup restored.').waitFor();
+    const shot = async (name, what = page, fullPage = false) => {
+      const path = join(out, `${name}.png`);
+      await what.screenshot(fullPage ? { path, fullPage } : { path });
+      saved.push(path);
+    };
+    const step = async (what, run) => {
+      try { await run(); } catch (e) {
+        console.error(`app-scene: ${what} failed: ${e.message.split('\n')[0]}`);
+        process.exitCode = 1;
+        await page.screenshot({ path: join(out, `app-scene-failed-${what.replace(/ /g, '-')}.png`) }).catch(() => {});
+      }
+    };
+    await step('sitter', async () => {
+      await page.goto(`${base}/#/`);
+      await page.addStyleTag({ content: '.toast-stack { display: none !important; }' });
+      await page.getByRole('heading', { name: 'Pet sitter' }).waitFor({ timeout: 15_000 });
+      await page.locator('canvas.scene').first().waitFor();
+      await page.waitForTimeout(1500);
+      await shot('app-scene-sitter');
+      await shot('app-scene-sitter-canvas', page.locator('canvas.scene').first());
+    });
+    await step('postcard', async () => {
+      await page.getByRole('button', { name: "I'm back" }).click();
+      await page.getByRole('heading', { name: 'Pet sitter' }).waitFor({ state: 'detached', timeout: 15_000 });
+      await page.waitForTimeout(500);
+      await page.goto(`${base}/#/pet/7f0c7f0c0001/postcard`);
+      await page.reload();
+      await page.addStyleTag({ content: '.toast-stack { display: none !important; }' });
+      await page.locator('canvas').first().waitFor();
+      await page.waitForTimeout(1500);
+      await shot('app-scene-postcard', page, true);
+    });
+    await step('pet page', async () => {
+      await page.getByRole('link', { name: 'Back to Rowan' }).click();
+      // a report waiting shows first: read it, then the page
+      await page.locator('.report-card, canvas.scene').first().waitFor({ timeout: 15_000 });
+      const nice = page.getByRole('button', { name: 'Nice!' });
+      if (await nice.isVisible().catch(() => false)) await nice.click();
+      await page.locator('canvas.scene').first().waitFor({ timeout: 15_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(1500);
+      await shot('app-scene-pet');
+      await shot('app-scene-pet-canvas', page.locator('canvas.scene').first());
+    });
     await context.close();
   }
 } finally {

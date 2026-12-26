@@ -207,6 +207,22 @@ export function sceneWander(lane: Lane, size: number, unit: number): Lane {
   return { x: x0, w: x1 - x0 };
 }
 
+/**
+ * How far in from the canvas edge a Scene pet's art is drawn, in canvas px: positive at the left edge, negative at the
+ * right. sceneWander keeps the art (its box, STILL_REACH art px of `unit` canvas px round it, and a sway) clear of an
+ * edge as far as the lane's slack allows; where that is not far enough (a full Coop's adults fill their 72 px lanes, and
+ * its babies leave 8), the pet is drawn the rest of the way in, its art reaching over the next lane's edge by as much.
+ * Only where its art is painted moves: its lane, where it stands, its tap box and the canvas are as before.
+ */
+export function sceneInset(lane: Lane, size: number, unit: number): number {
+  const reach = STILL_REACH * unit, sway = SWAY * unit, { w } = PET_CANVASES.scene;
+  const range = sceneWander(lane, size, unit);
+  let inset = 0;
+  if (lane.x <= 0) inset += Math.max(0, reach - Math.max(lane.x, range.x - sway));
+  if (lane.x + lane.w >= w) inset -= Math.max(0, Math.min(lane.x + lane.w, range.x + range.w + sway) + reach - w);
+  return inset;
+}
+
 /** drawPet bounds for a Scene pet, in a context zoomed by `zoom`: the sprite keeps to its lane, overlays to the canvas. */
 export function sceneBounds(lane: Lane, zoom: number): PetBounds {
   return { left: lane.x / zoom, right: (lane.x + lane.w) / zoom, overlayLeft: 0, overlayRight: PET_CANVASES.scene.w / zoom };

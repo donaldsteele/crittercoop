@@ -37,10 +37,17 @@ vi.mock('../../render/scenery', async (importActual) => {
     drawSeasonSky: markSeason('seasonSky'), drawSeasonHills: markSeason('seasonHills'), yardLook: actual.yardLook,
   };
 });
+// The still part of the backdrop (soft art phase 3: one picture) logs its look's touch and how many decor placements it got.
+vi.mock('../../render/soft/softScene', async (importActual) => ({
+  ...(await importActual<typeof import('../../render/soft/softScene')>()),
+  drawSoftBackdrop: (_c: unknown, _w: number, _h: number, _g: number, look: { touch?: string }, parts: { back?: readonly unknown[] }) => {
+    log.push(`backdrop:${look.touch}:${parts.back?.length ?? 0}`);
+  },
+}));
 
 /**
- * A context stand-in: every fillRect between the scenery calls is logged as 'fill'. The path and gradient calls the soft
- * decor paints with (soft art, Task 5) do nothing and are not logged.
+ * A context stand-in: every fill and fillRect between the scenery calls is logged as 'fill' (the festival decoration's
+ * cloth and paper, since soft art phase 3). The path and gradient calls do nothing and are not logged.
  */
 function fakeCtx(): CanvasRenderingContext2D {
   const noop = () => {};
@@ -50,7 +57,7 @@ function fakeCtx(): CanvasRenderingContext2D {
     setTransform: noop, clearRect: noop, save: noop, restore: noop, scale: noop, translate: noop, drawImage: noop,
     imageSmoothingEnabled: false,
     beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, quadraticCurveTo: noop, bezierCurveTo: noop, arc: noop,
-    arcTo: noop, ellipse: noop, fill: noop, stroke: noop, clip: noop,
+    arcTo: noop, ellipse: noop, fill: () => { log.push('fill'); }, stroke: noop, clip: noop, setLineDash: noop,
     createLinearGradient: () => ({ addColorStop: noop }), createRadialGradient: () => ({ addColorStop: noop }),
   } as unknown as CanvasRenderingContext2D;
 }
@@ -74,9 +81,9 @@ const renderScene = (festival?: string, season?: SeasonKey): string[] => {
 };
 
 describe('Scene festival decoration', () => {
-  it('Scene draws the decoration after the clouds and before the hills when given a festival key, and exactly as before without one', () => {
+  it('Scene draws the backdrop picture and the clouds, then the decoration over them when given a festival key, and exactly as before without one', () => {
     const plain = renderScene();
-    expect(plain).toEqual(['sky', 'sun', 'clouds', 'hills', 'ground']);
+    expect(plain).toEqual(['backdrop:none:0', 'clouds']);
     cleanup();
     log.length = 0;
 
@@ -86,13 +93,10 @@ describe('Scene festival decoration', () => {
     log.length = 0;
 
     const decorated = renderScene('kitchen-fair');
-    const clouds = decorated.indexOf('clouds');
-    const hills = decorated.indexOf('hills');
-    expect(decorated.slice(0, clouds + 1)).toEqual(['sky', 'sun', 'clouds']);
-    expect(decorated.slice(hills)).toEqual(['hills', 'ground']);
-    const between = decorated.slice(clouds + 1, hills);
-    expect(between.length).toBeGreaterThan(0);
-    expect(new Set(between)).toEqual(new Set(['fill']));
+    expect(decorated.slice(0, 2)).toEqual(['backdrop:none:0', 'clouds']);
+    const deco = decorated.slice(2);
+    expect(deco.length).toBeGreaterThan(0);
+    expect(new Set(deco)).toEqual(new Set(['fill']));
   });
 });
 
@@ -105,44 +109,44 @@ describe('Scene seasons', () => {
     return [...log];
   };
 
-  it('drawBackdrop with no season and with "summer" makes exactly the same calls as with neither argument (v0.16.0)', async () => {
-    // The real scenery paints the real calls; compare what lands on the canvas.
+  it('drawBackdrop with no season and with summer makes exactly the same calls as with neither argument (v0.16.0)', async () => {
+    // The real scenery paints the real calls (painted straight: no pictures); compare what lands on the canvas.
     vi.doUnmock('../../render/scenery');
+    vi.doUnmock('../../render/soft/softScene');
     vi.resetModules();
     const { drawBackdrop: real } = await import('./Scene');
-    const calls = (festival?: string, season?: SeasonKey): string[] => {
-      const seen: string[] = [];
-      const ctx = { ...fakeCtx() } as unknown as { fillStyle: string; fillRect: (...r: number[]) => void };
-      ctx.fillRect = (...r: number[]) => { seen.push(`${ctx.fillStyle} ${r.join(',')}`); };
-      if (festival === undefined && season === undefined) real(ctx as unknown as CanvasRenderingContext2D, 360, 240, 150, 4, 700, false);
-      else real(ctx as unknown as CanvasRenderingContext2D, 360, 240, 150, 4, 700, false, festival, season);
-      return seen;
+    const { setCanvasFactory } = await import('../../render/soft/softCache');
+    const { recordingCtx } = await import('../../test/recordingCtx');
+    setCanvasFactory(() => undefined);
+    const calls = (festival?: string, season?: SeasonKey): string => {
+      const rec = recordingCtx();
+      if (festival === undefined && season === undefined) real(rec.ctx, 360, 240, 150, 4, 700, false);
+      else real(rec.ctx, 360, 240, 150, 4, 700, false, festival, season);
+      return JSON.stringify(rec.ops);
     };
     const plain = calls();
-    expect(plain.length).toBeGreaterThan(0);
+    expect(plain.length).toBeGreaterThan(1000);
     expect(calls(undefined, undefined)).toEqual(plain);
     expect(calls(undefined, 'summer')).toEqual(plain);
     expect(calls('kitchen-fair', 'summer')).toEqual(calls('kitchen-fair'));
     expect(calls(undefined, 'winter')).not.toEqual(plain);
+    setCanvasFactory(undefined);
     vi.doMock('../../render/scenery');
   });
 
-  it('drawBackdrop draws the season sky before the festival decoration and the festival decoration before the hills', () => {
+  it('drawBackdrop draws the season\'s backdrop, the clouds, its drifting bits, then the festival decoration over them', () => {
     const order = backdrop('kitchen-fair', 'autumn');
-    const sky = order.indexOf('seasonSky');
-    const hills = order.indexOf('hills');
-    expect(order.slice(0, sky + 1)).toEqual(['sky', 'sun', 'clouds', 'seasonSky']);
-    expect(order.slice(hills)).toEqual(['hills', 'seasonHills', 'ground']);
-    const deco = order.slice(sky + 1, hills);
+    expect(order.slice(0, 3)).toEqual(['backdrop:leaves:0', 'clouds', 'seasonSky']);
+    const deco = order.slice(3);
     expect(deco.length).toBeGreaterThan(0);
     expect(new Set(deco)).toEqual(new Set(['fill']));
   });
 
   it('Scene passes its season prop to drawBackdrop', () => {
-    expect(renderScene(undefined, 'winter')).toEqual(['sky', 'sun', 'clouds', 'seasonSky', 'hills', 'seasonHills', 'ground']);
+    expect(renderScene(undefined, 'winter')).toEqual(['backdrop:snow:0', 'clouds', 'seasonSky']);
     cleanup();
     log.length = 0;
-    expect(renderScene()).toEqual(['sky', 'sun', 'clouds', 'hills', 'ground']);
+    expect(renderScene()).toEqual(['backdrop:none:0', 'clouds']);
   });
 });
 
@@ -170,14 +174,12 @@ describe('Scene decor', () => {
     expect(plain).not.toContain('backDecor');
   });
 
-  it('drawBackdrop draws back decor after drawFestivalDeco and before the hills', () => {
+  it('drawBackdrop hands back decor to the backdrop picture (which stands it on the hills: softScene.test.ts), under the clouds and decoration', () => {
     log.length = 0;
     drawBackdrop(fakeCtx(), 360, 240, 150, 4, 0, true, 'kitchen-fair', 'autumn', [{ slot: 0, decorId: 6 }]);
     const order = [...log];
-    const back = order.indexOf('backDecor');
-    expect(order.slice(0, 4)).toEqual(['sky', 'sun', 'clouds', 'seasonSky']);
-    expect(order.slice(back)).toEqual(['backDecor', 'hills', 'seasonHills', 'ground']);
-    const deco = order.slice(4, back);
+    expect(order.slice(0, 3)).toEqual(['backdrop:leaves:1', 'clouds', 'seasonSky']);
+    const deco = order.slice(3);
     expect(deco.length).toBeGreaterThan(0);
     expect(new Set(deco)).toEqual(new Set(['fill']));
   });
@@ -192,7 +194,7 @@ describe('Scene decor', () => {
       return out;
     };
     const plain = calls();
-    expect(plain).toEqual(['sky', 'sun', 'clouds', 'hills', 'ground', 'pet:A', 'pet:B']);
+    expect(plain).toEqual(['backdrop:none:0', 'clouds', 'pet:A', 'pet:B']);
     expect(calls([])).toEqual(plain);
   });
 

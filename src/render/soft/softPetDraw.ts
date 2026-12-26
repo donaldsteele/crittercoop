@@ -118,10 +118,7 @@ export function drawRectPicture(ctx: G, key: string, x: number, y: number, w: nu
   const t = transformOf(ctx);
   const k = deviceScale(t, density);
   const pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
-  const pic = picture(`${key}:${pw}x${ph}`, pw, ph, (g) => {
-    g.scale(pw / w, ph / h);
-    paint(g);
-  }, 1);
+  const pic = rectPicture(key, w, h, k, paint);
   if (!pic) {
     ctx.save();
     ctx.translate(x, y);
@@ -131,6 +128,18 @@ export function drawRectPicture(ctx: G, key: string, x: number, y: number, w: nu
   }
   const [sx, sy] = snap(t, x, y, k);
   ctx.drawImage(pic, sx, sy, pw / k, ph / k);
+}
+
+/**
+ * The picture drawRectPicture blits for the box `w` × `h` at `k` device px per unit (made now if it is not kept):
+ * round(w × k) × round(h × k) device px, `paint` scaled to fill it. Undefined when no picture can be made.
+ */
+export function rectPicture(key: string, w: number, h: number, k: number, paint: (g: G) => void): HTMLCanvasElement | undefined {
+  const pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+  return picture(`${key}:${pw}x${ph}`, pw, ph, (g) => {
+    g.scale(pw / w, ph / h);
+    paint(g);
+  }, 1);
 }
 
 /**

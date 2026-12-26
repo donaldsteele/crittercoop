@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../data';
+import { recordingCtx } from '../test/recordingCtx';
 import { DECO_FLOOR, FESTIVAL_LOOKS, drawFestivalDeco } from './festivalArt';
 
 const KEYS = ['kitchen-fair', 'trail-parade', 'spar-cup', 'games-gala', 'snuggle-festival', 'friendship-feast', 'meadow-picnic', 'starry-night'];
@@ -7,23 +8,22 @@ const KEYS = ['kitchen-fair', 'trail-parade', 'spar-cup', 'games-gala', 'snuggle
 /** The Coop scene canvas: 288 × 200, ground at 156, drawn at p = 4. */
 const W = 288, GROUND = 156, P = 4;
 
-interface Fill { style: string; x: number; y: number; w: number; h: number }
-
-/** A context stand-in that records every fillRect with the fillStyle it was drawn in. */
-function fakeCtx() {
-  const fills: Fill[] = [];
-  const ctx = {
-    fillStyle: '' as string,
-    fillRect(x: number, y: number, w: number, h: number) { fills.push({ style: this.fillStyle, x, y, w, h }); },
-  };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, fills };
+/** Every op a drawing made (painted straight: the decoration is never a picture), and where it painted. */
+function draw(key: string | undefined, tMs = 0, reduced = false) {
+  const rec = recordingCtx();
+  drawFestivalDeco(rec.ctx, key, W, GROUND, P, tMs, reduced);
+  return { ops: rec.ops, box: rec.bounds() };
 }
 
-const draw = (key: string | undefined, tMs = 0, reduced = false): Fill[] => {
-  const { ctx, fills } = fakeCtx();
-  drawFestivalDeco(ctx, key, W, GROUND, P, tMs, reduced);
-  return fills;
-};
+/** Every colour a drawing used, lower case: flat fill and stroke styles and gradient stops. */
+function coloursUsed(ops: unknown[][]): Set<string> {
+  const out = new Set<string>();
+  for (const o of ops) {
+    if (o[0] === 'set' && (o[1] === 'fillStyle' || o[1] === 'strokeStyle') && typeof o[2] === 'string') out.add(o[2].toLowerCase());
+    if (o[0] === 'addColorStop') out.add(String(o[2]).toLowerCase());
+  }
+  return out;
+}
 
 describe('festival yard decoration', () => {
   it('FESTIVAL_LOOKS has a look for each of the 8 festival keys; colours are PALETTE indices; only starry-night uses lanterns', () => {
@@ -36,65 +36,56 @@ describe('festival yard decoration', () => {
   });
 
   it('drawFestivalDeco draws nothing for undefined or an unknown key', () => {
-    expect(draw(undefined)).toEqual([]);
-    expect(draw('no-such-festival')).toEqual([]);
-    expect(draw('')).toEqual([]);
+    expect(draw(undefined).ops).toEqual([]);
+    expect(draw('no-such-festival').ops).toEqual([]);
+    expect(draw('').ops).toEqual([]);
   });
 
   it('drawFestivalDeco paints only above groundY - DECO_FLOOR and inside the canvas width, at p = 4', () => {
     expect(DECO_FLOOR).toBe(24);
     for (const key of KEYS) {
       for (const t of [0, 250, 900, 1700, 3333, 5000]) {
-        const fills = draw(key, t);
-        expect(fills.length, key).toBeGreaterThan(0);
-        for (const f of fills) {
-          const at = `${key} t=${t} ${JSON.stringify(f)}`;
-          expect(f.w > 0 && f.h > 0, at).toBe(true);
-          expect(f.y, at).toBeGreaterThanOrEqual(0);
-          expect(f.y + f.h, at).toBeLessThanOrEqual(GROUND - DECO_FLOOR);
-          expect(f.x, at).toBeGreaterThanOrEqual(0);
-          expect(f.x + f.w, at).toBeLessThanOrEqual(W);
-        }
+        const { ops, box } = draw(key, t);
+        expect(ops.filter((o) => o[0] === 'fill').length, key).toBeGreaterThan(0);
+        const at = `${key} t=${t} ${JSON.stringify(box)}`;
+        expect(box!.y0, at).toBeGreaterThanOrEqual(0);
+        expect(box!.y1, at).toBeLessThanOrEqual(GROUND - DECO_FLOOR);
+        expect(box!.x0, at).toBeGreaterThanOrEqual(0);
+        expect(box!.x1, at).toBeLessThanOrEqual(W);
       }
     }
   });
 
-  it('drawFestivalDeco uses only its look\'s three colours plus plum for the line', () => {
-    for (const key of KEYS) {
-      const allowed = new Set([...FESTIVAL_LOOKS[key]!.colors.map((i) => PALETTE[i]), PALETTE[0]]);
-      const used = new Set(draw(key, 1234).map((f) => f.style));
-      for (const s of used) expect(allowed.has(s), `${key} ${s}`).toBe(true);
-      expect(used.has(PALETTE[0]!), `${key} line`).toBe(true);
-    }
+  it('drawFestivalDeco hangs its look\'s three colours on the cord, never black; any two looks differ in colour', () => {
+    const sets = KEYS.map((key) => {
+      const used = coloursUsed(draw(key, 1234).ops);
+      for (const i of FESTIVAL_LOOKS[key]!.colors) expect(used.has(PALETTE[i]!.toLowerCase()), `${key} ${PALETTE[i]}`).toBe(true);
+      for (const c of used) expect(c, key).not.toMatch(/^#0{6}$|^rgba\(0, ?0, ?0,/);
+      return [...used].sort().join();
+    });
+    expect(new Set(sets).size).toBe(KEYS.length);
   });
 
   it('nothing is painted over the sun (top right), whichever festival, at any sway', () => {
-    // The sun: blocks 63..69 across and 1..7 down at p = 4 (scenery.ts drawSun at Math.ceil(W / P) - 9, 1).
-    const sun = { x0: (Math.ceil(W / P) - 9) * P, x1: (Math.ceil(W / P) - 3) * P, y0: P, y1: 7 * P };
+    // The sun: blocks 63..69 across and 1..7 down at p = 4 (scenery.ts drawSun at Math.ceil(W / P) - 9, 1): the
+    // decoration ends left of it.
+    const sunLeft = (Math.ceil(W / P) - 9) * P;
     for (const key of KEYS) {
-      for (const t of [0, 700, 1500, 2600, 4100]) {
-        for (const f of draw(key, t)) {
-          const hits = f.x < sun.x1 && f.x + f.w > sun.x0 && f.y < sun.y1 && f.y + f.h > sun.y0;
-          expect(hits, `${key} t=${t} ${JSON.stringify(f)}`).toBe(false);
-        }
-      }
+      for (const t of [0, 700, 1500, 2600, 4100]) expect(draw(key, t).box!.x1, `${key} t=${t}`).toBeLessThanOrEqual(sunLeft);
     }
   });
 
   it('with reducedMotion the drawing is the same at tMs 0 and 5000', () => {
-    for (const key of KEYS) expect(draw(key, 5000, true), key).toEqual(draw(key, 0, true));
-    // and it does sway without reducedMotion, by at most one half block
-    expect(KEYS.some((key) => JSON.stringify(draw(key, 0)) !== JSON.stringify(draw(key, 1000)))).toBe(true);
+    for (const key of KEYS) expect(JSON.stringify(draw(key, 5000, true).ops), key).toBe(JSON.stringify(draw(key, 0, true).ops));
+    // and it does sway without reducedMotion, by at most one half block, the same shapes in the same colours
+    for (const key of KEYS) expect(JSON.stringify(draw(key, 0).ops) !== JSON.stringify(draw(key, 1000).ops), key).toBe(true);
     for (const key of KEYS) {
       const still = draw(key, 0, true);
       for (let t = 0; t <= 6000; t += 125) {
         const moved = draw(key, t);
-        expect(moved.length, key).toBe(still.length);
-        moved.forEach((f, i) => {
-          const s = still[i]!;
-          expect([f.style, f.w, f.h], `${key} t=${t}`).toEqual([s.style, s.w, s.h]);
-          expect(Math.abs(f.x - s.x) + Math.abs(f.y - s.y), `${key} t=${t}`).toBeLessThanOrEqual(P / 2);
-        });
+        expect(moved.ops.map((o) => o[0]), `${key} t=${t}`).toEqual(still.ops.map((o) => o[0]));
+        expect([...coloursUsed(moved.ops)], `${key} t=${t}`).toEqual([...coloursUsed(still.ops)]);
+        for (const side of ['x0', 'x1', 'y0', 'y1'] as const) expect(Math.abs(moved.box![side] - still.box![side]), `${key} t=${t} ${side}`).toBeLessThanOrEqual(P / 2);
       }
     }
   });

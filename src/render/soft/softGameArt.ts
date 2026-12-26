@@ -691,8 +691,8 @@ const lampPaint = (colour: string): Paint => (g) => {
   glint(g, oval(50, 52, 20, 22), 44, 44, 6, 4, 0.8);
 };
 
-/** One of Rock Stack's clouds, its box 100 units square: three soft puffs, white, shaded a little below. */
-const cloudPaint: Paint = (g) => {
+/** One of Rock Stack's clouds, its box 100 units square: three soft puffs, white, shaded a little below. The side-on scenes' clouds too (softScene.ts). */
+export const cloudPaint: Paint = (g) => {
   const puffs = union(oval(30, 62, 22, 16), oval(52, 50, 26, 22), oval(74, 62, 20, 15), box(14, 60, 74, 16, 8));
   fillPath(g, moved(puffs, 0, 3), rgba('#b8d4e6', 0.6));
   fillPath(g, puffs, linear(g, 0, 28, 0, 78, [[0, '#ffffff'], [1, '#eef6fb']]));

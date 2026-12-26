@@ -1,5 +1,5 @@
 # Arena event props, 32×32 each, in ArenaProp order (src/render/sparArt.ts).
-# Fixed colours (ARENA_COLORS in build-sprites.mjs): 1 plum, 2 dusk, 3 frost, 4 gold,
+# Fixed colours (ARENA_COLORS in the retired scripts/build-sprites.mjs): 1 plum, 2 dusk, 3 frost, 4 gold,
 # 5 teal, 6 cream, 7 lavender, 8 orange.
 
 # frame: thunder

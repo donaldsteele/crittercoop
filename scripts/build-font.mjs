@@ -1,11 +1,12 @@
 // The game's font: Fredoka (SIL Open Font License 1.1, from @fontsource/fredoka) at weights 400 and 700, subset to
-// Basic Latin (U+0020-007E), Latin-1's letters and punctuation (U+00A1-00FF, so a caption a player types with é or ñ
-// stays in it) and every other character the game's own text uses: the string literals, template text and JSX text of
-// src/ (tests, test helpers and the dev-only gallery left out). `npm run font` writes src/assets/fonts/:
-// fredoka-<weight>.woff2, charset.txt (the characters kept, one per line) and OFL.txt (the font's licence), and a copy of
-// the licence to public/assets/fredoka-OFL.txt, which the build copies into dist/assets/ beside the font files. Those
-// files are committed and a build never runs this; src/ui/font.test.ts fails when the game's text gains a character
-// that charset.txt lacks, and then this is run again. It needs no network.
+// Basic Latin (U+0020-007E) and every other character the game's own text uses: the string literals, template text and
+// JSX text of src/ (tests, test helpers and the dev-only gallery left out). Any other character (a letter with an accent
+// the game's text does not use, say, in a caption a player types) shows in the fallback font. (Latin-1's letters and
+// punctuation, U+00A1-00FF, were kept too for a while; at about 8 KB they went to pay for the app icons.)
+// `npm run font` writes src/assets/fonts/: fredoka-<weight>.woff2, charset.txt (the characters kept, one per line)
+// and OFL.txt (the font's licence), and a copy of the licence to public/assets/fredoka-OFL.txt, which the build copies
+// into dist/assets/ beside the font files. Those files are committed and a build never runs this; src/ui/font.test.ts
+// fails when the game's text gains a character that charset.txt lacks, and then this is run again. It needs no network.
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
@@ -53,10 +54,10 @@ export function gameChars() {
   return byCodePoint([...chars]);
 }
 
-/** The characters the font keeps: Basic Latin, Latin-1's letters and punctuation, and every other one the game uses. */
+/** The characters the font keeps: Basic Latin and every other one the game uses. */
 export function subsetChars() {
   const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String.fromCodePoint(from + i));
-  return byCodePoint([...new Set([...range(0x20, 0x7e), ...range(0xa1, 0xff), ...gameChars()])]);
+  return byCodePoint([...new Set([...range(0x20, 0x7e), ...gameChars()])]);
 }
 
 const byCodePoint = (chars) => chars.sort((a, b) => a.codePointAt(0) - b.codePointAt(0));
@@ -81,7 +82,8 @@ async function build() {
   const { default: subsetFont } = await import('subset-font');
   const chars = subsetChars();
   const sources = WEIGHTS.map((weight) => readFileSync(require.resolve(`@fontsource/fredoka/files/fredoka-latin-${weight}-normal.woff2`)));
-  // What the package's files really have (their CSS's unicode-range claims all of Latin-1, but there is no soft hyphen).
+  // What the package's files really have (their CSS's unicode-range claims all of Latin-1, but there is no soft hyphen;
+  // and the game's text uses arrows and ∞, which Fredoka lacks).
   const lacking = [];
   for (const source of sources) {
     // one at a time: read together, before the wasm had started, the first came back empty
@@ -94,9 +96,8 @@ async function build() {
   writeFileSync(
     join(OUT, 'charset.txt'),
     [
-      `# The characters in ${FAMILY} as the game ships it (fredoka-<weight>.woff2): Basic Latin, Latin-1's letters and`,
-      '# punctuation (U+00A1-00FF), and every other character in the game\'s own text. Written by scripts/build-font.mjs',
-      '# (`npm run font`); do not edit by hand.',
+      `# The characters in ${FAMILY} as the game ships it (fredoka-<weight>.woff2): Basic Latin and every other character`,
+      '# in the game\'s own text. Written by scripts/build-font.mjs (`npm run font`); do not edit by hand.',
       `# Not in ${FAMILY}, so shown in the fallback font: ${missing.map(codePoint).join(' ') || 'none'}.`,
       ...chars.map((c) => `${codePoint(c)} ${c === ' ' ? 'space' : /\p{Cf}/u.test(c) ? 'format' : c}`),
       '',

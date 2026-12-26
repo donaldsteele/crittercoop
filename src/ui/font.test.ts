@@ -55,14 +55,17 @@ describe('the game text collector (scripts/build-font.mjs)', () => {
 });
 
 describe('the game font', () => {
-  it("charset.txt lists Basic Latin, Latin-1's letters and punctuation, and every character the game's own text uses", async () => {
+  // Changed (soft art phase 3, task 6 fix): this pinned Latin-1's letters and punctuation (U+00A1-00FF) in the subset too,
+  // so that a caption a player types with é or ñ stayed in the game's font. They came back out to pay for the app icons'
+  // bytes; such a letter shows in the fallback font, as any other the game's text does not use.
+  it("charset.txt lists Basic Latin and every character the game's own text uses, and nothing else", async () => {
     const { gameChars, parseCharset } = await script();
     const listed = parseCharset(readFileSync(join(FONTS, 'charset.txt'), 'utf8'));
-    // Latin-1 so that a caption a player types with é or ñ stays in the game's font
-    expect(named([...range(0x20, 0x7e), ...range(0xa1, 0xff)].filter((c) => !listed.has(c)))).toEqual([]);
     const used = gameChars();
     expect(used.length).toBeGreaterThan(60);
-    expect(named(used.filter((c) => !listed.has(c)))).toEqual([]);
+    const wanted = new Set([...range(0x20, 0x7e), ...used]);
+    expect(named([...wanted].filter((c) => !listed.has(c))), 'missing').toEqual([]);
+    expect(named([...listed].filter((c) => !wanted.has(c))), 'not needed').toEqual([]);
   });
 
   it("each font file maps exactly charset.txt's characters, less the ones it says are not in Fredoka", async () => {

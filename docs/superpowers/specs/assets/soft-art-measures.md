@@ -505,7 +505,7 @@ Size after `npm run build` (`npm run size`): **901919 bytes** (gzip 320465, 14 f
 the other 128 are the CSS (the `@font-face` rules, the Big text layout fixes) and the postcard's new frame. **28,227
 under the 930,146 gate.**
 
-Fix round (Latin-1, licence): the subset keeps U+00A1–00FF too (202 characters; Fredoka lacks U+00AD, the arrows, ∞ and ♥): `fredoka-400.woff2` 14,656 bytes, `fredoka-700.woff2` 14,376 (29,032 together, +8,276), and the licence ships as `dist/assets/fredoka-OFL.txt` (4,388). Size after the fix: **914132 bytes** (gzip 330298, 14 files), +8,276 on 905,856 (the font files), **16,014 under the 930,146 gate**.
+Fix round (Latin-1, licence): the subset kept U+00A1–00FF too (202 characters; Fredoka lacks U+00AD, the arrows, ∞ and ♥): `fredoka-400.woff2` 14,656 bytes, `fredoka-700.woff2` 14,376 (29,032 together, +8,276), and the licence ships as `dist/assets/fredoka-OFL.txt` (4,388). Size after the fix: **914132 bytes** (gzip 330298, 14 files), +8,276 on 905,856 (the font files), **16,014 under the 930,146 gate**. The Latin-1 range was taken back out in Task 6's fix round (below), its 8,276 bytes spent on full-size app icons; the licence stays.
 
 ## Phase 3, task 5 (the menus)
 
@@ -552,3 +552,34 @@ Speed, `npm run perf:world` run three times each, alternating with Task 5's buil
 or long task in either; median Yard `workMeanMs` 1.418 against 1.489 at DPR 1 and 1.279 against 1.332 at DPR 2 (the
 Meadow and Orchard within 0.12 of Task 5's either way). `npm run perf:pets` (DPR 1): no long task; the pet page's
 longest frame 8.1 ms, the Yard's from a reload 17.4 ms.
+
+## Phase 3, task 6 fix (full-size icons; the font subset back to the game's own characters)
+
+The 512 px icons, drawn at 256 with each pixel doubled and cut to 16 colours, looked stepped and banded at full size.
+To pay for drawing them at full size, the font subset gives back Latin-1's letters and punctuation (U+00A1–00FF): it is
+Basic Latin and the characters the game's own text uses again (108 characters; Fredoka lacks the four arrows and ∞,
+which show in the fallback font). `fredoka-400.woff2` 14,656 to 10,428 bytes, `fredoka-700.woff2` 14,376 to 10,328
+(29,032 to 20,756 together, **-8,276**). A letter like é or ñ in a caption a player types now shows in the fallback
+font. The licence stays in `dist/assets/`.
+
+The icons are drawn at full size, the fox's soft edge and its shadow blended over the ground. The ground is a flat colour
+35% of the way from cream toward butter (`#fceec8`, so the fox's cream chest, paws and tail tip stand out). The fox is
+centred on its smallest enclosing circle, not its box (which the tail stretches to the right), so its eyes are 5% of the
+icon left of the middle instead of about 10%. In the regular icons it reaches the middle 80% square (71% of the icon).
+In the maskable one it fills the safe circle: 66% of the icon, the most its shape allows whole inside the circle (the
+ears and the tail tip sit near the corners of its box; at 70% they would cross it). Each icon is quantised to the ground
+and 21 colours for the fox, with no dithering, after an edge-preserving smoothing that takes out the canvas's own
+gradient dithering, and with lone pixels merged. Faint banding is left in the fur's and the chest's shading at 1:1.
+What the alternatives cost for the four: 64 colours about 38,000 bytes, 256 colours 53,879, truecolour about 172,000;
+a cream-to-butter gradient about 3,500 more than the flat ground.
+
+| File                    | pixel art | task 6 | fix    |
+|-------------------------|-----------|--------|--------|
+| `icon-192.png`          | 1,178     | 2,385  | 2,241  |
+| `icon-512.png`          | 2,651     | 3,399  | 7,182  |
+| `icon-maskable-512.png` | 2,646     | 2,641  | 6,680  |
+| `apple-touch-icon.png`  | 1,136     | 2,063  | 2,085  |
+| all four                | 7,611     | 10,488 | 18,188 (+7,700) |
+
+Size after `npm run build` (`npm run size`): **920973 bytes** (gzip 337107, 14 files), -576 on 921,549 (the font
+-8,276, the icons +7,700). **9,173 under the 930,146 gate.**

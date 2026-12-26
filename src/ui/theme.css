@@ -1,6 +1,6 @@
 /* The game font: Fredoka (SIL Open Font License 1.1, src/assets/fonts/OFL.txt), bundled and subset by
-   scripts/build-font.mjs to Basic Latin, Latin-1 and the game's own text. A character it lacks (an emoji, an arrow, ∞, ♥, a
-   letter beyond Latin-1) shows in the fallbacks. */
+   scripts/build-font.mjs to Basic Latin and the game's own text. A character it lacks (an emoji, an arrow, ∞, ♥, a letter
+   with an accent the game's text does not use) shows in the fallbacks. */
 @font-face {
   font-family: 'Fredoka';
   font-style: normal;

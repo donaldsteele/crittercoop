@@ -56,7 +56,7 @@ async function fontFaces(page: Page): Promise<string[]> {
   });
 }
 
-test('text the font lacks (an emoji, letters beyond Latin-1, other scripts) shows in a fallback font offline, and fetches nothing', async ({ browser }) => {
+test('text the font lacks (an emoji, accented letters, other scripts) shows in a fallback font offline, and fetches nothing', async ({ browser }) => {
   const page = await freshPage(browser);
   const context = page.context();
   const petId = await onboard(page, 'Fallback barn');
@@ -73,7 +73,8 @@ test('text the font lacks (an emoji, letters beyond Latin-1, other scripts) show
   page.on('requestfailed', (r) => outside.push(r.url()));
 
   // A pet's or coop's name keeps to the letters, digits, spaces and hyphens of share code v1 (core/names.ts), so a
-  // postcard's caption is where a player's own characters show: in its box and drawn on the card.
+  // postcard's caption is where a player's own characters show: in its box and drawn on the card. The font keeps Basic
+  // Latin and the game's own characters only, so ó and Ł are as much fallback text here as the emoji and the Cyrillic.
   const text = 'Hi 🐣 Ёжик ふわ Łódź';
   await page.goto(`/#/pet/${petId}/postcard`);
   const caption = page.getByRole('textbox', { name: 'Caption' });

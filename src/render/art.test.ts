@@ -47,20 +47,25 @@ describe('the pixel tools are gone', () => {
     expect(game.length).toBeGreaterThan(100);
     const read = (f: string): string => readFileSync(f, 'utf8');
     expect(game.filter((f) => /imageSmoothingEnabled\s*=\s*false/.test(read(f)))).toEqual([]);
-    expect(game.filter((f) => /['"](\.\.\/)+art\//.test(read(f)))).toEqual([]);
+    // a quoted or template path (an import, or import() of a backtick string) that climbs to art/
+    expect(game.filter((f) => /['"`](\.\.\/)+art\//.test(read(f)))).toEqual([]);
   });
 });
 
 describe('app icons', () => {
   // Replaced (soft art phase 3, task 6): "%s is %i square, opaque and in palette colours", which pinned the pixel icon's
   // flat palette. The icon is the soft fox now (scripts/build-icons.mjs), in colours of its own.
-  const GROUND = parseInt(PALETTE[2]!.slice(1), 16); // cream
+  // Changed (task 6 fix): this pinned a flat cream ground and the fox's box centred to 1%. The icons are drawn at full
+  // size, with the fox's soft edge and shadow, on cream deepened toward butter (so the fox's cream parts stand out), and
+  // the fox is centred on its smallest enclosing circle, so its head is nearer the middle than its tail-stretched box.
+  const rgbOf = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const cream = rgbOf(PALETTE[2]!), butter = rgbOf(PALETTE[8]!);
   it.each([
     ['icons/icon-192.png', 192, false],
     ['icons/icon-512.png', 512, false],
     ['icons/icon-maskable-512.png', 512, true],
     ['icons/apple-touch-icon.png', 180, false],
-  ])('%s is %i square and opaque: an orange fox on the cream ground, centred, inside the middle 80%', (path, size, maskable) => {
+  ])('%s is %i square, opaque and drawn at full size: an orange fox on a cream-to-butter ground, its head near the middle, inside the middle 80%', (path, size, maskable) => {
     const png = readPng(path);
     expect([png.width, png.height]).toEqual([size, size]);
     const d = png.data;
@@ -68,25 +73,46 @@ describe('app icons', () => {
     let clear = 0;
     for (let i = 0; i < size * size; i++) if (d[i * 4 + 3] !== 255) clear++;
     expect(clear, 'pixels not opaque').toBe(0);
-    for (const i of [0, size - 1, size * (size - 1), size * size - 1]) expect(rgb(i), 'a corner').toBe(GROUND);
+    // the ground: every corner, one colour between cream and butter, and not cream itself
+    const ground = rgb(0);
+    for (const i of [size - 1, size * (size - 1), size * size - 1]) expect(rgb(i), 'a corner').toBe(ground);
+    const g = [ground >> 16, (ground >> 8) & 255, ground & 255];
+    g.forEach((v, ch) => {
+      expect(v).toBeGreaterThanOrEqual(Math.min(cream[ch]!, butter[ch]!));
+      expect(v).toBeLessThanOrEqual(Math.max(cream[ch]!, butter[ch]!));
+    });
+    expect(g).not.toEqual(cream);
     // the fox: every pixel that is not the ground
     let x0 = size, y0 = size, x1 = 0, y1 = 0;
     const counts = new Map<number, number>();
     for (let i = 0; i < size * size; i++) {
-      if (rgb(i) === GROUND) continue;
+      if (rgb(i) === ground) continue;
       const x = i % size, y = Math.floor(i / size);
       x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1);
       counts.set(rgb(i), (counts.get(rgb(i)) ?? 0) + 1);
     }
-    // its commonest colour, the fur, is orange
+    // its commonest colour, the fur, is orange; and it has more colours than the 16 of the old cel-shaded icon
     const fur = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
-    const [r, g, b] = [fur >> 16, (fur >> 8) & 255, fur & 255];
-    expect(r > g && g > b && r >= 200, `fur #${fur.toString(16)}`).toBe(true);
-    // centred (to 1% of the icon, 2 px at least), and big enough to read
-    const slack = Math.max(2, size / 100);
-    expect(Math.abs((x0 + x1) / 2 - size / 2)).toBeLessThanOrEqual(slack);
-    expect(Math.abs((y0 + y1) / 2 - size / 2)).toBeLessThanOrEqual(slack);
-    expect(Math.max(x1 - x0, y1 - y0)).toBeGreaterThanOrEqual((maskable ? 0.5 : 0.7) * size);
+    const [r, gr, b] = [fur >> 16, (fur >> 8) & 255, fur & 255];
+    expect(r > gr && gr > b && r >= 200, `fur #${fur.toString(16)}`).toBe(true);
+    expect(counts.size + 1).toBeGreaterThan(16);
+    // drawn at full size: a pixel drawn at half size and doubled would match its right-hand neighbour at every even x
+    let split = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x += 2) if (rgb(y * size + x) !== rgb(y * size + x + 1)) split++;
+    expect(split).toBeGreaterThan(2 * size);
+    // big enough to read, and its head near the middle: the eyes (its darkest pixels, in the top half of its box) within
+    // 7% of the icon of the centre line (its box centred would put them about 10% left), its box centred in height
+    expect(Math.max(x1 - x0, y1 - y0)).toBeGreaterThanOrEqual((maskable ? 0.65 : 0.7) * size);
+    let eyeX = 0, eyes = 0;
+    for (let y = y0; y < (y0 + y1) / 2; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = y * size + x;
+        if (d[i * 4]! + d[i * 4 + 1]! + d[i * 4 + 2]! < 200) { eyeX += x + 0.5; eyes++; }
+      }
+    }
+    expect(eyes).toBeGreaterThan(0);
+    expect(Math.abs(eyeX / eyes - size / 2)).toBeLessThanOrEqual(0.07 * size);
+    expect(Math.abs((y0 + y1) / 2 - size / 2)).toBeLessThanOrEqual(0.03 * size);
     if (!maskable) {
       // inside the middle 80% square
       expect(Math.min(x0, y0)).toBeGreaterThanOrEqual(0.1 * size);
@@ -96,7 +122,7 @@ describe('app icons', () => {
     // the maskable icon: every fox pixel whole inside the safe zone, the circle of radius 40% of the icon about its centre
     let far = 0;
     for (let i = 0; i < size * size; i++) {
-      if (rgb(i) === GROUND) continue;
+      if (rgb(i) === ground) continue;
       const x = i % size, y = Math.floor(i / size);
       far = Math.max(far, Math.hypot(Math.max(Math.abs(x - size / 2), Math.abs(x + 1 - size / 2)), Math.max(Math.abs(y - size / 2), Math.abs(y + 1 - size / 2))));
     }

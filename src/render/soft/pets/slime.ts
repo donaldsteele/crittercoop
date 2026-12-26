@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  baseBand, blob, bubble, cheeks, eyes, faceOf, frameOf, gloss, groundShadow, head, jelly, mark, mouth, oval, patch,
-  spiral, squashed, tone, union, type PetPaint, type Pt, type SoftSpecies,
+  baseBand, bubble, cheeks, eyes, faceOf, frameOf, gloss, groundShadow, head, jelly, jellyAnchors, jellyTop, mark, mouth,
+  oval, patch, spiral, squashed, tone, union, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the slime (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/slime.txt and
@@ -12,13 +12,13 @@ import {
 // the middle one tallest, and a round core in the extra colour inside it. It squashes when sleepy or sad and stretches
 // up when happy. Patterns: bubbles (rings and dots), swirl (a spiral up on its front), core (a round core, coloured).
 //
-// A slime's head is its whole jelly, so its top (down to under the mouth, sharing the jelly's outline) is painted with
-// `head`, where the anchor tests and the hats find it, and then the whole jelly is painted over it in one piece: no
-// line shows where a head would end.
+// A slime's head is its whole jelly, so its top (down to under the mouth, sharing the jelly's outline: jellyTop) is
+// painted with `head`, where the anchor tests and the hats find it, and then the whole jelly is painted over it in one
+// piece: no line shows where a head would end.
 
 interface Build {
-  /** The outline (clockwise from the top), and how many of its points the top shares before its own lower edge. */
-  outline: readonly Pt[]; shared: number; topEdge: number;
+  /** The outline (clockwise from the top), how many of its points the top shares, and its lower edge's right end (jellyTop). */
+  outline: readonly Pt[]; shared: number; edge: Pt;
   /** The band of the light colour at its base: its top at the sides, and in the middle. */
   band: Pt;
   eyeY: number; eyeGap: number; eyeR: number; mouthY: number; mouthW: number; blushY: number; blushGap: number;
@@ -26,7 +26,7 @@ interface Build {
   shine: readonly [number, number, number]; core: readonly [number, number, number] | null;
   bubbles: readonly (readonly [number, number, number, number])[];
   swirl: readonly [number, number, number];
-  apex: number; crown: number; neck: Pt;
+  crown: Pt; neck: Pt;
 }
 
 const BASE = 97.5;
@@ -34,21 +34,21 @@ const BASE = 97.5;
 const BUILDS: Record<Stage, Build> = {
   baby: {
     outline: [[50, 10], [72, 13], [87, 27], [94, 50], [96, 68], [95.5, BASE], [4.5, BASE], [4, 68], [6, 50], [13, 27], [28, 13]],
-    shared: 5, topEdge: 72, band: [88, 92],
+    shared: 5, edge: [84, 72], band: [88, 92],
     eyeY: 56, eyeGap: 32, eyeR: 4.4, mouthY: 62.5, mouthW: 7.5, blushY: 63, blushGap: 50,
     shine: [31, 27, 24], core: null,
     bubbles: [[60, 35, 3.4, 1], [75, 48, 2.6, 0], [17, 72, 3.2, 1], [82, 74, 2.6, 0], [35, 81, 2.6, 0], [65, 84, 3.4, 1]],
     swirl: [54, 33, 10],
-    apex: 12, crown: 28, neck: [78, 44],
+    crown: [12, 28], neck: [78, 44],
   },
   adult: {
     outline: [[50, 3], [60, 11], [63.5, 25], [70, 10], [81, 18], [91, 35], [96, 55], [97, 74], [95.5, BASE], [4.5, BASE], [3, 74], [4, 55], [9, 35], [19, 18], [30, 10], [36.5, 25], [40, 11]],
-    shared: 8, topEdge: 76, band: [90, 93],
+    shared: 8, edge: [84, 76], band: [90, 93],
     eyeY: 54, eyeGap: 31, eyeR: 3.9, mouthY: 61.5, mouthW: 6.6, blushY: 62, blushGap: 52,
     shine: [24, 33, 22], core: [50, 76, 7.2],
     bubbles: [[60, 31, 2.8, 1], [42, 38, 2.1, 0], [80, 45, 2.1, 0], [15, 70, 2.8, 1], [84, 75, 2.1, 0], [33, 86, 2.1, 0], [68, 85, 2.8, 1]],
     swirl: [50, 25, 8],
-    apex: 8, crown: 14, neck: [84, 40],
+    crown: [8, 14], neck: [84, 40],
   },
 };
 
@@ -63,24 +63,20 @@ const POSES: Record<FrameKey, Pose> = {
   sad: { sx: 1.03, sy: 0.88 },
 };
 
-/** A point of the jelly as the pose squashes it. */
-const at = (pose: Pose, q: Pt): Pt => squashed(q, pose.sx, pose.sy, BASE);
-
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const b = BUILDS[p.stage === 'adult' ? 'adult' : 'baby'];
   const pose = POSES[frameOf(p.frame)];
   const face = faceOf(p.frame);
   const t = p.tones;
-  const P = (q: Pt): Pt => at(pose, q);
+  const P = (q: Pt): Pt => squashed(q, pose.sx, pose.sy, BASE);
   const [, sy] = P([0, b.eyeY]);
 
   groundShadow(g, t, 50, 92 * pose.sx);
 
   // the top (the head), then the whole jelly over it
-  const pts = b.outline.map(P), n = b.outline.length;
-  const whole = blob(pts);
+  const { top, whole } = jellyTop(b, P);
   const lit = { x: 32, y: P([0, 24])[1], r: 90 };
-  head(g, blob([...pts.slice(0, b.shared), P([84, b.topEdge]), P([16, b.topEdge]), ...pts.slice(n - b.shared + 1)]), tone(t.main), lit, null);
+  head(g, top, tone(t.main), lit, null);
   jelly(g, whole, t.main, t.shine, lit, P([72, BASE]));
 
   // the light base, its edge curving down toward us
@@ -112,10 +108,5 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
 
 export const SLIME: SoftSpecies = {
   paint,
-  anchor(stage, frame, spot) {
-    const b = BUILDS[stage === 'adult' ? 'adult' : 'baby'];
-    const pose = POSES[frameOf(frame)];
-    const [y, w] = spot === 'head' ? [b.apex, b.crown] : b.neck;
-    return { x: 50, y: at(pose, [50, y])[1], w: w * pose.sx };
-  },
+  anchor: jellyAnchors(BUILDS, POSES, BASE),
 };

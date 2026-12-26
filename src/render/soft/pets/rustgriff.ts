@@ -118,9 +118,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const bodyShape = eggPath(50, bt + pose.drop * 0.4, bb, bw, fat);
   body(g, bodyShape, fur, { x: 36, y: bt + 10, r: 56 });
   const [fx, fw, fh] = b.feet;
-  for (const side of [-1, 1]) {
-    if (b.leg) limb(g, fur, [50 + side * b.leg[0], b.leg[1]], [50 + side * b.leg[0], 91], 12, 11);
-  }
+  if (b.leg) for (const side of [-1, 1]) limb(g, fur, [50 + side * b.leg[0], b.leg[1]], [50 + side * b.leg[0], 91], 12, 11);
   patch(g, eggPath(50, lt + pose.drop * 0.4, lb, lw, 0.1), pale, { x: 44, y: lt + 6, r: 34 });
   for (const side of [-1, 1]) toes(g, claw, 50 + side * fx, 99.3, fw, fh);
   if (p.pattern === 2) {

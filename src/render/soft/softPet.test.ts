@@ -7,7 +7,7 @@ import { FRAME_ORDER, type FrameKey } from '../sprites';
 import { rgba } from './softKit';
 import { clearPictures, hasPicture, picture, pictureBytes, pictureCount, SOFT_CACHE_BYTES, setCanvasFactory } from './softCache';
 import {
-  FACES, antler, antlerEnds, baseBand, batWing, beak, bubble, capPath, clover, crownAnchors, ear, eggPath, eyeRing, faceMask, faceOf, featherAt, featherWing, fillIn, flame, gill, gillFrills, gloss, horn, jelly, jellyLook, leaf,
+  FACES, antler, antlerEnds, baseBand, batWing, beak, bubble, capPath, clover, crownAnchors, ear, eggPath, eyeRing, faceMask, faceOf, featherAt, featherWing, fillIn, flame, gill, gillFrills, gloss, horn, jelly, jellyAnchors, jellyLook, jellyTop, leaf,
   lerp, limb, mouth, oval, longEar, owlWings, paintFlat, petTones, quillStreaks, ruffPath, scallop, speckles, spikes, spinePath, spines, spiral, squashed, tailBands, tailPath, toes, tone, tuft,
   turned, wing, type PetPaint, type PetTones, type Pt, type SpineRing,
 } from './softPet';
@@ -632,6 +632,19 @@ describe('crownAnchors', () => {
     expect(anchor('baby', 'sleep', 'head')).toEqual({ x: 44, y: 25, w: 30 });
     expect(anchor('adult', 'happy', 'neck')).toEqual({ x: 40, y: 51, w: 28 });
     expect(anchor('adult', 'yawn' as FrameKey, 'head')).toEqual({ x: 40, y: 14, w: 26 });
+  });
+});
+
+describe('jellyAnchors', () => {
+  it('puts the head and neck anchors at each build\'s crown and neck on x 50, squashed with the jelly about its base; an unknown frame as idle0', () => {
+    const builds = { baby: { crown: [12, 28] as Pt, neck: [78, 44] as Pt }, adult: { crown: [8, 14] as Pt, neck: [84, 40] as Pt } };
+    const still = { sx: 1, sy: 1 };
+    const poses = { idle0: still, idle1: still, eat: still, sleep: { sx: 1.25, sy: 0.5 }, happy: { sx: 0.5, sy: 1.5 }, sad: still };
+    const anchor = jellyAnchors(builds, poses, 92);
+    expect(anchor('baby', 'idle0', 'head')).toEqual({ x: 50, y: 12, w: 28 });
+    expect(anchor('baby', 'sleep', 'head')).toEqual({ x: 50, y: 52, w: 35 }); // 92 - 80 × 0.5; 28 × 1.25
+    expect(anchor('adult', 'happy', 'neck')).toEqual({ x: 50, y: 80, w: 20 }); // 92 - 8 × 1.5; 40 × 0.5
+    expect(anchor('adult', 'yawn' as FrameKey, 'head')).toEqual({ x: 50, y: 8, w: 14 });
   });
 });
 
@@ -1301,12 +1314,26 @@ describe('the shared helpers: lerp, turned, fillIn, speckles, scallop, eyeRing, 
   });
 });
 
-describe('the shared helpers for jellies, mosses and feathered wings: squashed, baseBand, bubble, spiral, clover, tuft and featherAt', () => {
+describe('the shared helpers for jellies, mosses and feathered wings: squashed, jellyTop, baseBand, bubble, spiral, clover, tuft and featherAt', () => {
   it('squashed: a point squashed across about x 50 and up about the base, the base itself staying put', () => {
     expect(squashed([30, 47.5], 1, 1)).toEqual([30, 47.5]);
     expect(squashed([30, 47.5], 1.1, 0.8)).toEqual([28, 57.5]); // 50 - 20 × 1.1; 97.5 - 50 × 0.8
     expect(squashed([70, 97.5], 0.5, 0.5)).toEqual([60, 97.5]);
     expect(squashed([50, 50], 1, 0.5, 90)).toEqual([50, 70]);
+  });
+
+  it('jellyTop: the whole jelly, and its top: the outline\'s first points and their mirror images, closed by a straight edge; both posed', () => {
+    const b = { outline: [[50, 10], [80, 20], [90, 50], [90, 90], [10, 90], [10, 50], [20, 20]] as Pt[], shared: 3, edge: [86, 60] as Pt };
+    const still = jellyTop(b, (q) => q), top = flat(still.top), whole = flat(still.whole);
+    for (const [x, y] of [[50, 30], [50, 57], [20, 50], [80, 50]] as const) expect(top.paintedAt(x, y), `top ${x} ${y}`).toBe(true);
+    expect(top.paintedAt(50, 63)).toBe(false); // below its edge
+    for (const [x, y] of [[50, 30], [50, 63], [50, 85], [15, 80], [85, 80]] as const) expect(whole.paintedAt(x, y), `whole ${x} ${y}`).toBe(true);
+    // posed: squashed to half its height about y 90, the top's edge falls to 75 and the whole jelly's top to 50
+    const posed = jellyTop(b, (q) => squashed(q, 1, 0.5, 90)), top2 = flat(posed.top), whole2 = flat(posed.whole);
+    expect(top2.paintedAt(50, 72)).toBe(true);
+    expect(top2.paintedAt(50, 78)).toBe(false);
+    expect(whole2.paintedAt(50, 55)).toBe(true);
+    expect(whole2.paintedAt(50, 47)).toBe(false);
   });
 
   it('baseBand: the band in its tone below a curve from top at the sides to mid in the middle, kept to inside', () => {

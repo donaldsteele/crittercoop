@@ -70,6 +70,22 @@ export function crownAnchors(
   };
 }
 
+/**
+ * The anchor of a jelly (see SoftSpecies.anchor; a slime's, or a hybrid's made of jelly): each stage's build holds its
+ * crown and neck (a y in the box, and the width there), centred on x = 50; each pose squashes the jelly across by `sx`
+ * and up by `sy` about its base `y = base` (see squashed), and the anchors with it.
+ */
+export function jellyAnchors(
+  builds: Record<Stage, { crown: Pt; neck: Pt }>, poses: Record<FrameKey, { sx: number; sy: number }>, base: number,
+): SoftSpecies['anchor'] {
+  return (stage, frame, spot) => {
+    const b = builds[stage === 'adult' ? 'adult' : 'baby'];
+    const pose = poses[frameOf(frame)];
+    const [y, w] = spot === 'head' ? b.crown : b.neck;
+    return { x: 50, y: squashed([50, y], pose.sx, pose.sy, base)[1], w: w * pose.sx };
+  };
+}
+
 /** A pattern a species knows: any other paints as none. */
 export const patternOf = (n: number): 0 | 1 | 2 | 3 => (n === 1 || n === 2 || n === 3 ? n : 0);
 
@@ -745,6 +761,18 @@ export function gloss(g: G, shine: string, shape: Path, [x, y]: Pt, len: number)
 
 /** A point (x, y) of a jelly squashed across by `sx` about x = 50 and up by `sy` about its base `y = base`: a pose's squash or stretch. */
 export const squashed = ([x, y]: Pt, sx: number, sy: number, base = 97.5): Pt => [50 + (x - 50) * sx, base - (base - y) * sy];
+
+/**
+ * A jelly's two shapes, posed by `at` (a pose's squash, see squashed): the whole jelly, from its `outline` (clockwise
+ * from the top, symmetric about x = 50), and its top, which is its head: the outline's first `shared` points and their
+ * mirror images, closed by a straight lower edge from `edge` (its right end) to its mirror image. A species paints
+ * the top with `head` (where the anchor tests and the hats find it) and then the whole with `jelly` over it in one
+ * piece, so no line shows where a head would end.
+ */
+export function jellyTop(b: { outline: readonly Pt[]; shared: number; edge: Pt }, at: (q: Pt) => Pt): { top: Path; whole: Path } {
+  const pts = b.outline.map(at), n = pts.length, [x, y] = b.edge;
+  return { top: blob([...pts.slice(0, b.shared), at([x, y]), at([100 - x, y]), ...pts.slice(n - b.shared + 1)]), whole: blob(pts) };
+}
 
 /** The light base of a jelly (a slime's) where it meets the ground: below a curve from `top` at the sides down to `mid` in the middle, toward us; in `c`, kept to `inside`. */
 export function baseBand(g: G, c: Tone, inside: Path, top: number, mid: number): void {

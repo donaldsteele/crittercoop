@@ -10,7 +10,8 @@ import { drawOverlay, preloadOverlays } from './overlays';
 import { preloadExpeditionArt } from './expeditionArt';
 import { preloadGameArt } from './gameArt';
 import { drawHat, preloadHats } from './hats';
-import { drawSoftPet, petTones, softPetSilhouette, type PetPaint, type PetTones } from './soft/softPet';
+import { petTones, type PetPaint, type PetTones } from './soft/softPet';
+import { drawSoftPet, softPetSilhouette } from './soft/softPetDraw';
 import { SOFT_SPECIES } from './soft/pets';
 
 const sheets = new Map<string, IndexedSprite>();

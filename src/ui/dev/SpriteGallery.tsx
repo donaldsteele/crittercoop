@@ -21,7 +21,8 @@ import { drawDecor } from '../../render/decorArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { ambientSprites } from '../../render/soft/softAmbient';
 import { softDensity } from '../../render/soft/softKit';
-import { drawSoftPet, petTones } from '../../render/soft/softPet';
+import { beak, body, limb, oval, petTones, tone, wing } from '../../render/soft/softPet';
+import { drawSoftPet } from '../../render/soft/softPetDraw';
 import { SOFT_SPECIES } from '../../render/soft/pets';
 import { SOFT_THINGS, THING_BOX, drawSoftThing, paintSoftThing } from '../../render/soft/softThings';
 import { decorSprites, drawWorldFrame, thingSprites, type ThingState } from '../../render/worldScene';
@@ -1084,6 +1085,31 @@ function PetCards({ species, alone }: { species: SpeciesDef; alone?: boolean }) 
   );
 }
 
+/** The kit's shared parts on their own, 2 px per unit: limbs at five angles (tapering), beaks closed and open, wings. */
+function PetParts({ alone }: { alone?: boolean }) {
+  const t = petTones(SPECIES[0]!.forms[0]!);
+  const fur = tone(t.main), bill = tone(t.extra);
+  return (
+    <SoftCanvasStill name="pet-parts" w={600} h={200} alone={alone} caption="Kit parts: limbs (w0 12 to w1 7) at five angles; beak closed and open; wings folded (both sides) and spread" draw={(ctx) => {
+      ctx.fillStyle = '#7ccf6e';
+      ctx.fillRect(0, 0, 600, 200);
+      ctx.save();
+      ctx.scale(2, 2);
+      for (const [a, b] of [[[14, 12], [14, 70]], [[30, 16], [88, 16]], [[30, 34], [78, 78]], [[92, 36], [52, 86]], [[86, 90], [30, 90]]] as const) limb(ctx, fur, a, b, 12, 7);
+      ctx.translate(100, 0);
+      body(ctx, oval(50, 55, 40, 38), fur, { x: 34, y: 34, r: 60 });
+      beak(ctx, bill, t, 32, 40, 16, 14);
+      beak(ctx, bill, t, 68, 40, 16, 14, true);
+      ctx.translate(100, 0);
+      body(ctx, oval(34, 60, 22, 30), fur, { x: 24, y: 42, r: 40 });
+      wing(ctx, fur, [16, 46], 34, 16, -1, 'folded');
+      wing(ctx, fur, [52, 46], 34, 16, 1, 'folded');
+      wing(ctx, fur, [62, 50], 34, 16, 1, 'spread');
+      ctx.restore();
+    }} />
+  );
+}
+
 /** Every pet still, by name: old beside new (once the old sheets load), the sheet, true sizes, the Yard, the card. */
 interface PetStillSpec { name: string; render: (alone: boolean, babies: Map<string, IndexedSprite>, adults: Map<string, IndexedSprite>) => preact.JSX.Element | null }
 const PET_STILLS: readonly PetStillSpec[] = SOFT_KEYS.flatMap((key) => {
@@ -1099,7 +1125,7 @@ const PET_STILLS: readonly PetStillSpec[] = SOFT_KEYS.flatMap((key) => {
     { name: `pet-yard-${key}`, render: (alone: boolean) => <PetYard species={species} alone={alone} /> },
     { name: `pet-card-${key}`, render: (alone: boolean) => <PetCards species={species} alone={alone} /> },
   ];
-});
+}).concat([{ name: 'pet-parts', render: (alone: boolean) => <PetParts alone={alone} /> }]);
 
 function SoftPetsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
   return (

@@ -50,12 +50,21 @@ const drawHat = vi.fn();
 let hatPreloads = 0; // counted by hand, like loads
 const preloadHats = async () => { hatPreloads++; };
 vi.mock('./hats', async (importOriginal) => ({ ...(await importOriginal<typeof import('./hats')>()), drawHat, preloadHats }));
+// The soft draw path is real, and watched: what each soft pet was asked to draw.
+vi.mock('./soft/softPetDraw', async (importOriginal) => {
+  const draw = await importOriginal<typeof import('./soft/softPetDraw')>();
+  return { ...draw, drawSoftPet: vi.fn(draw.drawSoftPet), softPetSilhouette: vi.fn(draw.softPetSilhouette) };
+});
 
 const { ADULT_ART, ADULT_OVERLAY_SCALE, ART_PENDING, EGG_ART, SILHOUETTE_COLOR, drawEgg, drawPet, drawPetStill, drawSilhouette, drawSpeciesEgg, drawSpeciesStill, hasAdultArt, preloadSprites, spriteSize } = await import('./petRenderer');
 
 const { hatBox } = await import('./hats');
 const { setCanvasFactory } = await import('./soft/softCache');
 const { SOFT_SPECIES } = await import('./soft/pets');
+const { petTones } = await import('./soft/softPet');
+const softDraw = await import('./soft/softPetDraw');
+const drawSoftPet = vi.mocked(softDraw.drawSoftPet);
+const softPetSilhouette = vi.mocked(softDraw.softPetSilhouette);
 
 const species = (key: string) => SPECIES.find((s) => s.key === key)!;
 
@@ -90,7 +99,10 @@ function recordingCanvas(w: number, h: number): HTMLCanvasElement {
 }
 
 beforeAll(async () => { setCanvasFactory(recordingCanvas); await preloadSprites(); });
-beforeEach(() => { paintFrame.mockClear(); paintSilhouette.mockClear(); drawOverlay.mockClear(); drawHat.mockClear(); });
+beforeEach(() => {
+  paintFrame.mockClear(); paintSilhouette.mockClear(); drawOverlay.mockClear(); drawHat.mockClear();
+  drawSoftPet.mockClear(); softPetSilhouette.mockClear();
+});
 
 describe('adult art loading', () => {
   it('preloads /sprites/<key>-adult.png at 48×48 for every species in ADULT_ART, and no other', () => {
@@ -127,8 +139,9 @@ describe('adult art loading', () => {
     const { ctx, drawn } = fakeCtx();
     drawPetStill(ctx, entry('griffin', 'baby'), 0, 0, 2);
     expect(drawn).toHaveLength(0);
-    drawPetStill(ctx, entry('fox', 'baby'), 0, 0, 2);
+    drawPetStill(ctx, entry('bogalotl', 'baby'), 0, 0, 2); // a species still drawn from its sheet
     expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.img.sprite).toBe(loaded.get('/sprites/bogalotl.png'));
   });
 });
 
@@ -466,8 +479,8 @@ describe('soft pets', () => {
     };
     return { ctx: ctx as unknown as CanvasRenderingContext2D, drawn, raw: ctx };
   }
-  /** The soft picture's margin in layout px (an eighth of the box on the top and sides, none below), at device scale 2. */
-  const margin = (box: number) => Math.ceil(box * 2 / 8) / 2;
+  /** The soft picture's margin in canvas px at device scale 2: 2 layout px of the stage's box (16 or 24), none below. */
+  const margin = (box: number, stage: Stage) => Math.ceil((box * 2 * 2) / (stage === 'adult' ? 24 : 16)) / 2;
   const isPicture = (img: unknown) => typeof img === 'object' && img !== null && !('sprite' in img);
 
   it('the fox has soft art, and so has adult art, whatever its sheets did', () => {
@@ -481,7 +494,7 @@ describe('soft pets', () => {
       drawPetStill(ctx, entry('fox', stage, 'normal', 2), 10, 20, 2);
       expect(drawn, stage).toHaveLength(1);
       expect(isPicture(drawn[0]!.img), stage).toBe(true);
-      const m = margin(side);
+      const m = margin(side, stage);
       expect([drawn[0]!.x, drawn[0]!.y, drawn[0]!.w, drawn[0]!.h], stage).toEqual([10 - m, 20 - m, side + 2 * m, side + m]);
     }
     expect(paintFrame).not.toHaveBeenCalled();
@@ -494,11 +507,33 @@ describe('soft pets', () => {
     expect(drawn).toHaveLength(1);
     expect(drawn[0]!.smooth).toBe(false);
     expect(raw.imageSmoothingEnabled).toBe(false);
-    const m = margin(72);
+    const m = margin(72, 'adult');
     expect([drawn[0]!.x, drawn[0]!.y + drawn[0]!.h]).toEqual([10 - m, 100 + 72]);
     expect(drawHat).toHaveBeenCalledWith(ctx, 3, 'fox', 'adult', 'sleep', 10, 100, 3, false);
     expect(drawOverlay).toHaveBeenLastCalledWith(ctx, 'zzz', 10 + 14 * 3, 100 - 6 * 3, 3);
     expect(paintFrame).not.toHaveBeenCalled();
+  });
+
+  it('drawPet asks for the pet\'s own form, pattern, stage and pose frame, mirrored with its pose', () => {
+    const { ctx } = blitCtx();
+    const fox = species('fox');
+    const e = entry('fox', 'adult', 'normal', 2, { sleeping: true });
+    e.pet.genes.formId = fox.forms[2]!.id;
+    drawPet(ctx, e, 10, 100, 2, 0, true, undefined, true);
+    expect(drawSoftPet).toHaveBeenCalledTimes(1);
+    expect(drawSoftPet).toHaveBeenCalledWith(ctx, 'fox', { stage: 'adult', frame: 'sleep', tones: petTones(fox.forms[2]!), pattern: 2 }, fox.forms[2]!.id, 10, 100, 48, true);
+  });
+
+  it('drawSpeciesStill draws the fox in form 1 with no pattern, and drawSilhouette its baby in dusk, both soft', () => {
+    const { ctx } = blitCtx();
+    const fox = species('fox');
+    drawSpeciesStill(ctx, fox.id, 'adult', 3, 4, 4);
+    expect(drawSoftPet).toHaveBeenLastCalledWith(ctx, 'fox', { stage: 'adult', frame: 'idle0', tones: petTones(fox.forms[0]!), pattern: 0 }, fox.forms[0]!.id, 3, 4, 96, false);
+    drawSpeciesStill(ctx, fox.id, 'baby', 3, 4, 4);
+    expect(drawSoftPet).toHaveBeenLastCalledWith(ctx, 'fox', { stage: 'baby', frame: 'idle0', tones: petTones(fox.forms[0]!), pattern: 0 }, fox.forms[0]!.id, 3, 4, 64, false);
+    drawSilhouette(ctx, fox.id, 3, 4, 4);
+    expect(softPetSilhouette).toHaveBeenLastCalledWith(ctx, 'fox', 'baby', 3, 4, 64, SILHOUETTE_COLOR);
+    expect(SILHOUETTE_COLOR).toBe(PALETTE[14]);
   });
 
   it('drawSpeciesStill and drawSilhouette draw the fox soft, from no sheet', () => {

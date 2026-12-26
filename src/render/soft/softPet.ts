@@ -1,13 +1,13 @@
 import type { Stage } from '../../core/types';
 import type { FormDef } from '../../data';
 import { colorsFor } from '../recolor';
-import { ART_SCALE, type FrameKey } from '../sprites';
-import { picture } from './softCache';
-import { linear, mix, radial, rgba, shade, softDensity } from './softKit';
-import { SOFT_SPECIES } from './pets';
+import type { FrameKey } from '../sprites';
+import { linear, mix, radial, rgba, shade } from './softKit';
 
-// Art, not frozen, never in a save: the kit every soft pet is drawn with (soft art, phase 2), and the path that draws
-// one. A species is one drawing (src/render/soft/pets/<key>.ts) made of these parts, in a unit box 100 wide and 100 tall:
+// Art, not frozen, never in a save: the kit every soft pet is drawn with (soft art, phase 2). It imports nothing from
+// pets/ (each species imports only this kit; softPetDraw.ts holds the registry and the path that draws a pet), so a
+// species may use the kit at its top level. A species is one drawing (src/render/soft/pets/<key>.ts) made of these
+// parts, in a unit box 100 wide and 100 tall:
 // feet on y = 100, centred on x = 50, reaching at most 2 layout px past the top and sides. The phase 1 rules hold: soft
 // rounded shapes, no outlines (an edge is a darker shade of the part's own colour, to its lower right), lit from the top
 // left, a highlight, big eyes that shine, cheek blush, and a soft shadow on the ground. Every colour comes from the form.
@@ -29,9 +29,18 @@ export function petTones(form: FormDef): PetTones {
 export interface PetPaint { stage: Stage; frame: FrameKey; tones: PetTones; pattern: 0 | 1 | 2 | 3 }
 
 export interface SoftSpecies {
-  /** Paints the pet into the unit box (100 × 100, feet on y = 100, centre on x = 50). */
+  /**
+   * Paints the pet into the unit box (100 × 100, feet on y = 100, centre on x = 50). The head is painted with
+   * `head`, the eyes with `eyes` and the mouth with `mouth` (or `beak`): the shared tests find them by those parts.
+   */
   paint(g: G, p: PetPaint): void;
-  /** Where a hat's bottom centre sits on the head (or a neck item on the neck), in the unit box, and how wide it is there. */
+  /**
+   * Where a worn item sits, in the unit box, for the stage and frame (it moves with the pose):
+   * - 'head': the point where a hat's BOTTOM centre sits, on top of the head (the head painted within 3 units under
+   *   it, every eye below it); `w` is the head's own width at that height.
+   * - 'neck': the point where a neck item's TOP centre sits, just under the chin (below the head's lowest painted point
+   *   and below the mouth); `w` is the neck's width there, inside the body's painted width.
+   */
   anchor(stage: Stage, frame: FrameKey, spot: 'head' | 'neck'): { x: number; y: number; w: number };
 }
 
@@ -50,6 +59,16 @@ export interface Tone { base: string; lit: string; shade: string; rim: string }
 
 /** While a silhouette is painted: every tone flat, and no ground shadow. */
 let flat = false;
+
+/** Runs `paint` as a silhouette: every tone flat (its own colour), and no ground shadow, shine, glint or blush. */
+export function paintFlat(paint: () => void): void {
+  flat = true;
+  try {
+    paint();
+  } finally {
+    flat = false;
+  }
+}
 
 /** `c` lifted toward white by `a` (a highlight, a tongue); unchanged in a silhouette. */
 const lift = (c: string, a: number): string => (flat ? c : mix(c, '#ffffff', a));
@@ -101,13 +120,16 @@ export const blob = (raw: readonly Pt[]): Path => (g) => {
   g.closePath();
 };
 
-/** A rod with round ends from `a` to `b`, `w` thick: a leg, an arm, a flipper. */
-export const capsule = (a: Pt, b: Pt, w: number): Path => (g) => {
+/** A rod with round ends from `a` to `b`, `w0` thick at `a` and `w1` at `b` (the same by default): a leg, an arm, a flipper. */
+export const capsule = (a: Pt, b: Pt, w0: number, w1 = w0): Path => (g) => {
   const t = Math.atan2(b[1] - a[1], b[0] - a[0]);
-  const r = w / 2;
-  g.moveTo(b[0] + r * Math.cos(t - Math.PI / 2), b[1] + r * Math.sin(t - Math.PI / 2));
-  g.arc(b[0], b[1], r, t - Math.PI / 2, t + Math.PI / 2);
-  g.arc(a[0], a[1], r, t + Math.PI / 2, t + Math.PI * 1.5);
+  const r0 = w0 / 2, r1 = w1 / 2;
+  // the sides touch both ends: turned out by s when one end is wider
+  const s = Math.asin(Math.max(-1, Math.min(1, (r0 - r1) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1))));
+  const q = Math.PI / 2 + s;
+  g.moveTo(b[0] + r1 * Math.cos(t - q), b[1] + r1 * Math.sin(t - q));
+  g.arc(b[0], b[1], r1, t - q, t + q);
+  g.arc(a[0], a[1], r0, t + q, t + Math.PI * 2 - q);
   g.closePath();
 };
 
@@ -153,12 +175,13 @@ export interface Marking { shape: Path; c: Tone; lit: Lit }
 
 /**
  * The head: a body part with a soft highlight on its top left, where the light catches the fur, and its markings on
- * it. Where a marking reaches the head's edge, the edge below it is the marking's own darker shade, not the fur's.
+ * it. Where a marking reaches the head's edge, the edge below it is the marking's own shade, softer than the fur's
+ * (a pale mask over a pale chest must not read as a shelf).
  */
 export function head(g: G, shape: Path, c: Tone, lit: Lit, sheen: readonly [number, number, number, number], marks: readonly Marking[] = []): void {
   const edge = moved(shape, EDGE[0], EDGE[1]);
   fillPath(g, edge, c.rim);
-  if (marks.length) clipToBody(g, edge, () => { for (const m of marks) fillPath(g, moved(m.shape, EDGE[0], EDGE[1]), m.c.rim); });
+  if (marks.length) clipToBody(g, edge, () => { for (const m of marks) fillPath(g, moved(m.shape, EDGE[0], EDGE[1]), mix(m.c.shade, m.c.rim, 0.45)); });
   fillPath(g, shape, radial(g, lit.x, lit.y, 0, lit.r, [[0, c.lit], [0.5, c.base], [1, c.shade]]));
   clipToBody(g, shape, () => {
     if (!flat) {
@@ -228,11 +251,20 @@ export function earTip(g: G, base: Pt, tip: Pt, w: number, colour: string): void
   clipToBody(g, earPath(base, tip, w), () => fillPath(g, earPath(from, tip, w * 0.56), colour));
 }
 
-/** A limb (leg, arm, flipper) from `a` to `b`, `w` thick, standing out from the body, lit from the top left. */
-export function limb(g: G, c: Tone, a: Pt, b: Pt, w: number): Path {
-  const shape = capsule(a, b, w);
+/**
+ * A limb (leg, arm, flipper, gill) from `a` to `b`, `w0` thick at `a` tapering to `w1` at `b`, standing out from
+ * the body: its own-colour edge to the lower right, and shaded across its width (never end to end), lit on the side
+ * that faces the top left, whichever way it points. Its path.
+ */
+export function limb(g: G, c: Tone, a: Pt, b: Pt, w0: number, w1 = w0): Path {
+  const shape = capsule(a, b, w0, w1);
   fillPath(g, moved(shape, EDGE[0] * 0.8, EDGE[1] * 0.6), c.rim);
-  fillPath(g, shape, linear(g, Math.min(a[0], b[0]) - w / 2, 0, Math.max(a[0], b[0]) + w / 2, 0, [[0, c.lit], [0.45, c.base], [1, c.shade]]));
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+  // the normal on the lit side: of the two, the one pointing more toward the top left
+  let nx = -dy / len, ny = dx / len;
+  if (nx + ny > 0) { nx = -nx; ny = -ny; }
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, r = Math.max(w0, w1) / 2;
+  fillPath(g, shape, linear(g, mx + nx * r, my + ny * r, mx - nx * r, my - ny * r, [[0, c.lit], [0.4, c.base], [1, c.shade]]));
   return shape;
 }
 
@@ -275,6 +307,57 @@ export function tailPath(from: Pt, via: Pt, to: Pt, w0: number, wMid: number, wE
 export function tail(g: G, c: Tone, shape: Path, lit: Lit, tip?: { colour: string; at: Pt; r: number }): void {
   body(g, shape, c, lit);
   if (tip) clipToBody(g, shape, () => patch(g, oval(tip.at[0], tip.at[1], tip.r, tip.r), tone(tip.colour), { x: tip.at[0] - tip.r * 0.4, y: tip.at[1] - tip.r * 0.5, r: tip.r * 1.5 }));
+}
+
+/**
+ * A wing from its shoulder `at`, `len` long and `w` across, on `side` of the body (-1 its left, 1 its right):
+ * folded against the body (a long leaf pointing down, its tip a little out and back), or spread (raised out and up,
+ * its trailing edge in three rounded feathers). A body part: its own-colour edge, lit from the top left. Its path.
+ */
+export function wing(g: G, c: Tone, at: Pt, len: number, w: number, side: -1 | 1, look: 'folded' | 'spread'): Path {
+  const [ax, ay] = at;
+  const p = (out: number, down: number): Pt => [ax + side * out, ay + down];
+  const pts: Pt[] = look === 'folded'
+    ? [p(0, -w * 0.12), p(w * 0.56, len * 0.18), p(w * 0.62, len * 0.6), p(w * 0.34, len), p(-w * 0.08, len * 0.74), p(-w * 0.22, len * 0.28)]
+    : [
+      p(-w * 0.1, -w * 0.3), p(len * 0.42, -len * 0.46), p(len * 1.02, -len * 0.38), // the leading edge, out to the tip
+      p(len * 0.98, len * 0.04), p(len * 0.8, -len * 0.08), // the first feather, hanging from the tip, and a notch
+      p(len * 0.7, len * 0.16), p(len * 0.52, len * 0.04), // the second
+      p(len * 0.4, len * 0.24), p(len * 0.2, len * 0.14), p(-w * 0.1, w * 0.36), // the third, back to the shoulder
+    ];
+  const shape = blob(pts);
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  body(g, shape, c, { x: x0 + (x1 - x0) * 0.3, y: y0 + (y1 - y0) * 0.25, r: Math.max(x1 - x0, y1 - y0) });
+  return shape;
+}
+
+/** The inside of an open mouth or beak: the dark tone warmed by the accent. */
+const mouthInside = (t: PetTones): string => mix(t.dark, t.accent, 0.28);
+
+/**
+ * A beak hanging from (x, y), the middle of its top, `w` wide and `h` long, pointing down: closed (one rounded
+ * point), or open (eating, singing: the upper and lower halves apart, the inside showing). Lit from the top left, its
+ * own-colour edge small. Its path.
+ */
+export function beak(g: G, c: Tone, t: PetTones, x: number, y: number, w: number, h: number, open = false): Path {
+  const lit: Lit = { x: x - w * 0.25, y: y + h * 0.15, r: Math.max(w, h) * 0.9 };
+  const part = (shape: Path): void => {
+    fillPath(g, moved(shape, 0.6, 0.9), c.rim);
+    fillPath(g, shape, radial(g, lit.x, lit.y, 0, lit.r, [[0, c.lit], [0.5, c.base], [1, c.shade]]));
+  };
+  if (!open) {
+    const shape = blob([[x - w / 2, y], [x + w / 2, y], [x + w * 0.2, y + h * 0.78], [x, y + h], [x - w * 0.2, y + h * 0.78]]);
+    part(shape);
+    return shape;
+  }
+  // the inside shows between the two halves
+  const upper = blob([[x - w / 2, y], [x + w / 2, y], [x + w * 0.16, y + h * 0.5], [x - w * 0.16, y + h * 0.5]]);
+  const lower = blob([[x - w * 0.3, y + h * 0.64], [x + w * 0.3, y + h * 0.64], [x + w * 0.06, y + h], [x - w * 0.06, y + h]]);
+  fillPath(g, oval(x, y + h * 0.56, w * 0.26, h * 0.2), mouthInside(t));
+  part(lower);
+  part(upper);
+  return union(upper, lower);
 }
 
 // ---------- the face ----------
@@ -353,7 +436,7 @@ export type MouthLook = 'smile' | 'open' | 'grin' | 'frown' | 'small';
  * and smiling), a frown, or a small relaxed line.
  */
 export function mouth(g: G, t: PetTones, look: MouthLook, x: number, y: number, w: number): void {
-  const inside = mix(t.dark, t.accent, 0.28);
+  const inside = mouthInside(t);
   const line = (draw: () => void): void => {
     g.strokeStyle = t.dark;
     g.lineWidth = Math.min(2, w * 0.24);
@@ -386,117 +469,21 @@ export function mouth(g: G, t: PetTones, look: MouthLook, x: number, y: number, 
   }
 }
 
-// ---------- drawing a pet ----------
+/** A face: the eyes and the mouth a frame shows. */
+export interface Face { eyes: EyeLook; mouth: MouthLook }
 
-/** The picture reaches this fraction of its box past the box's top and sides (2 layout px of a baby's 16), never below. */
-export const SOFT_PET_MARGIN = 1 / 8;
-/** The most device px a pet's box is painted at; past it the picture is scaled (never in the game's own sizes). */
-const MOST_PX = 1024;
+/** The face each frame shows, the same in every species (so a mood reads alike in all of them) unless one overrides it. */
+export const FACES: Readonly<Record<FrameKey, Face>> = {
+  idle0: { eyes: 'open', mouth: 'smile' },
+  idle1: { eyes: 'closed', mouth: 'smile' },
+  eat: { eyes: 'open', mouth: 'open' },
+  sleep: { eyes: 'asleep', mouth: 'small' },
+  happy: { eyes: 'happy', mouth: 'grin' },
+  sad: { eyes: 'sad', mouth: 'frown' },
+};
 
-/** Backing px per canvas px of the canvas `ctx` draws on, when the context cannot say: the world's soft density, else 2. */
-function canvasDensityOf(ctx: G): number {
-  const c = (ctx as { canvas?: { classList?: DOMTokenList } }).canvas;
-  return c?.classList?.contains?.('world-canvas') ? softDensity() : ART_SCALE;
-}
-
-/** The context's current transform, if it can tell it (a test stub may not). */
-function transformOf(ctx: G): DOMMatrix | undefined {
-  if (typeof ctx.getTransform !== 'function') return undefined;
-  const m = ctx.getTransform() as DOMMatrix | undefined;
-  return m && [m.a, m.b, m.c, m.d, m.e, m.f].every(Number.isFinite) ? m : undefined;
-}
-
-/**
- * Device px per unit the context draws in: its transform's scale, which on a canvas already holds the canvas density
- * (and any zoom a caller added: the coop's ×2, a postcard's). A context that cannot tell it draws at `density`.
- */
-function deviceScale(ctx: G, density: number): number {
-  const m = transformOf(ctx);
-  const k = m ? Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)) : 0;
-  return k > 0 ? k : density > 0 ? density : 1;
-}
-
-/** (x, y) moved onto the nearest device pixel. */
-function snap(ctx: G, x: number, y: number, k: number): Pt {
-  const m = transformOf(ctx);
-  if (!m || m.b !== 0 || m.c !== 0 || m.a === 0 || m.d === 0) return [Math.round(x * k) / k, Math.round(y * k) / k];
-  return [(Math.round(m.a * x + m.e) - m.e) / m.a, (Math.round(m.d * y + m.f) - m.f) / m.d];
-}
-
-const speciesFor = (key: string): SoftSpecies | undefined => (Object.hasOwn(SOFT_SPECIES, key) ? SOFT_SPECIES[key] : undefined);
-const tonesKey = (t: PetTones): string => `${t.dark}${t.main}${t.light}${t.accent}${t.eye}${t.shine}${t.pattern}${t.extra}`;
-
-/**
- * Blits (or, without a picture, paints) `paint` for the square `size` at (x, y): one picture made at the size it lands
- * on the screen (the box × the context's scale and density, in whole device px, with the margin round its top and
- * sides), blitted unscaled on a device pixel; mirrored, the same picture is blitted mirrored into the same square.
- */
-function drawBox(ctx: G, key: string, x: number, y: number, size: number, flip: boolean, density: number, paint: (g: G) => void): void {
-  const k = deviceScale(ctx, density);
-  const want = Math.max(1, Math.round(size * k));
-  const box = Math.min(MOST_PX, want);
-  const m = Math.ceil(box * SOFT_PET_MARGIN);
-  const unit = (g: G): void => {
-    g.translate(m, m);
-    g.scale(box / 100, box / 100);
-    paint(g);
-  };
-  const pic = picture(`${key}:${box}`, box + 2 * m, box + m, unit, 1);
-  if (!pic) {
-    ctx.save();
-    ctx.translate(flip ? x + size : x, y);
-    ctx.scale(flip ? -size / 100 : size / 100, size / 100);
-    paint(ctx);
-    ctx.restore();
-    return;
-  }
-  // device px per destination unit: k, unless the box had to be capped
-  const per = box === want ? k : box / size;
-  const [sx, sy] = snap(ctx, x, y, k);
-  const bw = box / per, mw = m / per;
-  if (flip) {
-    ctx.save();
-    ctx.translate(sx + bw, sy);
-    ctx.scale(-1, 1);
-    ctx.drawImage(pic, -mw, -mw, pic.width / per, pic.height / per);
-    ctx.restore();
-  } else {
-    ctx.drawImage(pic, sx - mw, sy - mw, pic.width / per, pic.height / per);
-  }
-}
-
-/**
- * Draws a pet with soft art in the square `size` at (x, y), in the context's units, feet on the square's bottom edge;
- * mirrored when `flip`. False (and nothing drawn) when the species has no soft art. The picture is made for the size it
- * lands at: `size` × the context's scale × the canvas density, in whole device px. On a canvas the context's transform
- * already holds its density, so `density` (by default the density of the canvas drawn on) is used only when the context
- * cannot report its transform. `formId` names the form whose `p.tones` these are.
- */
-export function drawSoftPet(
-  ctx: G, speciesKey: string, p: PetPaint, formId: number, x: number, y: number, size: number, flip = false, density: number = canvasDensityOf(ctx),
-): boolean {
-  const species = speciesFor(speciesKey);
-  if (!species) return false;
-  const frame = frameOf(p.frame), pattern = patternOf(p.pattern);
-  const key = `pet:${speciesKey}:${p.stage}:${frame}:${pattern}:${formId}:${tonesKey(p.tones)}`;
-  drawBox(ctx, key, x, y, size, flip, density, (g) => species.paint(g, { ...p, frame, pattern }));
-  return true;
-}
-
-/** The pet's shape (its `idle0`, no ground shadow) filled with one colour, in the square `size` at (x, y). False for no soft art. */
-export function softPetSilhouette(
-  ctx: G, speciesKey: string, stage: Stage, x: number, y: number, size: number, colour: string, density: number = canvasDensityOf(ctx),
-): boolean {
-  const species = speciesFor(speciesKey);
-  if (!species) return false;
-  const tones: PetTones = { dark: colour, main: colour, light: colour, accent: colour, eye: colour, shine: colour, pattern: colour, extra: colour };
-  drawBox(ctx, `petsil:${speciesKey}:${stage}:${colour}`, x, y, size, false, density, (g) => {
-    flat = true;
-    try {
-      species.paint(g, { stage, frame: 'idle0', tones, pattern: 0 });
-    } finally {
-      flat = false;
-    }
-  });
-  return true;
+/** The face for `frame` (an unknown frame has idle0's), with a species' own changes laid over it. */
+export function faceOf(frame: FrameKey, own?: Partial<Record<FrameKey, Partial<Face>>>): Face {
+  const f = frameOf(frame);
+  return { ...FACES[f], ...own?.[f] };
 }

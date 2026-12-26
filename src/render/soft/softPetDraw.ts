@@ -1,0 +1,125 @@
+import type { Stage } from '../../core/types';
+import { ADULT_SIZE, ART_SCALE, BABY_SIZE } from '../sprites';
+import { picture } from './softCache';
+import { softDensity } from './softKit';
+import { frameOf, paintFlat, patternOf, type PetPaint, type PetTones, type SoftSpecies } from './softPet';
+import { SOFT_SPECIES } from './pets';
+
+// Art, not frozen, never in a save: the path that draws a soft pet (soft art, phase 2). It holds the species registry
+// (pets/index.ts) and the pictures; the kit it paints with (softPet.ts) imports neither.
+//
+// Two rules later work must keep:
+// - The device scale is read from the context's transform alone. Every canvas applies its own density with
+//   setTransform (PixelCanvas, the world), so the transform already holds it, with any zoom a caller adds (the coop's
+//   ×2, a postcard's ×2, a spar's mirror). Never multiply by the density again: `density` stands in only when the
+//   context cannot report its transform (a test stub).
+// - A picture's backing is (box + 2 margins) × (box + 1 margin): the art may reach 2 layout px past the box's top
+//   and sides, never below, so the margin is round the top and both sides only.
+
+type G = CanvasRenderingContext2D;
+type Pt = readonly [number, number];
+
+/** How far a pet's art may reach past its box (top and sides), as a fraction of the box: 2 layout px of the stage's. */
+export const softPetMargin = (stage: Stage): number => 2 / (stage === 'adult' ? ADULT_SIZE : BABY_SIZE);
+
+/** The most device px a pet's box is painted at; past it the picture is scaled (never at the game's own sizes). */
+const MOST_PX = 1024;
+
+/** Backing px per canvas px of the canvas `ctx` draws on, when the context cannot say: the world's soft density, else 2. */
+function canvasDensityOf(ctx: G): number {
+  const c = (ctx as { canvas?: { classList?: DOMTokenList } }).canvas;
+  return c?.classList?.contains?.('world-canvas') ? softDensity() : ART_SCALE;
+}
+
+/** The context's current transform, if it can tell it (a test stub may not). */
+function transformOf(ctx: G): DOMMatrix | undefined {
+  if (typeof ctx.getTransform !== 'function') return undefined;
+  const m = ctx.getTransform() as DOMMatrix | undefined;
+  return m && [m.a, m.b, m.c, m.d, m.e, m.f].every(Number.isFinite) ? m : undefined;
+}
+
+/** Device px per unit drawn in: the transform's scale, which on a canvas already holds its density; else `density`. */
+function deviceScale(m: DOMMatrix | undefined, density: number): number {
+  const k = m ? Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)) : 0;
+  return k > 0 ? k : density > 0 ? density : 1;
+}
+
+/** (x, y) moved onto the nearest device pixel under the transform `m`. */
+function snap(m: DOMMatrix | undefined, x: number, y: number, k: number): Pt {
+  if (!m || m.b !== 0 || m.c !== 0 || m.a === 0 || m.d === 0) return [Math.round(x * k) / k, Math.round(y * k) / k];
+  return [(Math.round(m.a * x + m.e) - m.e) / m.a, (Math.round(m.d * y + m.f) - m.f) / m.d];
+}
+
+const speciesFor = (key: string): SoftSpecies | undefined => (Object.hasOwn(SOFT_SPECIES, key) ? SOFT_SPECIES[key] : undefined);
+const tonesKey = (t: PetTones): string => `${t.dark}${t.main}${t.light}${t.accent}${t.eye}${t.shine}${t.pattern}${t.extra}`;
+
+/**
+ * Blits (or, without a picture, paints) `paint` for the square `size` at (x, y): one picture made at the size it lands
+ * on the screen (the box × the context's device scale, in whole device px, with `margin` of the box round its top and
+ * sides), blitted unscaled on a device pixel; mirrored, the same picture is blitted mirrored into the same square.
+ */
+function drawBox(ctx: G, key: string, x: number, y: number, size: number, flip: boolean, density: number, margin: number, paint: (g: G) => void): void {
+  const t = transformOf(ctx); // read once: everything below works from it
+  const k = deviceScale(t, density);
+  const want = Math.max(1, Math.round(size * k));
+  const box = Math.min(MOST_PX, want);
+  const m = Math.ceil(box * margin);
+  const unit = (g: G): void => {
+    g.translate(m, m);
+    g.scale(box / 100, box / 100);
+    paint(g);
+  };
+  const pic = picture(`${key}:${box}`, box + 2 * m, box + m, unit, 1);
+  if (!pic) {
+    ctx.save();
+    ctx.translate(flip ? x + size : x, y);
+    ctx.scale(flip ? -size / 100 : size / 100, size / 100);
+    paint(ctx);
+    ctx.restore();
+    return;
+  }
+  // device px per destination unit: k, unless the box had to be capped
+  const per = box === want ? k : box / size;
+  const [sx, sy] = snap(t, x, y, k);
+  const bw = box / per, mw = m / per;
+  if (flip) {
+    ctx.save();
+    ctx.translate(sx + bw, sy);
+    ctx.scale(-1, 1);
+    ctx.drawImage(pic, -mw, -mw, pic.width / per, pic.height / per);
+    ctx.restore();
+  } else {
+    ctx.drawImage(pic, sx - mw, sy - mw, pic.width / per, pic.height / per);
+  }
+}
+
+/**
+ * Draws a pet with soft art in the square `size` at (x, y), in the context's units, feet on the square's bottom edge;
+ * mirrored when `flip`. False (and nothing drawn) when the species has no soft art. The picture is made for the size it
+ * lands at: `size` × the context's scale × the canvas density, in whole device px. On a canvas the context's transform
+ * already holds its density, so `density` (by default the density of the canvas drawn on) is used only when the context
+ * cannot report its transform. `formId` names the form whose `p.tones` these are.
+ */
+export function drawSoftPet(
+  ctx: G, speciesKey: string, p: PetPaint, formId: number, x: number, y: number, size: number, flip = false, density: number = canvasDensityOf(ctx),
+): boolean {
+  const species = speciesFor(speciesKey);
+  if (!species) return false;
+  const frame = frameOf(p.frame), pattern = patternOf(p.pattern);
+  const key = `pet:${speciesKey}:${p.stage}:${frame}:${pattern}:${formId}:${tonesKey(p.tones)}`;
+  drawBox(ctx, key, x, y, size, flip, density, softPetMargin(p.stage), (g) => species.paint(g, { ...p, frame, pattern }));
+  return true;
+}
+
+/** The pet's shape (its `idle0`, no ground shadow) filled with one colour, in the square `size` at (x, y). False for no soft art. */
+export function softPetSilhouette(
+  ctx: G, speciesKey: string, stage: Stage, x: number, y: number, size: number, colour: string, density: number = canvasDensityOf(ctx),
+): boolean {
+  const species = speciesFor(speciesKey);
+  if (!species) return false;
+  const tones: PetTones = { dark: colour, main: colour, light: colour, accent: colour, eye: colour, shine: colour, pattern: colour, extra: colour };
+  drawBox(ctx, `petsil:${speciesKey}:${stage}:${colour}`, x, y, size, false, density, softPetMargin(stage), (g) => {
+    paintFlat(() => species.paint(g, { stage, frame: 'idle0', tones, pattern: 0 }));
+  });
+  return true;
+}

@@ -309,3 +309,7 @@ Meadow enterMaxMs 4.3, Orchard 1.6; off-screen memory in the Yard 29.9 MB (+0.09
 Size after `npm run build` (`npm run size`): **914114 bytes** (gzip 386681, 70 files), +12089 on phase 1's 902025.
 The fox minifies to 4444 bytes (2118 gzip), the kit to 8011 (3498 gzip). Twenty species at the fox's size and the kit
 come to about 97 KB, under the 112 KB of sheets Task 9 removes; the phase must end at or under 902025.
+
+After the review fixes (the kit split from the draw path, wing, beak and the shared face table added, the adult's
+margin 2 layout px): **914556 bytes** (gzip 386902, 70 files). The fox minifies to 4367 bytes (2084 gzip), the kit to
+7718 (3307 gzip), the draw path to 1947 (1032 gzip): twenty species at the fox's size and both come to about 97 KB.

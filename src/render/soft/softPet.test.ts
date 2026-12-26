@@ -1,12 +1,30 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPECIES } from '../../data';
 import type { Stage } from '../../core/types';
+import { fillCtx } from '../../test/fillCtx';
 import { recordingCtx } from '../../test/recordingCtx';
 import { FRAME_ORDER, type FrameKey } from '../sprites';
 import { rgba } from './softKit';
 import { clearPictures, hasPicture, picture, pictureBytes, pictureCount, SOFT_CACHE_BYTES, setCanvasFactory } from './softCache';
-import { SOFT_PET_MARGIN, drawSoftPet, petTones, softPetSilhouette, type PetPaint, type PetTones } from './softPet';
+import { FACES, beak, faceOf, limb, petTones, tone, wing, type PetPaint, type PetTones, type Pt } from './softPet';
+import { drawSoftPet, softPetMargin, softPetSilhouette } from './softPetDraw';
 import { SOFT_SPECIES } from './pets';
+
+/**
+ * The kit's head, eyes, mouth and beak, watched: while `probe.parts` is a list, each call a species makes is kept (with
+ * the transform it was drawn under), so a test can paint that one part alone and see where it went. The shared tests
+ * find a species' head, face and mouth this way, so every species paints them with these parts.
+ */
+const probe = vi.hoisted(() => ({ parts: null as null | { name: string; run: (g: CanvasRenderingContext2D) => void; m: DOMMatrix2DInit }[] }));
+vi.mock('./softPet', async (importOriginal) => {
+  const kit = await importOriginal<typeof import('./softPet')>();
+  const watch = <A extends unknown[], R>(name: string, fn: (g: CanvasRenderingContext2D, ...a: A) => R) =>
+    (g: CanvasRenderingContext2D, ...a: A): R => {
+      probe.parts?.push({ name, run: (h) => void fn(h, ...a), m: g.getTransform() });
+      return fn(g, ...a);
+    };
+  return { ...kit, head: watch('head', kit.head), eyes: watch('eyes', kit.eyes), mouth: watch('mouth', kit.mouth), beak: watch('beak', kit.beak) };
+});
 
 // Every species with soft art runs these tests (Tasks 3 to 6 add theirs to SOFT_SPECIES).
 const KEYS = Object.keys(SOFT_SPECIES);
@@ -88,6 +106,34 @@ function canvasCtx(density: number) {
 }
 
 const blits = (ops: unknown[][]) => ops.filter((o) => o[0] === 'drawImage');
+
+type Box = { x0: number; y0: number; x1: number; y1: number };
+const union = (bs: (Box | null)[]): Box | null => bs.reduce<Box | null>((u, b) => (!b ? u : !u ? b : {
+  x0: Math.min(u.x0, b.x0), y0: Math.min(u.y0, b.y0), x1: Math.max(u.x1, b.x1), y1: Math.max(u.y1, b.y1),
+}), null);
+
+/** A paint flattened (to ask where it painted), and each of its watched parts painted alone: their fills and bounds. */
+function anatomy(key: string, p: PetPaint) {
+  const all = fillCtx();
+  probe.parts = [];
+  SOFT_SPECIES[key]!.paint(all.ctx, p);
+  const calls = probe.parts;
+  probe.parts = null;
+  const part = (...names: string[]) => {
+    const fill = fillCtx(), rec = recordingCtx();
+    for (const c of calls.filter((k) => names.includes(k.name))) {
+      for (const g of [fill.ctx, rec.ctx]) {
+        g.save();
+        g.setTransform(c.m.a!, c.m.b!, c.m.c!, c.m.d!, c.m.e!, c.m.f!);
+        c.run(g);
+        g.restore();
+      }
+    }
+    return { fill, bounds: rec.bounds() };
+  };
+  return { all, head: part('head'), eyes: part('eyes'), mouth: part('mouth', 'beak') };
+}
+const steps = (from: number, to: number, by: number): number[] => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => from + i * by);
 
 beforeEach(() => clearPictures());
 afterEach(() => {
@@ -195,29 +241,39 @@ describe.each(KEYS)('soft %s', (key) => {
     }
   });
 
-  it('the head anchor sits on top of the head, above the eyes; the neck anchor below the eyes', () => {
+  it('the head anchor is where a hat\'s bottom centre sits: on top of the head, as wide as the head there, the eyes all below it', () => {
     for (const stage of STAGES) for (const frame of FRAME_ORDER) {
       const where = `${stage} ${frame}`;
-      const all = painted(key, paintOf(stage, frame)).bounds()!;
-      // the eyes (open in the eye colour, closed lids in the dark tone) and the nose
-      const open = boundsOf(key, paintOf(stage, frame), MARKED.eye)!;
-      const lids = boundsOf(key, paintOf(stage, frame), MARKED.dark) ?? open;
-      const eyes = { x0: Math.min(open.x0, lids.x0), y0: Math.min(open.y0, lids.y0), x1: Math.max(open.x1, lids.x1), y1: Math.max(open.y1, lids.y1) };
-      const head = species.anchor(stage, frame, 'head');
-      const neck = species.anchor(stage, frame, 'neck');
-      for (const a of [head, neck]) {
-        expect(a.x, where).toBeGreaterThan(all.x0);
-        expect(a.x, where).toBeLessThan(all.x1);
-        expect(a.y, where).toBeGreaterThan(all.y0);
-        expect(a.y, where).toBeLessThan(all.y1);
-        expect(a.w, where).toBeGreaterThan(10);
-        expect(a.w, where).toBeLessThan(all.x1 - all.x0);
-      }
-      expect(head.y, where).toBeLessThan(eyes.y0);
-      expect(neck.y, where).toBeGreaterThan(eyes.y1);
-      // the head anchor is on the head: something is painted just under it
-      expect(head.x, where).toBeGreaterThan(eyes.x0);
-      expect(head.x, where).toBeLessThan(eyes.x1);
+      const a = species.anchor(stage, frame, 'head');
+      const { all, head, eyes } = anatomy(key, paintOf(stage, frame));
+      // painted directly below it, within 3 units
+      const under = steps(0, 3, 0.25).find((d) => all.paintedAt(a.x, a.y + d));
+      expect(under, `${where}: nothing painted within 3 units under (${a.x}, ${a.y})`).toBeDefined();
+      // on the head itself, and w is the head's own width there
+      const onHead = steps(0, 3, 0.25).find((d) => head.fill.paintedAt(a.x, a.y + d));
+      expect(onHead, `${where}: the head is not under the anchor`).toBeDefined();
+      const [h0, h1] = head.fill.span(a.y + onHead!, a.x)!;
+      const width = h1 - h0;
+      expect(Math.abs(a.w - width), `${where}: w ${a.w}, the head is ${width.toFixed(1)} wide at y ${(a.y + onHead!).toFixed(1)}`).toBeLessThanOrEqual(Math.max(2, width * 0.15));
+      // none of the face above it
+      expect(eyes.bounds, where).not.toBeNull();
+      expect(a.y, `${where}: eyes from y ${eyes.bounds!.y0.toFixed(1)}`).toBeLessThanOrEqual(eyes.bounds!.y0);
+    }
+  });
+
+  it('the neck anchor is where a neck item\'s top centre sits: under the chin and the mouth, inside the body\'s painted width', () => {
+    for (const stage of STAGES) for (const frame of FRAME_ORDER) {
+      const where = `${stage} ${frame}`;
+      const n = species.anchor(stage, frame, 'neck');
+      const { all, head, mouth } = anatomy(key, paintOf(stage, frame));
+      expect(mouth.bounds, where).not.toBeNull();
+      expect(n.y, `${where}: the mouth reaches y ${mouth.bounds!.y1.toFixed(1)}`).toBeGreaterThan(mouth.bounds!.y1);
+      expect(n.y, `${where}: the head reaches y ${head.bounds!.y1.toFixed(1)}`).toBeGreaterThanOrEqual(head.bounds!.y1);
+      const row = all.span(n.y + 0.5, n.x);
+      expect(row, `${where}: nothing painted under the neck anchor`).not.toBeNull();
+      expect(n.w, where).toBeGreaterThan(10);
+      expect(n.x - n.w / 2, `${where}: the body spans ${row![0].toFixed(1)} to ${row![1].toFixed(1)}`).toBeGreaterThanOrEqual(row![0]);
+      expect(n.x + n.w / 2, `${where}: the body spans ${row![0].toFixed(1)} to ${row![1].toFixed(1)}`).toBeLessThanOrEqual(row![1]);
     }
   });
 
@@ -246,7 +302,7 @@ describe('drawSoftPet', () => {
       expect(drawSoftPet(rec.ctx, 'fox', FOX, 1, 10, 20, 32, false, density)).toBe(true);
       // the box is 32 units × 2 (the context's scale) × density device px, with the margin round its top and sides
       const box = 32 * 2 * density;
-      const m = Math.ceil(box * SOFT_PET_MARGIN);
+      const m = Math.ceil(box * softPetMargin('baby'));
       expect(made).toEqual([[box + 2 * m, box + m]]);
       const [b] = blits(rec.ops);
       const [, img, x, y, w, h] = b! as [string, HTMLCanvasElement, number, number, number, number];
@@ -265,14 +321,45 @@ describe('drawSoftPet', () => {
     const zoomed = canvasCtx(2);
     zoomed.ctx.scale(3, 3);
     drawSoftPet(zoomed.ctx, 'fox', FOX, 1, 0, 0, 16, false, 2);
-    expect(made[0]![0]).toBe(16 * 3 * 2 + 2 * Math.ceil(16 * 3 * 2 * SOFT_PET_MARGIN));
+    expect(made[0]![0]).toBe(16 * 3 * 2 + 2 * Math.ceil(16 * 3 * 2 * softPetMargin('baby')));
     // a stub with no getTransform (and one whose getTransform gives nothing usable)
     const plain = { drawImage: () => {}, save() {}, restore() {}, translate() {}, scale() {} } as unknown as CanvasRenderingContext2D;
     drawSoftPet(plain, 'fox', FOX, 1, 0, 0, 16, false, 2);
-    expect(made[1]![0]).toBe(32 + 2 * Math.ceil(32 * SOFT_PET_MARGIN));
+    expect(made[1]![0]).toBe(32 + 2 * Math.ceil(32 * softPetMargin('baby')));
     const odd = { ...plain, getTransform: () => ({ addColorStop() {} }) } as unknown as CanvasRenderingContext2D;
     drawSoftPet(odd, 'fox', FOX, 1, 0, 0, 16, false, 2);
     expect(made).toHaveLength(2); // the same picture as the stub's
+  });
+
+  it('the margin is 2 layout px of the stage: an eighth of a baby\'s 16, a twelfth of an adult\'s 24', () => {
+    expect(softPetMargin('baby')).toBe(2 / 16);
+    expect(softPetMargin('adult')).toBe(2 / 24);
+    const made: [number, number][] = [];
+    setCanvasFactory((w, h) => (made.push([w, h]), recordingCanvas(w, h)));
+    const rec = canvasCtx(2);
+    rec.ctx.scale(2, 2);
+    drawSoftPet(rec.ctx, 'fox', { ...FOX, stage: 'adult' }, 1, 10, 20, 48, false, 2);
+    // 48 units × 2 × 2 = 192 device px; 2 layout px of the adult's 24 is 16 of them
+    expect(made).toEqual([[192 + 2 * 16, 192 + 16]]);
+    const [, , x, y, w, h] = blits(rec.ops)[0]! as [string, unknown, number, number, number, number];
+    expect([x, y, w, h]).toEqual([10 - 4, 20 - 4, 48 + 8, 48 + 4]);
+  });
+
+  it('reads the context transform once per draw', () => {
+    setCanvasFactory(recordingCanvas);
+    for (const flip of [false, true]) {
+      const rec = canvasCtx(2);
+      let reads = 0;
+      const counted = new Proxy(rec.ctx, {
+        get(t, k) {
+          if (k === 'getTransform') return () => (reads++, t.getTransform());
+          const v = (t as unknown as Record<string | symbol, unknown>)[k];
+          return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+        },
+      });
+      drawSoftPet(counted, 'fox', FOX, 1, 10.3, 20.6, 32, flip, 2);
+      expect(reads, `flip ${flip}`).toBe(1);
+    }
   });
 
   it('lands on a device pixel', () => {
@@ -369,7 +456,8 @@ describe('softPetSilhouette', () => {
       const rec = canvasCtx(1);
       expect(softPetSilhouette(rec.ctx, key, 'baby', 0, 0, 100, '#6a5a7a', 1)).toBe(true);
       const colours = coloursUsed(rec.ops);
-      for (const c of colours) expect(c.startsWith('#6a5a7a') || c.startsWith('rgba(106,90,122,'), `${key} ${c}`).toBe(true);
+      for (const c of colours) expect(c, key).toBe('#6a5a7a'); // one solid colour: nothing translucent
+      expect(rec.ops.some((o) => o[0] === 'set' && o[1] === 'globalAlpha'), key).toBe(false);
       const b = rec.bounds()!;
       const pet = painted(key, paintOf('baby', 'idle0')).bounds()!;
       // the pet's bounds, less its shadow
@@ -387,5 +475,117 @@ describe('softPetSilhouette', () => {
     softPetSilhouette(rec.ctx, 'fox', 'baby', 30, 0, 16, '#6a5a7a', 2);
     expect(made).toHaveLength(1);
     expect(blits(rec.ops)).toHaveLength(2);
+  });
+});
+
+describe('limb', () => {
+  /** The linear gradient a limb is shaded with: from its lit side (stop 0) to its shaded side. */
+  const shading = (a: Pt, b: Pt) => {
+    const rec = recordingCtx();
+    limb(rec.ctx, tone(MARKED.main), a, b, 12, 6);
+    const g = rec.ops.find((o) => o[0] === 'createLinearGradient') as [string, number, number, number, number];
+    return { from: [g[1], g[2]] as Pt, to: [g[3], g[4]] as Pt };
+  };
+
+  it('is shaded across its own length, lit on the side toward the top left, whichever way it points', () => {
+    const cases: [Pt, Pt, (from: Pt, to: Pt) => boolean][] = [
+      [[20, 50], [80, 50], (f, t) => f[1] < t[1]], // sideways (a flipper, a wing): lit along its top
+      [[80, 50], [20, 50], (f, t) => f[1] < t[1]],
+      [[50, 20], [50, 80], (f, t) => f[0] < t[0]], // a leg: lit down its left
+      [[80, 20], [20, 80], (f, t) => f[0] + f[1] < t[0] + t[1]], // slanting down to the left
+      [[20, 20], [80, 80], () => true], // slanting toward the light: either side
+    ];
+    for (const [a, b, litFirst] of cases) {
+      const { from, to } = shading(a, b);
+      const along: Pt = [b[0] - a[0], b[1] - a[1]], across: Pt = [to[0] - from[0], to[1] - from[1]];
+      const cos = (along[0] * across[0] + along[1] * across[1]) / (Math.hypot(...along) * Math.hypot(...across));
+      expect(Math.abs(cos), `${a} → ${b}`).toBeLessThan(1e-9);
+      expect(litFirst(from, to), `${a} → ${b}: lit ${from}, shaded ${to}`).toBe(true);
+    }
+  });
+
+  it('tapers from w0 at its start to w1 at its end', () => {
+    const f = fillCtx();
+    const shape = limb(recordingCtx().ctx, tone(MARKED.main), [50, 20], [50, 80], 12, 6);
+    f.ctx.beginPath();
+    shape(f.ctx);
+    f.ctx.fill();
+    const width = (y: number) => { const r = f.span(y, 50)!; return r[1] - r[0]; };
+    expect(width(22)).toBeCloseTo(12, 0);
+    expect(width(78)).toBeCloseTo(6, 0);
+    expect(width(50)).toBeCloseTo(9, 0);
+  });
+});
+
+describe('beak and wing', () => {
+  it('a beak, closed or open, stays in its box, is lit from the top left and has an own-colour edge, never black', () => {
+    const ops: string[] = [];
+    for (const open of [false, true]) {
+      const rec = recordingCtx();
+      beak(rec.ctx, tone(MARKED.extra), MARKED, 50, 40, 12, 10, open);
+      const b = rec.bounds()!;
+      expect(b.x0).toBeGreaterThanOrEqual(44 - 1e-6);
+      expect(b.x1).toBeLessThanOrEqual(56 + 2);
+      expect(b.y0).toBeGreaterThanOrEqual(40 - 1e-6);
+      expect(b.y1).toBeLessThanOrEqual(50 + 2);
+      const used = coloursUsed(rec.ops);
+      expect(used.has(tone(MARKED.extra).rim), `open ${open}`).toBe(true);
+      for (const c of used) expect(isBlack(c), c).toBe(false);
+      const grad = rec.ops.find((o) => o[0] === 'createRadialGradient') as number[] | undefined;
+      expect(grad).toBeDefined();
+      expect(grad![1]).toBeLessThan(50); // the lit spot left of centre
+      expect(grad![2]).toBeLessThan(45); // and toward the top
+      ops.push(JSON.stringify(rec.ops));
+    }
+    expect(ops[0]).not.toBe(ops[1]);
+  });
+
+  it('a wing, folded or spread, mirrors with its side, and spread reaches further out and higher', () => {
+    const boundsOfPath = (side: -1 | 1, look: 'folded' | 'spread') => {
+      const rec = recordingCtx();
+      const shape = wing(recordingCtx().ctx, tone(MARKED.main), [50, 50], 30, 16, side, look);
+      rec.ctx.beginPath();
+      shape(rec.ctx);
+      rec.ctx.fill();
+      return rec.bounds()!;
+    };
+    for (const look of ['folded', 'spread'] as const) {
+      const l = boundsOfPath(-1, look), r = boundsOfPath(1, look);
+      expect(r.x0).toBeCloseTo(100 - l.x1, 6);
+      expect(r.x1).toBeCloseTo(100 - l.x0, 6);
+      expect(r.y0).toBeCloseTo(l.y0, 6);
+      expect(r.y1).toBeCloseTo(l.y1, 6);
+    }
+    const folded = boundsOfPath(1, 'folded'), spread = boundsOfPath(1, 'spread');
+    expect(spread.x1).toBeGreaterThan(folded.x1 + 8);
+    expect(spread.y0).toBeLessThan(folded.y0);
+    // shaded as a body part: an own-colour edge, lit from the top left
+    const rec = recordingCtx();
+    wing(rec.ctx, tone(MARKED.main), [50, 50], 30, 16, 1, 'spread');
+    expect(coloursUsed(rec.ops).has(tone(MARKED.main).rim)).toBe(true);
+    const grad = rec.ops.find((o) => o[0] === 'createRadialGradient') as number[];
+    expect(grad[1]).toBeLessThan((spread.x0 + spread.x1) / 2);
+    expect(grad[2]).toBeLessThan((spread.y0 + spread.y1) / 2);
+  });
+});
+
+describe('the face table', () => {
+  it('gives every frame its eyes and mouth, the same for every species', () => {
+    expect(Object.keys(FACES).sort()).toEqual([...FRAME_ORDER].sort());
+    expect(FACES).toEqual({
+      idle0: { eyes: 'open', mouth: 'smile' },
+      idle1: { eyes: 'closed', mouth: 'smile' },
+      eat: { eyes: 'open', mouth: 'open' },
+      sleep: { eyes: 'asleep', mouth: 'small' },
+      happy: { eyes: 'happy', mouth: 'grin' },
+      sad: { eyes: 'sad', mouth: 'frown' },
+    });
+  });
+
+  it('a species overrides only what it says; an unknown frame has the idle0 face', () => {
+    expect(faceOf('happy')).toEqual(FACES.happy);
+    expect(faceOf('happy', { happy: { mouth: 'smile' } })).toEqual({ eyes: 'happy', mouth: 'smile' });
+    expect(faceOf('sad', { happy: { mouth: 'smile' } })).toEqual(FACES.sad);
+    expect(faceOf('yawn' as FrameKey)).toEqual(FACES.idle0);
   });
 });

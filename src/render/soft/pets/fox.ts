@@ -2,8 +2,8 @@ import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import { mix } from '../softKit';
 import {
-  blob, body, capsule, cheeks, ear, earTip, eyes, frameOf, groundShadow, head, limb, mark, mouth, nose, oval, patch, paw,
-  tail, tailPath, tone, union, type EyeLook, type MouthLook, type PetPaint, type Pt, type SoftSpecies,
+  blob, body, cheeks, ear, earTip, eyes, faceOf, frameOf, groundShadow, head, limb, mark, mouth, nose, oval, patch, paw,
+  tail, tailPath, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the fox (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/fox.txt and
@@ -30,13 +30,14 @@ interface Build {
   chest: readonly Pt[];
   haunch: readonly [number, number, number, number];
   hindPaw: readonly [number, number, number, number];
-  legX: number; legTop: number; legBottom: number; legW: number; frontPaw: Pt;
+  /** Front legs: x offset, top and bottom, width at the top and at the paw. */
+  legX: number; legTop: number; legBottom: number; legW: readonly [number, number]; frontPaw: Pt;
   /** The tail: from, via, to (where idle0 puts its tip), widths, tip radius. */
   tail: readonly [Pt, Pt, Pt]; tailW: readonly [number, number, number]; tipR: number;
   sockTop: number;
   spots: readonly (readonly [number, number, number])[];
-  /** Head width at the top of the head and under the chin, for hats and neck items. */
-  topW: number; chin: number; neckW: number;
+  /** The hat and neck anchors (see SoftSpecies.anchor): y offset from the head centre, and the width there. */
+  crown: Pt; neck: Pt;
 }
 
 const BUILDS: Record<Stage, Build> = {
@@ -51,40 +52,40 @@ const BUILDS: Record<Stage, Build> = {
     body: [[44, 56], [59, 59], [67, 72], [72, 90], [66, 98], [22, 98], [16, 90], [21, 72], [29, 59]],
     chest: [[44, 60], [55, 64], [56, 78], [44, 88], [32, 78], [33, 64]],
     haunch: [19, 88, 11, 9.5], hindPaw: [24, 96.2, 6.6, 2.7],
-    legX: 7.2, legTop: 74, legBottom: 92.5, legW: 10.5, frontPaw: [6.2, 3.6],
+    legX: 7.2, legTop: 74, legBottom: 92.5, legW: [11, 9], frontPaw: [6.2, 3.6],
     tail: [[60, 88], [101, 90], [85, 47]], tailW: [14, 26, 16], tipR: 14,
     sockTop: 87,
     spots: [[24, 70, 3], [29, 84, 2.6], [61, 79, 2.8], [92, 72, 3], [88, 84, 2.6]],
-    topW: 44, chin: 26, neckW: 34,
+    crown: [-21.5, 31], neck: [27.5, 34],
   },
   adult: {
     hx: 40, hy: 31,
-    head: [[0, -18.5], [16, -16.5], [24, -7], [26.5, 3], [37, 13.5], [31, 15.5], [20, 17], [0, 20.5], [-20, 17], [-31, 15.5], [-37, 13.5], [-26.5, 3], [-24, -7], [-16, -16.5]],
+    head: [[0, -18.5], [16, -16.5], [24, -7], [27, 3], [36.5, 11.5], [34, 15], [27, 14.6], [20, 18], [0, 20.5], [-20, 18], [-27, 14.6], [-34, 15], [-36.5, 11.5], [-27, 3], [-24, -7], [-16, -16.5]],
     earBase: [-13.5, -11], earTip: [-23, -31.5], earW: 21,
     eyeY: 1, eyeGap: 21, eyeR: 4.3,
-    cheek: [15.5, 11.5, 18.5, 7.2, 0.3], muzzle: [13, 7, 6.5], sheen: [-11, -11, 6.5, 3.2],
+    cheek: [16.5, 11.5, 20.5, 7.4, 0.3], muzzle: [13, 7, 6.5], sheen: [-11, -11, 6.5, 3.2],
     noseY: 7.2, noseW: 6.2, mouthY: 10.6, mouthW: 7,
     blushY: 8.6, blushGap: 37, blush: [5, 3],
     body: [[40, 45], [56, 49], [65, 66], [71, 90], [64, 98], [16, 98], [9, 90], [15, 66], [24, 49]],
     chest: [[40, 44], [54, 49], [57, 62], [51, 76], [40, 81], [29, 76], [23, 62], [26, 49]],
     haunch: [20, 86, 11, 12], hindPaw: [26, 96.4, 6.4, 2.6],
-    legX: 6.4, legTop: 72, legBottom: 92.8, legW: 10, frontPaw: [5.9, 3.4],
+    legX: 6.6, legTop: 70, legBottom: 92.8, legW: [10.5, 8], frontPaw: [5.9, 3.4],
     tail: [[57, 88], [103, 88], [86, 33]], tailW: [12, 24, 16], tipR: 15,
     sockTop: 84,
     spots: [[19, 60, 2.6], [25, 76, 2.4], [60, 72, 2.6], [93, 62, 2.8], [91, 76, 2.4]],
-    topW: 36, chin: 20, neckW: 28,
+    crown: [-16, 28], neck: [23, 28],
   },
 };
 
-/** Each pose: how far the head drops, how the ears turn out (radians) and shorten, the tail tip's shift, the face. */
-interface Pose { drop: number; earTurn: number; earLen: number; tip: Pt; eyes: EyeLook; mouth: MouthLook }
+/** Each pose: how far the head drops, how the ears turn out (radians) and shorten, the tail tip's shift. The face is the shared one (FACES). */
+interface Pose { drop: number; earTurn: number; earLen: number; tip: Pt }
 const POSES: Record<FrameKey, Pose> = {
-  idle0: { drop: 0, earTurn: 0, earLen: 1, tip: [0, 0], eyes: 'open', mouth: 'smile' },
-  idle1: { drop: 0, earTurn: 0, earLen: 1, tip: [0, 0], eyes: 'closed', mouth: 'smile' },
-  eat: { drop: 2, earTurn: 0.06, earLen: 1, tip: [0, 0], eyes: 'open', mouth: 'open' },
-  sleep: { drop: 7, earTurn: 0.38, earLen: 0.9, tip: [-6, 14], eyes: 'asleep', mouth: 'small' },
-  happy: { drop: -2, earTurn: -0.08, earLen: 1.04, tip: [3, -6], eyes: 'happy', mouth: 'grin' },
-  sad: { drop: 4, earTurn: 0.72, earLen: 0.88, tip: [-8, 16], eyes: 'sad', mouth: 'frown' },
+  idle0: { drop: 0, earTurn: 0, earLen: 1, tip: [0, 0] },
+  idle1: { drop: 0, earTurn: 0, earLen: 1, tip: [0, 0] },
+  eat: { drop: 2, earTurn: 0.06, earLen: 1, tip: [0, 0] },
+  sleep: { drop: 7, earTurn: 0.38, earLen: 0.9, tip: [-6, 14] },
+  happy: { drop: -2, earTurn: -0.08, earLen: 1.04, tip: [3, -6] },
+  sad: { drop: 4, earTurn: 0.72, earLen: 0.88, tip: [-8, 16] },
 };
 
 /** An ear tip for `side` (-1 left, 1 right): the left ear's offset turned outward and shortened, mirrored for the right. */
@@ -99,6 +100,7 @@ function earTipAt(b: Build, pose: Pose, side: number, hy: number): Pt {
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const b = BUILDS[p.stage === 'adult' ? 'adult' : 'baby'];
   const pose = POSES[frameOf(p.frame)];
+  const face = faceOf(p.frame);
   const t = p.tones;
   const fur = tone(t.main), pale = tone(t.light);
   const hx = b.hx, hy = b.hy + pose.drop;
@@ -126,17 +128,16 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
       mark(g, t, fur3, oval(x + pose.tip[0] * onTail, y + pose.tip[1] * onTail, r, r * 0.85));
     }
   }
-  patch(g, blob(b.chest), pale, { x: hx - 6, y: b.chest[0]![1] + 4, r: 30 });
-
-  // paws: the hind ones peeping out at the sides, the front legs straight down
-  const [px, py, prx, pry] = b.hindPaw;
-  const paws = [paw(g, pale, hx - px, py, prx, pry), paw(g, pale, hx + px, py, prx, pry)];
-  const legs: ReturnType<typeof capsule>[] = [];
+  // the front legs come down from under the chest; the hind paws peep out at the sides
+  const legs: Path[] = [];
   for (const side of [-1, 1]) {
     const x = hx + side * b.legX;
-    legs.push(limb(g, fur, [x, b.legTop], [x, b.legBottom], b.legW));
-    paws.push(paw(g, pale, x, b.legBottom + 2.7, b.frontPaw[0], b.frontPaw[1]));
+    legs.push(limb(g, fur, [x, b.legTop], [x, b.legBottom], b.legW[0], b.legW[1]));
   }
+  patch(g, blob(b.chest), pale, { x: hx - 6, y: b.chest[0]![1] + 4, r: 30 });
+  const [px, py, prx, pry] = b.hindPaw;
+  const paws = [paw(g, pale, hx - px, py, prx, pry), paw(g, pale, hx + px, py, prx, pry)];
+  for (const side of [-1, 1]) paws.push(paw(g, pale, hx + side * b.legX, b.legBottom + 2.7, b.frontPaw[0], b.frontPaw[1]));
   if (p.pattern === 1) mark(g, t, union(...legs, ...paws), blob([[hx - 34, b.sockTop], [hx + 34, b.sockTop], [hx + 34, 99], [hx - 34, 99]]));
 
   // ears, then the head over their bases
@@ -154,10 +155,10 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   if (p.pattern === 2) mark(g, t, headShape, blob([[hx - 5.5, hy + b.head[0]![1] - 1], [hx + 5.5, hy + b.head[0]![1] - 1], [hx + 2.4, hy + b.noseY - 1], [hx - 2.4, hy + b.noseY - 1]]));
 
   // the face
-  eyes(g, t, pose.eyes, hx, hy + b.eyeY, b.eyeGap, b.eyeR);
+  eyes(g, t, face.eyes, hx, hy + b.eyeY, b.eyeGap, b.eyeR);
   cheeks(g, t, hx, hy + b.blushY, b.blushGap, b.blush[0], b.blush[1]);
   nose(g, t, hx, hy + b.noseY, b.noseW);
-  mouth(g, t, pose.mouth, hx, hy + b.mouthY, b.mouthW);
+  mouth(g, t, face.mouth, hx, hy + b.mouthY, b.mouthW);
 }
 
 export const FOX: SoftSpecies = {
@@ -165,8 +166,7 @@ export const FOX: SoftSpecies = {
   anchor(stage, frame, spot) {
     const b = BUILDS[stage === 'adult' ? 'adult' : 'baby'];
     const hy = b.hy + POSES[frameOf(frame)].drop;
-    return spot === 'head'
-      ? { x: b.hx, y: hy + b.head[0]![1] + 1.5, w: b.topW }
-      : { x: b.hx, y: hy + b.chin, w: b.neckW };
+    const [dy, w] = spot === 'head' ? b.crown : b.neck;
+    return { x: b.hx, y: hy + dy, w };
   },
 };

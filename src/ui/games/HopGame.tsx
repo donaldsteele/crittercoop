@@ -109,7 +109,7 @@ export function HopGame({ entry, seed, giveUp, running, reducedMotion, onScore, 
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="hop-live">
         {said}
       </p>
-      <PixelCanvas width={W} height={H} label={`Hop, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
+      <PixelCanvas soft width={W} height={H} label={`Hop, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
     </>
   );
 }

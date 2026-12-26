@@ -123,7 +123,7 @@ export function SnackCatchGame({ entry, seed, giveUp, running, reducedMotion, on
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="snack-live">
         {said}
       </p>
-      <PixelCanvas width={W} height={H} label={`Snack Catch, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
+      <PixelCanvas soft width={W} height={H} label={`Snack Catch, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
     </>
   );
 }

@@ -23,5 +23,6 @@ export function preloadExpeditionArt(url = '/sprites/expedition.png'): Promise<v
 export function drawExpeditionIcon(ctx: CanvasRenderingContext2D, icon: ExpeditionIcon, x: number, y: number, scale: number): void {
   if (!sheet) return;
   const c = 16 * ART_SCALE;
+  ctx.imageSmoothingEnabled = false; // pixel art stays crisp on a smooth canvas
   ctx.drawImage(sheet, EXPEDITION_ICONS.indexOf(icon) * c, 0, c, c, x, y, 16 * scale, 16 * scale);
 }

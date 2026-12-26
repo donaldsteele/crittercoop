@@ -38,7 +38,7 @@ function Still({ entry, class: cls }: { entry: PetEntry; class: string }) {
   };
   return (
     <span aria-hidden="true" class="still-wrap">
-      <PixelCanvas width={W} height={H} label="" class={cls} draw={draw} />
+      <PixelCanvas soft width={W} height={H} label="" class={cls} draw={draw} />
     </span>
   );
 }

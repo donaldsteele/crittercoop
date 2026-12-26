@@ -1,6 +1,7 @@
 import { YARD_SLOTS } from '../data';
 import type { DecorPlacement } from '../data';
 import { drawSoftDecor } from './soft/softDecor';
+import { canvasDensity } from './soft/softCache';
 import { softDensity } from './soft/softKit';
 
 // Art data, not content: retunable, not frozen, never in a save. Spot indexes and kinds are frozen in data/decor.ts.
@@ -62,7 +63,7 @@ export function slotBox(slot: number, w: number, groundY: number, p: number): { 
  * passes it, so the piece's cached picture is painted at the size it is drawn.
  */
 export function drawDecor(
-  ctx: CanvasRenderingContext2D, decorId: number, x: number, y: number, p: number, size = 12 * p, density: number = softDensity(),
+  ctx: CanvasRenderingContext2D, decorId: number, x: number, y: number, p: number, size = 12 * p, density: number = canvasDensity(ctx, softDensity()),
 ): void {
   drawSoftDecor(ctx, decorId, x, y, size, density);
 }

@@ -37,6 +37,7 @@ export function SparResultCard({ result, mySide, outcome, onRematch, onDone, chi
       {outcome.repeat && <p class="banner notch">You've already had this fight. Here's the replay.</p>}
       <div class="panel notch spar-winner">
         <PixelCanvas
+          soft
           width={W}
           height={H}
           label={`${winner.name} with a ribbon`}

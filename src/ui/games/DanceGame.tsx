@@ -115,7 +115,7 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="dance-live">
         <span key={said.n}>{said.text}</span>
       </p>
-      <PixelCanvas width={W} height={H} label={`Dance Off, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
+      <PixelCanvas soft width={W} height={H} label={`Dance Off, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
       <div class="dance-pad">
         {LANE_NAMES.map((name, lane) => (
           <PixelButton

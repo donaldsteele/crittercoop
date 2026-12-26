@@ -14,6 +14,6 @@ export function PetStill({ pet, label = '', size = 'small' }: { pet: Pet; label?
     drawPetStill(ctx, displayEntry(pet), Math.round((W - s) / 2), feetY('preview') - s, base);
   };
   const cls = size === 'large' ? 'preview-sprite' : size === 'tiny' ? 'tiny-sprite' : 'live-sprite';
-  const canvas = <PixelCanvas width={W} height={H} label={label} class={cls} draw={draw} />;
+  const canvas = <PixelCanvas soft width={W} height={H} label={label} class={cls} draw={draw} />;
   return label ? canvas : <span aria-hidden="true" class="still-wrap">{canvas}</span>;
 }

@@ -128,7 +128,7 @@ export function StackGame({ entry, seed, giveUp, running, reducedMotion, onScore
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="stack-live">
         <span key={said.n}>{said.text}</span>
       </p>
-      <PixelCanvas width={W} height={H} label={`Rock Stack, ${rocksLanded(state.current)} rocks, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
+      <PixelCanvas soft width={W} height={H} label={`Rock Stack, ${rocksLanded(state.current)} rocks, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
     </>
   );
 }

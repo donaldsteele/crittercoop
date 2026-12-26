@@ -41,8 +41,8 @@ function SpeciesDetails({ c, species }: { c: CoopState; species: SpeciesDef }) {
       <p>Met so far: {metCount(c, species.id)}</p>
       <div class="journal-stages">
         <PixelCanvas width={ART} height={ART} label={`${species.name} egg`} class="journal-art" draw={(ctx) => drawSpeciesEgg(ctx, species.id, 0, 0, 1)} />
-        <PixelCanvas width={ART} height={ART} label={`${species.name} baby`} class="journal-art" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'baby', 0, 0, 1)} />
-        <PixelCanvas width={adult} height={adult} label={`${species.name} adult`} class="journal-art adult" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'adult', 0, 0, 1)} />
+        <PixelCanvas soft width={ART} height={ART} label={`${species.name} baby`} class="journal-art" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'baby', 0, 0, 1)} />
+        <PixelCanvas soft width={adult} height={adult} label={`${species.name} adult`} class="journal-art adult" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'adult', 0, 0, 1)} />
       </div>
       {recipe && (
         <p>
@@ -68,12 +68,12 @@ function SpeciesGrid({ c, title, list, found, open, onToggle, hint }: {
           <li key={s.id}>
             {found.has(s.id) ? (
               <button type="button" class="journal-tile notch" aria-label={s.name} aria-expanded={open === s.id} onClick={() => onToggle(s.id)}>
-                <PixelCanvas width={ART} height={ART} label="" class="journal-art" draw={(ctx) => drawSpeciesStill(ctx, s.id, 'baby', 0, 0, 1)} />
+                <PixelCanvas soft width={ART} height={ART} label="" class="journal-art" draw={(ctx) => drawSpeciesStill(ctx, s.id, 'baby', 0, 0, 1)} />
                 <span class="journal-tile-name">{s.name}</span>
               </button>
             ) : (
               <div class="journal-tile unknown notch" role="img" aria-label="Undiscovered species">
-                <PixelCanvas width={ART} height={ART} label="" class="journal-art" draw={(ctx) => drawSilhouette(ctx, s.id, 0, 0, 1)} />
+                <PixelCanvas soft width={ART} height={ART} label="" class="journal-art" draw={(ctx) => drawSilhouette(ctx, s.id, 0, 0, 1)} />
                 <span class="journal-tile-name">???</span>
               </div>
             )}
@@ -121,6 +121,7 @@ function RecipesTab({ c }: { c: CoopState }) {
           return (
             <li key={row.recipe.id} class="journal-recipe notch">
               <PixelCanvas
+                soft
                 width={ART}
                 height={ART}
                 label=""

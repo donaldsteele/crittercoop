@@ -204,7 +204,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
           onClick={() => void care('pat')}
         >
           <span class={tricks.playing ? `pet-sprite trick-${tricks.playing}` : 'pet-sprite'} onAnimationEnd={(e) => e.target === e.currentTarget && tricks.end()}>
-            <PixelCanvas width={W} height={H} label={pet.name} class="scene notch" draw={draw} />
+            <PixelCanvas soft width={W} height={H} label={pet.name} class="scene notch" draw={draw} />
           </span>
         </button>
         {life.away ? (

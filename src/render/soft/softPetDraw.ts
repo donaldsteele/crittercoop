@@ -1,6 +1,6 @@
 import type { Stage } from '../../core/types';
 import { ADULT_SIZE, ART_SCALE, BABY_SIZE } from '../sprites';
-import { picture } from './softCache';
+import { canvasDensity, picture } from './softCache';
 import { softDensity } from './softKit';
 import { frameOf, paintFlat, patternOf, type PetPaint, type PetTones, type SoftSpecies } from './softPet';
 import { SOFT_SPECIES } from './pets';
@@ -28,7 +28,7 @@ const MOST_PX = 1024;
 /** Backing px per canvas px of the canvas `ctx` draws on, when the context cannot say: the world's soft density, else 2. */
 function canvasDensityOf(ctx: G): number {
   const c = (ctx as { canvas?: { classList?: DOMTokenList } }).canvas;
-  return c?.classList?.contains?.('world-canvas') ? softDensity() : ART_SCALE;
+  return canvasDensity(ctx, c?.classList?.contains?.('world-canvas') ? softDensity() : ART_SCALE);
 }
 
 /** The context's current transform, if it can tell it (a test stub may not). */

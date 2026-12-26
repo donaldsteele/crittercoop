@@ -25,7 +25,7 @@ function drawPetFitted(ctx: CanvasRenderingContext2D, entry: PetEntry): void {
 
 /** A pet's still sprite. Decorative: the name beside it says who it is. */
 export function PetStill({ entry }: { entry: PetEntry }) {
-  return <PixelCanvas width={ART} height={ART} label="" class="family-art" draw={(ctx) => drawPetFitted(ctx, entry)} />;
+  return <PixelCanvas soft width={ART} height={ART} label="" class="family-art" draw={(ctx) => drawPetFitted(ctx, entry)} />;
 }
 
 export const speciesNameOf = (speciesId: number): string => getSpecies(speciesId)?.name ?? UNKNOWN_SPECIES;
@@ -39,7 +39,7 @@ function NodeArt({ c, node }: { c: CoopState; node: FamilyNode }) {
     if (known) drawSpeciesStill(ctx, node.speciesId, 'baby', 0, 0, BASE);
     else drawSilhouette(ctx, 'egg', 0, 0, BASE);
   };
-  return <PixelCanvas width={ART} height={ART} label="" class="family-art" draw={draw} />;
+  return <PixelCanvas soft width={ART} height={ART} label="" class="family-art" draw={draw} />;
 }
 
 /** One ancestor. A known node other than the root links to its own tree; an unknown one is a "?" egg. */

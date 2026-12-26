@@ -147,6 +147,7 @@ function GreetStep({ entry }: { entry: PetEntry }) {
   return (
     <form class="stack center" onSubmit={finish}>
       <PixelCanvas
+        soft
         width={PET_W}
         height={PET_H}
         label={shown}

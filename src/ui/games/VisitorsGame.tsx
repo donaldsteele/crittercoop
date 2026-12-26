@@ -137,7 +137,7 @@ export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onSc
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="visitors-live">
         <span key={said.n}>{said.text}</span>
       </p>
-      <PixelCanvas width={W} height={H} label={`Visitors, score ${score}`} class="game-canvas notch" draw={draw} />
+      <PixelCanvas soft width={W} height={H} label={`Visitors, score ${score}`} class="game-canvas notch" draw={draw} />
       {/* Visible only: the live region has already said "Oh no, it wanted …". */}
       <p class="visitor-note" aria-hidden="true">{left ? 'The visitor left. The next one is on its way…' : ''}</p>
       <div class="visitor-choices" role="group" aria-label="Snacks">

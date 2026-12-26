@@ -1,5 +1,5 @@
 import type { SeasonKey } from '../../data/seasons';
-import { drawPicture, hasPicture, picture, pictureFailed } from './softCache';
+import { canvasDensity, drawPicture, hasPicture, picture, pictureFailed } from './softCache';
 import {
   fillCircle, fillEllipse, fillRoundRect, linear, radial, rgba, rng, roundRectPath, shade, softDensity, softLook, type SoftLook,
 } from './softKit';
@@ -931,7 +931,7 @@ const thingKey = (art: SoftThing, season?: SeasonKey): string => `thing:${art}:$
  * Blits the thing's cached picture with its feet-centre at (cx, feetY), in the season's look (summer when none).
  * `density` is the canvas's backing px per canvas px: the screen's soft density by default.
  */
-export function drawSoftThing(ctx: G, art: SoftThing, cx: number, feetY: number, season?: SeasonKey, density: number = softDensity()): void {
+export function drawSoftThing(ctx: G, art: SoftThing, cx: number, feetY: number, season?: SeasonKey, density: number = canvasDensity(ctx, softDensity())): void {
   const box = THING_BOX[art];
   drawPicture(ctx, thingKey(art, season), box.w, box.h, cx - box.w / 2, feetY - (box.h - box.foot), (g) => paintSoftThing(g, art, season), density);
 }

@@ -167,5 +167,5 @@ export function Scene({ pets, eggs, notes, awayCount, onPet, onNote, festival, s
 
   const names = pets.map((p) => p.pet.name).join(', ');
   const label = pets.length > 0 ? `The coop, with ${names}` : 'The coop';
-  return <PixelCanvas width={W} height={H} label={label} class="scene notch" draw={draw} onTap={tap} />;
+  return <PixelCanvas soft width={W} height={H} label={label} class="scene notch" draw={draw} onTap={tap} />;
 }

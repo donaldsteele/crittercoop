@@ -34,6 +34,7 @@ export async function preloadSparArt(): Promise<void> {
 export function drawSparIcon(ctx: CanvasRenderingContext2D, icon: SparIcon, x: number, y: number, scale: number): void {
   if (!icons) return;
   const c = 8 * ART_SCALE;
+  ctx.imageSmoothingEnabled = false; // pixel art stays crisp on a smooth canvas
   ctx.drawImage(icons, SPAR_ICONS.indexOf(icon) * c, 0, c, c, x, y, 8 * scale, 8 * scale);
 }
 
@@ -143,5 +144,6 @@ export function drawArena(
   if (place.move === 'drift') y += [0, 1, 1, 0][Math.floor(t / 600) % 4]!;
   if (place.move === 'scuttle') x += [0, 1, 2, 3, 3, 2, 1, 0][Math.floor(t / 250) % 8]! - 1;
   const c = 16 * ART_SCALE;
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(props, ARENA_PROPS.indexOf(prop) * c, 0, c, c, x * p, y * p, 16 * p, 16 * p);
 }

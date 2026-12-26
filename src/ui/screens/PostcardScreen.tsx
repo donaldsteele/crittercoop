@@ -6,7 +6,7 @@ import { seasonLook } from '../../core/season';
 import type { CoopState, PetEntry } from '../../core/types';
 import { getPlace } from '../../data';
 import { DK } from '../../data/diaryKinds';
-import { POSTCARD_FONT, POSTCARD_H, POSTCARD_W, drawPostcard } from '../../render/postcard';
+import { POSTCARD_FONT, POSTCARD_H, POSTCARD_W, drawPostcard, postcardReady } from '../../render/postcard';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { diaryLine } from '../diaryText';
@@ -94,18 +94,34 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
   };
   // What the card shows, apart from the pet's needs ticking: a ready PNG is used only while this still matches.
   const look = JSON.stringify([backdrop, clampCaption(caption), c.coopName, fontsReady, pet.name, pet.stage, stored.life.wearing ?? 0, stored.life.hat ?? 0, season ?? 0, decorKey]);
-  // Drawn again on every change, and on each coop tick, so a pet whose art loads late still appears. A PNG of it is
-  // made a moment later, so a tap on Share can open the share sheet at once: iOS refuses a share once the tap's
-  // activation has lapsed, which awaiting toBlob in the tap can do.
+  // Drawn again on every change, and on each coop tick, so a pet whose art loads late still appears. A backdrop's first
+  // draw waits for its picture, painted a few slices a frame (postcardReady), and then comes in a task of its own: the
+  // whole card in one task, or in the frame that rasters it, would be one long task. A change while it waits drops the
+  // wait, so only the card as it is now is drawn. A PNG of it is made a moment later, so a tap on Share can open the
+  // share sheet at once: iOS refuses a share once the tap's activation has lapsed, which awaiting toBlob in the tap can do.
   useEffect(() => {
-    draw();
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      void pngOf(canvas).then((blob) => { if (live && blob) ready.current = { look, blob }; });
-    }, 250);
-    return () => { live = false; clearTimeout(timer); };
+    let live = true, frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = (): void => {
+      if (!live) return;
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx && !postcardReady(ctx, { backdrop, ...(season ? { season } : {}), ...(decor.length > 0 ? { decor } : {}) })) {
+        frame = requestAnimationFrame(() => { timer = setTimeout(show, 0); }); // the next frame, then a task of its own
+        return;
+      }
+      draw();
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      timer = setTimeout(() => {
+        void pngOf(canvas).then((blob) => { if (live && blob) ready.current = { look, blob }; });
+      }, 250);
+    };
+    show();
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [stored, c.coopName, backdrop, caption, fontsReady, decorKey]);
 
   const finish = (r: Awaited<ReturnType<typeof sharePicture>>): void => {

@@ -10,7 +10,8 @@ import type { SeasonKey } from '../data/seasons';
 import { drawClouds, drawSeasonSky, yardLook } from './scenery';
 import type { SceneColors } from './scenery';
 import { fillRoundRect, linear, rgba, roundRectPath, shade } from './soft/softKit';
-import { drawSoftBackdrop, drawSoftGlow } from './soft/softScene';
+import { drawSoftBackdrop, drawSoftGlow, softBackdropReady } from './soft/softScene';
+import type { BackdropParts } from './soft/softScene';
 
 // The postcard (v0.13.0): a 1200 × 800 picture of one pet in the coop yard or a trip spot, in a soft cream card with
 // round corners, its caption on a label across the top and a footer underneath. The backdrop is the side-on scene in
@@ -85,16 +86,37 @@ function drawCard(ctx: CanvasRenderingContext2D): void {
     linear(ctx, 0, PIC.y - 6, 0, PIC.y + PIC.h + 6, [[0, shade(CREAM, -0.24)], [0.5, shade(CREAM, -0.14)], [1, shade(CREAM, 0.4)]]));
 }
 
-/** The backdrop in picture coordinates: the yard's scenery, or a spot's in its colours with its icon as props (and a glow behind a pet `petSize` px tall when it is dark). */
-function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: number, season?: SeasonKey, decor?: readonly DecorPlacement[]): void {
+/**
+ * A card's backdrop: its place (a spot's) and scene colours, the yard's season (a spot is one scene all year), whether
+ * the sun is out, and the parts of its still picture (drawSoftBackdrop's sky, sun, hills with the yard's hilltop
+ * pieces, and meadow).
+ */
+function stillOf(backdrop: Backdrop, season?: SeasonKey, decor?: readonly DecorPlacement[]) {
   const place = backdrop.kind === 'spot' ? getPlace(backdrop.placeId) : undefined;
   const scene = place ? SPOT_SCENES[place.id] : undefined;
-  const yard = scene ? undefined : season; // only the yard has a season; a spot is one scene all year
+  const yard = scene ? undefined : season;
   const colors: SceneColors = scene ?? yardLook(yard);
   const cols = Math.ceil(PIC.w / P);
   const sunny = scene?.sunny ?? true;
+  const parts: BackdropParts = { p: P, tufts: TUFTS, ...(sunny ? { sun: [cols - 14, 10] as const } : {}), ...(!scene && decor ? { back: decor } : {}) };
+  return { place, scene, yard, colors, sunny, parts };
+}
+
+/**
+ * Whether drawPostcard with this backdrop draws its still picture as one blit, the picture painted; if not, paints a
+ * few slices of it now and answers false (softScene's softBackdropReady), so a screen can hold the card's first draw
+ * until it is (PostcardScreen does). On the card's own context, with no transform, as drawPostcard gets it.
+ */
+export function postcardReady(ctx: CanvasRenderingContext2D, o: { backdrop: Backdrop; season?: SeasonKey; decor?: readonly DecorPlacement[] }): boolean {
+  const { colors, parts } = stillOf(o.backdrop, o.season, o.decor);
+  return softBackdropReady(ctx, PIC.w, PIC.h, GROUND_Y, colors, parts);
+}
+
+/** The backdrop in picture coordinates: the yard's scenery, or a spot's in its colours with its icon as props (and a glow behind a pet `petSize` px tall when it is dark). */
+function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: number, season?: SeasonKey, decor?: readonly DecorPlacement[]): void {
+  const { place, scene, yard, colors, sunny, parts } = stillOf(backdrop, season, decor);
   // sky, sun, hills (the yard's hilltop pieces on them) and meadow: one picture
-  drawSoftBackdrop(ctx, PIC.w, PIC.h, GROUND_Y, colors, { p: P, tufts: TUFTS, ...(sunny ? { sun: [cols - 14, 10] as const } : {}), ...(!scene && decor ? { back: decor } : {}) });
+  drawSoftBackdrop(ctx, PIC.w, PIC.h, GROUND_Y, colors, parts);
   if (sunny) drawClouds(ctx, PIC.w, P, CLOUDS, 0, true);
   if (!scene) drawSeasonSky(ctx, yard, PIC.w, GROUND_Y, P, 0, true);
   if (!scene) for (const row of ['back', 'front'] as const) for (const piece of groundDecor(decor, PIC.w, GROUND_Y, P, row, 1)) piece.draw(ctx);

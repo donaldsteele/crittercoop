@@ -12,7 +12,7 @@ vi.mock('./petRenderer', () => ({ drawPetStill, drawsAdultArt: () => false, spri
 const drawExpeditionIcon = vi.fn();
 vi.mock('./expeditionArt', () => ({ drawExpeditionIcon }));
 
-const { POSTCARD_H, POSTCARD_W, SPOT_SCENES, drawPostcard } = await import('./postcard');
+const { POSTCARD_H, POSTCARD_W, SPOT_SCENES, drawPostcard, postcardReady } = await import('./postcard');
 
 /**
  * A recording context (the soft scene paints straight on it: no pictures can be made) that also gives text a width,
@@ -182,5 +182,72 @@ describe('drawPostcard decor', () => {
       return c.json;
     };
     expect(fills(placements)).toEqual(fills());
+  });
+});
+
+describe('postcardReady', () => {
+  const placements = [{ slot: 0, decorId: 6 }, { slot: 3, decorId: 1 }, { slot: 8, decorId: 2 }];
+  /** Pictures on recording canvases, each kept in `made`, and the 1 × 1 canvas softCache's finishPaint draws on. */
+  function pictures(): HTMLCanvasElement[] {
+    const made: HTMLCanvasElement[] = [];
+    setCanvasFactory((w, h) => {
+      if (w === 1 && h === 1) return { width: 1, height: 1, getContext: () => ({ drawImage() {} }) } as unknown as HTMLCanvasElement;
+      const rec = recordingCtx();
+      const c = { width: w, height: h, getContext: () => rec.ctx } as unknown as HTMLCanvasElement;
+      (rec.ctx as { canvas: HTMLCanvasElement }).canvas = c;
+      made.push(c);
+      return c;
+    });
+    return made;
+  }
+  /** The backdrop pictures among them: the picture window's size, at the card's 1 device px per px. */
+  const backdropsIn = (made: HTMLCanvasElement[]): HTMLCanvasElement[] => made.filter((c) => c.width === 1136 && c.height === 672);
+  type Still = { backdrop: Backdrop; season?: SeasonKey; decor?: typeof placements };
+  /** The calls postcardReady takes, each on a fresh card context, until it says ready. */
+  const callsUntilReady = (o: Still): number => {
+    let n = 1;
+    while (!postcardReady(fakeCtx().ctx, o)) if (++n > 50) throw new Error('never ready');
+    return n;
+  };
+  const card = (o: Still) => {
+    const c = fakeCtx();
+    drawPostcard(c.ctx, { entry: entry(), coopName: 'Moon barn', caption: 'Hi', date: 0, ...o });
+    return c;
+  };
+
+  it('says not yet while the backdrop picture is painted, a few slices a call; once ready the card blits that very picture and paints no backdrop', () => {
+    const made = pictures();
+    const o: Still = { backdrop: { kind: 'yard' }, season: 'winter', decor: placements };
+    expect(callsUntilReady(o)).toBeGreaterThanOrEqual(2); // never painted and drawn in one call
+    const [pic, ...others] = backdropsIn(made);
+    expect(others).toEqual([]);
+    const c = card(o);
+    expect(c.ops.filter((op) => op[0] === 'drawImage' && op[1] === pic)).toHaveLength(1);
+    expect(backdropsIn(made)).toEqual([pic]);
+    expect(postcardReady(fakeCtx().ctx, o)).toBe(true);
+  });
+
+  it('names the picture the card draws for every backdrop (the yard in each season, with and without decor, and every spot); another backdrop is not ready', () => {
+    const made = pictures();
+    const stills: Still[] = [
+      { backdrop: { kind: 'yard' } },
+      { backdrop: { kind: 'yard' }, season: 'autumn', decor: placements },
+      ...PLACES.map((p): Still => ({ backdrop: { kind: 'spot', placeId: p.id }, season: 'winter' })),
+    ];
+    for (const o of stills) {
+      clearPictures();
+      made.length = 0;
+      callsUntilReady(o);
+      const pics = backdropsIn(made);
+      expect(pics, JSON.stringify(o)).toHaveLength(1);
+      card(o);
+      expect(backdropsIn(made), JSON.stringify(o)).toEqual(pics);
+    }
+    expect(postcardReady(fakeCtx().ctx, { backdrop: { kind: 'yard' }, season: 'winter' })).toBe(false);
+  });
+
+  it('with no picture to be had (no 2D context), is ready at once', () => {
+    expect(postcardReady(fakeCtx().ctx, { backdrop: { kind: 'yard' } })).toBe(true);
+    expect(postcardReady(fakeCtx().ctx, { backdrop: { kind: 'spot', placeId: 2 } })).toBe(true);
   });
 });

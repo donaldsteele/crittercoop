@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  antler, antlerEnds, blob, body, cheeks, crownAnchors, eggPath, eyes, faceOf, frameOf, groundShadow, head, longEar, mark, mouth, nose,
-  oval, patch, paw, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  antler, antlerEnds, blob, body, cheeks, crownAnchors, eggPath, eyes, faceOf, frameOf, groundShadow, head, longEar,
+  mark, mouth, nose, oval, patch, paw, tone, turned, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the jackalope (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/jackalope.txt
@@ -66,12 +66,6 @@ const POSES: Record<FrameKey, Pose> = {
   sleep: { drop: 4, fall: 0.36 },
   happy: { drop: -2, fall: -0.14 },
   sad: { drop: 3, fall: 0.5 },
-};
-
-/** `p` turned `a` radians about `o` (clockwise on screen). */
-const turned = ([x, y]: Pt, [ox, oy]: Pt, a: number): Pt => {
-  const c = Math.cos(a), s = Math.sin(a);
-  return [ox + (x - ox) * c - (y - oy) * s, oy + (x - ox) * s + (y - oy) * c];
 };
 
 /** The head, broad and round, as a part of its half-width and half-height. */

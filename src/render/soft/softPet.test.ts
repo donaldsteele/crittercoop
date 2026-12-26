@@ -7,8 +7,9 @@ import { FRAME_ORDER, type FrameKey } from '../sprites';
 import { rgba } from './softKit';
 import { clearPictures, hasPicture, picture, pictureBytes, pictureCount, SOFT_CACHE_BYTES, setCanvasFactory } from './softCache';
 import {
-  FACES, antler, antlerEnds, batWing, beak, capPath, crownAnchors, eggPath, faceMask, faceOf, featherWing, flame, gill, gloss, horn, jelly, jellyLook, leaf, limb, mouth, oval,
-  longEar, paintFlat, petTones, quillStreaks, ruffPath, spikes, spinePath, spines, tailBands, tailPath, toes, tone, wing, type PetPaint, type PetTones, type Pt, type SpineRing,
+  FACES, antler, antlerEnds, batWing, beak, capPath, crownAnchors, ear, eggPath, eyeRing, faceMask, faceOf, featherWing, fillIn, flame, gill, gillFrills, gloss, horn, jelly, jellyLook, leaf,
+  lerp, limb, mouth, oval, longEar, owlWings, paintFlat, petTones, quillStreaks, ruffPath, scallop, speckles, spikes, spinePath, spines, tailBands, tailPath, toes, tone,
+  turned, wing, type PetPaint, type PetTones, type Pt, type SpineRing,
 } from './softPet';
 import { drawSoftPet, softPetMargin, softPetSilhouette } from './softPetDraw';
 import { SOFT_SPECIES } from './pets';
@@ -1204,5 +1205,93 @@ describe('the parts for horns, spikes, bat wings, flames, antlers, jelly, leaves
     expect(peaks(lows, 0.2)).toBe(5);
     expect(Math.max(...lows)).toBeLessThanOrEqual(60.1);
     expect(Math.max(...lows)).toBeGreaterThan(58);
+  });
+});
+
+describe('the shared helpers: lerp, turned, fillIn, speckles, scallop, eyeRing, owlWings, gillFrills and a long ear\'s tip', () => {
+  it('lerp: the point s of the way from p to q, past them outside 0 to 1', () => {
+    expect(lerp([10, 20], [30, 60], 0)).toEqual([10, 20]);
+    expect(lerp([10, 20], [30, 60], 0.5)).toEqual([20, 40]);
+    expect(lerp([10, 20], [30, 60], 1.5)).toEqual([40, 80]);
+  });
+
+  it('turned: a point turned about another, clockwise on screen; a left part turned by a mirrors a right one turned by -a', () => {
+    const [x, y] = turned([60, 50], [50, 50], Math.PI / 2);
+    expect(x).toBeCloseTo(50);
+    expect(y).toBeCloseTo(60); // right of o turns to below it
+    const l = turned([40, 30], [45, 50], 0.4), r = turned([60, 30], [55, 50], -0.4);
+    expect(l[0] + r[0]).toBeCloseTo(100);
+    expect(l[1]).toBeCloseTo(r[1]);
+    expect(turned([40, 30], [45, 50], 0)).toEqual([40, 30]);
+  });
+
+  it('fillIn: the shape in one flat colour, kept to inside', () => {
+    const f = fillCtx();
+    fillIn(f.ctx, oval(50, 50, 10, 10), oval(60, 50, 10, 10), '#123456');
+    expect(topAt(f, 55, 50, within)).toBe('#123456');
+    expect(topAt(f, 65, 50, within)).toBeNull(); // in the shape, outside inside
+    expect(topAt(f, 45, 50, within)).toBeNull(); // inside, outside the shape
+  });
+
+  it('speckles: a dot in the pattern colour at each place, kept to inside; those above headBelow move down with the head', () => {
+    const f = fillCtx();
+    speckles(f.ctx, MARKED, oval(50, 50, 40, 40), [[40, 30, 2], [60, 70, 2]], 5, 50);
+    expect(topAt(f, 40, 35, within)).toBe(MARKED.pattern); // the head's dot, dropped 5
+    expect(topAt(f, 40, 30, within)).toBeNull();
+    expect(topAt(f, 60, 70, within)).toBe(MARKED.pattern); // the body's dot stays
+    const none = fillCtx();
+    speckles(none.ctx, MARKED, oval(0, 0, 5, 5), [[60, 70, 2]]);
+    expect(topAt(none, 60, 70, within)).toBeNull();
+  });
+
+  it('scallop: a little "u" w wide hanging from (x, y), open above its inner curve, nothing past its ends', () => {
+    const f = flat(scallop(50, 50, 10));
+    expect(f.paintedAt(50, 51)).toBe(false); // above the inner curve (0.2 w down at the middle)
+    expect(f.paintedAt(50, 53)).toBe(true);
+    expect(f.paintedAt(50, 54.5)).toBe(false); // below the outer curve (0.39 w down)
+    expect(f.paintedAt(44, 50.2)).toBe(false);
+  });
+
+  it('eyeRing: a ring from r0 out to r1 round (x, y), a little taller than wide, its middle open', () => {
+    const f = flat(eyeRing(50, 50, 4, 6));
+    expect(f.paintedAt(55, 50)).toBe(true);
+    expect(f.paintedAt(50, 50)).toBe(false);
+    expect(f.paintedAt(56.5, 50)).toBe(false);
+    expect(f.paintedAt(50, 56.2)).toBe(true); // 6.36 tall
+  });
+
+  it('owlWings: two wings mirrored about cx, folded and dotted in the dot colour, or spread with no dots', () => {
+    const rec = recordingCtx();
+    const folded = owlWings(rec.ctx, tone(MARKED.main), 50, [28, 45, 50, 18], false, [[0.4, 0.3], [0.6, 0.2]], MARKED.accent);
+    expect(folded).toHaveLength(2);
+    expect(coloursUsed(rec.ops).has(MARKED.accent)).toBe(true);
+    const [l, r] = folded.map(flat);
+    for (let y = 40; y <= 98; y += 4) for (let x = 2; x <= 48; x += 3) expect(l!.paintedAt(x, y), `${x} ${y}`).toBe(r!.paintedAt(100 - x, y));
+    expect(l!.paintedAt(22, 70)).toBe(true);
+    const open = recordingCtx();
+    const spread = owlWings(open.ctx, tone(MARKED.main), 50, [28, 45, 50, 18], true, [[0.4, 0.3]], MARKED.accent);
+    expect(coloursUsed(open.ops).has(MARKED.accent)).toBe(false);
+    expect(flat(spread[0]!).paintedAt(22, 85)).toBe(false); // half as long, lifted out: not down the side
+  });
+
+  it('gillFrills: round frills on alternate sides of a gill along its outer half, none by its base; the gill wears them', () => {
+    const fr = flat(gillFrills([50, 50], [50, 10], 6));
+    expect(fr.paintedAt(53, 30)).toBe(true); // halfway out, on one side
+    expect(fr.paintedAt(47, 24.4)).toBe(true); // further out, on the other
+    expect(fr.paintedAt(53, 14)).toBe(false); // the last frill is on the other side
+    expect(fr.paintedAt(47, 14)).toBe(true);
+    expect(fr.paintedAt(50, 45)).toBe(false); // nothing by the base
+    const g = flat(gill(recordingCtx().ctx, tone(MARKED.main), [50, 50], [50, 10], 6));
+    for (const [x, y] of [[53, 30], [47, 24.4], [47, 14]] as const) expect(g.paintedAt(x, y)).toBe(true);
+  });
+
+  it('ear with long and a tipColour: the tip in that colour, kept to the long outline and filling its round end', () => {
+    const f = fillCtx();
+    ear(f.ctx, tone(MARKED.main), null, [50, 90], [50, 30], 12, { long: true, tipColour: '#123456' });
+    expect(topAt(f, 50, 33, within)).toBe('#123456');
+    expect(topAt(f, 54, 36, within)).toBe('#123456'); // across the round end, wider than a pointed tip
+    expect(topAt(f, 50, 70, within)).not.toBe('#123456');
+    expect(topAt(f, 50, 28, within)).toBeNull();
+    expect(topAt(f, 57.5, 36, within)).toBeNull(); // nothing past the outline
   });
 });

@@ -1,8 +1,9 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  body, capsule, cheeks, crownAnchors, eggPath, eyes, faceMask, faceOf, frameOf, groundShadow, head, leaf, mark, mouth, nose,
-  oval, patch, paw, quillPath, spikes, spines, tailPath, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies, type SpineRing,
+  body, capsule, cheeks, crownAnchors, eggPath, eyes, faceMask, faceOf, frameOf, groundShadow, head, leaf, mark, mouth,
+  nose, oval, patch, paw, quillPath, spikes, spines, tailPath, tone, turned, union, type Path, type PetPaint, type Pt,
+  type SoftSpecies, type SpineRing,
 } from '../softPet';
 
 // Art, not frozen: the thistlehog (soft art, phase 2), a hedgehog and mossling hybrid redrawn by hand from the old
@@ -44,7 +45,7 @@ const BUILDS: Record<Stage, Build> = {
     blushY: 7, blushGap: 34,
     belly: [56, 96.5, 46], feetX: 27, foot: [9, 3.6],
     thistle: [-17, 20, 17],
-    leaves: [[[-27, -13], [-31, -47], 7, 11, 4.6]],
+    leaves: [[[-29, -12], [-33, -31], 6.5, 7, 4.2]],
     ear: null,
     lichen: [[17, 58], [83, 60], [13, 74], [87, 76], [20, 86], [80, 88]], patchY: 86,
     crown: [-18.5, 35], neck: [24, 28],
@@ -57,7 +58,7 @@ const BUILDS: Record<Stage, Build> = {
     blushY: 9.5, blushGap: 29,
     belly: [56, 96.5, 35], feetX: 15, foot: [8, 3.3],
     thistle: [-15, 28, 15],
-    leaves: [[[-21, -14], [-45, -40], 11, 0.14, 0]],
+    leaves: [[[-21, -14], [-45, -40], 6, 0.1, 0]],
     ear: [-22, -14, 5],
     lichen: [[17, 50], [84, 54], [13, 66], [88, 70], [19, 82], [81, 84]], patchY: 85,
     crown: [-16, 29], neck: [22, 26],
@@ -73,12 +74,6 @@ const POSES: Record<FrameKey, Pose> = {
   sleep: { drop: 4, len: 0.82, bloom: 0.86, droop: 0.2 },
   happy: { drop: -2, len: 1.1, bloom: 1.14, droop: -0.1 },
   sad: { drop: 3, len: 0.86, bloom: 0.88, droop: 0.3 },
-};
-
-/** `p` turned `a` radians about `o` (clockwise on screen). */
-const turned = ([x, y]: Pt, [ox, oy]: Pt, a: number): Pt => {
-  const c = Math.cos(a), s = Math.sin(a);
-  return [ox + (x - ox) * c - (y - oy) * s, oy + (x - ox) * s + (y - oy) * c];
 };
 
 /** A short mark of lichen at (x, y): a little chevron. */
@@ -105,7 +100,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
     const base: Pt = [hx + side * bx, hy + by], tip = turned([hx + side * ex, hy + ey], base, -side * pose.droop);
     if (coil) {
       const out = -side, lit = { x: tip[0] - 3, y: tip[1] + 6, r: 40 };
-      const end = turned([hx + side * ex - out * -bend * 0.7, hy + ey + bend], base, -side * pose.droop);
+      const end = turned([hx + side * ex + out * bend * 0.7, hy + ey + bend], base, -side * pose.droop);
       const stem = tailPath(base, tip, end, w, w * 0.8, w * 0.7), ball = oval(end[0], end[1], coil, coil);
       body(g, stem, green, lit);
       body(g, ball, green, lit);

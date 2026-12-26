@@ -1,9 +1,9 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  batWing, blob, body, capsule, cheeks, clipToBody, crownAnchors, eggPath, eyes, faceOf, frameOf, gill, groundShadow, head,
-  limb, mark, mouth, oval, patch, paw, tail, tailPath, tone, union, type MouthLook, type Path, type PetPaint, type Pt,
-  type SoftSpecies,
+  batWing, blob, body, cheeks, clipToBody, crownAnchors, eggPath, eyes, faceOf, frameOf, gill, gillFrills, groundShadow,
+  head, limb, mark, mouth, oval, patch, paw, tail, tailPath, tone, turned, union, type MouthLook, type Path,
+  type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the wyrmlotl (soft art, phase 2), an axolotl and dragon hybrid redrawn by hand from the old sheets
@@ -12,7 +12,7 @@ import {
 // light belly plate down its front banded across in the accent as a dragon's is, a small bat wing in the extra colour
 // rising out from each side of it, and wide flat feet. The Adult is the same wyrmlotl grown: a taller head and body,
 // bigger wings, and a short tail curling out on its right, its tip in the accent. The gills and wings lift when happy
-// and droop when sleepy or sad. Patterns: gill frills (a stripe along each gill), belly bands (the bands coloured),
+// and droop when sleepy or sad. Patterns: gill frills (the frills along each gill), belly bands (the bands coloured),
 // freckles (dots over the head and sides).
 
 interface Build {
@@ -23,8 +23,8 @@ interface Build {
   eyeY: number; eyeGap: number; eyeR: number; mouthY: number; mouthW: number; blushY: number; blushGap: number;
   /** The body (top, bottom, width), its belly plate (the same) and the bands across it (y, half height). */
   body: readonly [number, number, number]; plate: readonly [number, number, number]; bands: readonly number[]; bandH: number;
-  /** The wings: shoulder (x offset, y), length. */
-  wing: readonly [number, number, number];
+  /** The wings: shoulder (x offset, y), length, and how much higher than the pose raises them (radians). */
+  wing: readonly [number, number, number, number];
   /** Legs: x offset, top; the feet (x offset, rx, ry). */
   leg: Pt; foot: readonly [number, number, number];
   tail: readonly [Pt, Pt, Pt] | null;
@@ -36,10 +36,10 @@ const BUILDS: Record<Stage, Build> = {
   baby: {
     hx: 50, hy: 34,
     head: [[0, -22], [21, -21.5], [30, -14], [31.5, 2], [28, 15], [16, 21], [0, 22.5], [-16, 21], [-28, 15], [-31.5, 2], [-30, -14], [-21, -21.5]],
-    gills: [[[-25, -12], [-46, -30]], [[-28, -1], [-50, -2]], [[-26, 11], [-48, 18]]], gillW: 6.2,
+    gills: [[[-25, -12], [-46, -30]], [[-28, -1], [-50, -2]], [[-26, 9], [-47, 12]]], gillW: 6.2,
     eyeY: -3, eyeGap: 35, eyeR: 4.6, mouthY: 8, mouthW: 15, blushY: 6, blushGap: 48,
     body: [46, 97.5, 46], plate: [57, 96, 25], bands: [71, 82], bandH: 2.6,
-    wing: [19, 76, 28],
+    wing: [20, 82, 34, 0.05],
     leg: [14, 86], foot: [21, 9, 3.4],
     tail: null,
     freckles: [[-11, -16], [-4, -13], [4, -13], [11, -16], [-19, -11], [19, -11], [-24, 8], [24, 8]],
@@ -51,7 +51,7 @@ const BUILDS: Record<Stage, Build> = {
     gills: [[[-27, -13], [-47, -30]], [[-30, -1], [-49, -1]], [[-28, 12], [-47, 20]]], gillW: 5.6,
     eyeY: -2, eyeGap: 38, eyeR: 4.2, mouthY: 10, mouthW: 15, blushY: 7, blushGap: 52,
     body: [48, 97.5, 46], plate: [58, 97, 28], bands: [70, 80], bandH: 2.4,
-    wing: [20, 73, 30],
+    wing: [20, 73, 30, 0],
     leg: [14, 87], foot: [23, 9.5, 3.4],
     tail: [[64, 90], [96, 96], [93, 76]],
     freckles: [[-12, -15], [-4, -12], [4, -12], [12, -15], [-20, -10], [20, -10], [-25, 9], [25, 9]],
@@ -90,8 +90,8 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   }
 
   // the wings, rising out from the sides behind the body
-  const [wx, wy, wl] = b.wing;
-  for (const side of [-1, 1] as const) batWing(g, sail, sail.rim, [hx + side * wx, wy], wl * pose.len, side, pose.raise);
+  const [wx, wy, wl, lift] = b.wing;
+  for (const side of [-1, 1] as const) batWing(g, sail, sail.rim, [hx + side * wx, wy], wl * pose.len, side, pose.raise + lift);
 
   // the legs and their wide feet, the body, its banded plate
   const [lx, ly] = b.leg, [fx, frx, fry] = b.foot;
@@ -109,15 +109,13 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   if (p.pattern === 2) mark(g, t, plate, bands);
 
   // the gills, fanning from behind the head
-  const gills: Path[] = [], rays: Path[] = [];
+  const gills: Path[] = [], frills: Path[] = [];
   for (const side of [-1, 1]) for (const [[bx, by], [ex, ey]] of b.gills) {
-    const a = -pose.droop, dx = ex - bx, dy = ey - by;
-    const base: Pt = [hx - side * bx, hy + by];
-    const tip: Pt = [hx - side * (bx + dx * Math.cos(a) - dy * Math.sin(a)), hy + by + dx * Math.sin(a) + dy * Math.cos(a)];
+    const base: Pt = [hx - side * bx, hy + by], tip = turned([hx - side * ex, hy + ey], base, side * pose.droop);
     gills.push(gill(g, frill, base, tip, b.gillW));
-    rays.push(capsule([base[0] + (tip[0] - base[0]) * 0.3, base[1] + (tip[1] - base[1]) * 0.3], tip, b.gillW * 0.62, b.gillW * 0.4));
+    frills.push(gillFrills(base, tip, b.gillW));
   }
-  if (p.pattern === 1) mark(g, t, union(...gills), union(...rays));
+  if (p.pattern === 1) mark(g, t, union(...gills), union(...frills));
 
   // the head, its face: small wide-set eyes, a long smile
   const headShape = blob(b.head.map(([x, y]) => [hx + x, hy + y] as Pt));

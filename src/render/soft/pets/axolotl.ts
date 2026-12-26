@@ -2,7 +2,7 @@ import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
   blob, body, cheeks, crownAnchors, eggPath, eyes, faceOf, frameOf, gill, groundShadow, head, limb, mark, mouth, oval,
-  patch, paw, tail, tailPath, tone, union, type MouthLook, type Path, type PetPaint, type Pt, type SoftSpecies,
+  patch, paw, tail, tailPath, tone, turned, union, type MouthLook, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the axolotl (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/axolotl.txt and
@@ -92,9 +92,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   // the gills, fanning from behind the head
   const gills: Path[] = [], tips: Pt[] = [];
   for (const side of [-1, 1]) for (const [[bx, by], [ex, ey]] of b.gills) {
-    const a = -pose.droop, dx = ex - bx, dy = ey - by;
-    const base: Pt = [hx - side * bx, hy + by];
-    const tip: Pt = [hx - side * (bx + dx * Math.cos(a) - dy * Math.sin(a)), hy + by + dx * Math.sin(a) + dy * Math.cos(a)];
+    const base: Pt = [hx - side * bx, hy + by], tip = turned([hx - side * ex, hy + ey], base, side * pose.droop);
     gills.push(gill(g, frill, base, tip, b.gillW));
     tips.push([base[0] + (tip[0] - base[0]) * 0.9, base[1] + (tip[1] - base[1]) * 0.9]);
   }

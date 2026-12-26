@@ -1,8 +1,9 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  antler, antlerEnds, beak, blob, body, cheeks, clipToBody, crownAnchors, eggPath, eyes, faceMask, faceOf, frameOf,
-  groundShadow, head, longEar, mark, oval, patch, toes, tone, union, wing, type Path, type PetPaint, type Pt, type SoftSpecies,
+  antler, antlerEnds, beak, blob, body, cheeks, crownAnchors, eggPath, eyeRing, eyes, faceMask, faceOf, fillIn,
+  frameOf, groundShadow, head, longEar, mark, oval, owlWings, patch, scallop, speckles, toes, tone, turned, union,
+  type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the hootalope (soft art, phase 2), an owl and jackalope hybrid redrawn by hand from the old sheets
@@ -45,8 +46,8 @@ const BUILDS: Record<Stage, Build> = {
     antler: [[-9, -17], [-11, -40], 4.4, -0.06, [[0.5, -0.9, 0.38], [0.76, 0.8, 0.3]]],
     disc: [3, 29, 15.5, 15, 14], eyeY: 3, eyeGap: 29, eyeR: 6.4,
     beak: [10, 8.4, 9], blushY: 13, blushGap: 50,
-    body: [46, 97.5, 84], belly: [57, 96.5, 58], joined: true,
-    wing: [37, 60, 30, 15], toeX: 14, toe: [12, 5.2],
+    body: [40, 97.5, 88], belly: [57, 96.5, 58], joined: true,
+    wing: [40, 58, 32, 15], toeX: 14, toe: [12, 5.2],
     scallops: [], wingDots: [],
     speckles: [[34, 26, 2.4], [66, 26, 2.4], [50, 23, 2.1], [17, 68, 2.3], [83, 74, 2.3], [40, 82, 2.1], [60, 90, 2.1], [24, 86, 2.1]],
     crown: [-19, 50], neck: [28, 32],
@@ -54,7 +55,7 @@ const BUILDS: Record<Stage, Build> = {
   adult: {
     hx: 50, hy: 36,
     head: [[0, -20], [19, -19], [28.5, -11], [31, 3], [26, 14], [13, 19.5], [0, 20.5], [-13, 19.5], [-26, 14], [-31, 3], [-28.5, -11], [-19, -19]],
-    ear: [[-19, -12], [-44, -36], 11],
+    ear: [[-18, -13], [-35, -40], 11],
     antler: [[-8, -16], [-11, -38], 3.8, -0.08, [[0.34, -0.95, 0.34], [0.58, 0.8, 0.32], [0.8, -0.8, 0.22]]],
     disc: [1.5, 24, 12.8, 12.2, 11], eyeY: 1.5, eyeGap: 24, eyeR: 5.3,
     beak: [7.5, 7, 7.6], blushY: 9.5, blushGap: 40,
@@ -74,22 +75,8 @@ const POSES: Record<FrameKey, Pose> = {
   idle1: { drop: 0, fall: 0, wingDrop: 0, spread: false },
   eat: { drop: 1.5, fall: 0.04, wingDrop: 0, spread: false },
   sleep: { drop: 5, fall: 0.22, wingDrop: 1, spread: false },
-  happy: { drop: -2, fall: -0.14, wingDrop: 0, spread: true },
+  happy: { drop: -2, fall: -0.05, wingDrop: 0, spread: true },
   sad: { drop: 3, fall: 0.3, wingDrop: 2.5, spread: false },
-};
-
-/** `p` turned `a` radians about `o` (clockwise on screen). */
-const turned = ([x, y]: Pt, [ox, oy]: Pt, a: number): Pt => [ox + (x - ox) * Math.cos(a) - (y - oy) * Math.sin(a), oy + (x - ox) * Math.sin(a) + (y - oy) * Math.cos(a)];
-
-/** A feather scallop: a little "u" of a feather's tip, `w` wide, hanging from (x, y). */
-const scallop = (x: number, y: number, w: number): Path => (h) => { h.moveTo(x - w / 2, y); h.quadraticCurveTo(x, y + w * 0.78, x + w / 2, y); h.quadraticCurveTo(x, y + w * 0.4, x - w / 2, y); h.closePath(); };
-
-/** Fills `shape` in one colour, kept to `inside`. */
-const fillIn = (g: CanvasRenderingContext2D, inside: Path, shape: Path, colour: string): void => clipToBody(g, inside, () => { g.beginPath(); shape(g); g.fillStyle = colour; g.fill(); });
-
-/** A ring round an eye, from radius r0 to r1. */
-const ring = (x: number, y: number, r0: number, r1: number): Path => (h) => {
-  h.moveTo(x + r1, y); h.ellipse(x, y, r1, r1 * 1.06, 0, 0, Math.PI * 2); h.moveTo(x + r0, y); h.ellipse(x, y, r0, r0 * 1.06, 0, Math.PI * 2, 0, true);
 };
 
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
@@ -128,13 +115,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   if (!b.joined) front();
 
   const [wx, wy, wl, ww] = b.wing;
-  const wings: Path[] = [];
-  for (const side of [-1, 1] as const) {
-    const at: Pt = [hx + side * wx, wy + pose.wingDrop];
-    const shape = pose.spread ? wing(g, fur, [hx + side * (wx - 4), wy + 4], wl * 0.5, ww, side, 'spread') : wing(g, fur, at, wl, ww, side, 'folded');
-    wings.push(shape);
-    if (!pose.spread && b.wingDots.length) fillIn(g, shape, union(...b.wingDots.map(([down, out]) => oval(at[0] + side * ww * (out - 0.1), at[1] + wl * down, 1.6, 1.9))), t.accent);
-  }
+  const wings = owlWings(g, fur, hx, [wx, wy + pose.wingDrop, wl, ww], pose.spread, b.wingDots, t.accent);
   for (const side of [-1, 1]) toes(g, bill, hx + side * b.toeX, 99.3, b.toe[0], b.toe[1]);
 
   // the head over the ears' and antlers' bases, its face disc (the Baby's run down into its belly)
@@ -143,11 +124,8 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const disc = faceMask(hx, hy + dy, gap, rx, ry, chin);
   head(g, headShape, fur, { x: hx - 16, y: hy - 16, r: 52 }, [hx - 15, hy - 15, 8, 3.6], [{ shape: disc, c: pale, lit: { x: hx - 12, y: hy - 6, r: 34 } }]);
   if (b.joined) front();
-  if (p.pattern === 3) for (const side of [-1, 1]) mark(g, t, disc, ring(hx + side * b.eyeGap / 2, hy + b.eyeY, b.eyeR * 1.55, b.eyeR * 2.05));
-  if (p.pattern === 2) {
-    const plumage = union(headShape, bodyShape, ...wings);
-    for (const [x, y, r] of b.speckles) mark(g, t, plumage, oval(x, y + (y < hy + 20 ? pose.drop : 0), r, r * 0.9));
-  }
+  if (p.pattern === 3) for (const side of [-1, 1]) mark(g, t, disc, eyeRing(hx + side * b.eyeGap / 2, hy + b.eyeY, b.eyeR * 1.55, b.eyeR * 2.05));
+  if (p.pattern === 2) speckles(g, t, union(headShape, bodyShape, ...wings), b.speckles, pose.drop, hy + 20);
 
   // the face
   eyes(g, t, face.eyes, hx, hy + b.eyeY, b.eyeGap, b.eyeR);

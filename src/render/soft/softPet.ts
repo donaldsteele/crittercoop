@@ -154,6 +154,18 @@ export const capsule = (a: Pt, b: Pt, w0: number, w1 = w0): Path => (g) => {
   g.closePath();
 };
 
+/** The point `s` of the way from `p` to `q` (0 at p, 1 at q; past them below 0 or above 1). */
+export const lerp = (p: Pt, q: Pt, s: number): Pt => [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s];
+
+/**
+ * `p` turned `a` radians about `o`, clockwise on screen (y runs down). A part on the left turned by `a` mirrors one on
+ * the right turned by `-a`: an ear, a gill or a leaf falling out or standing up on both sides.
+ */
+export const turned = ([x, y]: Pt, [ox, oy]: Pt, a: number): Pt => {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [ox + (x - ox) * c - (y - oy) * s, oy + (x - ox) * s + (y - oy) * c];
+};
+
 /** The point at s (0 to 1) on the curve from `a` pulled toward `c` to `b`, and the unit direction it runs there. */
 function curveAt(a: Pt, c: Pt, b: Pt, s: number): [Pt, Pt] {
   const u = 1 - s, tx = u * (c[0] - a[0]) + s * (b[0] - c[0]), ty = u * (c[1] - a[1]) + s * (b[1] - c[1]), l = Math.hypot(tx, ty) || 1;
@@ -234,9 +246,22 @@ export function clipToBody(g: G, shape: Path, paint: () => void): void {
   g.restore();
 }
 
+/** `shape` filled flat in `colour`, kept to `inside`: a marking that is part of the art (feather scallops, wing dots). */
+export function fillIn(g: G, inside: Path, shape: Path, colour: string): void {
+  clipToBody(g, inside, () => fillPath(g, shape, colour));
+}
+
 /** A pattern mark in the pattern colour, kept to `inside`. */
 export function mark(g: G, t: PetTones, inside: Path, shape: Path): void {
-  clipToBody(g, inside, () => fillPath(g, shape, t.pattern));
+  fillIn(g, inside, shape, t.pattern);
+}
+
+/**
+ * Pattern dots (x, y, r: a little taller than wide), each kept to `inside`; those above `headBelow` are on the head and
+ * move down `drop` with it (speckles over a bird's head, wings and belly).
+ */
+export function speckles(g: G, t: PetTones, inside: Path, dots: readonly (readonly [number, number, number])[], drop = 0, headBelow = -Infinity): void {
+  for (const [x, y, r] of dots) mark(g, t, inside, oval(x, y + (y < headBelow ? drop : 0), r, r * 0.9));
 }
 
 /** The soft shadow on the ground under the feet, `w` wide about `cx`, darkest a little to the lower right. */
@@ -267,28 +292,31 @@ function longEarPath(base: Pt, tip: Pt, w: number): Path {
   return blob([at(-0.12, 0), at(0, -0.36), at(0.56, -0.5), at(0.9, -0.4), at(1, -0.15), at(1, 0.15), at(0.9, 0.4), at(0.56, 0.5), at(0, 0.36)]);
 }
 
+/** How an ear is drawn: `long`, a rabbit's (see ear); `tipColour`, its tip in that colour (dark tips, or a pattern's). */
+export interface EarLook { long?: boolean; tipColour?: string }
+
 /**
  * An ear from its base centre to its tip, `w` across at its base: pointed (a fox's, see earPath), or with `long` a
  * rabbit's (widest past its middle, round at the tip). The outer ear in the fur's tone with its edge, the inner ear in
- * `inner` (none for a closed ear, or one that shows none), and the tip in `tipColour` when given (dark tips, or a
- * pattern's; pointed ears). A body part. Its path.
+ * `inner` (none for a closed ear, or one that shows none), and the tip in `tipColour` when given. A body part. Its path.
  */
-export function ear(g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: number, tipColour?: string, long = false): Path {
+export function ear(g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: number, { long = false, tipColour }: EarLook = {}): Path {
   const outline = long ? longEarPath : earPath, len = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
   const shape = outline(base, tip, w), from = lerp(base, tip, long ? 0.16 : 0.14);
   body(g, shape, c, { x: tip[0] - (long ? 3 : 4), y: tip[1] + (long ? 5 : 6), r: len * 1.1 });
   if (inner) patch(g, outline(from, lerp(base, tip, long ? 0.9 : 0.8), w * (long ? 0.48 : 0.52)), tone(inner), long ? { x: tip[0] - 2, y: tip[1] + 6, r: w * 3 } : { x: from[0], y: from[1], r: w });
-  if (tipColour) earTip(g, base, tip, w, tipColour);
+  if (tipColour) earTip(g, base, tip, w, tipColour, long);
   return shape;
 }
 
 /** A long ear (a rabbit's, a jackalope's): `ear` with `long`. Its path. */
-export const longEar = (g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: number): Path => ear(g, c, inner, base, tip, w, undefined, true);
+export const longEar = (g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: number): Path => ear(g, c, inner, base, tip, w, { long: true });
 
-/** An ear's tip in one colour (its last third), its edge curving across the ear. */
-export function earTip(g: G, base: Pt, tip: Pt, w: number, colour: string): void {
+/** An ear's tip in one colour (its last third), its edge curving across the ear, kept to the ear's outline (a long one's with `long`). */
+export function earTip(g: G, base: Pt, tip: Pt, w: number, colour: string, long = false): void {
   const from: Pt = [base[0] + (tip[0] - base[0]) * 0.64, base[1] + (tip[1] - base[1]) * 0.64];
-  clipToBody(g, earPath(base, tip, w), () => fillPath(g, earPath(from, tip, w * 0.56), colour));
+  if (long) clipToBody(g, longEarPath(base, tip, w), () => fillPath(g, longEarPath(from, tip, w * 1.4), colour));
+  else clipToBody(g, earPath(base, tip, w), () => fillPath(g, earPath(from, tip, w * 0.56), colour));
 }
 
 /**
@@ -372,6 +400,36 @@ export function wing(g: G, c: Tone, at: Pt, len: number, w: number, side: -1 | 1
   return shape;
 }
 
+/**
+ * An owl's two wings at its sides, from shoulders (cx ± x, y), `len` long and `w` across (see wing): folded, dotted with
+ * `dots` in `dotColour` (each down and out along the wing, of its length and width); or spread (happy), half as long
+ * and lifted out. Their paths, left then right.
+ */
+export function owlWings(g: G, c: Tone, cx: number, [x, y, len, w]: readonly [number, number, number, number], spread: boolean, dots: readonly Pt[] = [], dotColour = ''): Path[] {
+  return ([-1, 1] as const).map((side) => {
+    const at: Pt = [cx + side * x, y];
+    const shape = spread ? wing(g, c, [cx + side * (x - 4), y + 4], len * 0.5, w, side, 'spread') : wing(g, c, at, len, w, side, 'folded');
+    if (!spread && dots.length) fillIn(g, shape, union(...dots.map(([down, out]) => oval(at[0] + side * w * (out - 0.1), at[1] + len * down, 1.6, 1.9))), dotColour);
+    return shape;
+  });
+}
+
+/** A feather scallop: a little "u" of a feather's tip, `w` wide, hanging from (x, y). */
+export const scallop = (x: number, y: number, w: number): Path => (g) => {
+  g.moveTo(x - w / 2, y);
+  g.quadraticCurveTo(x, y + w * 0.78, x + w / 2, y);
+  g.quadraticCurveTo(x, y + w * 0.4, x - w / 2, y);
+  g.closePath();
+};
+
+/** A ring round an eye at (x, y), from radius r0 out to r1, a little taller than wide: the hole left open. */
+export const eyeRing = (x: number, y: number, r0: number, r1: number): Path => (g) => {
+  g.moveTo(x + r1, y);
+  g.ellipse(x, y, r1, r1 * 1.06, 0, 0, Math.PI * 2);
+  g.moveTo(x + r0, y);
+  g.ellipse(x, y, r0, r0 * 1.06, 0, Math.PI * 2, 0, true);
+};
+
 /** The inside of an open mouth or beak: the dark tone warmed by the accent. */
 const mouthInside = (t: PetTones): string => mix(t.dark, t.accent, 0.28);
 
@@ -410,8 +468,6 @@ function ringAt(r: SpineRing, a: number, out = 0): Pt {
   const nx = r.ry * Math.cos(a), ny = r.rx * Math.sin(a), l = Math.hypot(nx, ny) || 1;
   return [r.cx + r.rx * Math.cos(a) + (nx / l) * out, r.cy + r.ry * Math.sin(a) + (ny / l) * out];
 }
-
-const lerp = (p: Pt, q: Pt, s: number): Pt => [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s];
 
 /**
  * The oval with its spines (a hedgehog's back, a thistle's): straight-sided spines with soft round points, side by
@@ -473,19 +529,21 @@ export function spines(g: G, c: Tone, r: SpineRing, streak?: string): Path {
   return shape;
 }
 
+/** A gill's frills (see gill): the round frills along both its sides toward its end, as one path (a frilled pattern). */
+export function gillFrills(base: Pt, tip: Pt, w: number): Path {
+  const dx = tip[0] - base[0], dy = tip[1] - base[1], l = Math.hypot(dx, dy) || 1;
+  const nx = -dy / l, ny = dx / l;
+  return union(...([[0.5, 1], [0.64, -1], [0.78, 1], [0.9, -1]] as const).map(([s, side]) =>
+    oval(base[0] + dx * s + nx * side * w * 0.52, base[1] + dy * s + ny * side * w * 0.52, w * 0.5, w * 0.4, Math.atan2(dy, dx))));
+}
+
 /**
  * A gill (an axolotl's): a soft frond from `base` to `tip`, `w` thick, with round frills along both its sides
  * toward its end. A body part: its own-colour edge, lit from the top left. Its path, for a tipped pattern.
  */
 export function gill(g: G, c: Tone, base: Pt, tip: Pt, w: number): Path {
   const dx = tip[0] - base[0], dy = tip[1] - base[1], l = Math.hypot(dx, dy) || 1;
-  const nx = -dy / l, ny = dx / l;
-  const parts: Path[] = [capsule(base, tip, w, w * 1.1)];
-  for (const [s, side] of [[0.5, 1], [0.64, -1], [0.78, 1], [0.9, -1]] as const) {
-    const x = base[0] + dx * s + nx * side * w * 0.52, y = base[1] + dy * s + ny * side * w * 0.52;
-    parts.push(oval(x, y, w * 0.5, w * 0.4, Math.atan2(dy, dx)));
-  }
-  const shape = union(...parts);
+  const shape = union(capsule(base, tip, w, w * 1.1), gillFrills(base, tip, w));
   body(g, shape, c, { x: Math.min(base[0], tip[0]) + Math.abs(dx) * 0.3, y: Math.min(base[1], tip[1]), r: l * 1.1 });
   return shape;
 }

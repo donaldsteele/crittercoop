@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  blob, body, cheeks, clipToBody, crownAnchors, ear, eyes, faceOf, flame, frameOf, groundShadow, head, limb, mark, mouth,
-  nose, oval, patch, paw, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  blob, body, cheeks, clipToBody, crownAnchors, ear, eyes, faceOf, flame, frameOf, groundShadow, head, lerp, limb,
+  mark, mouth, nose, oval, patch, paw, tone, turned, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the emberfox (soft art, phase 2), a fox and phoenix hybrid redrawn by hand from the old sheets
@@ -50,7 +50,7 @@ const BUILDS: Record<Stage, Build> = {
     chest: [[0, 60], [11, 64], [12, 78], [0, 88], [-12, 78], [-11, 64]],
     haunch: [19, 88, 11, 9.5], hindPaw: [24, 96.2, 6.6, 2.7],
     legX: 7.2, legTop: 74, legBottom: 92.5, legW: [11, 9], frontPaw: [6.2, 3.6],
-    tail: [[[80, 76], [87, 0], 34], [[75, 40], [69, 6], 15], [[94, 42], [102, 9], 14]], heart: [[81, 82], [85, 30], 19],
+    tail: [[[80, 76], [87, 0], 34], [[75, 40], [69, 6], 15], [[94, 42], [102, 9], 14]], heart: [[80, 80], [86, 14], 27],
     blaze: [5.5, 0],
     embers: [[22, 70, 3], [27, 84, 2.6], [63, 79, 2.8], [80, 62, 2.6], [88, 80, 2.4], [26, 25, 2.2], [60, 27, 2.2]],
     crown: [-21.5, 31], neck: [27.5, 34],
@@ -67,7 +67,7 @@ const BUILDS: Record<Stage, Build> = {
     chest: [[0, 44], [14, 49], [17, 62], [11, 76], [0, 81], [-11, 76], [-17, 62], [-14, 49]],
     haunch: [20, 86, 11, 12], hindPaw: [26, 96.4, 6.4, 2.6],
     legX: 6.6, legTop: 70, legBottom: 92.8, legW: [10.5, 8], frontPaw: [5.9, 3.4],
-    tail: [[[81, 76], [87, 1], 30], [[76, 34], [71, 7], 13], [[94, 38], [102, 13], 12]], heart: [[81, 82], [85, 28], 17],
+    tail: [[[81, 76], [87, 1], 30], [[76, 34], [71, 7], 13], [[94, 38], [102, 13], 12]], heart: [[81, 80], [86, 12], 24],
     blaze: [4, 3],
     embers: [[17, 60, 2.6], [24, 77, 2.4], [62, 72, 2.6], [80, 52, 2.4], [89, 74, 2.2], [24, 18, 2], [56, 19, 2]],
     crown: [-16, 28], neck: [23, 28],
@@ -85,9 +85,6 @@ const POSES: Record<FrameKey, Pose> = {
   sad: { drop: 4, earTurn: 0.72, earLen: 0.88, fire: 0.72 },
 };
 
-/** `p` a way `k` from `a` toward itself: a tongue's tip as the fire burns higher or lower. */
-const toward = (a: Pt, p: Pt, k: number): Pt => [a[0] + (p[0] - a[0]) * k, a[1] + (p[1] - a[1]) * k];
-
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const b = BUILDS[p.stage === 'adult' ? 'adult' : 'baby'];
   const pose = POSES[frameOf(p.frame)];
@@ -100,16 +97,20 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   groundShadow(g, t, 53, 86);
 
   // the fire of a tail up the right side: a tongue licking up each side behind the big flame, its heart
-  const flames = b.tail.map(([base, tip, w]) => ({ base, end: toward(base, tip, pose.fire), w })).reverse().map((q, i) => (
+  const flames = b.tail.map(([base, tip, w]) => ({ base, end: lerp(base, tip, pose.fire), w })).reverse().map((q, i) => (
     { ...q, shape: flame(g, fire, q.base, q.end, q.w, i === 2 ? 0.04 : 0.1 - i * 0.2) }));
   const tailShape = union(...flames.map((q) => q.shape));
   const [hb, ht, hw] = b.heart;
-  clipToBody(g, flames[2]!.shape, () => flame(g, gold, hb, toward(hb, ht, 0.4 + pose.fire * 0.6), hw, 0.04));
+  clipToBody(g, flames[2]!.shape, () => flame(g, gold, hb, lerp(hb, ht, 0.4 + pose.fire * 0.6), hw, 0.04));
   if (p.pattern === 1) {
-    // the fire's upper part, its tongues' tips, above a soft line across it
+    // the fire's upper part, its tongues' tips, above a soft, nearly level line across it
     const ends = flames.map((q) => q.end), top = Math.min(...ends.map((e) => e[1])), x0 = Math.min(...ends.map((e) => e[0])) - 9, x1 = Math.max(...ends.map((e) => e[0]));
     const m = flames[2]!, cut = m.end[1] + (m.base[1] - m.end[1]) * 0.4;
-    mark(g, t, tailShape, (h) => { h.moveTo(x0, top); h.lineTo(x1, top); h.lineTo(x1, cut + 5); h.quadraticCurveTo((x0 + x1) / 2, cut - 7, x0, cut + 5); h.closePath(); });
+    mark(g, t, tailShape, (h) => {
+      h.moveTo(x0, top); h.lineTo(x1, top); h.lineTo(x1, cut + 3);
+      for (let i = 1; i <= 4; i++) h.quadraticCurveTo(x1 - ((x1 - x0) * (i - 0.5)) / 4, cut + (i % 2 ? -5 : 9), x1 - ((x1 - x0) * i) / 4, cut + 3);
+      h.closePath();
+    });
   }
 
   // the body, its haunches, the front legs, the chest and paws
@@ -128,10 +129,8 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
 
   // the ears and the crest, then the head over their bases, its light mask
   for (const side of [-1, 1]) {
-    const [bx, by] = b.earBase, [ex, ey] = b.earTip;
-    const dx = (ex - bx) * pose.earLen, dy = (ey - by) * pose.earLen, a = -pose.earTurn;
-    const tip: Pt = [hx - side * (bx + dx * Math.cos(a) - dy * Math.sin(a)), hy + by + dx * Math.sin(a) + dy * Math.cos(a)];
-    ear(g, fur, t.accent, [hx - side * bx, hy + by], tip, b.earW);
+    const [bx, by] = b.earBase, [ex, ey] = b.earTip, base: Pt = [hx - side * bx, hy + by];
+    ear(g, fur, t.accent, base, turned([base[0] - side * (ex - bx) * pose.earLen, base[1] + (ey - by) * pose.earLen], base, side * pose.earTurn), b.earW);
   }
   const top = hy + b.head[0]![1], [ch, cw] = b.crest;
   flame(g, fire, [hx, top + 3], [hx + 1, top + 3 - (ch + 3) * pose.fire], cw, 0.06, t.accent);

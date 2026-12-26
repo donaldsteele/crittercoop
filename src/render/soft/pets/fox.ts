@@ -3,7 +3,7 @@ import type { FrameKey } from '../../sprites';
 import { mix } from '../softKit';
 import {
   blob, body, cheeks, crownAnchors, ear, earTip, eyes, faceOf, frameOf, groundShadow, head, limb, mark, mouth, nose,
-  oval, patch, paw, tail, tailPath, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  oval, patch, paw, tail, tailPath, tone, turned, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the fox (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/fox.txt and
@@ -92,9 +92,8 @@ const POSES: Record<FrameKey, Pose> = {
 function earTipAt(b: Build, pose: Pose, side: number, hy: number): Pt {
   const [ex, ey] = b.earTip, [bx, by] = b.earBase;
   const dx = (ex - bx) * pose.earLen, dy = (ey - by) * pose.earLen;
-  const a = -pose.earTurn; // the left ear turns counter-clockwise, outward
-  const rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
-  return [b.hx - side * (bx + rx), hy + by + ry];
+  const base: Pt = [b.hx - side * bx, hy + by];
+  return turned([base[0] - side * dx, base[1] + dy], base, side * pose.earTurn); // the left ear turns counter-clockwise, outward
 }
 
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
@@ -145,7 +144,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   for (const side of [-1, 1]) {
     const at: Pt = [hx - side * b.earBase[0], hy + b.earBase[1]];
     const tipAt = earTipAt(b, pose, side, hy);
-    ear(g, fur, t.accent, at, tipAt, b.earW, tipColour);
+    ear(g, fur, t.accent, at, tipAt, b.earW, { tipColour });
     if (p.pattern === 3) earTip(g, at, tipAt, b.earW, t.pattern);
   }
   const headShape = blob(b.head.map(([x, y]) => [hx + x, hy + y] as Pt));

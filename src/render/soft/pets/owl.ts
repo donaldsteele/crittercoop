@@ -1,8 +1,9 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  beak, blob, body, cheeks, clipToBody, crownAnchors, ear, eggPath, eyes, faceMask, faceOf, frameOf, groundShadow,
-  head, mark, oval, patch, toes, tone, union, wing, type Path, type PetPaint, type Pt, type SoftSpecies,
+  beak, blob, body, cheeks, crownAnchors, ear, eggPath, eyeRing, eyes, faceMask, faceOf, fillIn, frameOf, groundShadow,
+  head, mark, owlWings, patch, scallop, speckles, toes, tone, turned, union, type PetPaint, type Pt,
+  type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the owl (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/owl.txt and
@@ -78,32 +79,6 @@ const POSES: Record<FrameKey, Pose> = {
   sad: { drop: 3, tuftTurn: 0.85, tuftLen: 0.86, wingDrop: 2.5, spread: false },
 };
 
-/** A feather scallop: a little "u" of a feather's tip, `w` wide, hanging from (x, y). */
-const scallop = (x: number, y: number, w: number): Path => (g) => {
-  g.moveTo(x - w / 2, y);
-  g.quadraticCurveTo(x, y + w * 0.78, x + w / 2, y);
-  g.quadraticCurveTo(x, y + w * 0.4, x - w / 2, y);
-  g.closePath();
-};
-
-/** Fills `shape` in one colour, kept to `inside`. */
-function fillIn(g: CanvasRenderingContext2D, inside: Path, shape: Path, colour: string): void {
-  clipToBody(g, inside, () => {
-    g.beginPath();
-    shape(g);
-    g.fillStyle = colour;
-    g.fill();
-  });
-}
-
-/** A ring round an eye, from radius r0 to r1. */
-const ring = (x: number, y: number, r0: number, r1: number): Path => (g) => {
-  g.moveTo(x + r1, y);
-  g.ellipse(x, y, r1, r1 * 1.06, 0, 0, Math.PI * 2);
-  g.moveTo(x + r0, y);
-  g.ellipse(x, y, r0, r0 * 1.06, 0, Math.PI * 2, 0, true);
-};
-
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const b = BUILDS[p.stage === 'adult' ? 'adult' : 'baby'];
   const pose = POSES[frameOf(p.frame)];
@@ -124,31 +99,20 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   if (p.pattern === 2) for (const y of b.bars) mark(g, t, belly, blob([[20, y - 2], [80, y - 2], [80, y + 2], [20, y + 2]]));
 
   const [wx, wy, wl, ww] = b.wing;
-  const wings: Path[] = [];
-  for (const side of [-1, 1] as const) {
-    const at: Pt = [hx + side * wx, wy + pose.wingDrop];
-    const shape = pose.spread ? wing(g, fur, [hx + side * (wx - 4), wy + 4], wl * 0.5, ww, side, 'spread') : wing(g, fur, at, wl, ww, side, 'folded');
-    wings.push(shape);
-    if (!pose.spread && b.wingDots.length) fillIn(g, shape, union(...b.wingDots.map(([down, out]) => oval(at[0] + side * ww * (out - 0.1), at[1] + wl * down, 1.6, 1.9))), t.accent);
-  }
+  const wings = owlWings(g, fur, hx, [wx, wy + pose.wingDrop, wl, ww], pose.spread, b.wingDots, t.accent);
   for (const side of [-1, 1]) toes(g, bill, hx + side * b.toeX, 99.3, b.toe[0], b.toe[1]);
 
   // the tufts, then the head over their bases, its face disc
   for (const side of [-1, 1]) {
-    const [bx, by] = b.tuftBase, [ex, ey] = b.tuftTip;
-    const a = -pose.tuftTurn, dx = (ex - bx) * pose.tuftLen, dy = (ey - by) * pose.tuftLen;
-    const tip: Pt = [hx - side * (bx + dx * Math.cos(a) - dy * Math.sin(a)), hy + by + dx * Math.sin(a) + dy * Math.cos(a)];
-    ear(g, fur, t.light, [hx - side * bx, hy + by], tip, b.tuftW);
+    const [bx, by] = b.tuftBase, [ex, ey] = b.tuftTip, base: Pt = [hx - side * bx, hy + by];
+    ear(g, fur, t.light, base, turned([base[0] - side * (ex - bx) * pose.tuftLen, base[1] + (ey - by) * pose.tuftLen], base, side * pose.tuftTurn), b.tuftW);
   }
   const headShape = blob(b.head.map(([x, y]) => [hx + x, hy + y] as Pt));
   const [dy, gap, rx, ry, chin] = b.disc;
   const disc = faceMask(hx, hy + dy, gap, rx, ry, chin);
   head(g, headShape, fur, { x: hx - 16, y: hy - 16, r: 52 }, [hx - 15, hy - 15, 8, 3.6], [{ shape: disc, c: pale, lit: { x: hx - 12, y: hy - 6, r: 34 } }]);
-  if (p.pattern === 3) for (const side of [-1, 1]) mark(g, t, disc, ring(hx + side * b.eyeGap / 2, hy + b.eyeY, b.eyeR * 1.55, b.eyeR * 2.05));
-  if (p.pattern === 1) {
-    const plumage = union(headShape, bodyShape, ...wings);
-    for (const [x, y, r] of b.speckles) mark(g, t, plumage, oval(x, y + (y < hy + 20 ? pose.drop : 0), r, r * 0.9));
-  }
+  if (p.pattern === 3) for (const side of [-1, 1]) mark(g, t, disc, eyeRing(hx + side * b.eyeGap / 2, hy + b.eyeY, b.eyeR * 1.55, b.eyeR * 2.05));
+  if (p.pattern === 1) speckles(g, t, union(headShape, bodyShape, ...wings), b.speckles, pose.drop, hy + 20);
 
   // the face
   eyes(g, t, face.eyes, hx, hy + b.eyeY, b.eyeGap, b.eyeR);

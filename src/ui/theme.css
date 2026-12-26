@@ -1,3 +1,20 @@
+/* The game font: Fredoka (SIL Open Font License 1.1, src/assets/fonts/OFL.txt), bundled and subset by
+   scripts/build-font.mjs. A character it lacks (an emoji, a letter outside the game's own text) shows in the fallbacks. */
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('../assets/fonts/fredoka-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url('../assets/fonts/fredoka-700.woff2') format('woff2');
+}
+
 /* Cozy palette (indices 0..15 of the game palette). */
 :root {
   --plum: #3d2b40;
@@ -24,7 +41,7 @@
   --text-scale: 1;
 
   color-scheme: light;
-  font-family: 'Pixelify Sans', ui-monospace, Menlo, Consolas, monospace;
+  font-family: 'Fredoka', ui-rounded, system-ui, sans-serif;
   font-size: calc(18px * var(--text-scale));
   font-variant-ligatures: none;
   line-height: 1.4;
@@ -49,7 +66,7 @@ body {
   gap: 12px;
 }
 
-h1, h2 { margin: 0; line-height: 1.2; }
+h1, h2 { margin: 0; line-height: 1.2; overflow-wrap: break-word; }
 h1 { font-size: calc(32px * var(--text-scale)); font-weight: 700; }
 h2 { font-size: calc(24px * var(--text-scale)); font-weight: 700; }
 p { margin: 0; }
@@ -151,8 +168,9 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 }
 
 /* Screen header: title on the left, small controls on the right. */
-.screen-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.screen-head h2, .name-btn { text-transform: uppercase; letter-spacing: 1px; }
+.screen-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.screen-head > .head-btn { margin-left: auto; } /* on a line of its own (a long name), it stays at the right */
+.screen-head h2, .name-btn { text-transform: uppercase; letter-spacing: 1px; overflow-wrap: anywhere; } /* a name too long for the line breaks */
 .sub { font-size: calc(14px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; }
 .hint { font-size: calc(16px * var(--text-scale)); opacity: 0.8; }
 /* A compact button in a screen header: Sound, and the Coop screen's Journal link. */
@@ -220,6 +238,7 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   cursor: pointer;
   text-decoration: underline dotted var(--dusk);
   text-underline-offset: 4px;
+  text-align: left;
 }
 .rename { display: flex; gap: 8px; flex: 1; }
 /* The padding is room for the tricks to move in; the margin cancels it so the picture stays where it was. */
@@ -230,7 +249,7 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 
 .needs { display: grid; gap: 6px; }
 .bar-row { display: flex; align-items: center; gap: 8px; }
-.bar-row > span { width: 72px; font-size: calc(14px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.bar-row > span { width: calc(72px * var(--text-scale)); font-size: calc(14px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 .segs { display: flex; flex: 1; gap: 3px; }
 .segs i { display: block; flex: 1; height: 12px; background: var(--sand); }
 .segs.orange i.on { background: var(--orange); }
@@ -239,7 +258,7 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 .segs.lavender i.on { background: var(--lavender); }
 
 .bond-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.bond-row > span:first-child { width: 72px; font-size: calc(14px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.bond-row > span:first-child { width: calc(72px * var(--text-scale)); font-size: calc(14px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 .hearts { display: flex; gap: 4px; font-size: calc(18px * var(--text-scale)); line-height: 1; }
 .hearts i { font-style: normal; color: var(--sand); }
 .hearts i.on { color: var(--rose); }
@@ -257,11 +276,11 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 .chip.drift { border: 1px dashed var(--lavender); } /* 4.4:1 against plum */
 .rows { display: grid; gap: 2px; margin: 0; }
 .rows > div { display: flex; gap: 8px; }
-.rows dt { width: 92px; flex: none; white-space: nowrap; font-size: calc(13px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; line-height: 1.7; }
+.rows dt { width: calc(92px * var(--text-scale)); flex: none; white-space: nowrap; font-size: calc(13px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; line-height: 1.7; }
 .rows dd { margin: 0; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
 .stat { display: flex; align-items: center; gap: 6px; }
-.stat > span { width: 52px; font-size: calc(12px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.stat > span { width: calc(52px * var(--text-scale)); font-size: calc(12px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
 .stat .segs i { height: 8px; }
 .from { font-size: calc(14px * var(--text-scale)); font-weight: 700; }
 
@@ -889,6 +908,13 @@ html.big-text .world-panel, html.big-text .world-status { bottom: calc(84px + en
 html.big-text .world-panel { max-height: 48dvh; }
 html.big-text .news-strip { gap: 8px; }
 html.big-text .world-canvas:focus-visible { outline-width: 4px; }
+/* Big text on the narrowest phones: rows of words too wide to sit side by side take another line. */
+@media (max-width: 359px) {
+  html.big-text .actions.five { grid-template-columns: repeat(3, 1fr); }
+  html.big-text .spar-modes { grid-template-columns: repeat(2, 1fr); }
+  html.big-text .plan-slot { padding-left: 2px; padding-right: 2px; }
+  html.big-text .plan-move { letter-spacing: 0; }
+}
 
 /* The keeper creator (v0.19.0): a walking preview over four option rows, each a radio group of 44 px buttons. */
 .keeper-creator h3 { font-size: calc(18px * var(--text-scale)); }

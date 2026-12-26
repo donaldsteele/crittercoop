@@ -486,3 +486,21 @@ the season change.
 
 Size after the fix: **879116 bytes** (gzip 316014, 19 files), +922 on 878,194 (StillCanvas, the first-paint budget and
 the room helpers), **22,909 under the 902,025 cap**.
+
+## Phase 3, task 4 (the font)
+
+Fredoka (SIL Open Font License 1.1, `@fontsource/fredoka` 6.0.0) at weights 400 and 700 replaces Pixelify Sans. `npm run
+font` (`scripts/build-font.mjs`) subsets the package's latin files to Basic Latin and every other character in the
+game's own text: 109 characters in `src/assets/fonts/charset.txt`, 103 of them in Fredoka (the four arrows, ∞ and ♥ are
+not, and show in the fallback font).
+
+| File                | bytes  | from (package's latin file) |
+|---------------------|--------|-----------------------------|
+| `fredoka-400.woff2` | 10,428 | 15,704                      |
+| `fredoka-700.woff2` | 10,328 | 15,440                      |
+| both                | 20,756 | Pixelify Sans' two files were 15,596 (7,692 + 7,904) |
+
+Size after `npm run build` (`npm run size`): **901919 bytes** (gzip 320465, 14 files), +5,288 on Task 3's 896,631 (gzip
++5,188 on 315,277): the two font files are 5,160 bytes bigger than Pixelify Sans' (woff2 does not gzip further), and
+the other 128 are the CSS (the `@font-face` rules, the Big text layout fixes) and the postcard's new frame. **28,227
+under the 930,146 gate.**

@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { lowContrastText, sideScroll } from './comfort-checks';
+import { cutLabels, lowContrastText, sideScroll } from './comfort-checks';
 import { onboard } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
-async function device(browser: Browser, options: { contrast?: 'more'; reducedMotion?: 'reduce' } = {}): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, timezoneId: 'UTC', ...options });
+async function device(browser: Browser, options: { contrast?: 'more'; reducedMotion?: 'reduce'; width?: number } = {}): Promise<Page> {
+  const { width = 360, ...media } = options;
+  const context = await browser.newContext({ viewport: { width, height: 740 }, timezoneId: 'UTC', ...media });
   const page = await context.newPage();
   await page.clock.install({ time: Date.UTC(2026, 11, 23, 12) });
   return page;
@@ -39,6 +40,30 @@ test('Big text sticks across a reload and nothing scrolls sideways at 360px', as
     await page.goto(`/#${r}`);
     await page.waitForTimeout(100);
     expect(await sideScroll(page), r).toBeLessThanOrEqual(0);
+  }
+});
+
+test('Big text at 320px: no label, tab, chip or heading is cut off or sticks out, and nothing scrolls sideways', async ({ browser }) => {
+  const page = await device(browser, { width: 320 });
+  // The longest names, of wide letters: a coop's 16 and a pet's 12.
+  const petId = await onboard(page, 'Wobblewhiskerton');
+  await page.getByRole('button', { name: /^Rename / }).click();
+  await page.getByRole('textbox', { name: 'Pet name' }).fill('Marshmallows');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.name-btn')).toHaveText('Marshmallows');
+  await page.goto('/#/settings');
+  await page.getByRole('button', { name: 'Big text: off' }).click();
+  await expect(page.getByRole('button', { name: 'Big text: on' })).toBeVisible();
+
+  // The Yard bar, the pet page's actions, the Journal's tabs and the nav bar among them.
+  const routes = ['/', '/backpack', `/pet/${petId}`, '/journal', '/journal/recipes', '/journal/trinkets', '/journal/family', '/journal/titles',
+    `/play/${petId}`, `/spar/pet/${petId}`, `/share/${petId}`, `/pet/${petId}/postcard`, '/gamenight', '/gift', '/settings', '/festival'];
+  for (const r of routes) {
+    await page.goto(`/#${r}`);
+    await page.waitForTimeout(100);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await sideScroll(page), r).toBeLessThanOrEqual(0);
+    expect(await cutLabels(page), r).toEqual([]);
   }
 });
 

@@ -76,6 +76,22 @@ describe('drawPostcard', () => {
     for (const p of PLACES) expect(drawExpeditionIcon.mock.calls.some((c) => c[1] === p.key)).toBe(true);
   });
 
+  it('the card and its caption label are soft: round-cornered, edged in a darker cream, with plum only for the text', () => {
+    const plum = PALETTE[0]!.toLowerCase();
+    const c = fakeCtx();
+    drawPostcard(c.ctx, { entry: entry(), coopName: 'M', backdrop: { kind: 'yard' }, caption: 'Hi', date: 0 });
+    // what is drawn outside the picture window: the card before it, the caption label and footer after it
+    const names = c.ops.map((o) => o[0]);
+    const frame = [...c.ops.slice(0, names.indexOf('save')), ...c.ops.slice(names.lastIndexOf('restore') + 1)];
+    expect(frame.filter((o) => o[0] === 'fillRect')).toEqual([['fillRect', 0, 0, POSTCARD_W, POSTCARD_H]]);
+    expect(frame.filter((o) => o[0] === 'arcTo').length).toBeGreaterThanOrEqual(5 * 4); // the card's face, the window's rim, the label's shadow, rim and face
+    frame.forEach((o, i) => {
+      if (o[0] !== 'set' || o[1] !== 'fillStyle' || String(o[2]).toLowerCase() !== plum) return;
+      expect(frame.slice(i + 1).find((p) => p[0] === 'fill' || p[0] === 'fillRect' || p[0] === 'fillText')?.[0]).toBe('fillText');
+    });
+    expect(c.texts).toEqual(['Hi', expect.stringContaining(' · Critter Coop')]);
+  });
+
   it('footer includes the trinket name when wearing', () => {
     const e = entry({ wearing: 11 });
     const c = fakeCtx();

@@ -9,19 +9,20 @@ import { drawPetStill, drawsAdultArt, spriteSize } from './petRenderer';
 import type { SeasonKey } from '../data/seasons';
 import { drawClouds, drawSeasonSky, yardLook } from './scenery';
 import type { SceneColors } from './scenery';
+import { fillRoundRect, linear, rgba, roundRectPath, shade } from './soft/softKit';
 import { drawSoftBackdrop, drawSoftGlow } from './soft/softScene';
 
-// The postcard (v0.13.0): a 1200 × 800 picture of one pet in the coop yard or a trip spot, in a cream panel border
-// with its caption on a label across the top and a footer underneath. The backdrop is the side-on scene in the soft
-// style (soft/softScene.ts), one picture at the card's own size; the place icons, the pet and its hat are soft pictures
-// too, each made at the size it lands.
+// The postcard (v0.13.0): a 1200 × 800 picture of one pet in the coop yard or a trip spot, in a soft cream card with
+// round corners, its caption on a label across the top and a footer underneath. The backdrop is the side-on scene in
+// the soft style (soft/softScene.ts), one picture at the card's own size; the place icons, the pet and its hat are soft
+// pictures too, each made at the size it lands.
 
 export const POSTCARD_W = 1200, POSTCARD_H = 800;
 
 const PLUM = PALETTE[0]!;
 const CREAM = PALETTE[2]!;
-const SAND = PALETTE[3]!;
-const FONT = '"Pixelify Sans", ui-monospace, monospace';
+/** The card's text is in the game's font, with the same fallbacks as theme.css for a character it lacks. */
+export const POSTCARD_FONT = '"Fredoka", ui-rounded, system-ui, sans-serif';
 
 /** A trip spot's colours; `sunny` spots have the sun and clouds overhead, `dark` ones a glow behind the pet so it stands out. */
 export interface SpotScene extends SceneColors { sunny: boolean; dark: boolean }
@@ -49,34 +50,39 @@ const PROPS: readonly (readonly [number, number, number])[] = [[52, GROUND_Y + 6
 /** Sets the font at `px`, shrunk in 2 px steps (to `min`) until `text` fits `maxW`. Returns the size used. */
 function fitFont(ctx: CanvasRenderingContext2D, text: string, weight: number, px: number, min: number, maxW: number): number {
   let size = px;
-  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.font = `${weight} ${size}px ${POSTCARD_FONT}`;
   while (size > min && ctx.measureText(text).width > maxW) {
     size -= 2;
-    ctx.font = `${weight} ${size}px ${FONT}`;
+    ctx.font = `${weight} ${size}px ${POSTCARD_FONT}`;
   }
   return size;
 }
 
-/** A rectangle with its corners notched by `n`, like the game's panels, filled with the current colour over `edge`. */
-function notchedBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, n: number, fill: string, edge: string, line: number): void {
-  ctx.fillStyle = edge;
-  ctx.fillRect(x + n, y, w - 2 * n, h);
-  ctx.fillRect(x, y + n, w, h - 2 * n);
-  ctx.fillStyle = fill;
-  ctx.fillRect(x + n, y + line, w - 2 * n, h - 2 * line);
-  ctx.fillRect(x + line, y + n, w - 2 * line, h - 2 * n);
+/** The picture window's corner radius. */
+const PIC_R = 20;
+/** The soft panels' edge: their cream a shade darker. */
+const RIM = shade(CREAM, -0.14);
+
+/**
+ * A soft cream panel's face over its rim (already painted at x, y, w, h): lit a little towards the top left, and in
+ * from the rim by `edge` at the left, top and right and twice that at the bottom (the light is from the top left).
+ */
+function softFace(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, edge: number): void {
+  fillRoundRect(ctx, x + edge, y + edge, w - 2 * edge, h - 3 * edge, r - edge,
+    linear(ctx, x, y, x + w * 0.4, y + h, [[0, shade(CREAM, 0.6)], [0.5, CREAM], [1, shade(CREAM, -0.03)]]));
 }
 
-/** The border: a cream panel with notched corners and a row of sand stamp perforations round its edge. */
-function drawBorder(ctx: CanvasRenderingContext2D): void {
-  ctx.fillStyle = PLUM;
+/**
+ * The card: a soft cream panel with round corners, and the picture window sunk into it (its rim shaded at the top, lit
+ * at the bottom). The rim colour fills the whole card first, corners too, so the shared picture has no see-through
+ * corners (an app that turns it into a JPEG would paint them black).
+ */
+function drawCard(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = RIM;
   ctx.fillRect(0, 0, POSTCARD_W, POSTCARD_H);
-  notchedBox(ctx, 4, 4, POSTCARD_W - 8, POSTCARD_H - 8, 12, CREAM, CREAM, 0);
-  ctx.fillStyle = SAND;
-  for (let x = 24; x <= POSTCARD_W - 30; x += 24) { ctx.fillRect(x, 12, 6, 6); ctx.fillRect(x, POSTCARD_H - 18, 6, 6); }
-  for (let y = 48; y <= POSTCARD_H - 54; y += 24) { ctx.fillRect(12, y, 6, 6); ctx.fillRect(POSTCARD_W - 18, y, 6, 6); }
-  ctx.fillStyle = PLUM;
-  ctx.fillRect(PIC.x - 4, PIC.y - 4, PIC.w + 8, PIC.h + 8);
+  softFace(ctx, 0, 0, POSTCARD_W, POSTCARD_H, 32, 4);
+  fillRoundRect(ctx, PIC.x - 6, PIC.y - 6, PIC.w + 12, PIC.h + 12, PIC_R + 6,
+    linear(ctx, 0, PIC.y - 6, 0, PIC.y + PIC.h + 6, [[0, shade(CREAM, -0.24)], [0.5, shade(CREAM, -0.14)], [1, shade(CREAM, 0.4)]]));
 }
 
 /** The backdrop in picture coordinates: the yard's scenery, or a spot's in its colours with its icon as props (and a glow behind a pet `petSize` px tall when it is dark). */
@@ -96,13 +102,15 @@ function drawScene(ctx: CanvasRenderingContext2D, backdrop: Backdrop, petSize: n
   if (place) for (const [x, bottom, scale] of PROPS) drawExpeditionIcon(ctx, place.key as ExpeditionIcon, x, bottom - 16 * scale, scale);
 }
 
-/** The caption on a cream label centred along the top of the picture. */
+/** The caption on a soft cream label centred along the top of the picture, with a soft shadow on the scene below it. */
 function drawCaption(ctx: CanvasRenderingContext2D, caption: string): void {
   if (!caption) return;
   fitFont(ctx, caption, 700, 44, 24, PIC.w - 96);
   const w = Math.min(PIC.w - 48, 6 * Math.ceil((ctx.measureText(caption).width + 56) / 6));
   const x = PIC.x + Math.round((PIC.w - w) / 12) * 6;
-  notchedBox(ctx, x, PIC.y + 24, w, 72, 6, CREAM, PLUM, 6);
+  fillRoundRect(ctx, x + 2, PIC.y + 30, w - 4, 72, 26, rgba(PLUM, 0.16));
+  fillRoundRect(ctx, x, PIC.y + 24, w, 72, 26, RIM);
+  softFace(ctx, x, PIC.y + 24, w, 72, 26, 3);
   ctx.fillStyle = PLUM;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -119,10 +127,10 @@ function footerText(entry: PetEntry, coopName: string, date: number): string {
 /** Draws the whole card on a POSTCARD_W × POSTCARD_H context with no transform. */
 export function drawPostcard(ctx: CanvasRenderingContext2D, o: { entry: PetEntry; coopName: string; backdrop: Backdrop; caption: string; date: number; season?: SeasonKey; decor?: readonly DecorPlacement[] }): void {
   ctx.imageSmoothingEnabled = false;
-  drawBorder(ctx);
+  drawCard(ctx);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(PIC.x, PIC.y, PIC.w, PIC.h);
+  roundRectPath(ctx, PIC.x, PIC.y, PIC.w, PIC.h, PIC_R);
   ctx.clip();
   ctx.translate(PIC.x, PIC.y);
   const base = drawsAdultArt(o.entry.pet) ? 6 : 8;

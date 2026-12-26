@@ -6,7 +6,7 @@ import { seasonLook } from '../../core/season';
 import type { CoopState, PetEntry } from '../../core/types';
 import { getPlace } from '../../data';
 import { DK } from '../../data/diaryKinds';
-import { POSTCARD_H, POSTCARD_W, drawPostcard } from '../../render/postcard';
+import { POSTCARD_FONT, POSTCARD_H, POSTCARD_W, drawPostcard } from '../../render/postcard';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { diaryLine } from '../diaryText';
@@ -73,12 +73,12 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
   /** A PNG of the preview, made shortly after each redraw, and what it shows (`look`). */
   const ready = useRef<{ look: string; blob: Blob } | null>(null);
 
-  // The card uses the game's pixel font: draw again once it has loaded.
+  // The card uses the game's font: draw again once it has loaded.
   useEffect(() => {
     let live = true;
     const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
     if (!fonts) return;
-    void Promise.all([fonts.load('700 44px "Pixelify Sans"'), fonts.load('400 30px "Pixelify Sans"')])
+    void Promise.all([fonts.load(`700 44px ${POSTCARD_FONT}`), fonts.load(`400 30px ${POSTCARD_FONT}`)])
       .catch(() => undefined)
       .then(() => { if (live) setFontsReady(true); });
     return () => { live = false; };

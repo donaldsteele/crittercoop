@@ -1,5 +1,6 @@
 /* The game font: Fredoka (SIL Open Font License 1.1, src/assets/fonts/OFL.txt), bundled and subset by
-   scripts/build-font.mjs. A character it lacks (an emoji, a letter outside the game's own text) shows in the fallbacks. */
+   scripts/build-font.mjs to Basic Latin, Latin-1 and the game's own text. A character it lacks (an emoji, an arrow, ∞, ♥, a
+   letter beyond Latin-1) shows in the fallbacks. */
 @font-face {
   font-family: 'Fredoka';
   font-style: normal;
@@ -53,6 +54,9 @@
 
   color-scheme: light;
   accent-color: var(--plum); /* the few native controls (a gift's radio, a file picker) in the game's own colour */
+  /* A control that focus scrolls to stops above the sticky nav bar (56 px, 60 with Big text, and 16 of air), so the bar
+     never hides it or its ring. */
+  scroll-padding-bottom: 72px;
   font-family: 'Fredoka', ui-rounded, system-ui, sans-serif;
   font-size: calc(18px * var(--text-scale));
   font-variant-ligatures: none;
@@ -202,6 +206,11 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 /* Screen header: title on the left, small controls on the right. */
 .screen-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .screen-head > .head-btn { margin-left: auto; } /* on a line of its own (a long name), it stays at the right */
+/* The title block takes the room the header button leaves, and only its title (the name) decides whether that button
+   needs a line of its own: the line under it (species, size, stage) wraps inside the block instead of pushing the
+   button down. width 0 with min-width 100% keeps that line out of the block's own width but fills it when laid out. */
+.screen-head > div:first-child { flex: 1 1 auto; min-width: 0; }
+.screen-head > div:first-child > .sub { width: 0; min-width: 100%; }
 .screen-head h2, .name-btn { text-transform: uppercase; letter-spacing: 1px; overflow-wrap: anywhere; } /* a name too long for the line breaks */
 .sub { font-size: calc(14px * var(--text-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; }
 .hint { font-size: calc(16px * var(--text-scale)); opacity: 0.8; }
@@ -261,6 +270,15 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
 }
 .pet-chip:active { transform: translateY(2px); box-shadow: var(--raised); }
 .name-btn:focus-visible, .pet-stage:focus-visible { outline: 3px solid var(--deep-plum); outline-offset: 2px; }
+/* The stage reaches 12 px past its scene on every side (its padding, under a -12 px margin), up to the header's text. Its
+   ring sits in that padding, 3 px out from the scene, so it rounds the picture and stays clear of the name above. */
+.pet-stage:focus-visible { outline-offset: -9px; }
+/* The name sits 1 px above the line under it (species, size, stage), so a ring round the name alone would cover that
+   line. Where :has() works, the ring goes round the title block instead, the name and its line together. */
+@supports selector(:has(*)) {
+  .screen-head > div:has(> .name-btn:focus-visible) { border-radius: 8px; outline: 3px solid var(--deep-plum); outline-offset: 4px; }
+  .name-btn:focus-visible { outline: none; }
+}
 
 /* Pet screen: the cream "screen" card from the approved mockup. */
 .pet-card { display: flex; flex-direction: column; gap: 10px; }
@@ -274,8 +292,8 @@ a.pixel-btn { display: flex; align-items: center; justify-content: center; text-
   border-radius: 8px;
   background: none;
   cursor: pointer;
-  /* a soft line under the name (tap it to rename) */
-  text-decoration: underline 3px rgb(106 90 122 / 0.35);
+  /* a soft line under the name (tap it to rename): dusk at 75 %, 3.4:1 on cream */
+  text-decoration: underline 3px rgb(106 90 122 / 0.75);
   text-underline-offset: 4px;
   text-align: left;
 }
@@ -341,8 +359,7 @@ textarea.pixel-input { resize: vertical; font-size: calc(14px * var(--text-scale
 h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: calc(16px * var(--text-scale)); }
 .field { position: relative; }
 .file-btn { display: inline-flex; align-items: center; justify-content: center; text-transform: none; letter-spacing: 0; }
-.file-input { position: absolute; left: 0; bottom: 0; width: 100%; height: 44px; opacity: 0; cursor: pointer; }
-.file-input { border-radius: var(--round); }
+.file-input { position: absolute; left: 0; bottom: 0; width: 100%; height: 44px; border-radius: var(--round); opacity: 0; cursor: pointer; }
 .file-input:focus-visible { opacity: 1; outline: 3px solid var(--deep-plum); outline-offset: 2px; }
 
 /* Share and adopt. */
@@ -430,7 +447,7 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: calc(
 .spar-mode { align-items: center; text-align: center; }
 .spar-mode strong, .opponent strong { font-size: calc(15px * var(--text-scale)); text-transform: uppercase; letter-spacing: 1px; line-height: 1.15; }
 .spar-mode span, .opponent span { font-size: calc(13px * var(--text-scale)); opacity: 0.8; }
-.spar-mode:active, .opponent:active:not(:disabled) { transform: translateY(2px); box-shadow: var(--raised); }
+.spar-mode:active:not(:disabled), .opponent:active:not(:disabled) { transform: translateY(2px); box-shadow: var(--raised); }
 /* The one picked is pressed in: plum, and sunk rather than raised. */
 .spar-mode[aria-pressed='true'], .opponent[aria-pressed='true'] { color: var(--cream); background: var(--plum); box-shadow: var(--sunk); }
 .opponent:disabled, .spar-mode:disabled { cursor: default; opacity: 0.6; box-shadow: var(--sunk); }
@@ -513,7 +530,8 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: calc(
 .game-hud { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 12px; font-weight: 700; }
 .game-hud-btns { display: flex; gap: 6px; margin-left: auto; }
 .game-hud-btns .pixel-btn { padding: 8px 10px; }
-/* Paused: the title (the live region) and its panel are one butter card, rounded at its top and bottom. */
+/* Paused: the title (the live region) and its panel are one butter card, rounded at its top and bottom. The panel's soft
+   shadow would reach up over the title at the seam, so the title is drawn over it (.game-live.paused, below). */
 .game-paused { align-items: stretch; text-align: center; border-top-left-radius: 0; border-top-right-radius: 0; background: var(--butter); box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.06), var(--float); }
 .game-result { background: var(--butter); }
 .game-lines { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: calc(20px * var(--text-scale)); }
@@ -541,11 +559,12 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: calc(
 .game-shell .game-hud { order: -1; }
 .game-live:not(.on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .game-live.banner { padding: 24px 12px; text-align: center; font-size: calc(20px * var(--text-scale)); font-weight: 700; background: var(--butter); }
-.game-live.paused { margin-bottom: -12px; padding: 12px 12px 0; border-radius: var(--round-panel) var(--round-panel) 0 0; box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.5); text-align: center; font-size: calc(24px * var(--text-scale)); font-weight: 700; background: var(--butter); }
+.game-live.paused { position: relative; z-index: 1; margin-bottom: -12px; padding: 12px 12px 0; border-radius: var(--round-panel) var(--round-panel) 0 0; box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.5); text-align: center; font-size: calc(24px * var(--text-scale)); font-weight: 700; background: var(--butter); }
 
 /* Snack Catch and Hop: a 120×96 canvas, framed and scaled to the screen width. Drags and taps never scroll. The frame is
    a soft cream mat, lit at its top left and shaded at its bottom right, on a soft shadow. Its corners are rounded only
-   as far as the 4 px mat, so the picture inside keeps its square corners: no art is cut. */
+   as far as the 4 px mat, so the picture inside keeps its square corners: no art is cut. The two shaded sides are
+   --cream shaded 7 % (#ede2cf) and 11 % (#e3d8c5): copies, as a border colour cannot shade a variable. */
 .pixel-canvas.game-canvas {
   display: block; box-sizing: border-box; width: 100%; height: auto; border: 4px solid var(--cream); border-right-color: #ede2cf; border-bottom-color: #e3d8c5; border-radius: 4px; box-shadow: var(--float); touch-action: none; user-select: none; -webkit-user-select: none;
 }
@@ -590,7 +609,8 @@ h3 { margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: calc(
 .partner[aria-disabled="true"] { cursor: default; background: var(--frost); box-shadow: var(--sunk); }
 .partner[aria-disabled="true"] .pixel-canvas { opacity: 0.6; }
 /* The preview canvas at 1 CSS px per 2 canvas px: a list of small stills. Each sits on a round-cornered cream tile drawn
-   behind it (a border radius would clip the canvas, and a chonky adult's art may reach the corners). */
+   behind it (a border radius would clip the canvas, and a chonky adult's art may reach the corners). The tiles' fill
+   %23fff4e0 is --cream (#fff4e0), copied because a url() cannot read a variable; the combine tile below is the same. */
 .pixel-canvas.partner-sprite { flex: none; width: 64px; height: 64px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='10' fill='%23fff4e0'/%3E%3C/svg%3E"); }
 .partner-info { display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .partner-info strong { font-size: calc(17px * var(--text-scale)); text-transform: uppercase; letter-spacing: 1px; line-height: 1.2; overflow-wrap: anywhere; }
@@ -914,8 +934,10 @@ a.family-card:active { transform: translateY(2px); box-shadow: var(--raised); }
   max-width: 448px;
   grid-template-columns: repeat(4, auto);
   justify-content: space-between;
-  /* a soft tray over the yard; its corners are rounder than the buttons' reach, so the end buttons stay inside it */
-  border-radius: 12px;
+  /* a soft tray over the yard, its buttons 6 px in from every edge (the bar stays 56 px tall: 6 + 44 + 6, and as wide;
+     the 12 px it gives up at the sides comes out of the space between the buttons, about 44 px at 360) */
+  padding: 6px;
+  border-radius: 14px;
   box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.5), 1px 5px 12px -4px rgb(42 29 46 / 0.45);
 }
 .world-bar .pixel-btn { min-height: 44px; padding: 4px 8px; font-size: calc(15px * var(--text-scale)); line-height: 1.1; white-space: nowrap; overflow-wrap: normal; }
@@ -956,7 +978,7 @@ a.family-card:active { transform: translateY(2px); box-shadow: var(--raised); }
 .backpack-open { margin-top: 8px; }
 
 /* Comfort: Big text scales every font size; High contrast is AA for all text. */
-html.big-text { --text-scale: 1.25; }
+html.big-text { --text-scale: 1.25; scroll-padding-bottom: 76px; }
 /* Two tabs (Yard and Backpack); the bar holds its normal 18px (14.4px x 1.25) and never shrinks. */
 html.big-text .navbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.big-text .navbar a { font-size: calc(14.4px * var(--text-scale)); padding: 0; min-height: 48px; }
@@ -1032,10 +1054,16 @@ html.high-contrast .pixel-btn,
 html.high-contrast .pixel-input,
 html.high-contrast .pet-chip,
 html.high-contrast .journal-tabs a { border: 2px solid var(--deep-plum); }
-/* Hearts are icons, but they stay visible: a size up (the full heart and the empty ring are edged in their own colours, shaded). */
+/* Paused is one card, its title over its panel: edged all round as one, with no line across where they meet. */
+html.high-contrast .game-live.paused { border: 2px solid var(--deep-plum); border-bottom: 0; }
+html.high-contrast .game-live.paused ~ .game-paused { border-top: 0; }
+/* Hearts are icons, but they stay visible: a size up, and a darker tone (the full heart's rose goes from 2.9:1 to over
+   3:1 on cream; the empty ring, 3.9:1, goes darker still). */
 html.high-contrast .hearts { font-size: calc(20px * var(--text-scale)); font-weight: 700; }
-html.high-contrast .world-status,
-html.high-contrast .news-strip { color: var(--ink); background: var(--panel); }
+html.high-contrast .hearts img { filter: brightness(0.8); }
+html.high-contrast .world-status { color: var(--ink); background: var(--panel); }
+/* The strip itself paints nothing (a square box behind its rounded line); the news line has its own panel and border. */
+html.high-contrast .news-strip { color: var(--ink); }
 html.high-contrast .world-panel { color: var(--ink); background: var(--panel); }
 html.high-contrast .news-line { color: var(--ink); background: var(--panel); border: 2px solid var(--deep-plum); }
 html.high-contrast .world-bar.navbar { background: var(--bg); }

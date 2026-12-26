@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { cutLabels, lowContrastText, sideScroll, smallTargets } from './comfort-checks';
+import { cutLabels, lowContrastText, sideScroll, smallTargets, squareBehindRounded } from './comfort-checks';
 import { onboard } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 } });
@@ -43,41 +43,64 @@ test('Big text sticks across a reload and nothing scrolls sideways at 360px', as
   }
 });
 
-test('Big text at 320px: no label, tab, chip or heading is cut off or sticks out, and nothing scrolls sideways', async ({ browser }) => {
-  const page = await device(browser, { width: 320 });
-  // The longest names, of wide letters: a coop's 16 and a pet's 12.
-  const petId = await onboard(page, 'Wobblewhiskerton');
-  await page.getByRole('button', { name: /^Rename / }).click();
-  await page.getByRole('textbox', { name: 'Pet name' }).fill('Marshmallows');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.locator('.name-btn')).toHaveText('Marshmallows');
-  await page.goto('/#/settings');
-  await page.getByRole('button', { name: 'Big text: off' }).click();
-  await expect(page.getByRole('button', { name: 'Big text: on' })).toBeVisible();
-
-  // The Yard bar, the pet page's actions, the Journal's tabs and the nav bar among them.
-  const routes = ['/', '/backpack', `/pet/${petId}`, '/journal', '/journal/recipes', '/journal/trinkets', '/journal/family', '/journal/titles',
-    `/play/${petId}`, `/spar/pet/${petId}`, `/share/${petId}`, `/pet/${petId}/postcard`, '/gamenight', '/gift', '/settings', '/festival'];
-  for (const r of routes) {
-    await page.goto(`/#${r}`);
-    await page.waitForTimeout(100);
-    await page.evaluate(() => document.fonts.ready);
-    expect(await sideScroll(page), r).toBeLessThanOrEqual(0);
-    expect(await cutLabels(page), r).toEqual([]);
-    // The nav bar (the Yard's bar in the world), the Journal's tabs and the pet page's actions are there, and each of
-    // their controls is a whole 44 px tap target.
-    const groups = [(await page.locator('main.world').count()) > 0 ? '.world-bar .pixel-btn' : '.navbar a'];
-    if (r.startsWith('/journal')) groups.push('.journal-tabs a');
-    if (r === `/pet/${petId}`) groups.push('.pet-card .pixel-btn');
-    for (const sel of groups) {
-      const t = await smallTargets(page, sel);
-      expect(t.count, `${r} ${sel}`).toBeGreaterThan(0);
-      expect(t.small, `${r} ${sel}`).toEqual([]);
-    }
+/** The Big text checks on what the page shows now: nothing scrolls sideways, no label is cut, and the bar, tabs and
+ * actions there are whole 44 px tap targets. */
+async function bigTextChecks(page: Page, r: string, petId: string): Promise<void> {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  expect(await sideScroll(page), r).toBeLessThanOrEqual(0);
+  expect(await cutLabels(page), r).toEqual([]);
+  expect(await squareBehindRounded(page), `${r}: no square corner shows behind a rounded one`).toEqual([]);
+  // The nav bar (the Yard's bar in the world), the Journal's tabs and the pet page's actions are there, and each of
+  // their controls is a whole 44 px tap target.
+  const groups = [(await page.locator('main.world').count()) > 0 ? '.world-bar .pixel-btn' : '.navbar a'];
+  if (r.startsWith('/journal')) groups.push('.journal-tabs a');
+  if (r === `/pet/${petId}`) groups.push('.pet-card .pixel-btn');
+  for (const sel of groups) {
+    const t = await smallTargets(page, sel);
+    expect(t.count, `${r} ${sel}`).toBeGreaterThan(0);
+    expect(t.small, `${r} ${sel}`).toEqual([]);
   }
-});
+}
 
-test('High contrast leaves no low-contrast text', async ({ browser }) => {
+// At 320 px, the narrowest phone, and at 360 px, the usual one (where Quest and Share nearly fill their buttons).
+for (const width of [320, 360]) {
+  test(`Big text at ${width}px: no label, tab, chip or heading is cut off or sticks out, and nothing scrolls sideways`, async ({ browser }) => {
+    const page = await device(browser, { width });
+    // The longest names, of wide letters: a coop's 16 and a pet's 12.
+    const petId = await onboard(page, 'Wobblewhiskerton');
+    await page.getByRole('button', { name: /^Rename / }).click();
+    await page.getByRole('textbox', { name: 'Pet name' }).fill('Marshmallows');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.locator('.name-btn')).toHaveText('Marshmallows');
+    await page.goto('/#/settings');
+    await page.getByRole('button', { name: 'Big text: off' }).click();
+    await expect(page.getByRole('button', { name: 'Big text: on' })).toBeVisible();
+
+    // The Yard bar, the pet page's actions, the Journal's tabs and the nav bar among them.
+    const routes = ['/', '/backpack', `/pet/${petId}`, '/journal', '/journal/recipes', '/journal/trinkets', '/journal/family', '/journal/titles',
+      `/play/${petId}`, `/spar/pet/${petId}`, `/share/${petId}`, `/pet/${petId}/postcard`, '/gamenight', '/gift', '/settings', '/festival'];
+    for (const r of routes) {
+      await page.goto(`/#${r}`);
+      await page.waitForTimeout(100);
+      await bigTextChecks(page, r, petId);
+    }
+
+    // A spar fight in progress: choosing the first move, then the round playing out.
+    await page.goto(`/#/spar/pet/${petId}`);
+    await page.getByRole('button', { name: /^Sparring partner/ }).click();
+    await page.getByRole('button', { name: 'Start fight' }).click();
+    await expect(page.getByRole('heading', { name: 'Round 1 of 3' })).toBeVisible();
+    const pounce = page.getByRole('button', { name: 'Pounce', exact: true });
+    await expect(pounce).toBeEnabled();
+    await bigTextChecks(page, 'spar fight, choosing', petId);
+    await pounce.click();
+    await page.clock.runFor(1500);
+    await expect(page.getByRole('button', { name: 'Leave fight' })).toBeVisible();
+    await bigTextChecks(page, 'spar fight, playing', petId);
+  });
+}
+
+test('High contrast leaves no low-contrast text, and no square corner behind a rounded one', async ({ browser }) => {
   const page = await device(browser);
   const petId = await onboard(page, 'Bold barn');
   await page.goto('/#/settings');
@@ -87,5 +110,12 @@ test('High contrast leaves no low-contrast text', async ({ browser }) => {
     await page.goto(`/#${r}`);
     await page.waitForTimeout(100);
     expect(await lowContrastText(page), r).toEqual([]);
+    expect(await squareBehindRounded(page), `${r}: no square corner shows behind a rounded one`).toEqual([]);
   }
+  // The Yard with a news line showing (two weeks on, at least the backup nudge).
+  await page.clock.fastForward(15 * 24 * 3600 * 1000);
+  await page.goto('/#/');
+  await expect(page.locator('.news-line')).toBeVisible();
+  expect(await lowContrastText(page), 'the Yard with news').toEqual([]);
+  expect(await squareBehindRounded(page), 'the Yard with news: no square corner shows behind a rounded one').toEqual([]);
 });

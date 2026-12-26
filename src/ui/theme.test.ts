@@ -260,10 +260,11 @@ describe('theme.css: the soft menus (soft art phase 3)', () => {
     expect(pixelated).toEqual(['.qr']);
   });
 
-  it('every font-size there was when the soft menus began is still there, at the same size', () => {
+  it('every font-size there was when the soft menus began is still there, at the same size, and there is no other', () => {
     const now = rules.flatMap((r) => [...r.body.matchAll(/font-size:\s*calc\(([\d.]+px) \* var\(--text-scale\)\)/g)].map((m) => `${r.sel} → ${m[1]}`));
     expect(FONT_SIZES_AT_START).toHaveLength(94);
-    for (const [sel, size] of FONT_SIZES_AT_START) expect(now).toContain(`${sel} → ${size}`);
+    // the same list, duplicates and all (every font-size is written this way: see the bare px test above)
+    expect([...now].sort()).toEqual(FONT_SIZES_AT_START.map(([sel, size]) => `${sel} → ${size}`).sort());
   });
 
   it('a button is rounded, raised by a soft shadow, and has its own focus ring', () => {
@@ -283,8 +284,15 @@ describe('theme.css: the soft menus (soft art phase 3)', () => {
   });
 
   it('every focus ring is a solid line at least 3 px wide, 3:1 or more against every light surface it can sit on', () => {
-    const rings = rules.filter((r) => r.sel.includes(':focus-visible') && /outline(-color)?:/.test(r.body));
+    const off = (r: { body: string }) => /(?:^|;)\s*outline:\s*none\s*(;|$)/.test(r.body);
+    const rings = rules.filter((r) => r.sel.includes(':focus-visible') && /outline(-color)?:/.test(r.body) && !off(r));
     expect(rings.length).toBeGreaterThan(3);
+    // a control whose own ring is turned off has it drawn round a block that holds it (a :has() rule), as the name does
+    for (const r of rules.filter((x) => x.sel.includes(':focus-visible') && off(x))) {
+      for (const sel of r.sel.split(',').map((x) => x.trim())) {
+        expect(rings.some((x) => x.sel.includes(`:has(> ${sel})`)), `${sel}: its ring is drawn round its block`).toBe(true);
+      }
+    }
     for (const r of rings) {
       const outline = /(?:^|;)\s*outline:\s*([\d.]+)px solid (var\(--[\w-]+\))/.exec(r.body);
       const color = /outline-color:\s*(var\(--[\w-]+\))/.exec(r.body)?.[1] ?? outline?.[2];

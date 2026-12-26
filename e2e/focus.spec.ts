@@ -3,8 +3,9 @@ import { focusRing } from './comfort-checks';
 import { onboard } from './helpers';
 
 // Soft art phase 3: the notched corners (a clip-path, which clipped anything outside the control, so its ring was drawn
-// inside) became rounded ones. The ring is drawn outside the control now, and nothing may clip it.
-test('every rounded control shows a solid focus ring that nothing clips, at least 3:1 against what is round it', async ({ browser }) => {
+// inside) became rounded ones. The ring is drawn outside what the control paints now (a bare button round a picture may
+// hold it in its own padding), over no text round it, and nothing may clip it.
+test('every rounded control shows a solid focus ring that nothing clips or hides text, at least 3:1 against what is round it', async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.clock.install();
@@ -23,7 +24,8 @@ test('every rounded control shows a solid focus ring that nothing clips, at leas
       checked++;
       expect(ring.style, `${hash} ${ring.label}`).toBe('solid');
       expect(ring.width, `${hash} ${ring.label}`).toBeGreaterThanOrEqual(3);
-      expect(ring.offset, `${hash} ${ring.label}: drawn outside the control`).toBeGreaterThanOrEqual(0);
+      expect(ring.gap, `${hash} ${ring.label}: drawn outside what the control paints`).toBeGreaterThanOrEqual(0);
+      expect(ring.overText, `${hash} ${ring.label}: meets no text round it (neither hides the other)`).toEqual([]);
       expect(ring.contrast, `${hash} ${ring.label}`).toBeGreaterThanOrEqual(3);
       expect(ring.clippedBy, `${hash} ${ring.label}`).toEqual([]);
     }

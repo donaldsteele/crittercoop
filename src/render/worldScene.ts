@@ -1,15 +1,16 @@
 import type { Egg } from '../core/types';
 import type { BedState } from '../core/worldGather';
-import { YARD_SLOTS, type DecorPlacement, type SeasonKey } from '../data';
+import { YARD_SLOTS, getSpecies, type DecorPlacement, type SeasonKey } from '../data';
 import { TILE, WORLD_P, type Pt, type View } from '../world/grid';
 import { AREAS, type Area } from '../world/area';
 import { YARD_DECOR_TILES, type WorldThing } from '../world/yard';
 import { drawDecor } from './decorArt';
 import { drawEgg } from './petRenderer';
 import { drawGroundMotion, drawSwaying, sways } from './soft/softAmbient';
+import { softEggNestLift } from './soft/softEgg';
 import { drawGround } from './soft/softGround';
 import { drawLight } from './soft/softLight';
-import { drawSoftThing, type SoftThing } from './soft/softThings';
+import { drawNestFront, drawSoftThing, type SoftThing } from './soft/softThings';
 
 /** Something drawn in the world, in feet order. */
 export interface WorldSprite { feet: number; draw: (ctx: CanvasRenderingContext2D) => void }
@@ -17,6 +18,15 @@ export interface WorldSprite { feet: number; draw: (ctx: CanvasRenderingContext2
 /** How many eggs fit in the nest. */
 const NEST_EGGS = 4;
 const EGG_BASE = 2;
+/** An egg's top in the nest, above the nest's feet: its 32 px square rests 6 px above them, its base down in the bowl. */
+const EGG_TOP = 38;
+const EGG_PX = 16 * EGG_BASE;
+
+/** How many px higher an egg sits in the nest: a hybrid egg whose mark is at its base (softEggNestLift) stands clear. */
+function nestLift(egg: Egg): number {
+  const species = getSpecies(egg.speciesId);
+  return species?.kind === 'hybrid' ? Math.round((softEggNestLift(species.key) * EGG_PX) / 100) : 0;
+}
 
 /**
  * What the spots look like right now: each bed's state, and whether each bush and fruit tree has food, by slot; and the
@@ -41,9 +51,9 @@ function thingArt(t: WorldThing, state: ThingState): SoftThing | undefined {
 /**
  * One sprite per thing, its soft picture's feet-centre on its footprint's bottom centre, drawn from its state (beds by
  * their state, a searched bush or shaken tree bare) in the state's season. The nest holds up to 4 incubating soft eggs,
- * sitting in its bowl (pictures blitted unscaled, so the smoothing is left as it is). The pond's sprite draws nothing;
- * the ground shows it. When `moving`, tree and bush crowns sway in the breeze at tMs (a small shear of their picture);
- * otherwise every thing is its plain picture.
+ * sitting down in its bowl, its front drawn over their bottoms (pictures blitted unscaled, so the smoothing is left as
+ * it is). The pond's sprite draws nothing; the ground shows it. When `moving`, tree and bush crowns sway in the breeze
+ * at tMs (a small shear of their picture); otherwise every thing is its plain picture.
  */
 export function thingSprites(things: readonly WorldThing[], cam: Pt, eggs: readonly Egg[], tMs: number, state: ThingState = FRESH, moving = false): WorldSprite[] {
   return things.map((t) => {
@@ -57,11 +67,12 @@ export function thingSprites(things: readonly WorldThing[], cam: Pt, eggs: reado
       if (t.kind !== 'nest') return;
       const inNest = eggs.filter((e) => e.incubating).slice(0, NEST_EGGS);
       if (!inNest.length) return;
-      // 32 px eggs, 10 px apart, sitting in the bowl
+      // 32 px eggs, 10 px apart, sitting down in the bowl: the nest's front goes over their bottoms
       inNest.forEach((egg, i) => {
         const dx = (i - (inNest.length - 1) / 2) * 10;
-        drawEgg(ctx, egg, Math.round(cx - 16 + dx), feet - cam.y - 44, EGG_BASE, tMs);
+        drawEgg(ctx, egg, Math.round(cx - 16 + dx), feet - cam.y - EGG_TOP - nestLift(egg), EGG_BASE, tMs);
       });
+      drawNestFront(ctx, cx, feet - cam.y, state.season);
     };
     return { feet, draw };
   });

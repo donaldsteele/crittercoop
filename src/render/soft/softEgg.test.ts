@@ -4,7 +4,7 @@ import { fillCtx } from '../../test/fillCtx';
 import { recordingCtx } from '../../test/recordingCtx';
 import { EGG_FRAME_ORDER, type EggFrameKey } from '../sprites';
 import { clearPictures, pictureCount, setCanvasFactory } from './softCache';
-import { SOFT_EGGS, drawSoftEgg, paintSoftEgg, softEggSilhouette } from './softEgg';
+import { SOFT_EGGS, drawSoftEgg, paintSoftEgg, softEggNestLift, softEggSilhouette } from './softEgg';
 import { petTones, type PetTones } from './softPet';
 
 const HYBRIDS = SPECIES.filter((s) => s.kind === 'hybrid').map((s) => s.key);
@@ -13,6 +13,10 @@ const KINDS = ['plain', ...HYBRIDS];
 /** One colour per role, none used for anything else; as an egg's, `pattern` is `extra`. */
 const MARKED: PetTones = {
   dark: '#201018', main: '#d07030', light: '#f0e0c0', accent: '#c05070', eye: '#102040', shine: '#f8f8f0', pattern: '#a0a040', extra: '#a0a040',
+};
+/** Another set, every role a different colour from MARKED's. */
+const OTHER: PetTones = {
+  dark: '#182028', main: '#3070d0', light: '#c0e0f0', accent: '#50c070', eye: '#402010', shine: '#f0f8f8', pattern: '#40a0a0', extra: '#40a0a0',
 };
 
 /** A species' egg tones, as petRenderer gives them: form 1, `pattern` replaced by `extra`. */
@@ -45,8 +49,13 @@ function paintedBox(paint: (g: CanvasRenderingContext2D) => void, setup?: (g: Ca
   const f = fillCtx();
   setup?.(f.ctx);
   paint(f.ctx);
+  return boxOfFills(f.fills);
+}
+
+/** The box of some fills, each cut to the boxes of its clips. */
+function boxOfFills(fills: ReturnType<typeof fillCtx>['fills']): Box | null {
   let all: Box | null = null;
-  for (const fill of f.fills) {
+  for (const fill of fills) {
     let b = boxOf(fill.polys);
     for (const clip of fill.clips) {
       const c = boxOf(clip);
@@ -59,6 +68,14 @@ function paintedBox(paint: (g: CanvasRenderingContext2D) => void, setup?: (g: Ca
   return all;
 }
 const eggBox = (kind: string, frame: EggFrameKey): Box | null => paintedBox((g) => paintSoftEgg(g, kind, frame, MARKED));
+
+/** The egg alone: its paint less its contact shadow (the first fill, a flat ellipse under it), and the shadow's box. */
+function shellAndShadow(kind: string, frame: EggFrameKey): { shell: Box; shadow: Box } {
+  const f = fillCtx();
+  paintSoftEgg(f.ctx, kind, frame, MARKED);
+  const [shadow, ...rest] = f.fills;
+  return { shell: boxOfFills(rest)!, shadow: boxOfFills([shadow!])! };
+}
 
 /** Every colour a paint used: flat fill and stroke styles and gradient stops. */
 function coloursUsed(ops: unknown[][]): Set<string> {
@@ -119,7 +136,7 @@ describe('the soft eggs', () => {
 });
 
 describe.each(KINDS)('the %s egg', (kind) => {
-  it('paints every frame inside its box, resting on its bottom edge, filling most of it across', () => {
+  it('paints every frame inside its box, the egg itself resting on its bottom edge over a flat contact shadow, filling most of it across', () => {
     for (const frame of EGG_FRAME_ORDER) {
       const { ops } = painted(kind, frame);
       expect(ops.filter((o) => o[0] === 'fill').length, frame).toBeGreaterThan(6);
@@ -128,8 +145,16 @@ describe.each(KINDS)('the %s egg', (kind) => {
       expect(b.y0, frame).toBeGreaterThanOrEqual(0);
       expect(b.x1, frame).toBeLessThanOrEqual(100);
       expect(b.y1, frame).toBeLessThanOrEqual(100);
-      expect(b.y1, frame).toBeGreaterThan(98);
-      expect(b.x1 - b.x0, frame).toBeGreaterThan(60);
+      // the egg itself, its shadow left out (its own-colour edge counted): on the bottom edge, within a unit of it
+      const { shell, shadow } = shellAndShadow(kind, frame);
+      expect(shell.y1, frame).toBeGreaterThan(99);
+      expect(shell.y1, frame).toBeLessThanOrEqual(100);
+      expect(shell.x1 - shell.x0, frame).toBeGreaterThan(60);
+      // the shadow: flat, under the egg's bottom, inside the box
+      expect(shadow.y1 - shadow.y0, frame).toBeLessThan(6);
+      expect(shadow.y0, frame).toBeGreaterThan(93);
+      expect(shadow.y1, frame).toBeGreaterThanOrEqual(shell.y1 - 1);
+      expect(shadow.y1, frame).toBeLessThanOrEqual(100);
     }
   });
 
@@ -147,27 +172,58 @@ describe.each(KINDS)('the %s egg', (kind) => {
     expect(extra.filter((o) => o[0] === 'stroke').length).toBeGreaterThan(0);
   });
 
-  it('every colour comes from its tones (two egg tones give two pictures); nothing is black; no dark stroke over 2 units', () => {
+  it('every colour comes from its tones: two sets of tones, every role different, share no colour at all', () => {
+    for (const frame of EGG_FRAME_ORDER) {
+      const a = coloursUsed(painted(kind, frame, MARKED).ops), b = coloursUsed(painted(kind, frame, OTHER).ops);
+      expect(a.size, frame).toBeGreaterThan(3);
+      // a colour not made from the tones (a fixed white, a fixed shadow) would show in both
+      expect([...a].filter((c) => b.has(c)), frame).toEqual([]);
+    }
+    const fox = coloursUsed(painted(kind, 'egg0', eggTones('fox')).ops);
+    expect(fox.has(eggTones('fox').main)).toBe(true);
+  });
+
+  it('nothing is black; no stroke on the egg is over 2 units; the crack is a groove 2.6 to 3 units wide', () => {
     for (const key of ['fox', 'penguin', ...HYBRIDS]) {
       const t = eggTones(key);
       for (const frame of EGG_FRAME_ORDER) {
         const { ops } = painted(kind, frame, t);
         for (const c of coloursUsed(ops)) expect(isBlack(c), `${key} ${frame} ${c}`).toBe(false);
+        // the egg's own strokes: all of egg0 and egg1, and the crack frame up to its crack (egg0's ops)
+        const own = frame === 'crack' ? ops.slice(0, painted(kind, 'egg0', t).ops.length - 1) : ops;
         let width = 1;
-        for (const o of ops) {
+        for (const o of own) {
           if (o[0] === 'set' && o[1] === 'lineWidth') width = o[2] as number;
           if (o[0] === 'stroke') expect(width, `${key} ${frame}`).toBeLessThanOrEqual(2);
         }
       }
     }
-    const fox = coloursUsed(painted(kind, 'egg0', eggTones('fox')).ops), owl = coloursUsed(painted(kind, 'egg0', eggTones('owl')).ops);
-    expect([...fox].sort()).not.toEqual([...owl].sort());
-    expect(fox.has(eggTones('fox').main)).toBe(true);
+    // the crack: a lit lip, then the groove over it, the widest stroke there
+    const { ops } = painted(kind, 'crack');
+    const crack = ops.slice(painted(kind, 'egg0').ops.length - 1);
+    const widths: number[] = [];
+    let width = 1;
+    for (const o of crack) {
+      if (o[0] === 'set' && o[1] === 'lineWidth') width = o[2] as number;
+      if (o[0] === 'stroke') widths.push(width);
+    }
+    const groove = Math.max(...widths);
+    expect(groove).toBeGreaterThanOrEqual(2.6);
+    expect(groove).toBeLessThanOrEqual(3);
+    expect(widths.at(-1)).toBe(groove);
   });
 
   it('is marked in its extra colour (the egg\'s pattern), kept to the egg', () => {
     const { ops } = painted(kind, 'egg0');
     expect(coloursUsed(ops).has(MARKED.extra)).toBe(true);
+  });
+});
+
+describe('softEggNestLift', () => {
+  it("lifts the puddleguin's egg in the nest, its feet and puddle being its lowest part; every other egg sits at 0", () => {
+    for (const k of KINDS) expect(softEggNestLift(k), k).toBe(k === 'puddleguin' ? 6 : 0);
+    expect(softEggNestLift('unicorn')).toBe(0);
+    expect(softEggNestLift('toString')).toBe(0);
   });
 });
 
@@ -267,15 +323,14 @@ describe('softEggSilhouette', () => {
     expect([...coloursUsed(rec.ops)]).toEqual(['#6a5a7a']);
     expect(rec.ops.some((o) => o[0] === 'set' && o[1] === 'globalAlpha')).toBe(false);
     const b = paintedBox((g) => softEggSilhouette(g, 0, 0, 100, '#6a5a7a', 1))!;
-    const egg = eggBox('plain', 'egg0')!;
-    // the egg's bounds, less its own-colour edge to the lower right and the contact shadow under it
+    const egg = shellAndShadow('plain', 'egg0').shell;
+    // the egg's own bounds (its contact shadow left out), less its own-colour edge to the lower right
     expect(b.x0).toBeCloseTo(egg.x0, 6);
     expect(b.y0).toBeCloseTo(egg.y0, 6);
     expect(b.x1).toBeLessThanOrEqual(egg.x1);
     expect(b.y1).toBeLessThanOrEqual(egg.y1);
     expect(egg.x1 - b.x1).toBeLessThan(2);
-    expect(egg.y1 - b.y1).toBeLessThan(3);
-    expect(b.y1).toBeGreaterThan(97);
+    expect(egg.y1 - b.y1).toBeLessThan(2);
   });
 
   it('blits one cached picture', () => {

@@ -11,8 +11,9 @@ import {
 // wyrmlotl's, a thistle on a thistlehog's...). Each is one drawing in a unit box 100 wide and 100 tall, drawn resting
 // at y = 95 and centred on x = 50, then set down onto the box's bottom edge (as a pet's feet are), kept inside the box;
 // the phase 1 rules hold (soft rounded shapes, no outlines, lit from the top left, an own-colour edge to the lower right,
-// a shine). It rests on a small, tight contact shadow: in a nest's bowl it sits on the straw, on a card it rests there (a pet's
-// wider ground shadow would float it above the bowl). Its colours are the species' form 1, `pattern` being `extra`.
+// a shine). It rests on a small, tight contact shadow, which grounds it on a card; in the world's nest it sits down in
+// the bowl, the nest's front drawn over its base (worldScene), the shadow behind the straw. Its colours are the
+// species' form 1, `pattern` being `extra`.
 //
 // Frames: egg0 upright; egg1 rocked a little to the right on its round bottom (the wobble the 600 ms alternation shows);
 // crack, egg0 with a crack running round it (the last minute before it hatches).
@@ -24,8 +25,8 @@ interface SoftEggArt {
   shell: Path;
   /** The height in the unit box its crack runs round at. */
   crack: number;
-  /** How wide the soft shadow under it is, where it rests (54 by default). */
-  rests?: number;
+  /** How far (of its 100) it sits higher in the world's nest, whose front hides the eggs' bottoms: when its mark is there. */
+  nestLift?: number;
   /** Paints the egg upright (egg0) into the unit box. */
   paint(g: G, t: PetTones): void;
 }
@@ -185,6 +186,7 @@ const HOOTALOPE: SoftEggArt = {
 const PUDDLE_SHELL = blob([[50, 1], [60, 10], [74, 34], [82, 62], [77, 86], [62, 95], [38, 95], [23, 86], [18, 62], [26, 34], [40, 10]]);
 const PUDDLEGUIN: SoftEggArt = {
   shell: PUDDLE_SHELL,
+  nestLift: 6, // its feet and puddle are its lowest tenth: in the nest they stand just above the straw
   crack: 50,
   paint(g, t) {
     const puddle = oval(50, 89.5, 45, 6);
@@ -280,7 +282,7 @@ const eggOf = (kind: string): SoftEggArt => (Object.hasOwn(SOFT_EGGS, kind) ? SO
 const kindOf = (kind: string): string => (Object.hasOwn(SOFT_EGGS, kind) ? kind : 'plain');
 const frameOf = (frame: EggFrameKey): EggFrameKey => (frame === 'egg1' || frame === 'crack' ? frame : 'egg0');
 
-/** Each egg is drawn resting at y = 95, then set down this far, so that it rests on its box's bottom edge as a pet's feet do. */
+/** Each egg is drawn resting at y = 95, then set down this far, so that it (its own-colour edge) rests on its box's bottom edge. */
 const SET_DOWN = 2.5;
 
 /** egg1 rocks the egg this far (radians) to the right about the middle of its round bottom. */
@@ -299,7 +301,8 @@ function paintCrack(g: G, art: SoftEggArt, t: PetTones): void {
   clipToBody(g, art.shell, () => {
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    for (const [dx, dy, colour, w] of [[0.7, 1.2, mix(t.main, t.shine, 0.55), 1.4], [0, 0, mix(t.dark, t.main, 0.25), 1.8]] as const) {
+    // the groove is as heavy as the pixel egg's one-pixel crack (2.8 of 100), so it holds a device pixel on a small egg
+    for (const [dx, dy, colour, w] of [[0.8, 1.6, mix(t.main, t.shine, 0.55), 1.8], [0, 0, mix(t.dark, t.main, 0.25), 2.8]] as const) {
       g.save();
       g.translate(dx, dy);
       g.beginPath();
@@ -314,11 +317,11 @@ function paintCrack(g: G, art: SoftEggArt, t: PetTones): void {
 }
 
 /**
- * The soft shadow where an egg rests, `w` wide: tight and close under its base, darkest a little to the lower right, so
- * an egg in a nest's dark bowl sits on it and an egg on a card rests there. It stays put as the egg rocks.
+ * The soft shadow where an egg rests: tight and close under its base, darkest a little to the lower right, so an egg on
+ * a card rests there (in the world's nest it is behind the nest's front). It stays put as the egg rocks.
  */
-function contactShadow(g: G, t: PetTones, w: number): void {
-  const rx = w / 2, ry = 2.6;
+function contactShadow(g: G, t: PetTones): void {
+  const rx = 27, ry = 2.6;
   g.save();
   g.translate(52, 97.2);
   g.scale(1, ry / rx);
@@ -331,7 +334,7 @@ function contactShadow(g: G, t: PetTones, w: number): void {
 
 /** Paints an egg's frame into the unit box: its contact shadow, then the egg, set down onto the box's bottom. */
 function paintEgg(g: G, art: SoftEggArt, frame: EggFrameKey, t: PetTones): void {
-  contactShadow(g, t, art.rests ?? 54);
+  contactShadow(g, t);
   g.save();
   g.translate(0, SET_DOWN);
   if (frame === 'egg1') {
@@ -365,6 +368,11 @@ export function softEggSilhouette(ctx: G, x: number, y: number, size: number, co
     g.fillStyle = colour;
     g.fill();
   });
+}
+
+/** How far (of its 100) the egg of a kind sits higher in the world's nest than the others (SoftEggArt.nestLift); 0 for most. */
+export function softEggNestLift(kind: string): number {
+  return eggOf(kind).nestLift ?? 0;
 }
 
 /** Paints one egg frame into the unit box (the dev gallery's sheets). */

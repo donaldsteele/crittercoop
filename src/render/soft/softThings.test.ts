@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SeasonKey } from '../../data/seasons';
+import { fillCtx } from '../../test/fillCtx';
 import { recordingCtx } from '../../test/recordingCtx';
 import { clearPictures, pictureCount, setCanvasFactory } from './softCache';
-import { SMOKE_FROM, SOFT_THINGS, THING_BOX, drawSoftThing, softThingBytes, softThingPicture, softThingReady, type SoftThing } from './softThings';
+import { SMOKE_FROM, SOFT_THINGS, THING_BOX, drawNestFront, drawSoftThing, softThingBytes, softThingPicture, softThingReady, type SoftThing } from './softThings';
 
 const SEASONS: readonly (SeasonKey | undefined)[] = [undefined, 'spring', 'summer', 'autumn', 'winter'];
 
@@ -172,6 +173,65 @@ describe('softThingPicture and a density of its own', () => {
     setCanvasFactory(noCanvas);
     expect(softThingPicture('bush', 'winter', 2)).toBeUndefined();
     expect(softThingReady('bush', 'winter', 2)).toBe(true); // nothing to wait for
+  });
+});
+
+describe('drawNestFront', () => {
+  it("blits one cached picture of the nest's box, unscaled, on the nest's own spot: one per season, none being summer", () => {
+    setCanvasFactory(recordingCanvas);
+    const { ctx, ops } = recordingCtx();
+    drawSoftThing(ctx, 'nest', 132.3, 264);
+    drawNestFront(ctx, 132.3, 264);
+    drawNestFront(ctx, 10, 20, 'summer');
+    drawNestFront(ctx, 10, 20, 'winter');
+    const b = THING_BOX.nest;
+    const at = (cx: number, feet: number) => [Math.round(cx - b.w / 2), feet - (b.h - b.foot), b.w, b.h]; // snapped at density 1
+    expect(ops.map((o) => o.slice(2))).toEqual([at(132.3, 264), at(132.3, 264), at(10, 20), at(10, 20)]);
+    const [nest, front, summer, winter] = ops.map((o) => o[1]);
+    expect(front).not.toBe(nest);
+    expect(summer).toBe(front);
+    expect(winter).not.toBe(front);
+    expect((front as HTMLCanvasElement).width).toBe((nest as HTMLCanvasElement).width);
+    expect(pictureCount()).toBe(4); // the nest's and the front's in summer, the nest's and the front's in winter
+    // alone, the front makes the nest's own picture, which it is drawn from
+    clearPictures();
+    drawNestFront(ctx, 0, 0, 'autumn');
+    expect(pictureCount()).toBe(2);
+  });
+
+  it("without pictures, is the nest's own art painted into a clip, in every season", () => {
+    setCanvasFactory(noCanvas);
+    for (const season of SEASONS) {
+      const nest = painted('nest', season).ops;
+      const rec = recordingCtx();
+      drawNestFront(rec.ctx, 200, 300, season);
+      // the nest painted under drawPicture's save/translate and paintSoftThing's save/translate ... restore, restore
+      const own = JSON.stringify(nest.slice(4, -2)).slice(1, -1);
+      const front = JSON.stringify(rec.ops);
+      expect(front.includes(own), `${season}`).toBe(true);
+      const clips = rec.ops.findIndex((o) => o[0] === 'clip');
+      expect(clips, `${season}`).toBeGreaterThan(-1);
+      expect(JSON.stringify(rec.ops.slice(0, clips)).length, 'the clip comes before the art').toBeLessThan(front.indexOf(own));
+    }
+  });
+
+  it("covers the nest's front rim and the bowl in front of where its eggs sit, not the bowl's back nor anything past the straw", () => {
+    setCanvasFactory(noCanvas);
+    for (const season of SEASONS) {
+      const front = fillCtx(), nest = fillCtx();
+      drawNestFront(front.ctx, 0, 0, season);
+      drawSoftThing(nest.ctx, 'nest', 0, 0, season);
+      // the front rim, and the bowl's front where the eggs' bottoms are (the eggs rest at y = -6)
+      for (const [x, y] of [[0, -2], [0, -7], [-15, -7], [15, -7], [-25, -6], [25, -6]] as const) expect(front.paintedAt(x, y), `${season} ${x},${y}`).toBe(true);
+      // the bowl's back and the rim behind it, where the eggs show
+      for (const [x, y] of [[0, -12], [0, -16], [-15, -13], [15, -13], [0, -20]] as const) expect(front.paintedAt(x, y), `${season} ${x},${y}`).toBe(false);
+      // the nest's ground shadow is not painted again (it would darken twice), nor anything the nest does not paint
+      expect(nest.paintedAt(30, 4)).toBe(true);
+      expect(front.paintedAt(30, 4)).toBe(false);
+      for (let x = -36; x <= 36; x += 1.5) {
+        for (let y = -30; y <= 10; y += 0.5) if (front.paintedAt(x, y)) expect(nest.paintedAt(x, y), `${season} ${x},${y}`).toBe(true);
+      }
+    }
   });
 });
 

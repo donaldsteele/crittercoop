@@ -1358,7 +1358,7 @@ function SoftPetsSection({ babies, adults }: { babies: Map<string, IndexedSprite
 /** The species the hat stills look at most closely: the fox, and three awkward heads (wide, a jelly, a toadstool). */
 const HAT_SPECIES: readonly string[] = ['fox', 'owl', 'slime', 'bogalotl'];
 /** A head hat and a neck item worn by every species, and the widest, tallest and deepest, for the all-species stills. */
-const HAT_ALL: readonly string[] = ['party-hat', 'scarf', 'top-hat', 'sun-hat', 'bandana', 'bobble-hat'];
+const HAT_ALL: readonly string[] = ['party-hat', 'scarf', 'top-hat', 'sun-hat', 'bandana', 'bobble-hat', 'daisy', 'chef-hat'];
 const hatId = (key: string): number => HATS.find((h) => h.key === key)!.id;
 const speciesByKey = (key: string): SpeciesDef => SPECIES.find((s) => s.key === key)!;
 /** Room round a pet's box in a hat still for a hat rising above it (SOFT_HAT_RISE) and for the art's own reach, in layout px. */
@@ -1602,28 +1602,36 @@ function HatTight({ alone }: { alone?: boolean }) {
 
 /**
  * The tightest room over a pet: the pet page's and the preview's canvases (feet where they stand there, a chonky adult
- * at base 3), each pet hopping (lifted HOP_RISE) in its tallest hats; the canvas edge is the still's top edge.
+ * at base 3), every species at the top of its hop (lifted HOP_RISE) in the tallest hats, one row per hat. Above each
+ * canvas is a magenta band, HAT_BAND px, outside it: any paint in the band would be cut off by the canvas's top edge
+ * (scripts/soft-stills.mjs counts it).
  */
+const HAT_BAND = 12;
 function HatRoom({ alone }: { alone?: boolean }) {
   const c = PET_CANVASES.pet;
-  const keys = ['red-panda', 'puddleguin', 'penguin', 'rustgriff', 'axolotl', 'fox'];
-  const hats = ['top-hat', 'party-hat', 'bobble-hat', 'chef-hat'];
-  const w = keys.length * hats.length * (c.w + 4), h = c.h;
+  const keys = SPECIES.map((sp) => sp.key);
+  const hats = ['top-hat', 'party-hat', 'chef-hat', 'bobble-hat', 'star-hat', 'cherry-clip', 'propeller-cap'];
+  const cw = c.w + 4, ch = HAT_BAND + c.h + 4;
+  const w = keys.length * cw, h = hats.length * ch;
   return (
-    <SoftCanvasStill name="hat-room" w={w} h={h} alone={alone} caption={`hat-room: the pet page's canvas (${c.w}x${c.h}) with a hopping chonky adult at base 3 in ${hats.join(', ')}: ${keys.join(', ')}. Nothing may be cut off at the top.`} draw={(ctx) => {
+    <SoftCanvasStill name="hat-room" w={w} h={h} alone={alone} caption={`hat-room: the pet page's canvas (${c.w}x${c.h}) with a chonky adult at base 3 at the top of its hop, rows ${hats.join(', ')}, columns ${keys.join(', ')}; magenta above each canvas is outside it, and must stay clear.`} draw={(ctx) => {
       ctx.fillStyle = '#fff4e0';
       ctx.fillRect(0, 0, w, h);
-      keys.forEach((key, i) => hats.forEach((hat, j) => {
-        const x0 = (i * hats.length + j) * (c.w + 4);
-        ctx.fillStyle = KEEPER_GRASS;
-        ctx.fillRect(x0, 0, c.w, c.h);
-        const e = fakeEntry(speciesByKey(key), 'adult', 1, 0, 'chonky', 0, 9300 + i);
-        e.life.hat = hatId(hat);
-        const base = petBase(e.pet, 'pet');
-        const size = spriteSize(e.pet, base);
-        const s = sizeScale(e.pet.genes.size, base);
-        drawPetStill(ctx, e, x0 + Math.round((c.w - size) / 2), feetY('pet') - size - HOP_RISE * s, base);
-      }));
+      hats.forEach((hat, j) => {
+        ctx.fillStyle = '#ff00ff';
+        ctx.fillRect(0, j * ch, w, HAT_BAND);
+        keys.forEach((key, i) => {
+          const x0 = i * cw, y0 = j * ch + HAT_BAND;
+          ctx.fillStyle = KEEPER_GRASS;
+          ctx.fillRect(x0, y0, c.w, c.h);
+          const e = fakeEntry(speciesByKey(key), 'adult', 1, 0, 'chonky', 0, 9300 + i);
+          e.life.hat = hatId(hat);
+          const base = petBase(e.pet, 'pet');
+          const size = spriteSize(e.pet, base);
+          const s = sizeScale(e.pet.genes.size, base);
+          drawPetStill(ctx, e, x0 + Math.round((c.w - size) / 2), y0 + feetY('pet') - size - HOP_RISE * s, base);
+        });
+      });
     }} />
   );
 }

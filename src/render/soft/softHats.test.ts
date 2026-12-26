@@ -201,8 +201,8 @@ describe('the soft hats', () => {
       for (const [painted, declared] of [[b.x0, x0], [b.y0, y0], [b.x1, x1], [b.y1, y1]] as const) {
         expect(Math.abs(painted - declared), `${h.key} box [${x0}, ${y0}, ${x1}, ${y1}] vs [${b.x0.toFixed(1)}, ${b.y0.toFixed(1)}, ${b.x1.toFixed(1)}, ${b.y1.toFixed(1)}]`).toBeLessThan(2);
       }
-      // a sane box: about as wide as the head (or neck) it fits, centred on the origin
-      expect(x1 - x0, h.key).toBeGreaterThan(60);
+      // a sane box: about as wide as the head (or neck) it fits (a clip, the daisy, a little narrower), centred on the origin
+      expect(x1 - x0, h.key).toBeGreaterThan(50);
       expect(x1 - x0, h.key).toBeLessThan(150);
       expect(Math.abs((x0 + x1) / 2), h.key).toBeLessThan(8);
       if (h.spot === 'head') {
@@ -261,15 +261,9 @@ describe('the soft hats', () => {
 });
 
 describe('a hat worn on a soft pet', () => {
-  it('has its origin on the species\' anchor for every species, stage, frame and spot, its width following the anchor\'s', () => {
-    for (const key of KEYS) for (const stage of STAGES) for (const frame of FRAME_ORDER) for (const h of HATS) {
-      const a = SOFT_SPECIES[key]!.anchor(stage, frame, h.spot);
-      const p = softHatPlace(h.id, key, stage, frame)!;
-      const where = `${h.key} on ${key} ${stage} ${frame}`;
-      expect([p.x, p.y, p.spot], where).toEqual([a.x, a.y, h.spot]);
-      expect(p.w, where).toBeGreaterThan(0);
-    }
-    // the width follows the anchor's, damped: a wider head wears a wider (or the same) hat, never a narrower one
+  // Where a hat lands is tested on what is drawn (`is drawn with its origin on the anchor ...`, below), against the
+  // species' own anchors; here, the width.
+  it('has a width that follows the idle anchor\'s, damped: a wider head wears a wider hat, by less than the heads differ', () => {
     for (const stage of STAGES) for (const h of [HATS[0]!, HATS[2]!]) {
       const worn = KEYS.map((key) => ({ a: SOFT_SPECIES[key]!.anchor(stage, 'idle0', h.spot).w, w: softHatPlace(h.id, key, stage, 'idle0')!.w }));
       const roomy = worn.filter(({ a }) => a > 0);
@@ -335,7 +329,8 @@ describe('a hat worn on a soft pet', () => {
       const where = `${h.key} on ${key} ${stage} ${frame}`;
       const hops = frame === 'idle0' || frame === 'idle1';
       const rise = stage === 'baby' || hops ? SOFT_HAT_RISE : SOFT_HAT_RISE + HOP_RISE;
-      expect(p.y + (y0 * p.w) / 100, where).toBeGreaterThanOrEqual(-rise * px - 1e-9);
+      // a quarter px under the room: a picture snapped to a device pixel may sit a fraction of one higher than drawn
+      expect(p.y + (y0 * p.w) / 100, where).toBeGreaterThanOrEqual(-(rise - 0.25) * px - 1e-9);
       for (const flip of [false, true]) {
         const x = flip ? 100 - p.x : p.x;
         const [left, right] = flip ? [x - (x1 * p.w) / 100, x - (x0 * p.w) / 100] : [x + (x0 * p.w) / 100, x + (x1 * p.w) / 100];
@@ -357,8 +352,41 @@ describe('a hat worn on a soft pet', () => {
       const need = Math.max(moving[key] ? HOP_RISE + SOFT_HAT_RISE : SOFT_HAT_RISE, stage === 'adult' ? SOFT_HAT_RISE + HOP_RISE : 0);
       if (room < need - 1e-9) short.push(`${stage} ${size} ${key}: ${room.toFixed(2)} of ${need}`);
     }
-    // the spar result's chonky adult fills its canvas to the top: its own art's 2 px over the box is cut there too
+    // The spar result's chonky adult fills its canvas to the top (its own art's 2 px over the box is cut there too). Spar
+    // canvases never show a hat, though: SparFight and SparResultCard draw a displayEntry, whose life has no hat.
     expect(short).toEqual(['adult chonky sparResult: 0.00 of 6']);
+  });
+
+  it('never paints outside its picture: every hat\'s paint, on every species and stage, lies inside the square it is cached in', () => {
+    const made: { w: number; h: number; f: ReturnType<typeof fillCtx> }[] = [];
+    setCanvasFactory((w, h) => {
+      const f = fillCtx();
+      made.push({ w, h, f });
+      return { width: w, height: h, getContext: () => f.ctx } as unknown as HTMLCanvasElement;
+    });
+    for (const key of KEYS) for (const stage of STAGES) for (const h of HATS) for (const frame of ['idle0', 'sleep'] as const) {
+      clearPictures();
+      made.length = 0;
+      drawSoftHat(canvasCtx(2).ctx, h.id, key, stage, frame, 3, 5, SIDE[stage] * 3, false, 2);
+      expect(made, `${h.key} on ${key} ${stage}`).toHaveLength(1);
+      const [{ w, h: ht, f }] = made as [{ w: number; h: number; f: ReturnType<typeof fillCtx> }];
+      let b: Box | null = null;
+      for (const fill of f.fills) {
+        let fb = boxOf(fill.polys);
+        for (const clip of fill.clips) {
+          const c = boxOf(clip);
+          if (fb && c) fb = { x0: Math.max(fb.x0, c.x0), y0: Math.max(fb.y0, c.y0), x1: Math.min(fb.x1, c.x1), y1: Math.min(fb.y1, c.y1) };
+          if (fb && (fb.x0 > fb.x1 || fb.y0 > fb.y1)) fb = null;
+        }
+        if (fb) b = b ? { x0: Math.min(b.x0, fb.x0), y0: Math.min(b.y0, fb.y0), x1: Math.max(b.x1, fb.x1), y1: Math.max(b.y1, fb.y1) } : fb;
+      }
+      const where = `${h.key} on ${key} ${stage} ${frame}: paint ${JSON.stringify(b)} in ${w}x${ht}`;
+      expect(b, where).not.toBeNull();
+      expect(b!.x0, where).toBeGreaterThanOrEqual(0);
+      expect(b!.y0, where).toBeGreaterThanOrEqual(0);
+      expect(b!.x1, where).toBeLessThanOrEqual(w);
+      expect(b!.y1, where).toBeLessThanOrEqual(ht);
+    }
   });
 
   it('is drawn with its origin on the anchor scaled to the drawn pet, mirrored when flipped, for every species, stage, frame and spot', () => {

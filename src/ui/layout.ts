@@ -75,7 +75,9 @@ export function reach(pet: Pet, b: number): Reach {
   const spots = [[OVERLAY_HOME.dx, OVERLAY_HOME.dy], ...SPARKLE_SPOTS].map(([dx, dy]) => [Math.round(dx! * k), Math.round(dy! * k)]);
   const s = sizeScale(pet.genes.size, b);
   return {
-    // a hop lifts the sprite and the hat it wears rises HAT_RISE above it: 3 + 1 = 4, inside the overlay reach anyway
+    // a hop lifts the sprite and a pixel hat rises HAT_RISE above it: 3 + 1 = 4, inside the overlay reach anyway. A soft
+    // hat (soft/softHats.ts) rises up to SOFT_HAT_RISE (3) over a hopping pet: inside an adult's overlay reach (6), and
+    // every canvas has that room over a baby (softHats.test.ts sums it; the spar canvases, which draw no hats, aside)
     up: s * Math.max(HOP_RISE + HAT_RISE, ...spots.map(([, oy]) => -oy!)),
     down: s * Math.max(PEEK_DIP, ...spots.map(([, oy]) => oy! + 8 - side)),
     left: s * Math.max(SWAY, ...spots.map(([ox]) => -ox!)),

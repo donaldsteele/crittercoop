@@ -13,7 +13,10 @@ import { drawSoftHat, drawSoftHatIcon } from './soft/softHats';
 
 /** A hat cell's side in art px: hats.png cells are drawn over baby art, hats-adult.png cells over adult art. */
 export const HAT_CELL: Record<Stage, number> = { baby: 16, adult: 24 };
-/** How far a hat may rise above the sprite box, and reach past either side of it, in layout px (art.test pins it). */
+/**
+ * How far a pixel hat may rise above the sprite box, and reach past either side of it, in layout px (art.test pins it).
+ * A soft hat keeps to its own room: up to SOFT_HAT_RISE over a hopping pet (soft/softHats.ts), within the same sides.
+ */
 export const HAT_RISE = 1;
 export const HAT_SIDE = 2;
 

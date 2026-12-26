@@ -20,9 +20,12 @@
 // with 1 to 4 eggs (egg-nest), both also enlarged -x4.png, and the Yard at phone size with eggs in the nest (egg-yard-*). Its
 // hat stills (hat-*) are the 22 icons, old above soft (hat-icons, also -x4.png), old above soft on the fox, owl, slime and
 // bogalotl (hat-compare-<key>), every hat in every frame on them (hat-on-<key>-<stage>), one hat on every species
-// (hat-all-<hat>), true sizes (hat-true, also -x4.png), flipped pets, the tightest room and faces, and the Yard; then, in the
+// (hat-all-<hat>), true sizes (hat-true, also -x4.png), flipped pets, the tightest room (hat-room: every species hopping
+// on the pet page's canvas, the paint over its top counted) and faces, and the Yard; then, in the
 // app (app-hats-*: a copy of tests/fixtures/save.m21.json restored, its fox and owl in hats), the Yard, the pet page and
-// its hat picker (app-hats-yard, app-hats-pet, app-hats-picker and the picker alone, app-hats-picker-icons). Name
+// its hat picker (app-hats-yard, app-hats-pet, app-hats-picker and the picker alone, app-hats-picker-icons), the Journal's
+// titles (app-hats-titles, the whole page; the chef's and explorer's rows -chef, -explorer) and the festival stall four
+// weeks on, paying the sun hat (app-hats-festival, its prize alone -prize). Name
 // prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
@@ -94,6 +97,19 @@ try {
     const path = join(out, `${name}.png`);
     await still.screenshot({ path });
     saved.push(path);
+    if (name === 'hat-room') {
+      // the magenta bands over each canvas are outside it: any other colour there is paint the canvas would cut off
+      const png = PNG.sync.read(readFileSync(path));
+      const magenta = (i) => png.data[i] === 255 && png.data[i + 1] === 0 && png.data[i + 2] === 255;
+      let bandRows = 0, cut = 0;
+      for (let y = 0; y < png.height; y++) {
+        if (!magenta(y * png.width * 4)) continue;
+        bandRows++;
+        for (let x = 0; x < png.width; x++) if (!magenta((y * png.width + x) * 4)) cut++;
+      }
+      console.log(`hat-room: ${cut} px of paint above the canvas top in ${bandRows} band rows${cut ? ' (CUT OFF)' : ''}`);
+      if (cut) process.exitCode = 1;
+    }
     if (name.startsWith('pet-true') || name === 'pet-all' || name === 'egg-true' || name === 'egg-nest' || name === 'hat-true' || name === 'hat-icons') {
       const big = join(out, `${name}-x4.png`);
       enlarged(path, big, 4);
@@ -252,6 +268,29 @@ try {
     await page.waitForTimeout(500);
     await shot('app-hats-picker');
     await shot('app-hats-picker-icons', picker);
+    // the hats the titles pay, on the Journal's cream panel, the whole page
+    await page.goto(`${base}/#/journal/titles`);
+    await page.locator('.title-hat canvas.hat-icon').first().waitFor();
+    await page.waitForTimeout(800);
+    const titles = join(out, 'app-hats-titles.png');
+    await page.screenshot({ path: titles, fullPage: true });
+    saved.push(titles);
+    // the pale hats' rows alone: the chef's hat (Head Chef) and the explorer's hat (Explorer)
+    for (const [title, name] of [['Head Chef', 'chef'], ['Explorer', 'explorer']]) {
+      const row = page.locator('li.title-row').filter({ has: page.getByText(title, { exact: true }) }).locator('.title-hat');
+      await row.scrollIntoViewIfNeeded();
+      await shot(`app-hats-titles-${name}`, row);
+    }
+    // the festival stall four weeks on, when the festival pays the sun hat (FESTIVAL_CYCLE[4]); the app is reloaded there
+    await page.clock.setSystemTime(save.savedAt + 28 * 86_400_000 + 60_000);
+    await page.goto(`${base}/#/festival`);
+    await page.reload();
+    await page.locator('.festival-prize canvas.hat-icon').first().waitFor();
+    // four weeks away leave a stack of welcome-back toasts over the stall: hidden for the still
+    await page.addStyleTag({ content: '.toast-stack { display: none !important; }' });
+    await page.waitForTimeout(1500);
+    await shot('app-hats-festival');
+    await shot('app-hats-festival-prize', page.locator('.festival-prize').first());
     await context.close();
   }
 } finally {

@@ -29,6 +29,8 @@ type G = CanvasRenderingContext2D;
 
 const PLUM = PALETTE[0]!, CREAM = PALETTE[2]!, SAND = PALETTE[3]!, ROSE = PALETTE[5]!, GOLD = PALETTE[7]!;
 const TEAL = PALETTE[9]!, LAVENDER = PALETTE[13]!, DUSK = PALETTE[14]!;
+/** The deep shades the gold and sand parts turn to on their shaded side (deeper than tone's, so the metal and straw read). */
+const GOLD_DEEP = '#c98a1e', SAND_DEEP = '#c9a979';
 
 /** One soft hat: where it is worn, the box (x0, y0, x1, y1, in its units) its paint stays inside, and its paint. */
 export interface SoftHatArt {
@@ -51,8 +53,24 @@ function fillPath(g: G, path: Path, fill: string | CanvasGradient): void {
   g.fill();
 }
 
+/** A tone with a thin edge all the way round, `ring` (a darker shade of its own colour), as well as its lower-right rim. */
+type Ringed = Tone & { ring: string };
+/** How wide a ringed part's edge is, in hat units. */
+const RING = 2.6;
+/**
+ * The tone of a pale part (cream or sand): deepened on its shaded side and its rim, and ringed all round in its own
+ * deeper shade, so its shape still reads on the cream panels its icon is shown on (the hat picker, the Journal's
+ * titles, the festival stall) and on a pale pet. A silhouette's tone stays flat.
+ */
+function pale(c: string): Tone | Ringed {
+  const t = tone(c);
+  if (t.rim === t.base) return t;
+  return { ...t, shade: mix(c, SAND_DEEP, 0.45), rim: mix(SAND, SAND_DEEP, 0.9), ring: mix(c, SAND_DEEP, 0.62) };
+}
+
 /** A part standing out from what is behind it: its own-colour edge to the lower right, then itself lit from `l`; `deep` darkens its shaded side. */
-function part(g: G, shape: Path, c: Tone, l: Lit, deep?: string): void {
+function part(g: G, shape: Path, c: Tone | Ringed, l: Lit, deep?: string): void {
+  if ('ring' in c) for (let i = 0; i < 8; i++) fillPath(g, moved(shape, RING * Math.cos((i * Math.PI) / 4), RING * Math.sin((i * Math.PI) / 4)), c.ring);
   fillPath(g, moved(shape, EDGE[0], EDGE[1]), c.rim);
   fillPath(g, shape, radial(g, l.x, l.y, 0, l.r, [[0, c.lit], [0.5, c.base], [1, deep ?? c.shade]]));
 }
@@ -159,6 +177,19 @@ const crescent = (o: Pt, R: number, i: Pt, r: number): Path => (g) => {
   g.closePath();
 };
 
+/**
+ * A dome (a cap's crown): its foot `half` either side of the middle at y = `base`, its top at `top`, its sides
+ * swelling out past the foot and round over the shoulders (`shoulder` from the middle) at control height `ctrl`; the
+ * foot sags `sag` in the middle, as a cap's edge round a head does.
+ */
+const dome = (half: number, base: number, top: number, shoulder: number, ctrl: number, sag: number): Path => (g) => {
+  g.moveTo(-half, base);
+  g.bezierCurveTo(-(half + 2), ctrl, -shoulder, top, 0, top);
+  g.bezierCurveTo(shoulder, top, half + 2, ctrl, half, base);
+  g.quadraticCurveTo(0, base + sag, -half, base);
+  g.closePath();
+};
+
 /** A heart, its point at the bottom: `w` across, its top at `top`, its point at `bottom`. */
 const heart = (x: number, top: number, bottom: number, w: number): Path => (g) => {
   const h = bottom - top, r = w / 2;
@@ -218,18 +249,21 @@ const PARTY: SoftHatArt = {
   },
 };
 
-/** The Daisy Clip: a cream daisy with a gold heart, sitting on top of the head. */
-const DAISY_PETALS = petals(0, -27, 6, 30, 0.26, 0.74);
+/**
+ * The Daisy Clip: a cream daisy with a small gold heart, sitting on top of the head: eight slim petals with gaps between
+ * them, one straight up, as the old cell's flower was a cross of four; the heart only lightly glossed.
+ */
+const DAISY_PETALS = petals(0, -25, 8, 26, 0, 0.46);
 const DAISY: SoftHatArt = {
   spot: 'head',
-  box: [-30, -57, 33, 7.5],
+  box: [-29.5, -54.5, 30, 6],
   paint(g) {
-    part(g, DAISY_PETALS, tone(CREAM), lit(-12, -40, 44), mix(CREAM, SAND, 0.9));
-    // the creases between the petals, toward the heart
-    clipToBody(g, DAISY_PETALS, () => fillPath(g, oval(0, -27, 15, 15), rgba(SAND, 0.55)));
-    const heartOf = oval(0, -27, 10, 9.6);
-    part(g, heartOf, tone(GOLD), lit(-3, -31, 13));
-    glint(g, -3.4, -30.4, 2.4);
+    part(g, DAISY_PETALS, pale(CREAM), lit(-10, -36, 36));
+    // the petals' roots shaded where they meet round the heart
+    clipToBody(g, DAISY_PETALS, () => fillPath(g, oval(0, -25, 10, 10), rgba(SAND, 0.6)));
+    const heartOf = oval(0, -25, 6.6, 6.3);
+    part(g, heartOf, tone(GOLD), lit(-2, -27.5, 8), mix(GOLD, GOLD_DEEP, 0.4));
+    glint(g, -2.2, -27.4, 1.3);
   },
 };
 
@@ -305,7 +339,7 @@ const CROWN: SoftHatArt = {
   paint(g) {
     const c = tone(GOLD);
     for (const [x, y] of [[-40, -44], [0, -50], [40, -44]] as const) part(g, oval(x, y, 5, 5), c, lit(x - 2, y - 3, 7));
-    part(g, CROWN_BODY, c, lit(-14, -34, 58), mix(GOLD, '#c98a1e', 0.5));
+    part(g, CROWN_BODY, c, lit(-14, -34, 58), mix(GOLD, GOLD_DEEP, 0.5));
     on(g, CROWN_BODY, band(-60, 60, -11, 12, 2, 0), tone(SAND), lit(-20, -9, 50));
     sheen(g, CROWN_BODY, GOLD, -26, -24, 4, 11, 0.55);
     const gem = oval(0, -22, 6.6, 7.4);
@@ -319,33 +353,27 @@ const CHEF_PUFF = union(oval(-26, -38, 21, 18), oval(0, -47, 24, 21), oval(26, -
 const CHEF_BAND = rounded([...curve([34, -1], [0, 5], [-34, -1], 4), [-35, -24], ...curve([-35, -24], [0, -20], [35, -24], 4).slice(1)], 4);
 const CHEF: SoftHatArt = {
   spot: 'head',
-  box: [-47.5, -68.5, 50.5, 6.5],
+  box: [-50, -71, 50, 6.5],
   paint(g) {
-    const c = tone(CREAM);
-    part(g, CHEF_PUFF, c, lit(-20, -58, 66), mix(CREAM, SAND, 1));
+    const c = pale(CREAM);
+    part(g, CHEF_PUFF, c, lit(-20, -58, 60));
     // soft creases between the lobes
     clipToBody(g, CHEF_PUFF, () => fillPath(g, union(oval(-13, -34, 3, 12, 0.35), oval(13, -34, 3, 12, -0.35)), rgba(SAND, 0.8)));
     sheen(g, CHEF_PUFF, CREAM, -18, -50, 10, 6, 0.6);
-    part(g, CHEF_BAND, c, lit(-20, -22, 56), mix(CREAM, SAND, 1));
+    part(g, CHEF_BAND, c, lit(-20, -22, 50));
     clipToBody(g, CHEF_BAND, () => fillPath(g, union(...[-17, 0, 17].map((x) => oval(x, -11, 1.6, 9))), rgba(SAND, 0.9)));
   },
 };
 
 /** The Explorer's Hat: a sand pith helmet, its round crown banded in dusk, standing in a broad brim. */
-const EXPLORER_CROWN: Path = (g) => {
-  g.moveTo(-32, -5);
-  g.bezierCurveTo(-34, -36, -20, -50, 0, -50);
-  g.bezierCurveTo(20, -50, 34, -36, 32, -5);
-  g.quadraticCurveTo(0, 0, -32, -5);
-  g.closePath();
-};
+const EXPLORER_CROWN = dome(32, -5, -50, 20, -36, 5);
 const EXPLORER: SoftHatArt = {
   spot: 'head',
-  box: [-60.5, -53, 63.5, 8.5],
+  box: [-63, -55.5, 63, 8.5],
   paint(g) {
-    const c = tone(SAND);
+    const c = pale(SAND);
     brimmed(g, [0, -5, 60, 9], EXPLORER_CROWN, () => {
-      part(g, EXPLORER_CROWN, c, lit(-14, -42, 58), mix(SAND, '#c9a979', 0.6));
+      part(g, EXPLORER_CROWN, c, lit(-14, -42, 58), mix(SAND, SAND_DEEP, 0.6));
       on(g, EXPLORER_CROWN, band(-40, 40, -20, -9, 1.5, 0), tone(DUSK), lit(-18, -18, 44));
       sheen(g, EXPLORER_CROWN, CREAM, -14, -38, 11, 6, 0.7);
       // a little button on top
@@ -423,7 +451,7 @@ const STAR_HAT_ART: SoftHatArt = {
   paint(g) {
     part(g, STAR_HAT, tone(LAVENDER), lit(-16, -24, 52), mix(LAVENDER, DUSK, 0.55));
     sheen(g, STAR_HAT, LAVENDER, -16, -16, 5, 11, 0.45);
-    part(g, STAR_STAR, tone(GOLD), lit(-6, -56, 26), mix(GOLD, '#c98a1e', 0.45));
+    part(g, STAR_STAR, tone(GOLD), lit(-6, -56, 26), mix(GOLD, GOLD_DEEP, 0.45));
     glint(g, -5, -55, 2.4);
   },
 };
@@ -448,13 +476,7 @@ const CHERRY: SoftHatArt = {
 };
 
 /** The Acorn Cap: a round cap scaled in dusk and sand, with a little dusk stalk, on a pale rim. */
-const ACORN_CAP: Path = (g) => {
-  g.moveTo(-48, -9);
-  g.bezierCurveTo(-50, -32, -28, -44, 0, -44);
-  g.bezierCurveTo(28, -44, 50, -32, 48, -9);
-  g.quadraticCurveTo(0, -3, -48, -9);
-  g.closePath();
-};
+const ACORN_CAP = dome(48, -9, -44, 28, -32, 6);
 const ACORN_RIM = band(-50, 50, -13, 0, 3, 6);
 const ACORN_STALK = tube([0, -40], [2, -52], [7, -58], 7, 5);
 const ACORN_SCALES: Path = union(...[-13, -25, -37].flatMap((y, row) => {
@@ -485,7 +507,7 @@ const ROSETTE: SoftHatArt = {
     part(g, ROSETTE_TAILS, rose, lit(-8, 26, 30));
     part(g, ROSETTE_RIBBON, rose, lit(-30, -2, 70));
     sheen(g, ROSETTE_RIBBON, ROSE, -30, 1, 12, 2.6, 0.3);
-    part(g, ROSETTE_DISC, tone(GOLD), lit(-6, 8, 24), mix(GOLD, '#c98a1e', 0.45));
+    part(g, ROSETTE_DISC, tone(GOLD), lit(-6, 8, 24), mix(GOLD, GOLD_DEEP, 0.45));
     const ring = oval(0, 14, 11.5, 11);
     patch(g, ring, tone(SAND), lit(-4, 10, 14));
     patch(g, oval(0, 14, 6.4, 6.2), tone(CREAM), lit(-2, 12, 8));
@@ -494,13 +516,7 @@ const ROSETTE: SoftHatArt = {
 };
 
 /** The Propeller Cap: a round cap, rose with teal side panels, a gold propeller on a little dark stalk. */
-const PROP_CAP: Path = (g) => {
-  g.moveTo(-46, -3);
-  g.bezierCurveTo(-48, -30, -28, -43, 0, -43);
-  g.bezierCurveTo(28, -43, 48, -30, 46, -3);
-  g.quadraticCurveTo(0, 5, -46, -3);
-  g.closePath();
-};
+const PROP_CAP = dome(46, -3, -43, 28, -30, 8);
 const PROP_PANELS: Path = union(
   (g) => { g.moveTo(-60, 10); g.lineTo(-60, -60); g.lineTo(-6, -60); g.quadraticCurveTo(-22, -26, -16, 10); g.closePath(); },
   (g) => { g.moveTo(60, 10); g.lineTo(60, -60); g.lineTo(6, -60); g.quadraticCurveTo(22, -26, 16, 10); g.closePath(); },
@@ -514,7 +530,7 @@ const PROPELLER: SoftHatArt = {
     part(g, PROP_CAP, tone(ROSE), lit(-14, -36, 58));
     on(g, PROP_CAP, PROP_PANELS, tone(TEAL), lit(-20, -34, 62));
     sheen(g, PROP_CAP, CREAM, -18, -30, 10, 5, 0.42);
-    part(g, PROP_BLADES, tone(GOLD), lit(-26, -59, 50), mix(GOLD, '#c98a1e', 0.45));
+    part(g, PROP_BLADES, tone(GOLD), lit(-26, -59, 50), mix(GOLD, GOLD_DEEP, 0.45));
     part(g, oval(0, -56, 4.6, 4.2), tone(DUSK), lit(-1, -58, 6));
   },
 };
@@ -562,11 +578,11 @@ const LOCKET: SoftHatArt = {
 const SUN_CROWN = rounded([...curve([-27, -6], [0, -1], [27, -6], 4), [29, -36], [-29, -36]], 9);
 const SUN: SoftHatArt = {
   spot: 'head',
-  box: [-68.5, -36.5, 71.5, 9],
+  box: [-71, -39, 71, 9],
   paint(g) {
-    const c = tone(SAND);
+    const c = pale(SAND);
     brimmed(g, [0, -6, 68, 10.5], SUN_CROWN, () => {
-      part(g, SUN_CROWN, c, lit(-14, -34, 48), mix(SAND, '#c9a979', 0.5));
+      part(g, SUN_CROWN, c, lit(-14, -34, 48), mix(SAND, SAND_DEEP, 0.5));
       on(g, SUN_CROWN, band(-40, 40, -18, -8, 1.5, 0), tone(ROSE), lit(-16, -16, 40));
       sheen(g, SUN_CROWN, CREAM, -14, -30, 11, 5, 0.7);
     }, c);
@@ -580,7 +596,7 @@ const MOON_CLIP: SoftHatArt = {
   spot: 'head',
   box: [-35.5, -50.5, 47.5, 2.5],
   paint(g) {
-    part(g, MOON, tone(GOLD), lit(-24, -34, 34), mix(GOLD, '#c98a1e', 0.5));
+    part(g, MOON, tone(GOLD), lit(-24, -34, 34), mix(GOLD, GOLD_DEEP, 0.5));
     sheen(g, MOON, CREAM, -27, -22, 3.4, 9, 0.5);
     part(g, SPARKLE, tone(LAVENDER), lit(25, -30, 20), mix(LAVENDER, DUSK, 0.4));
     fillPath(g, oval(29, -24, 3.2, 3.2), mix(CREAM, LAVENDER, 0.15));
@@ -588,13 +604,7 @@ const MOON_CLIP: SoftHatArt = {
 };
 
 /** The Bobble Hat: a knitted teal hat with a cream ribbed cuff and a fluffy cream bobble. */
-const BOBBLE_DOME: Path = (g) => {
-  g.moveTo(-45, -11);
-  g.bezierCurveTo(-47, -36, -26, -52, 0, -52);
-  g.bezierCurveTo(26, -52, 47, -36, 45, -11);
-  g.quadraticCurveTo(0, -4, -45, -11);
-  g.closePath();
-};
+const BOBBLE_DOME = dome(45, -11, -52, 26, -36, 7);
 const BOBBLE_CUFF = band(-49, 49, -16, 0, 3, 6);
 const BOBBLE_RIBS = union(...[-30, -15, 0, 15, 30].map((x) => tube([x * 1.05, -10], [x * 0.95, -32], [x * 0.55, -50], 2.4, 1.6)));
 const BOBBLE_CUFF_RIBS = union(...[-40, -30, -20, -10, 0, 10, 20, 30, 40].map((x) => rounded([[x - 1.1, -22], [x + 1.1, -22], [x + 1.1, 8], [x - 1.1, 8]], 1)));
@@ -703,6 +713,12 @@ const SPREAD: readonly [number, number] = [0.82, 1.18];
  * hat keeps to SOFT_HAT_RISE in every frame (every pet canvas has more room than that over a baby, hopping or not).
  */
 export const SOFT_HAT_RISE = 3;
+/**
+ * How far under that room a head hat's top is kept, in layout px: a picture lands on the nearest device pixel and is made
+ * in whole device pixels, so its top edge may sit a fraction of a device pixel higher than drawn; this keeps that fringe
+ * inside the canvas (the hat-room still counts it).
+ */
+const ROOM_SPARE = 0.25;
 /** The lowest a neck item reaches in the unit box: above the feet. */
 export const NECK_FLOOR = 99;
 
@@ -730,7 +746,7 @@ function widthOf(art: SoftHatArt, key: string, species: SoftSpecies, stage: Stag
   for (const frame of FRAME_ORDER) {
     const y = species.anchor(stage, frame, art.spot).y;
     if (art.spot === 'head') {
-      const ceiling = -(riseOf(stage, frame) * 100) / sideOf(stage);
+      const ceiling = -((riseOf(stage, frame) - ROOM_SPARE) * 100) / sideOf(stage);
       if (y + (art.box[1] * w) / 100 < ceiling) w = ((y - ceiling) * 100) / -art.box[1];
     } else if (y + (art.box[3] * w) / 100 > NECK_FLOOR) {
       w = ((NECK_FLOOR - y) * 100) / art.box[3];

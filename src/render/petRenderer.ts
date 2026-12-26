@@ -201,7 +201,8 @@ export function drawPet(
   const px = bounds ? clampSpan(x + pose.dx * s, w * s, bounds.left, bounds.right) : x + pose.dx * s;
   const py = y + pose.dy * s;
   const flip = pose.flip !== mirror;
-  // pixel art (and the hat and overlay after a soft pet) is drawn crisp; a soft picture blits unscaled either way
+  // pixel art (and a pixel hat, and the overlay) is drawn crisp; a soft picture (a soft pet or its soft hat) blits
+  // unscaled either way
   ctx.imageSmoothingEnabled = false;
   drawFrame(ctx, species, stage, pose.frame, genes.formId, genes.patternId, px, py, s, flip);
   // the worn hat moves and flips with the sprite, and sits under the overlay

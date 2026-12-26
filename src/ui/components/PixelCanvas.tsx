@@ -24,7 +24,16 @@ export function softBackingScale(width: number, cssWidth: number, dpr: number = 
   return Math.min((cssWidth / width) * dpr, SOFT_BACKING_MAX / width);
 }
 
-const backingOf = (units: number, k: number): number => Math.max(1, Math.ceil(units * k - 1e-6));
+/**
+ * A soft canvas's backing store at k backing px per unit: whole px across (the width rounded up), and one scale for both
+ * axes, that width ÷ the units across, so a picture made at that scale lands 1:1 on either axis (Constraint 6). The
+ * height is the units down at that scale, rounded down: the drawing reaches the bottom edge (at most one device px of
+ * it past the edge, clipped), never leaving a part-covered row there.
+ */
+export function softBacking(width: number, height: number, k: number): { w: number; h: number } {
+  const w = Math.max(1, Math.ceil(width * k - 1e-6));
+  return { w, h: Math.max(1, Math.floor((height * w) / width + 1e-6)) };
+}
 
 /** A canvas's laid-out content width in CSS px: its client width less its padding (a framed icon's), where its pixels show. */
 function contentWidth(canvas: HTMLCanvasElement): number {
@@ -84,8 +93,8 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, soft = fa
   const dpr = useSoftDensity(soft);
   // soft: the scale the backing store is measured at (undefined until laid out)
   const [k, setK] = useState<number | undefined>(undefined);
-  const scale = soft ? k ?? CANVAS_DENSITY : density;
-  const backW = soft ? backingOf(width, scale) : Math.round(width * scale), backH = soft ? backingOf(height, scale) : Math.round(height * scale);
+  const backing = soft ? softBacking(width, height, k ?? CANVAS_DENSITY) : undefined;
+  const backW = backing ? backing.w : Math.round(width * density), backH = backing ? backing.h : Math.round(height * density);
   const drawRef = useRef(draw);
   drawRef.current = draw;
   const readyRef = useRef(ready);
@@ -100,7 +109,7 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, soft = fa
     if (!soft || !canvas) return;
     const measure = (): void => {
       const next = softBackingScale(width, contentWidth(canvas), dpr);
-      setK((was) => (was !== undefined && backingOf(width, was) === backingOf(width, next) && backingOf(height, was) === backingOf(height, next) ? was : next));
+      setK((was) => (was !== undefined && softBacking(width, height, was).w === softBacking(width, height, next).w ? was : next));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -122,20 +131,20 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, soft = fa
     // Soft and laid out: the first draw is already at the measured backing, not the fallback one.
     let bw = backW, bh = backH;
     if (soft && canvas.clientWidth > 0) {
-      const k = softBackingScale(width, contentWidth(canvas), dpr);
-      bw = backingOf(width, k);
-      bh = backingOf(height, k);
+      ({ w: bw, h: bh } = softBacking(width, height, softBackingScale(width, contentWidth(canvas), dpr)));
       if (canvas.width !== bw) canvas.width = bw;
       if (canvas.height !== bh) canvas.height = bh;
     }
-    setCanvasDensity(ctx, soft ? bw / width : density);
+    // device px per unit, on both axes
+    const scale = soft ? bw / width : density;
+    setCanvasDensity(ctx, scale);
     let frame = 0;
     /**
      * Draws a frame, unless the canvas is not ready for one, or (soft, never drawn) this frame's first paints have had
      * their time: then false, and the last frame (or the blank canvas) stays.
      */
     const paint = (): boolean => {
-      ctx.setTransform(soft ? bw / width : density, 0, 0, soft ? bh / height : density, 0, 0);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
       if (readyRef.current && !readyRef.current(ctx)) return false;
       const first = soft && !shown.current;
       if (first && !mayPaintFirst()) return false;

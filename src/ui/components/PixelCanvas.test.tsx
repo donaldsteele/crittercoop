@@ -4,6 +4,11 @@ import { drawGameSprite } from '../../render/gameArt';
 import { canvasDensity, clearPictures, setCanvasFactory } from '../../render/soft/softCache';
 import { recordingCtx } from '../../test/recordingCtx';
 import { FIRST_PAINT_MS, FIRST_PAINT_STALE_MS } from './firstPaint';
+import { SPECIES } from '../../data';
+import { petTones, type PetPaint } from '../../render/soft/softPet';
+import { drawSoftPet } from '../../render/soft/softPetDraw';
+import { ADULT_SIZE } from '../../render/sprites';
+import { PET_CANVASES, feetY } from '../layout';
 import { CANVAS_DENSITY, PixelCanvas } from './PixelCanvas';
 
 type Call = [kind: 'down' | 'move' | 'up', x: number, y: number];
@@ -371,6 +376,50 @@ describe('PixelCanvas soft (screen sharpness)', () => {
     act(() => unmount());
     expect(mqs.every((m) => m.removed)).toBe(true);
   });
+
+  // The pet page's canvas (PET_CANVASES.pet, 120 × 128) as laid out at 320, 360, 390 and 412 CSS px wide (measured in
+  // the built app: 264, 304, 334 and 356 CSS px). ceil(128 × k) is not 128 × ceil(120 × k) ÷ 120 at most of them, so
+  // with a scale per axis the pet's square picture (made at the larger) landed narrower than itself and was resampled.
+  it.each([[264, 1], [264, 2], [304, 1], [304, 2], [334, 2], [356, 2]])(
+    'a pet on the pet page\'s canvas laid out %i CSS px wide at %i dpr is blitted 1:1 on both axes',
+    (css, d) => {
+      dpr(d);
+      cssWidth = css;
+      clearPictures();
+      setCanvasFactory((w, h) => ({ width: w, height: h, getContext: () => recordingCtx().ctx }) as unknown as HTMLCanvasElement);
+      const { w, h, base } = PET_CANVASES.pet;
+      const rec = recordingCtx();
+      ctx = rec.ctx;
+      vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation((() => ctx) as never);
+      const fox = SPECIES.find((s) => s.key === 'fox')!;
+      const p: PetPaint = { stage: 'adult', frame: 'idle0', tones: petTones(fox.forms[0]!), pattern: 0 };
+      const size = ADULT_SIZE * base;
+      const scales: [number, number][] = [];
+      const draw = (c: Ctx): void => {
+        const t = c.getTransform();
+        scales.push([t.a, t.d]);
+        drawSoftPet(c, 'fox', p, 1, Math.round((w - size) / 2), feetY('pet') - size, size);
+      };
+      try {
+        render(<PixelCanvas width={w} height={h} label="Pet" soft draw={draw} />);
+        const el = screen.getByRole<HTMLCanvasElement>('img', { name: 'Pet' });
+        expect(el.width).toBe(Math.ceil(css * d - 1e-6));
+        const [sx, sy] = scales.at(-1)!;
+        const blit = rec.ops.filter((o) => o[0] === 'drawImage').at(-1) as [string, HTMLCanvasElement, number, number, number, number];
+        const [, pic, , , dw, dh] = blit;
+        expect(dw * sx!).toBeCloseTo(pic.width, 9);
+        expect(dh * sy!).toBeCloseTo(pic.height, 9);
+        expect(sx).toBe(sy); // one scale for both axes
+        // the drawing still reaches the backing's edges: across exactly, and down to within one device px
+        expect(w * sx!).toBeCloseTo(el.width, 9);
+        expect(h * sy! - el.height).toBeGreaterThanOrEqual(-1e-9);
+        expect(h * sy! - el.height).toBeLessThan(1);
+      } finally {
+        setCanvasFactory(undefined);
+        clearPictures();
+      }
+    },
+  );
 
   it('a game sprite drawn on a soft canvas is a picture made at the backing\'s density, blitted at its own size', () => {
     // (it replaces "pixel art drawn on a soft canvas is drawn with smoothing off": the game art's sheet is gone, and a

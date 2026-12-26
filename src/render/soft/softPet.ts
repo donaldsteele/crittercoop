@@ -154,6 +154,12 @@ export const capsule = (a: Pt, b: Pt, w0: number, w1 = w0): Path => (g) => {
   g.closePath();
 };
 
+/** The point at s (0 to 1) on the curve from `a` pulled toward `c` to `b`, and the unit direction it runs there. */
+function curveAt(a: Pt, c: Pt, b: Pt, s: number): [Pt, Pt] {
+  const u = 1 - s, tx = u * (c[0] - a[0]) + s * (b[0] - c[0]), ty = u * (c[1] - a[1]) + s * (b[1] - c[1]), l = Math.hypot(tx, ty) || 1;
+  return [[u * u * a[0] + 2 * u * s * c[0] + s * s * b[0], u * u * a[1] + 2 * u * s * c[1] + s * s * b[1]], [tx / l, ty / l]];
+}
+
 /** Several shapes as one path. */
 export const union = (...paths: readonly Path[]): Path => (g) => {
   for (const p of paths) p(g);
@@ -254,18 +260,6 @@ export function earPath(base: Pt, tip: Pt, w: number): Path {
   return blob([at(-0.18, 0), at(0, -w / 2), at(0.55, -w * 0.36), at(0.94, -w * 0.06), at(1.02, 0), at(0.94, w * 0.06), at(0.55, w * 0.36), at(0, w / 2)]);
 }
 
-/**
- * An ear: the outer ear in the fur's tone with its edge, the inner ear in `inner` (none for a closed ear), and the tip
- * in `tipColour` when given (dark tips, or a pattern's).
- */
-export function ear(g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: number, tipColour?: string): void {
-  const outer = earPath(base, tip, w);
-  body(g, outer, c, { x: tip[0] - 4, y: tip[1] + 6, r: Math.hypot(tip[0] - base[0], tip[1] - base[1]) * 1.1 });
-  const ix = base[0] + (tip[0] - base[0]) * 0.14, iy = base[1] + (tip[1] - base[1]) * 0.14;
-  if (inner) patch(g, earPath([ix, iy], [base[0] + (tip[0] - base[0]) * 0.8, base[1] + (tip[1] - base[1]) * 0.8], w * 0.52), tone(inner), { x: ix, y: iy, r: w });
-  if (tipColour) earTip(g, base, tip, w, tipColour);
-}
-
 /** A long ear's outline (a rabbit's), from its base centre to its tip, `w` across at its widest, past its middle; round at the tip. */
 function longEarPath(base: Pt, tip: Pt, w: number): Path {
   const dx = tip[0] - base[0], dy = tip[1] - base[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
@@ -274,15 +268,22 @@ function longEarPath(base: Pt, tip: Pt, w: number): Path {
 }
 
 /**
- * A long ear (a rabbit's, a jackalope's) from its base centre to its tip, `w` across at its widest, past its middle,
- * round at the tip; its inside in `inner` (none when it shows none). A body part. Its path.
+ * An ear from its base centre to its tip, `w` across at its base: pointed (a fox's, see earPath), or with `long` a
+ * rabbit's (widest past its middle, round at the tip). The outer ear in the fur's tone with its edge, the inner ear in
+ * `inner` (none for a closed ear, or one that shows none), and the tip in `tipColour` when given (dark tips, or a
+ * pattern's; pointed ears). A body part. Its path.
  */
-export function longEar(g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: number): Path {
-  const shape = longEarPath(base, tip, w);
-  body(g, shape, c, { x: tip[0] - 3, y: tip[1] + 5, r: Math.hypot(tip[0] - base[0], tip[1] - base[1]) * 1.1 });
-  if (inner) patch(g, longEarPath(lerp(base, tip, 0.16), lerp(base, tip, 0.9), w * 0.48), tone(inner), { x: tip[0] - 2, y: tip[1] + 6, r: w * 3 });
+export function ear(g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: number, tipColour?: string, long = false): Path {
+  const outline = long ? longEarPath : earPath, len = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
+  const shape = outline(base, tip, w), from = lerp(base, tip, long ? 0.16 : 0.14);
+  body(g, shape, c, { x: tip[0] - (long ? 3 : 4), y: tip[1] + (long ? 5 : 6), r: len * 1.1 });
+  if (inner) patch(g, outline(from, lerp(base, tip, long ? 0.9 : 0.8), w * (long ? 0.48 : 0.52)), tone(inner), long ? { x: tip[0] - 2, y: tip[1] + 6, r: w * 3 } : { x: from[0], y: from[1], r: w });
+  if (tipColour) earTip(g, base, tip, w, tipColour);
   return shape;
 }
+
+/** A long ear (a rabbit's, a jackalope's): `ear` with `long`. Its path. */
+export const longEar = (g: G, c: Tone, inner: string | null, base: Pt, tip: Pt, w: number): Path => ear(g, c, inner, base, tip, w, undefined, true);
 
 /** An ear's tip in one colour (its last third), its edge curving across the ear. */
 export function earTip(g: G, base: Pt, tip: Pt, w: number, colour: string): void {
@@ -323,20 +324,15 @@ export function tailPath(from: Pt, via: Pt, to: Pt, w0: number, wMid: number, wE
   const N = 8;
   const left: Pt[] = [], right: Pt[] = [];
   for (let i = 0; i <= N; i++) {
-    const s = i / N, u = 1 - s;
-    const x = u * u * from[0] + 2 * u * s * via[0] + s * s * to[0];
-    const y = u * u * from[1] + 2 * u * s * via[1] + s * s * to[1];
-    const tx = 2 * u * (via[0] - from[0]) + 2 * s * (to[0] - via[0]);
-    const ty = 2 * u * (via[1] - from[1]) + 2 * s * (to[1] - via[1]);
-    const tl = Math.hypot(tx, ty) || 1;
+    const s = i / N, [[x, y], [tx, ty]] = curveAt(from, via, to, s);
     // fullest a little past the middle, easing to the tip
     const w = s < 0.6 ? w0 + (wMid - w0) * Math.sin((s / 0.6) * (Math.PI / 2)) : wMid + (wEnd - wMid) * ((s - 0.6) / 0.4) ** 2;
-    left.push([x - (ty / tl) * w / 2, y + (tx / tl) * w / 2]);
-    right.push([x + (ty / tl) * w / 2, y - (tx / tl) * w / 2]);
+    left.push([x - ty * w / 2, y + tx * w / 2]);
+    right.push([x + ty * w / 2, y - tx * w / 2]);
     if (i === N) {
       // the round tip, past the end of the curve
-      left.push([x + (tx / tl) * w * 0.42 - (ty / tl) * w * 0.3, y + (ty / tl) * w * 0.42 + (tx / tl) * w * 0.3]);
-      right.push([x + (tx / tl) * w * 0.42 + (ty / tl) * w * 0.3, y + (ty / tl) * w * 0.42 - (tx / tl) * w * 0.3]);
+      left.push([x + tx * w * 0.42 - ty * w * 0.3, y + ty * w * 0.42 + tx * w * 0.3]);
+      right.push([x + tx * w * 0.42 + ty * w * 0.3, y + ty * w * 0.42 - tx * w * 0.3]);
     }
   }
   return blob([...left, ...right.reverse()]);
@@ -531,12 +527,8 @@ export interface Bands { from: Pt; via: Pt; to: Pt; at: readonly number[]; w: nu
 /** The bands' path (see Bands), to fill kept to the tail. */
 export function bandsPath({ from, via, to, at, w, across = 36, level = false }: Bands): Path {
   return union(...at.map((s): Path => {
-    const u = 1 - s;
-    const x = u * u * from[0] + 2 * u * s * via[0] + s * s * to[0], y = u * u * from[1] + 2 * u * s * via[1] + s * s * to[1];
-    const tx = level ? 0 : 2 * u * (via[0] - from[0]) + 2 * s * (to[0] - via[0]);
-    const ty = level ? -1 : 2 * u * (via[1] - from[1]) + 2 * s * (to[1] - via[1]);
-    const tl = Math.hypot(tx, ty) || 1, ax = (tx / tl) * (w / 2), ay = (ty / tl) * (w / 2);
-    const bx = (-ty / tl) * (across / 2), by = (tx / tl) * (across / 2);
+    const [[x, y], dir] = curveAt(from, via, to, s), [tx, ty] = level ? [0, -1] : dir;
+    const ax = tx * (w / 2), ay = ty * (w / 2), bx = -ty * (across / 2), by = tx * (across / 2);
     const pts = clockwise([[x - ax - bx, y - ay - by], [x + ax - bx, y + ay - by], [x + ax + bx, y + ay + by], [x - ax + bx, y - ay + by]]);
     return (h) => { h.moveTo(...pts[0]!); for (const q of pts.slice(1)) h.lineTo(...q); h.closePath(); };
   }));
@@ -554,12 +546,6 @@ export const faceMask = (cx: number, cy: number, gap: number, rx: number, ry: nu
 );
 
 // ---------- horns, spikes, bat wings, flames, antlers, jelly, leaves, caps, feathered wings, ruffs ----------
-
-/** The point at s (0 to 1) on the curve from `a` pulled toward `c` to `b`, and the unit direction it runs there. */
-function curveAt(a: Pt, c: Pt, b: Pt, s: number): [Pt, Pt] {
-  const u = 1 - s, tx = u * (c[0] - a[0]) + s * (b[0] - c[0]), ty = u * (c[1] - a[1]) + s * (b[1] - c[1]), l = Math.hypot(tx, ty) || 1;
-  return [[u * u * a[0] + 2 * u * s * c[0] + s * s * b[0], u * u * a[1] + 2 * u * s * c[1] + s * s * b[1]], [tx / l, ty / l]];
-}
 
 /** The pull for a curve from `a` to `b` bowed `k` of its length to its right as it runs (to its left when below 0). */
 const bow = (a: Pt, b: Pt, k: number): Pt => [(a[0] + b[0]) / 2 - (b[1] - a[1]) * k, (a[1] + b[1]) / 2 + (b[0] - a[0]) * k];
@@ -641,15 +627,21 @@ export function flame(g: G, c: Tone, base: Pt, tip: Pt, w: number, bend = 0, cor
  * beam's)]. A body part. Its path.
  */
 export function antler(g: G, c: Tone, base: Pt, tip: Pt, w: number, bend: number, tines: readonly (readonly [number, number, number])[]): Path {
-  const via = bow(base, tip, bend);
-  const parts: Path[] = [strand(base, via, tip, (s) => w * (1 - 0.45 * s))];
-  for (const [i, end] of antlerEnds(base, tip, w, bend, tines).slice(1).entries()) {
-    const [p] = curveAt(base, via, tip, tines[i]![0]);
-    parts.push(capsule(p, end.at, end.r / 0.31, end.r * 2));
-  }
-  const shape = union(...parts);
+  const shape = union(strand(base, bow(base, tip, bend), tip, (s) => w * (1 - 0.45 * s)), ...tineRun(base, tip, w, bend, tines).map((t) => capsule(t.from, t.at, t.w, t.w * TINE_TIP * 2)));
   body(g, shape, c, litAlong(base, tip));
   return shape;
+}
+
+/** How round a tine's tip is, of the tine's width where it leaves the beam. */
+const TINE_TIP = 0.31;
+
+/** Each tine of an antler (see antler): where it leaves the beam, where it ends, and its width where it leaves. */
+function tineRun(base: Pt, tip: Pt, w: number, bend: number, tines: readonly (readonly [number, number, number])[]): { from: Pt; at: Pt; w: number }[] {
+  const via = bow(base, tip, bend), l = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
+  return tines.map(([at, turn, len]) => {
+    const [p, [tx, ty]] = curveAt(base, via, tip, at), a = Math.atan2(ty, tx) + turn;
+    return { from: p, at: [p[0] + Math.cos(a) * len * l, p[1] + Math.sin(a) * len * l], w: w * (1 - 0.45 * at) * 0.85 };
+  });
 }
 
 /**
@@ -657,11 +649,7 @@ export function antler(g: G, c: Tone, base: Pt, tip: Pt, w: number, bend: number
  * how round each end is: to mark the tips (a jackalope's antler-tips pattern) with a dot of that size on each.
  */
 export function antlerEnds(base: Pt, tip: Pt, w: number, bend: number, tines: readonly (readonly [number, number, number])[]): { at: Pt; r: number }[] {
-  const via = bow(base, tip, bend), l = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
-  return [{ at: tip, r: w * 0.275 }, ...tines.map(([at, turn, len]) => {
-    const [p, [tx, ty]] = curveAt(base, via, tip, at), a = Math.atan2(ty, tx) + turn, wt = w * (1 - 0.45 * at) * 0.85;
-    return { at: [p[0] + Math.cos(a) * len * l, p[1] + Math.sin(a) * len * l] as Pt, r: wt * 0.31 };
-  })];
+  return [{ at: tip, r: w * 0.275 }, ...tineRun(base, tip, w, bend, tines).map((t) => ({ at: t.at, r: t.w * TINE_TIP }))];
 }
 
 /**
@@ -721,21 +709,29 @@ export const capPath = (cx: number, top: number, rim: number, w: number, lift = 
 };
 
 /**
+ * Each flight feather of a featherWing, top to bottom: where it leaves the wing (up it, of its length), and where its
+ * tip ends (out, of the wing's width; up, of its length). They fan from straight out to down and out, the lowest shortest.
+ */
+const FLIGHT: readonly (readonly [number, number, number])[] = [[0.82, 1.06, 0.72], [0.62, 1.01, 0.45], [0.42, 0.91, 0.21], [0.22, 0.74, 0.01]];
+
+/**
  * A big feathered wing (a griffin's) raised from its shoulder `at` on `side`, `len` tall and `w` across, its long axis
- * leaning `tilt` radians out from straight up: a rounded top, and down its outer edge four long flight feathers
- * sloping down and out, overlapping, round at their tips, the lowest shortest, with the lines between them in its
- * shade. A body part. Its path.
+ * leaning `tilt` radians out from straight up: a rounded top, and down its outer edge four broad flight feathers
+ * fanning from out to down and out, widest near the wing and tapering to soft points, the lowest shortest, each laid
+ * over the one below so its own-colour edge parts them. A body part. Its path.
  */
 export function featherWing(g: G, c: Tone, at: Pt, len: number, w: number, side: -1 | 1, tilt: number): Path {
   const sx = side * Math.sin(tilt), cy = Math.cos(tilt);
   const P = (u: number, v: number): Pt => [at[0] + side * u * cy + sx * v * len, at[1] + Math.sin(tilt) * u - cy * v * len];
-  const covert = blob([P(-w * 0.1, -0.02), P(-w * 0.2, 0.6), P(0, 0.98), P(w * 0.55, 1.04), P(w * 0.9, 0.86), P(w * 0.6, 0.3), P(w * 0.3, -0.04)]);
-  const quills = [0.84, 0.62, 0.41, 0.2].map((v, i): Path => capsule(P(w * 0.22, v + 0.05), P(w * (1.02 - i * 0.1), v - 0.09), w * 0.42, w * 0.26));
-  const shape = union(covert, ...quills);
+  const covert = blob([P(-w * 0.1, -0.02), P(-w * 0.2, 0.6), P(0, 0.98), P(w * 0.55, 1.04), P(w * 0.8, 0.88), P(w * 0.52, 0.45), P(w * 0.3, -0.04)]);
+  const quills = FLIGHT.map(([v, tu, tv]): Path => {
+    const root = P(w * 0.2, v), tip = P(w * tu, tv);
+    return strand(root, bow(root, tip, -side * 0.06), tip, (s) => w * 0.44 * (s < 0.3 ? 0.75 + s / 1.2 : 1 - 0.78 * ((s - 0.3) / 0.7) ** 1.7));
+  });
   const lit = { x: Math.min(at[0], at[0] + sx * len) + side * w * 0.2, y: at[1] - len * 0.8, r: len * 1.1 };
-  body(g, shape, c, lit);
-  clipToBody(g, shape, () => [0.71, 0.5, 0.29].forEach((v, i) => fillPath(g, capsule(P(w * 0.3, v + 0.05), P(w * (0.94 - i * 0.1), v - 0.08), w * 0.08, w * 0.05), c.shade)));
-  return shape;
+  for (const q of [...quills].reverse()) body(g, q, c, lit);
+  body(g, covert, c, lit);
+  return union(covert, ...quills);
 }
 
 /** A ruff (a mane, a collar): a band from `top` down to `y` between x0 and x1, its lower edge `n` round scallops. Its path. */

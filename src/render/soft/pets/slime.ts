@@ -77,7 +77,7 @@ function spiral(x: number, y: number, r: number): Path {
   return blob([...outer, ...inner.reverse()]);
 }
 
-/** A bubble: a ring, or (with `dot` 0) a dot. */
+/** A bubble: a ring, or (with `ring` 0) a dot. */
 const bubble = (x: number, y: number, r: number, ring: number): Path => (g) => {
   g.moveTo(x + r, y);
   g.ellipse(x, y, r, r, 0, 0, Math.PI * 2);

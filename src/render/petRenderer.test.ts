@@ -10,9 +10,10 @@ import { recordingCtx } from '../test/recordingCtx';
 // sheet, the Rustgriff no Baby sheet (two of the last batch to get soft art, so both still draw from sheets), and the
 // Wyrmlotl's own egg fails to load. Every species has its art now, so the
 // test injects a pending species (Sunjelly) to prove that pending art is never requested or drawn. A species with soft
-// art (SOFT_SPECIES) draws a soft picture, not its sheets, so the tests that pin sheet calls use SHEET (and SHEET_2): the
-// first species, in order, still drawn from sheets that all load, found at run time, so each batch of soft art leaves
-// these tests alone.
+// art (SOFT_SPECIES) draws a soft picture, not its sheets, so the tests that pin sheet calls use SHEET: the first
+// species, in order, still drawn from sheets that all load, found at run time, so each batch of soft art leaves these
+// tests alone. SHEET_2, a second species for the silhouette cache, need only have a Baby sheet that loads (a silhouette
+// is drawn from the Baby sheet alone).
 const sheet = (size: number, frames: number): IndexedSprite => ({
   w: size, h: size,
   frames: Array.from({ length: frames }, (_, f) => {
@@ -72,7 +73,9 @@ const softPetSilhouette = vi.mocked(softDraw.softPetSilhouette);
 const species = (key: string) => SPECIES.find((s) => s.key === key)!;
 const SHEET_KEYS = SPECIES.map((s) => s.key)
   .filter((key) => !SOFT_SPECIES[key] && !ART_PENDING.has(key) && !FAILING.some((url) => url.startsWith(`/sprites/${key}`)));
-const SHEET = SHEET_KEYS[0]!, SHEET_2 = SHEET_KEYS[1]!;
+const SHEET = SHEET_KEYS[0]!;
+const SHEET_2 = SPECIES.map((s) => s.key)
+  .find((key) => key !== SHEET && !SOFT_SPECIES[key] && !ART_PENDING.has(key) && !FAILING.includes(`/sprites/${key}.png`))!;
 
 function entry(key: string, stage: Stage, size: Size = 'normal', patternId = 0, extra: { sleeping?: boolean; seed?: number } = {}): PetEntry {
   const s = species(key);

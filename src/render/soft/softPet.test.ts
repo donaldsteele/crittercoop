@@ -642,6 +642,10 @@ describe('the soft species', () => {
   it('and Task 4\'s dragon, slime, mossling, phoenix, jackalope and griffin', () => {
     for (const key of ['dragon', 'slime', 'mossling', 'phoenix', 'jackalope', 'griffin']) expect(SOFT_SPECIES[key], key).toBeDefined();
   });
+
+  it('and Task 5\'s hybrids: emberfox, wyrmlotl, thistlehog and hootalope', () => {
+    for (const key of ['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope']) expect(SOFT_SPECIES[key], key).toBeDefined();
+  });
 });
 
 /** The fill on top at (x, y) in a flattened paint: its style (a colour, or a gradient stand-in), or null where nothing is painted. */

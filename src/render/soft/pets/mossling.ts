@@ -98,7 +98,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
     const a = pose.lean * 0.7 + side * (1.05 + Math.max(0, -pose.lean) * 0.5); // from straight up, + to its right
     leaf(g, sprout, at, [at[0] + Math.sin(a) * ll, at[1] - Math.cos(a) * ll], lw, -side * 0.12);
   }
-  if (p.frame === 'happy') {
+  if (frameOf(p.frame) === 'happy') {
     // the bud opened into a flower, its heart in the sprout's colour
     const petals = union(...[0, 1, 2, 3, 4].map((i) => oval(tip[0] + Math.sin(i * 1.257) * br * 0.72, tip[1] - Math.cos(i * 1.257) * br * 0.72, br * 0.62, br * 0.62)));
     body(g, petals, bud, { x: tip[0] - br, y: tip[1] - br, r: br * 2.4 });

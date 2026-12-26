@@ -113,7 +113,9 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const [r0, r1, rt, rb, rn] = b.ruff;
   const ruff = ruffPath(r0, r1, rt + pose.drop, rb + pose.drop * 0.6, rn);
   body(g, ruff, b.collar ? plume : pale, { x: r0 + 8, y: rt + pose.drop, r: (r1 - r0) * 0.9 });
-  if (p.pattern === 2) mark(g, t, ruff, b.collar ? ruffPath(r0, r1, rb + pose.drop * 0.6 - 7, rb + pose.drop * 0.6, rn) : ruff);
+  // the mane: the whole ruff, or a shallow band along the collar's scalloped edge
+  const edge = rb + pose.drop * 0.6 - 5.5;
+  if (p.pattern === 2) mark(g, t, ruff, b.collar ? (h) => { h.moveTo(r0, edge); h.lineTo(r1, edge); h.lineTo(r1, edge + 8); h.lineTo(r0, edge + 8); h.closePath(); } : ruff);
 
   // the ear tufts, then the eagle's head and its face
   const [[tbx, tby], [ttx, tty], tw] = b.tuft;

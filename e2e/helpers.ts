@@ -65,6 +65,27 @@ export async function petHeader(page: Page): Promise<{ name: string; species: st
   return { name, species: sub.split('·')[0]!.trim() };
 }
 
+/**
+ * The coop as last written to the stored save. A screen shows a change as soon as it is made, a moment before its
+ * IndexedDB write lands, and a reload in that moment loses the write: poll this for the change before a reload.
+ */
+export async function storedCoop(page: Page): Promise<Record<string, unknown> | undefined> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const q = indexedDB.open('crittercoop');
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+    const save = await new Promise<{ coop?: Record<string, unknown> } | undefined>((res, rej) => {
+      const q = db.transaction('save').objectStore('save').get('save');
+      q.onsuccess = () => res(q.result as { coop?: Record<string, unknown> } | undefined);
+      q.onerror = () => rej(q.error);
+    });
+    db.close();
+    return save?.coop;
+  });
+}
+
 export interface StoredPet {
   energy: number | undefined;
   spar: unknown;

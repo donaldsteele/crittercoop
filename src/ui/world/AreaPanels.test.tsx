@@ -11,7 +11,7 @@ import type { CoopState, PetEntry } from '../../core/types';
 import { DECOR, TREE_REGROW_MS, TUNING, YARD_SLOTS, getSpecies } from '../../data';
 import { drawDecor } from '../../render/decorArt';
 import { drawPet, spriteSize } from '../../render/petRenderer';
-import { drawThing } from '../../render/worldArt';
+import { drawSoftThing } from '../../render/soft/softThings';
 import { resetSaveStore, saveStore } from '../../store/db';
 import { loadSave } from '../../store/save';
 import { AREAS } from '../../world/area';
@@ -42,9 +42,10 @@ vi.mock('../../render/decorArt', async (orig) => {
   const m = await orig<typeof import('../../render/decorArt')>();
   return { ...m, drawDecor: vi.fn(m.drawDecor) };
 });
-vi.mock('../../render/worldArt', async (orig) => {
-  const m = await orig<typeof import('../../render/worldArt')>();
-  return { ...m, drawThing: vi.fn(m.drawThing) };
+// Soft art (Task 3): the world draws its things through drawSoftThing (feet-centre) instead of worldArt's drawThing (cell).
+vi.mock('../../render/soft/softThings', async (orig) => {
+  const m = await orig<typeof import('../../render/soft/softThings')>();
+  return { ...m, drawSoftThing: vi.fn(m.drawSoftThing) };
 });
 
 const T0 = Date.UTC(2026, 2, 14);
@@ -65,7 +66,7 @@ function stubCtx(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 beforeEach(async () => {
   vi.mocked(navigate).mockClear();
   vi.mocked(drawPet).mockClear();
-  vi.mocked(drawThing).mockClear();
+  vi.mocked(drawSoftThing).mockClear();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
     return stubCtx(this);
   } as never);
@@ -257,8 +258,8 @@ describe('AreaPanels: an Orchard trip pet', () => {
     expect(region.getByTestId('away-countdown').textContent).toMatch(/^Back in /);
     expect(region.getAllByRole('button').map((b) => b.textContent).filter((n) => n !== 'Close')).toEqual(['More']);
     expect(region.queryByRole('link', { name: 'Bean needs you!' })).toBeNull();
-    const alerts = () => vi.mocked(drawThing).mock.calls.filter((a) => a[1] === 'alert').length;
-    vi.mocked(drawThing).mockClear();
+    const alerts = () => vi.mocked(drawSoftThing).mock.calls.filter((a) => a[1] === 'alert').length;
+    vi.mocked(drawSoftThing).mockClear();
     await frames(100);
     expect(alerts()).toBe(0);
     fireEvent.click(region.getByRole('button', { name: 'More' }));
@@ -275,7 +276,7 @@ describe('AreaPanels: an Orchard trip pet', () => {
     expect(news.text).toBe('Bean needs you!');
     expect(news.open).toEqual({ kind: 'link', href: link.getAttribute('href') });
     // A "!" over the waiting pet.
-    vi.mocked(drawThing).mockClear();
+    vi.mocked(drawSoftThing).mockClear();
     await frames(100);
     expect(alerts()).toBeGreaterThan(0);
   });
@@ -328,9 +329,9 @@ describe('AreaPanels: trees, the stall and Meadow bushes', () => {
     });
     render(<Live />);
     const drawn = async (): Promise<{ bare: number; fruit: number }> => {
-      vi.mocked(drawThing).mockClear();
+      vi.mocked(drawSoftThing).mockClear();
       await frames(100);
-      const arts = vi.mocked(drawThing).mock.calls.map((a) => a[1]);
+      const arts = vi.mocked(drawSoftThing).mock.calls.map((a) => a[1]);
       return { bare: arts.filter((a) => a === 'fruit-tree-bare').length, fruit: arts.filter((a) => a === 'fruit-tree').length };
     };
     const shaken = await drawn();
@@ -434,13 +435,13 @@ describe('AreaPanels: decor in the yard', () => {
     const each = vi.mocked(drawDecor).mock.calls.filter((a) => a[4] === 2).map((a) => JSON.stringify([a[1], (a[2] as number) + cx!, (a[3] as number) + cy!, a[5]]));
     return [...new Set(each)].map((j) => JSON.parse(j) as number[]);
   };
-  /** The spots a pebble ring is drawn on, by the tile its 64 px cell's bottom centre sits on, sorted "tx,ty". */
+  /** The spots a pebble ring is drawn on, by the tile its feet-centre sits on (the bottom centre of the tile), sorted "tx,ty". */
   const rings = async (): Promise<string[]> => {
-    vi.mocked(drawThing).mockClear();
+    vi.mocked(drawSoftThing).mockClear();
     await frames(100);
     const [cx, cy] = canvas().dataset.camera!.split(',').map(Number);
-    const at = vi.mocked(drawThing).mock.calls.filter((a) => a[1] === 'decor-spot')
-      .map((a) => `${((a[2] as number) + cx! + 32 - 16) / 32},${((a[3] as number) + cy! + 64) / 32 - 1}`);
+    const at = vi.mocked(drawSoftThing).mock.calls.filter((a) => a[1] === 'decor-spot')
+      .map((a) => `${((a[2] as number) + cx! - 16) / 32},${((a[3] as number) + cy!) / 32 - 1}`);
     return [...new Set(at)].sort();
   };
   const spotKeys = (except: number[] = []): string[] =>

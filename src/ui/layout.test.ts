@@ -1,21 +1,13 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { SPECIES, TUNING } from '../data';
 import type { Pet, Size, Stage } from '../core/types';
-import type { IndexedSprite } from '../render/sprites';
 
-// Every sheet loads as blank frames, so adults draw with their 24 px adult art.
-const blank = (size: number, frames: number): IndexedSprite => ({ w: size, h: size, frames: Array.from({ length: frames }, () => new Uint8Array(size * size)) });
-vi.mock('../render/sprites', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../render/sprites')>()),
-  loadSpriteSheet: async (url: string, w: number) => blank(w, url.endsWith('-adult.png') ? 9 : 6),
-}));
 vi.mock('../render/overlays', () => ({ preloadOverlays: async () => {}, drawOverlay: () => {} }));
 vi.mock('../render/expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
-vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
-const { ADULT_OVERLAY_SCALE, ART_PENDING, clampSpan, drawsAdultArt, preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
+const { ADULT_OVERLAY_SCALE, clampSpan, drawsAdultArt, preloadSprites, sizeScale, spriteSize } = await import('../render/petRenderer');
 const { OVERLAY_HOME, SPARKLE_SPOTS, SWAY } = await import('../render/habits');
-const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, canvasBounds, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, sceneBounds, sceneLane, tapBox } = await import('./layout');
+const { MIN_TAP_CSS, NARROWEST_SCENE_CSS, PET_CANVASES, SCENE_MIN_TAP, SCENE_ZOOM, SPAR_EDGE, STILL_REACH, canvasBounds, drawnReach, drawnSize, feetY, fitBase, petBase, petScale, reach, sceneBounds, sceneLane, sceneWander, tapBox } = await import('./layout');
 type Key = keyof typeof PET_CANVASES;
 
 beforeAll(async () => { await preloadSprites(); });
@@ -38,7 +30,7 @@ const CENTRED: Key[] = ['pet', 'preview', 'sparResult'];
 const NOT_LANE_CAPPED: Key[] = ['pet', 'preview', 'sparResult'];
 const chonkyAdult = pet('adult', 'chonky');
 // The fit tests run for every species with art, hybrids included as their art lands (PF4).
-const ART_KEYS = SPECIES.filter((s) => !ART_PENDING.has(s.key)).map((s) => s.key);
+const ART_KEYS = SPECIES.map((s) => s.key);
 const normalBaby = pet('baby', 'normal');
 
 describe('PET_CANVASES', () => {
@@ -294,5 +286,47 @@ describe('fitBase', () => {
   it('anything with max 0 gets 0', () => {
     expect(fitBase(chonkyAdult, 3, 0)).toBe(0);
     expect(fitBase(normalBaby, 3, 0)).toBe(0);
+  });
+});
+
+describe('sceneWander: the outer lanes keep the soft art clear of the canvas edges where they have room', () => {
+  it('leaves the art (its box and STILL_REACH round it) on the canvas at either end, swaying either way, unless the lane lacks the slack (a full Coop only); never leaves its lane', () => {
+    const { w } = PET_CANVASES.scene;
+    const tight = new Set<number>();
+    for (let count = 1; count <= TUNING.coopSlots; count++) {
+      for (let i = 0; i < count; i++) {
+        const lane = sceneLane(i, count);
+        for (const stage of ['baby', 'adult'] as const) for (const size of SIZES) {
+          const p = pet(stage, size);
+          const s = drawnSize(p, 'scene');
+          const { base, zoom } = petScale(p, 'scene');
+          const unit = zoom * sizeScale(size, base);
+          const r = sceneWander(lane, s, unit);
+          const label = `${count}/${i} ${stage} ${size}`;
+          expect(r.x, label).toBeGreaterThanOrEqual(lane.x);
+          expect(r.x + r.w, label).toBeLessThanOrEqual(lane.x + lane.w);
+          expect(r.w, label).toBeGreaterThanOrEqual(s);
+          const room = (STILL_REACH + SWAY) * unit;
+          if (lane.w - s < room * ((i === 0 ? 1 : 0) + (i === count - 1 ? 1 : 0))) { tight.add(count); continue; }
+          for (const x of [r.x, r.x + r.w - s]) for (const dx of [-SWAY * unit, SWAY * unit]) {
+            const px = zoom * clampSpan((x + dx) / zoom, s / zoom, lane.x / zoom, (lane.x + lane.w) / zoom);
+            expect(px - STILL_REACH * unit, `${label} x ${x} dx ${dx}`).toBeGreaterThanOrEqual(0);
+            expect(px + s + STILL_REACH * unit, `${label} x ${x} dx ${dx}`).toBeLessThanOrEqual(w);
+          }
+        }
+      }
+    }
+    // only a full Coop's lanes (72 px: an adult fills one, a baby leaves 8) are too tight to give it all
+    expect([...tight]).toEqual([TUNING.coopSlots]);
+  });
+
+  it('an inner lane, and an outer lane\'s inner side, are as before: the whole lane', () => {
+    for (let count = 2; count <= TUNING.coopSlots; count++) {
+      const s = drawnSize(normalBaby, 'scene');
+      expect(sceneWander(sceneLane(0, count), s, 4).x + sceneWander(sceneLane(0, count), s, 4).w).toBe(sceneLane(0, count).x + sceneLane(0, count).w);
+      const last = sceneLane(count - 1, count);
+      expect(sceneWander(last, s, 4).x).toBe(last.x);
+      if (count > 2) expect(sceneWander(sceneLane(1, count), s, 4)).toEqual(sceneLane(1, count));
+    }
   });
 });

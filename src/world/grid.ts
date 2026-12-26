@@ -1,4 +1,4 @@
-/** Canvas px per art block (ART_SCALE). */
+/** Canvas px per art block. */
 export const WORLD_P = 2;
 /** Canvas px per tile. */
 export const TILE = 32;

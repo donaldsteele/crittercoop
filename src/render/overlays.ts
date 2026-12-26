@@ -1,20 +1,10 @@
 import type { OverlayKey } from './habits';
-import { ART_SCALE } from './sprites';
+import { drawSoftIcon } from './soft/softIcons';
 
-const ORDER: readonly OverlayKey[] = ['heart', 'zzz', 'sparkle', 'note']; // overlays.png: 64×16, 16×16 cells, each drawn 8 layout px square
-let sheet: HTMLImageElement | null = null;
+// The overlays over a pet (heart, zzz, sparkle, note), in the soft style (soft art, phase 3: soft/softIcons.ts). The old
+// pixel cells are kept for the dev gallery only (art/old/overlays.txt).
 
-export function preloadOverlays(url = '/sprites/overlays.png'): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => { sheet = img; resolve(); };
-    img.onerror = () => reject(new Error(`Failed to load ${url}`));
-    img.src = url;
-  });
-}
-
+/** Draws an overlay with its top-left at (x, y), 8 layout px square at `scale`: one soft picture made at the size it lands. */
 export function drawOverlay(ctx: CanvasRenderingContext2D, key: OverlayKey, x: number, y: number, scale: number): void {
-  if (!sheet) return;
-  const c = 8 * ART_SCALE;
-  ctx.drawImage(sheet, ORDER.indexOf(key) * c, 0, c, c, x, y, 8 * scale, 8 * scale);
+  drawSoftIcon(ctx, key, x, y, 8 * scale);
 }

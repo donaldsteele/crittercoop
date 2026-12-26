@@ -78,3 +78,18 @@ test('Later shows only when onLater is given', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(onLater).toHaveBeenCalledTimes(2);
 });
+
+test('the preview is drawn at screen sharpness: 144 CSS px backed by 144 × the soft density, never upscaled', () => {
+  vi.spyOn(sfx, 'play').mockImplementation(() => undefined);
+  try {
+    for (const [dpr, backing] of [[1, 144], [2, 288], [3, 288]] as const) {
+      vi.stubGlobal('devicePixelRatio', dpr);
+      const { unmount } = render(<KeeperCreator start={START} onDone={() => undefined} />);
+      const canvas = screen.getByRole('img', { name: 'Your keeper' }) as HTMLCanvasElement;
+      expect([canvas.width, canvas.height], `dpr ${dpr}`).toEqual([backing, backing]);
+      unmount();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

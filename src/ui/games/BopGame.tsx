@@ -3,14 +3,13 @@ import { sfx } from '../../audio/sfx';
 import { bopHole, bopScore, holesUp, newBop, stepBop } from '../../core/games/bop';
 import type { BopKind, BopState } from '../../core/games/bop';
 import { BOP_RULES as R, GAME_TUNING } from '../../data';
-import { GAME_SPRITES } from '../../render/gameArt';
+import { GameFace } from './GameFace';
 import type { GameViewProps } from './GameShell';
 import { holeOfKey } from './keys';
 import { useGameKeys, useGameLoop } from './useGameLoop';
 
 const DURATION = GAME_TUNING.bop.durationMs;
 const secondsLeft = (s: BopState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
-const cellOf = (name: 'mole' | 'bee' | 'hole'): string => String(GAME_SPRITES.indexOf(name));
 const cap = (kind: BopKind): string => (kind === 'mole' ? 'Mole' : 'Bee');
 /** The live region speaks at most once per this many ms of game time. */
 const SAY_GAP_MS = 700;
@@ -38,8 +37,8 @@ export function BopHole({ hole, kind, still, onBop, onKeyDown }: {
       onMouseDown={(e) => e.preventDefault()}
       onKeyDown={onKeyDown}
     >
-      <span class="game-card-face" aria-hidden="true" style={{ '--cell': cellOf('hole') }} />
-      {kind && <span key={`${kind}${hole}`} class="game-card-face bop-critter" aria-hidden="true" style={{ '--cell': cellOf(kind) }} />}
+      <GameFace sprite="hole" hidden />
+      {kind && <GameFace key={`${kind}${hole}`} class="bop-critter" sprite={kind} hidden />}
     </button>
   );
 }

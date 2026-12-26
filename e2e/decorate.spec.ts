@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { sideScroll } from './comfort-checks';
-import { onboard, openBackpack, petIdFromUrl } from './helpers';
+import { onboard, openBackpack, petIdFromUrl, storedCoop } from './helpers';
 
 test.use({ viewport: { width: 360, height: 740 }, timezoneId: 'UTC' });
 
@@ -36,6 +36,8 @@ test('placing pieces in the yard, by touch and by keyboard, and the diary notes 
   await page.getByRole('button', { name: 'Yard 1: empty' }).click();
   await page.getByRole('button', { name: 'Flower Pot (1 left)' }).click();
   await expect(page.getByRole('heading', { name: 'Yard 1: Flower Pot' })).toBeVisible();
+  // The screen updates before the write lands: wait until the stored save has the Flower Pot (id 1), then reload.
+  await expect.poll(async () => Object.values((await storedCoop(page))?.yard ?? {})).toEqual([1]);
 
   await page.reload();
   await page.goto('/#/decorate');
@@ -44,11 +46,14 @@ test('placing pieces in the yard, by touch and by keyboard, and the diary notes 
   await page.goto(`/#/pet/${petId}/diary`);
   await expect(page.getByText('We made the coop extra cosy!')).toHaveCount(1);
 
-  // Keyboard only.
+  // Keyboard only. A panel moves focus to its heading once it has painted: wait for that, as a keyboard player lands
+  // there, before moving focus on (else the panel's own focus can land between the focus and the key).
   await page.goto('/#/decorate');
+  await expect(page.getByRole('heading', { name: 'Decorate', exact: true })).toBeFocused();
   const yard2 = page.getByRole('button', { name: 'Yard 2: empty' });
   await yard2.focus();
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Yard 2: empty' })).toBeFocused();
   const fence = page.getByRole('button', { name: 'Little Fence (1 left)' });
   await fence.focus();
   await page.keyboard.press('Enter');

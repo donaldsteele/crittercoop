@@ -24,6 +24,7 @@ export function ReportCard({ report, onSeen }: { report: ExpeditionReport; onSee
       <div class="report-head">
         {place && (
           <PixelCanvas
+            soft
             width={48}
             height={48}
             label={place.name}

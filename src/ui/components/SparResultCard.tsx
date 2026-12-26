@@ -1,11 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import type { SparResult } from '../../core/spar';
+import type { Pet } from '../../core/types';
 import { FOODS, LEAGUE_TIER_NAMES } from '../../data';
 import { drawPetStill, spriteSize } from '../../render/petRenderer';
 import { drawSparIcon } from '../../render/sparArt';
 import { PET_CANVASES, petBase } from '../layout';
 import { PixelButton } from './PixelButton';
-import { PixelCanvas } from './PixelCanvas';
+import { StillCanvas } from './StillCanvas';
 import { displayEntry } from './SparFight';
 
 export interface LeagueOutcome { firstWin: boolean; tierUp: number | null; champion: boolean; /** The league opponent's name. */ against?: string }
@@ -21,34 +22,45 @@ interface Props {
   children?: ComponentChildren;
 }
 
-const { w: W, h: H, ground: GROUND } = PET_CANVASES.sparResult;
+const { w: W, ground: GROUND, base: BASE } = PET_CANVASES.sparResult;
 
 const winnerName = (r: SparResult, side: 'a' | 'b'): string => r[side].pet.name;
+
+/**
+ * The winner with its ribbon, in the result's W × H box: a chonky adult fills it, so its canvas is a StillCanvas with
+ * room for the art's reach at the most canvas px per art px the box draws at (a chonky pet's, base + 1).
+ */
+export function WinnerStill({ pet }: { pet: Pet }) {
+  const entry = displayEntry(pet);
+  return (
+    <StillCanvas
+      box={W}
+      px={BASE + 1}
+      css={2}
+      label={`${pet.name} with a ribbon`}
+      class="spar-winner-sprite"
+      draw={(ctx, x0, y0) => {
+        const base = petBase(pet, 'sparResult');
+        const size = spriteSize(pet, base);
+        drawPetStill(ctx, entry, x0 + Math.round((W - size) / 2), y0 + GROUND - size, base);
+        // The ribbon sits just above the winner's head, whatever its size, never above the box.
+        drawSparIcon(ctx, 'ribbon', x0 + Math.min(W - 16, Math.round(W / 2 + size / 2 - 4)), y0 + Math.max(0, GROUND - size - 18), 2);
+      }}
+    />
+  );
+}
 
 /** Who won, each round's points (yours first) and what it earned. */
 export function SparResultCard({ result, mySide, outcome, onRematch, onDone, children }: Props) {
   const theirSide: 'a' | 'b' = mySide === 'a' ? 'b' : 'a';
   const winner = result[result.winner].pet;
-  const entry = displayEntry(winner);
   const k = (s: 'a' | 'b'): 0 | 1 => (s === 'a' ? 0 : 1);
   const food = outcome.rewardFood === undefined ? undefined : FOODS.find((f) => f.id === outcome.rewardFood)?.name;
   return (
     <section class="spar-result stack">
       {outcome.repeat && <p class="banner notch">You've already had this fight. Here's the replay.</p>}
       <div class="panel notch spar-winner">
-        <PixelCanvas
-          width={W}
-          height={H}
-          label={`${winner.name} with a ribbon`}
-          class="spar-winner-sprite"
-          draw={(ctx) => {
-            const base = petBase(winner, 'sparResult');
-            const size = spriteSize(winner, base);
-            drawPetStill(ctx, entry, Math.round((W - size) / 2), GROUND - size, base);
-            // The ribbon sits just above the winner's head, whatever its size.
-            drawSparIcon(ctx, 'ribbon', Math.min(W - 16, Math.round(W / 2 + size / 2 - 4)), Math.max(0, GROUND - size - 18), 2);
-          }}
-        />
+        <WinnerStill pet={winner} />
         <h2>{winner.name} wins!</h2>
         {result.finale && <p class="sub">Won in the Showoff finale</p>}
         <ul class="spar-rounds" data-testid="spar-rounds">

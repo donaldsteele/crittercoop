@@ -1,7 +1,7 @@
 /**
  * How the player's keeper can look (v0.19.0). A saved look is four option indexes (CoopState.keeper), so these
  * tables are frozen at release and append-only: order and keys never change. What each option paints is art data
- * (render/keeperArt). This file imports nothing at runtime because scripts/build-sprites.mjs imports it.
+ * (render/soft/softKeeper.ts, drawn through render/keeperArt). This file imports nothing at runtime.
  */
 export interface KeeperOption { key: string; name: string }
 

@@ -29,6 +29,7 @@ export function PetPreviewCard({ pet, kind, fromCoop }: { pet: Pet; kind: ShareK
     <section class="panel notch preview-card" aria-label={`${pet.name} from ${fromCoop}`}>
       <span class="kind-label notch">{KIND_LABELS[kind]}</span>
       <PixelCanvas
+        soft
         width={W}
         height={H}
         label={`${pet.name} the ${species.toLowerCase()}`}

@@ -29,6 +29,7 @@ export function PlaceCard({ place, pet, blocked, season, onGo }: { place: PlaceD
     <section class="panel notch quest-place" aria-labelledby={`place-${place.id}`}>
       <div class="quest-place-head">
         <PixelCanvas
+          soft
           width={48}
           height={48}
           label={place.name}

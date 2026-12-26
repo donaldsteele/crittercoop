@@ -1,7 +1,5 @@
 import { effect } from '@preact/signals';
 import { render } from 'preact';
-import '@fontsource/pixelify-sans/latin-400.css';
-import '@fontsource/pixelify-sans/latin-700.css';
 import './ui/theme.css';
 import { applyPlainCorners, startDiagnostics } from './platform/diagnostics';
 import { escapedHashTarget } from './platform/escapedHash';

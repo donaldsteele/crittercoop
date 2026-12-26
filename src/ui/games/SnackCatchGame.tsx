@@ -5,10 +5,12 @@ import type { FallingSnack, SnackState } from '../../core/games/snackCatch';
 import { GAME_TUNING, SNACK_RULES } from '../../data';
 import { drawGameSprite, faceSprite } from '../../render/gameArt';
 import type { GameSprite } from '../../render/gameArt';
+import { SWAY } from '../../render/habits';
 import { drawOverlay } from '../../render/overlays';
 import { drawPet, drawPetStill, spriteSize } from '../../render/petRenderer';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { drawBackdrop } from '../components/Scene';
+import { STILL_REACH } from '../layout';
 import type { GameViewProps } from './GameShell';
 import { isSnackKey, snackInput } from './keys';
 import { useGameKeys, useGameLoop } from './useGameLoop';
@@ -20,6 +22,14 @@ const DURATION = GAME_TUNING['snack-catch'].durationMs;
 const GROUND_Y = SNACK_RULES.catchY + 10;
 /** sizeScale floors at 1, so base 0 draws every baby 16 px wide and every adult 24, centred on what catches. */
 const PET_BASE = 0;
+
+/** Field px the pet's art keeps from either side: its reach past the box (1 art px is 1 field px here) and a sway. */
+const EDGE_ROOM = STILL_REACH + SWAY;
+
+/** The pet's left edge: centred on petX, but at either end its art (box, reach and sway) stays on the field. */
+export function snackPetLeft(petX: number, size: number): number {
+  return Math.min(W - size - EDGE_ROOM, Math.max(EDGE_ROOM, Math.round(petX - size / 2)));
+}
 const SPARKLE_MS = 300;
 /** The live region says a plain score change at most this often, or sooner after this many points. */
 const SAY_SCORE_MS = 3000;
@@ -104,7 +114,7 @@ export function SnackCatchGame({ entry, seed, giveUp, running, reducedMotion, on
     drawBackdrop(ctx, W, H, GROUND_Y, 1, s.t, reducedMotion);
     for (const f of s.falling) drawGameSprite(ctx, spriteOf(f), Math.round(f.x - 8), Math.round(f.y - 8), 1);
     const size = spriteSize(entry.pet, PET_BASE);
-    const px = Math.min(W - size, Math.max(0, Math.round(s.petX - size / 2))); // an adult at the edge stays in view
+    const px = snackPetLeft(s.petX, size);
     if (reducedMotion) drawPetStill(ctx, entry, px, GROUND_Y - size, PET_BASE);
     else drawPet(ctx, entry, px, GROUND_Y - size, PET_BASE, s.t, false);
     if (!reducedMotion && s.t < sparkleUntil.current) {
@@ -123,7 +133,7 @@ export function SnackCatchGame({ entry, seed, giveUp, running, reducedMotion, on
       <p class="visually-hidden" role="status" aria-live="polite" data-testid="snack-live">
         {said}
       </p>
-      <PixelCanvas width={W} height={H} label={`Snack Catch, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
+      <PixelCanvas soft width={W} height={H} label={`Snack Catch, score ${score}`} class="game-canvas notch" draw={draw} onPointer={pointer} />
     </>
   );
 }

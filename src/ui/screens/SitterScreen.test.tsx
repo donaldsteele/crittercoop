@@ -144,14 +144,16 @@ describe('Pet sitter screen decor', () => {
     await setup();
     await runOp((c) => ({ ok: true, coop: { ...c, decor: { 6: 1 }, yard: { 0: 6, 3: 3 } } }));
     await runOp(startSitter);
-    const stub = new Proxy({}, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t: Record<string, unknown>, k: string, v) => ((t[k] = v), true) });
+    // (every method a no-op; no `canvas`, as a stand-in context has none to give)
+    const stub = new Proxy({}, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : k === 'canvas' ? undefined : () => ({ addColorStop() {} })), set: (t: Record<string, unknown>, k: string, v) => ((t[k] = v), true) });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(stub as unknown as CanvasRenderingContext2D);
     const spy = vi.mocked(decorArt.drawBackDecor);
     spy.mockClear();
     navigate('#/');
     render(<App />);
     expect(screen.getByRole('heading', { name: 'Pet sitter' })).toBeTruthy();
-    expect(spy).toHaveBeenCalled();
+    // the Scene paints its backdrop picture (hilltop pieces and all) over the frames after it renders (Scene's backdropReady)
+    await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls.every((a) => JSON.stringify(a[1]) === JSON.stringify([{ slot: 0, decorId: 6 }, { slot: 3, decorId: 3 }]))).toBe(true);
   });
 });

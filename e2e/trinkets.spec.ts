@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { getTrinketPerk } from '../src/data/trinketPerks';
-import { onboard } from './helpers';
+import { onboard, storedCoop } from './helpers';
 
 // The frozen M8 save: its coop has found one trinket (Pearl, id 15) and nobody wears it. Tumble is home in the Coop.
 const save = JSON.parse(readFileSync('tests/fixtures/save.m8.json', 'utf8')) as {
@@ -30,7 +30,8 @@ test('a pet wears a found trinket, sees its perk, and still wears it after a rel
   await expect(page.getByText('Wearing: Pearl')).toBeVisible();
   await expect(page.locator('.wearing-line', { hasText: 'Wearing:' })).toContainText(PERK);
 
-  // 3. After a reload it is still worn.
+  // 3. After a reload it is still worn. The screen updates before the write lands: wait until the stored save has it.
+  await expect.poll(async () => ((await storedCoop(page))?.pets as Record<string, { life: { wearing?: number } }>)[tumbleId]?.life.wearing).toBe(15);
   await page.reload();
   await expect(page.getByText('Wearing: Pearl')).toBeVisible();
   await expect(page.locator('.wearing-line', { hasText: 'Wearing:' })).toContainText(PERK);

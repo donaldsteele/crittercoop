@@ -3,11 +3,11 @@ import { achievementRows, chooseTitle, titleOf } from '../../core/achievements';
 import type { AchievementGroup } from '../../data';
 import { getDecor } from '../../data/decor';
 import { getHat } from '../../data/hats';
-import { drawDecor } from '../../render/decorArt';
 import { drawHatIcon } from '../../render/hats';
 import type { CoopState } from '../../core/types';
 import { runOp } from '../state';
 import { GROUP_NAMES, earnedText, titleCountText, titleProgressText, unlocksText, yourTitleText } from '../titleText';
+import { DecorIcon } from './DecorSpotPicker';
 import { PixelButton } from './PixelButton';
 import { PixelCanvas } from './PixelCanvas';
 
@@ -43,13 +43,13 @@ export function TitlesTab({ c }: { c: CoopState }) {
                   <span class="hint">{earnedAt === undefined ? titleProgressText(n, def.need) : earnedText(earnedAt)}</span>
                   {hat && (
                     <span class="title-hat hint">
-                      <PixelCanvas width={12} height={12} label="" class="hat-icon" draw={(ctx) => drawHatIcon(ctx, hat.id, 0, 0, 1)} />
+                      <PixelCanvas soft width={12} height={12} label="" class="hat-icon" draw={(ctx) => drawHatIcon(ctx, hat.id, 0, 0, 1)} />
                       {unlocksText(hat.name)}
                     </span>
                   )}
                   {decor && (
                     <span class="title-hat hint">
-                      <PixelCanvas width={12} height={12} label="" class="decor-icon" draw={(ctx) => drawDecor(ctx, decor.id, 0, 0, 1)} />
+                      <DecorIcon id={decor.id} />
                       {unlocksText(decor.name)}
                     </span>
                   )}

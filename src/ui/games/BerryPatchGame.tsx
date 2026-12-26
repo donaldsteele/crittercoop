@@ -3,14 +3,13 @@ import { sfx } from '../../audio/sfx';
 import { berryPatchInput, bushesNow, newBerryPatch, stepBerryPatch } from '../../core/games/berryPatch';
 import type { BerryPatchState } from '../../core/games/berryPatch';
 import { BERRY_RULES as R, KITCHEN_TUNING } from '../../data';
-import { GAME_SPRITES } from '../../render/gameArt';
+import { GameFace } from './GameFace';
 import type { KitchenViewProps } from './KitchenShell';
 import { holeOfKey } from './keys';
 import { useGameKeys, useGameLoop } from './useGameLoop';
 
 const DURATION = KITCHEN_TUNING['berry-patch'].durationMs;
 const secondsLeft = (s: BerryPatchState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
-const cellOf = (name: 'bush' | 'berry' | 'berryGreen'): string => String(GAME_SPRITES.indexOf(name));
 const WORD = { grow: 'unripe berry', ripe: 'ripe berry' } as const;
 
 interface Look { fruit: ('grow' | 'ripe' | null)[]; locked: boolean[] }
@@ -101,14 +100,9 @@ export function BerryPatchGame({ seed, running, reducedMotion, onScore, onEnd }:
                 if (!e.repeat) tap(k);
               }}
             >
-              <span class="game-card-face" aria-hidden="true" style={{ '--cell': cellOf('bush') }} />
+              <GameFace sprite="bush" hidden />
               {fruit && (
-                <span
-                  key={`${fruit}${b}`}
-                  class={`game-card-face berry-fruit ${fruit}`}
-                  aria-hidden="true"
-                  style={{ '--cell': cellOf(fruit === 'ripe' ? 'berry' : 'berryGreen') }}
-                />
+                <GameFace key={`${fruit}${b}`} class={`berry-fruit ${fruit}`} sprite={fruit === 'ripe' ? 'berry' : 'berryGreen'} hidden />
               )}
             </button>
           );

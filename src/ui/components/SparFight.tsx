@@ -215,7 +215,7 @@ export function SparFight({ result, mySide, onDone, from = 0, announce = true }:
         <span class="spar-round">{round}</span>
       </div>
       <div class="panel notch scene-panel">
-        <PixelCanvas width={W} height={H} label={`${names[mySide]} and ${names[theirSide]} in the arena`} class="scene notch" draw={draw} />
+        <PixelCanvas soft width={W} height={H} label={`${names[mySide]} and ${names[theirSide]} in the arena`} class="scene notch" draw={draw} />
       </div>
       <div class="spar-bubbles">
         {bubble(mySide)}

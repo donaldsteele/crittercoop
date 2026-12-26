@@ -336,3 +336,77 @@ describe('theme.css: the soft menus (soft art phase 3)', () => {
     }
   });
 });
+
+describe('theme.css: the final review fixes (soft art phase 3)', () => {
+  /** The hex colours a value names, its var()s put in from `palette` (as often as it takes). */
+  const coloursIn = (v: string, palette: Record<string, string>): string[] => {
+    for (let i = 0; i < 10 && v.includes('var('); i++) v = v.replace(/var\((--[\w-]+)\)/g, (_, k: string) => palette[k] ?? rootRaw[k] ?? 'UNDEFINED');
+    return [...v.matchAll(/#[0-9a-f]{6}\b/gi)].map((m) => m[0]);
+  };
+
+  it('high contrast: the game shapes edged in plum before the soft menus keep a dark edge, 3:1 or more on what is round them and in them', () => {
+    // [selector, the border colour properties it needs, the surfaces round or in the shape that edge meets]
+    const shapes: readonly [string, readonly string[], readonly string[]][] = [
+      // the catch zone's sides meet the water (every stop of its gradient) and the zone's own cream
+      ['.pond-zone', ['border-left-color', 'border-right-color'], [...coloursIn(declOf('.pond-water', 'background'), hc), '--cream']],
+      ['.pond-water', ['border-color'], ['--bg', '--panel', '--sand', '--butter', '--frost']],
+      ['.pixel-canvas.game-canvas', ['border-color'], ['--bg', '--panel', '--sand', '--butter', '--frost']],
+      ['.stir-stage', ['border-color'], ['--bg', '--panel', '--sand', '--butter', '--frost']],
+      ['.note-paper', ['border-color'], ['--bg', '--cream']],
+      ['.medal', ['border-color'], ['--bg', '--panel', '--sand', '--butter', '--frost', ...coloursIn(declOf('.medal-silver', 'background') + declOf('.medal-gold', 'background'), hc)]],
+    ];
+    for (const [sel, props, surfaces] of shapes) {
+      // the base rule keeps its border widths: high contrast only colours them
+      expect(declOf(sel, 'border') || declOf(sel, 'border-left'), sel).toMatch(/^\d+px solid /);
+      for (const prop of props) {
+        const value = declOf(`html.high-contrast ${sel}`, prop);
+        expect(value, `${sel} ${prop}`).toBe('var(--deep-plum)');
+        const edge = hc['--deep-plum']!;
+        for (const s of surfaces) {
+          const surface = s.startsWith('--') ? hc[s]! : s;
+          expect(contrast(edge, surface), `${sel} ${prop} on ${s}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+      expect(declOf(`html.high-contrast ${sel}`, 'border'), `${sel}: no width changes`).toBe('');
+    }
+  });
+
+  it('Plain corners turns every shadow off, on every element: the four shadow tokens, every other shadow, and .notch corners', () => {
+    const plain = ruleOf('.plain-corners');
+    for (const token of ['--raised', '--lift', '--float', '--sunk']) expect(plain, token).toMatch(new RegExp(`${token}:\\s*none;`));
+    // the tokens are every shadow token there is: a new one would need adding above
+    const tokens = new Set(rules.flatMap((r) => [...r.body.matchAll(/box-shadow:\s*([^;]+)/g)].flatMap((m) => [...m[1]!.matchAll(/var\((--[\w-]+)\)/g)].map((v) => v[1]!))));
+    expect([...tokens].filter((t) => !/^--(lit|shade)$/.test(t)).sort()).toEqual(['--float', '--lift', '--raised', '--sunk']);
+    expect(declOf('.plain-corners .notch', 'border-radius')).toBe('0');
+    // every element and its ::before and ::after: important, so no later or more specific rule puts a shadow back
+    for (const sel of ['.plain-corners *', '.plain-corners *::before', '.plain-corners *::after']) {
+      expect(declOf(sel, 'box-shadow'), sel).toBe('none !important');
+    }
+    // the only shadows it leaves are an input's rim: a crisp inset line, no blur and no token
+    const kept = rules.filter((r) => r.sel.startsWith('.plain-corners') && /box-shadow:/.test(r.body) && !r.sel.includes('*'));
+    expect(kept.map((r) => r.sel)).toEqual(['.plain-corners .pixel-input, .plain-corners .share-link']);
+    for (const r of kept) {
+      const shadow = /box-shadow:\s*([^;]+)/.exec(r.body)![1]!;
+      expect(shadow).not.toMatch(/var\(/);
+      for (const part of shadow.replace(/\s*!important$/, '').split(/,(?![^(]*\))/)) {
+        expect(part.trim(), `${r.sel}: inset`).toMatch(/^inset\b/);
+        const lengths = part.replace(/rgba?\([^)]*\)/, '').match(/-?[\d.]+px|\b0\b/g) ?? [];
+        expect(parseFloat(lengths[2] ?? '0'), `${r.sel}: no blur`).toBe(0);
+      }
+    }
+  });
+
+  it('nothing moves in steps any more: every animation eases smoothly, as the soft art does', () => {
+    const timed = rules.filter((r) => /(?:^|;)\s*animation(-timing-function)?:/.test(r.body));
+    expect(timed.length).toBeGreaterThan(5);
+    for (const r of timed) expect(r.body, r.sel).not.toMatch(/steps\(|step-start|step-end/);
+    // same durations; reduced motion still turns them off (the first rule for each is the moving one)
+    const first = (sel: string): string => /animation:\s*([^;]+);/.exec(ruleOf(sel))![1]!.trim();
+    expect(first('.wobble')).toBe('wobble 1.2s ease-in-out infinite');
+    expect(first('.trick-spin')).toBe('trick-spin 0.8s ease-in-out');
+    expect(first('.trick-hop')).toBe('trick-hop 0.6s ease-in-out');
+    expect(first('.trick-dance')).toBe('trick-dance 0.9s ease-in-out');
+    expect(declOf('.wobble', 'animation')).toBe('none');
+    expect(declOf('.trick-spin', 'animation')).toBe('none');
+  });
+});

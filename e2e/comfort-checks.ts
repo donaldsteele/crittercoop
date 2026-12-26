@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { PNG } from 'pngjs';
 
 /** How far the page scrolls sideways past the viewport, in px. */
 export async function sideScroll(page: Page): Promise<number> {
@@ -270,4 +271,87 @@ export async function squareBehindRounded(page: Page): Promise<string[]> {
     }
     return [...out];
   });
+}
+
+/** One bordered side of a shape: the contrast of its edge, as drawn, against what is drawn just outside it and just inside. */
+export interface Edge {
+  side: 'top' | 'right' | 'bottom' | 'left';
+  /** Against the colour just outside the border (what is round the shape). */
+  outside: number;
+  /** Against the colour just inside the border (the shape's own fill). */
+  inside: number;
+}
+
+/**
+ * The edges of the first visible element matching `selector`, read from a screenshot, so gradients, see-through
+ * borders and shadows count as a player sees them. For each side with a border: along the middle half of that side,
+ * the contrast of the border's middle line against the pixel 2 px outside it and the pixel 2 px inside it, each the
+ * median of the samples (so a sprite crossing the edge counts for little). A side whose outside lies on the border of
+ * the element's parent (a catch zone at the very end of the water) is left out: there it meets that border instead.
+ */
+export async function edges(page: Page, selector: string): Promise<Edge[]> {
+  const el = page.locator(selector).first();
+  await el.scrollIntoViewIfNeeded();
+  const box = await el.evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    const cs = getComputedStyle(e);
+    const p = e.parentElement!;
+    const pr = p.getBoundingClientRect();
+    const pcs = getComputedStyle(p);
+    const px = (v: string): number => parseFloat(v) || 0;
+    const width = (side: string): number => (cs.getPropertyValue(`border-${side}-style`) === 'none' ? 0 : px(cs.getPropertyValue(`border-${side}-width`)));
+    return {
+      left: r.left, top: r.top, right: r.right, bottom: r.bottom,
+      widths: { top: width('top'), right: width('right'), bottom: width('bottom'), left: width('left') },
+      // the parent's border box and its padding box: its border lies between them
+      outer: { left: pr.left, top: pr.top, right: pr.right, bottom: pr.bottom },
+      inner: {
+        left: pr.left + px(pcs.borderLeftWidth), top: pr.top + px(pcs.borderTopWidth),
+        right: pr.right - px(pcs.borderRightWidth), bottom: pr.bottom - px(pcs.borderBottomWidth),
+      },
+      vw: innerWidth,
+    };
+  });
+  const png = PNG.sync.read(await page.screenshot());
+  const k = png.width / box.vw;
+  const rgb = (x: number, y: number): [number, number, number] => {
+    const i = (Math.round(y * k) * png.width + Math.round(x * k)) * 4;
+    return [png.data[i]!, png.data[i + 1]!, png.data[i + 2]!];
+  };
+  const lum = (c: [number, number, number]): number => {
+    const [r, g, b] = c.map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const ratio = (a: [number, number, number], b: [number, number, number]): number => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+  const median = (v: number[]): number => v.sort((a, b) => a - b)[Math.floor(v.length / 2)]!;
+  const out: Edge[] = [];
+  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    const w = box.widths[side];
+    if (w < 1) continue;
+    const across = side === 'left' || side === 'right';
+    // where the border's middle line, the outside and the inside are, across the side
+    const at = { left: box.left, right: box.right, top: box.top, bottom: box.bottom }[side];
+    const dir = side === 'left' || side === 'top' ? 1 : -1; // inward
+    const mid = at + dir * (w / 2), outAt = at - dir * 2, inAt = at + dir * (w + 2);
+    const onParentBorder = across
+      ? (outAt >= box.outer.left && outAt < box.inner.left) || (outAt > box.inner.right && outAt <= box.outer.right)
+      : (outAt >= box.outer.top && outAt < box.inner.top) || (outAt > box.inner.bottom && outAt <= box.outer.bottom);
+    if (onParentBorder) continue;
+    const [from, to] = across ? [box.top, box.bottom] : [box.left, box.right];
+    const o: number[] = [];
+    const n: number[] = [];
+    for (let t = from + (to - from) / 4; t <= to - (to - from) / 4; t += Math.max(1, (to - from) / 40)) {
+      const pick = (c: number): [number, number, number] => (across ? rgb(c, t) : rgb(t, c));
+      o.push(ratio(pick(mid), pick(outAt)));
+      n.push(ratio(pick(mid), pick(inAt)));
+    }
+    out.push({ side, outside: median(o), inside: median(n) });
+  }
+  return out;
 }

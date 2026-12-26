@@ -15,7 +15,6 @@ const NOW = R.goodMs / R.ringMs;
 const secondsLeft = (s: StirState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
 /** The arrow sprite points up; this turns it to each arrow. */
 const TURN = [-90, 0, 90, 180] as const;
-const GLYPH = ['←', '↑', '→', '↓'] as const;
 const UPCOMING = 3;
 
 interface Look { cur: number; arrow: Arrow | null; ring: number; next: readonly Arrow[]; locked: boolean }
@@ -134,7 +133,8 @@ export function StirGame({ seed, running, reducedMotion, onScore, onEnd }: Kitch
               if (!e.repeat) press(k);
             }}
           >
-            {GLYPH[a]}
+            {/* The soft arrow, turned its way (the game font has no arrows); the button's name says which it is. */}
+            <GameFace class="stir-key" sprite="stirArrow" hidden style={{ transform: `rotate(${TURN[a]}deg)` }} />
           </button>
         ))}
       </div>

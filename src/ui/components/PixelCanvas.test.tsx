@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { drawGameSprite, preloadGameArt } from '../../render/gameArt';
-import { canvasDensity } from '../../render/soft/softCache';
+import { drawGameSprite } from '../../render/gameArt';
+import { canvasDensity, clearPictures, setCanvasFactory } from '../../render/soft/softCache';
+import { recordingCtx } from '../../test/recordingCtx';
 import { FIRST_PAINT_MS, FIRST_PAINT_STALE_MS } from './firstPaint';
 import { CANVAS_DENSITY, PixelCanvas } from './PixelCanvas';
 
@@ -352,16 +353,23 @@ describe('PixelCanvas soft (screen sharpness)', () => {
     expect(mqs.every((m) => m.removed)).toBe(true);
   });
 
-  it('pixel art drawn on a soft canvas is drawn with smoothing off', async () => {
+  it('a game sprite drawn on a soft canvas is a picture made at the backing\'s density, blitted at its own size', () => {
+    // (it replaces "pixel art drawn on a soft canvas is drawn with smoothing off": the game art's sheet is gone, and a
+    // soft picture lands unscaled, so smoothing has nothing to blur)
     dpr(2);
-    cssWidth = 256;
-    const states: boolean[] = [];
-    (ctx as { drawImage: unknown }).drawImage = () => states.push(ctx.imageSmoothingEnabled);
-    vi.stubGlobal('Image', class { onload?: () => void; set src(_: string) { queueMicrotask(() => this.onload?.()); } });
-    await preloadGameArt();
-    render(<PixelCanvas width={128} height={64} label="K" soft draw={(c) => { c.imageSmoothingEnabled = true; drawGameSprite(c, 'berry', 0, 0, 1); }} />);
-    expect(states.length).toBeGreaterThan(0);
-    expect(states.every((s) => s === false)).toBe(true);
+    cssWidth = 256; // 128 wide at DPR 2: 4 backing px a canvas px
+    clearPictures();
+    setCanvasFactory((w, h) => ({ width: w, height: h, getContext: () => recordingCtx().ctx }) as unknown as HTMLCanvasElement);
+    const blits: number[][] = [];
+    (ctx as { drawImage: unknown }).drawImage = (pic: HTMLCanvasElement, _x: number, _y: number, w: number, h: number) => blits.push([pic.width, pic.height, w, h]);
+    try {
+      render(<PixelCanvas width={128} height={64} label="K" soft draw={(c) => drawGameSprite(c, 'berry', 0, 0, 1)} />);
+      expect(blits.length).toBeGreaterThan(0);
+      expect(blits.every((b) => b.join() === '64,64,16,16')).toBe(true);
+    } finally {
+      setCanvasFactory(undefined);
+      clearPictures();
+    }
   });
 });
 

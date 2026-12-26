@@ -109,6 +109,31 @@ export function drawBox(ctx: G, key: string, x: number, y: number, size: number,
 }
 
 /**
+ * Blits (or, without a picture, paints) `paint` for the box `w` × `h` at (x, y), as drawBox does a square: one picture
+ * made at the size it lands (the box × the context's device scale, in whole device px), blitted unscaled with its
+ * top-left on a device pixel. `paint` paints in the box's own units, its top-left at the origin, and stays inside it.
+ * The mini-games' backdrops and the shapes they keep (softGameArt.ts) are drawn through it.
+ */
+export function drawRectPicture(ctx: G, key: string, x: number, y: number, w: number, h: number, paint: (g: G) => void, density: number): void {
+  const t = transformOf(ctx);
+  const k = deviceScale(t, density);
+  const pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+  const pic = picture(`${key}:${pw}x${ph}`, pw, ph, (g) => {
+    g.scale(pw / w, ph / h);
+    paint(g);
+  }, 1);
+  if (!pic) {
+    ctx.save();
+    ctx.translate(x, y);
+    paint(ctx);
+    ctx.restore();
+    return;
+  }
+  const [sx, sy] = snap(t, x, y, k);
+  ctx.drawImage(pic, sx, sy, pw / k, ph / k);
+}
+
+/**
  * Draws a pet with soft art in the square `size` at (x, y), in the context's units, feet on the square's bottom edge;
  * mirrored when `flip`. False (and nothing drawn) when the species has no soft art. The picture is made for the size it
  * lands at: `size` × the context's scale × the canvas density, in whole device px. On a canvas the context's transform

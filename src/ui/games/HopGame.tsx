@@ -93,11 +93,8 @@ export function HopGame({ entry, seed, giveUp, running, reducedMotion, onScore, 
       drawPet(ctx, entry, px, py, PET_BASE, s.t, false);
     }
     ctx.restore();
-    for (let i = 0; i < HOP_RULES.hearts; i++) {
-      ctx.globalAlpha = i < s.hearts ? 1 : 0.3;
-      drawGameSprite(ctx, 'heart', i * 13, -1, 1);
-    }
-    ctx.globalAlpha = 1;
+    // the hearts left, full, then the ones lost, hollow: they differ by shape as well as colour
+    for (let i = 0; i < HOP_RULES.hearts; i++) drawGameSprite(ctx, i < s.hearts ? 'heart' : 'heartEmpty', i * 13, -1, 1);
   };
 
   const pointer = (kind: 'down' | 'move' | 'up'): void => {

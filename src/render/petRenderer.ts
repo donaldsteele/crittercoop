@@ -5,14 +5,13 @@ import { ADULT_SIZE, BABY_SIZE, EGG_SIZE } from './sprites';
 import type { EggFrameKey, FrameKey } from './sprites';
 import { OVERLAY_HOME, poseFor } from './habits';
 import { drawOverlay } from './overlays';
-import { preloadGameArt } from './gameArt';
 import { drawHat } from './hats';
 import { petTones, type PetPaint, type PetTones } from './soft/softPet';
 import { drawSoftPet, softPetSilhouette } from './soft/softPetDraw';
 import { drawSoftEgg, softEggSilhouette } from './soft/softEgg';
 
 // Pets, their eggs, their hats (soft art, phase 2) and the overlays over them (phase 3) are drawn in the soft style
-// (src/render/soft/), from no sheet. The one sheet still loaded here is the game art drawn beside them.
+// (src/render/soft/), from no sheet, and since phase 3 so is the game art drawn beside them: nothing is loaded here.
 
 /** Adult overlays (hearts, zzz, sparkles) sit this much further out, since the adult art is 24 px, not 16. */
 export const ADULT_OVERLAY_SCALE = 1.5;
@@ -54,10 +53,8 @@ export function sizeScale(size: Size, base: number): number {
   return Math.max(1, s);
 }
 
-/** Loads the pixel sheet drawn with pets: the game art. */
-export async function preloadSprites(): Promise<void> {
-  await preloadGameArt();
-}
+/** Nothing to load since the game art is drawn in code too (soft art, phase 3); kept for callers that still wait on it. */
+export async function preloadSprites(): Promise<void> {}
 
 /** Horizontal limits for drawPet, in the context's units: the sprite stays in [left, right], its overlay in [overlayLeft, overlayRight]. */
 export interface PetBounds { left: number; right: number; overlayLeft: number; overlayRight: number }

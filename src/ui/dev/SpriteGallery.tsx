@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { DECOR, HABITS, HATS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS, KEEPER_SKINS, PALETTE, SPECIES } from '../../data';
+import { DANCE_RULES, DECOR, HABITS, HATS, KEEPER_HAIRSTYLES, KEEPER_HAIR_COLORS, KEEPER_SHIRTS, KEEPER_SKINS, PALETTE, SPECIES, STACK_RULES } from '../../data';
 import type { KeeperOption } from '../../data';
 import type { SpeciesDef } from '../../data';
 import type { Egg, KeeperLook, Pet, PetEntry, Size, Stage } from '../../core/types';
@@ -8,11 +8,12 @@ import { simulateSpar, type SparResult } from '../../core/spar';
 import { ADULT_SIZE, EGG_FRAME_ORDER, FRAME_ORDER } from '../../render/sprites';
 import type { EggFrameKey, FrameKey } from '../../render/sprites';
 import { drawHat, drawHatIcon } from '../../render/hats';
-import { drawEgg, drawPet, drawPetStill, drawSilhouette, eggFormOf, preloadSprites, sizeScale, spriteSize } from '../../render/petRenderer';
+import { drawEgg, drawPet, drawPetStill, drawSilhouette, eggFormOf, sizeScale, spriteSize } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import { HOP_RISE, type OverlayKey } from '../../render/habits';
 import { EXPEDITION_ICONS, drawExpeditionIcon } from '../../render/expeditionArt';
 import { GAME_SPRITES, drawGameSprite, faceSprite } from '../../render/gameArt';
+import { drawCopyLight, drawDanceFlash, drawGameField, drawPatienceBar, drawStackGround, drawStackHills, drawStackRock, drawThoughtBubble } from '../../render/soft/softGameArt';
 import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
 import type { ArenaProp, SparIcon } from '../../render/sparArt';
 import { FESTIVAL_LOOKS } from '../../render/festivalArt';
@@ -1809,39 +1810,135 @@ function FestivalSection() {
   );
 }
 
-/** Game sprites: 4× in rows of four, then the six Match faces at 2× (their size on a card). */
-function GamesSection() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const big = 16 * SCALE + 4;
-  const small = 16 * 2 + 4;
-  const rows = Math.ceil(GAME_SPRITES.length / 4);
-  useEffect(() => {
-    const ctx = setup(ref.current, 4 * big, rows * big + small);
-    if (!ctx) return;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    GAME_SPRITES.forEach((key, i) => drawGameSprite(ctx, key, (i % 4) * big + 2, Math.floor(i / 4) * big + 2, SCALE));
-    for (let face = 0; face < 6; face++) drawGameSprite(ctx, faceSprite(face), face * small + 2, rows * big + 2, 2);
-  }, [big, small, rows]);
+// ---------- the games (soft art, phase 3) ----------
+
+/** How many sprites a band of the game sheet holds. */
+const GAME_ROW = 7;
+
+/** Every game sprite at 8x, the old cell above the soft sprite (the empty heart never had one), boxes outlined. */
+function GameSheet({ alone }: { alone?: boolean }) {
+  const s = 8, cell = 16 * s + ICON_GAP;
+  const bands = Math.ceil(GAME_SPRITES.length / GAME_ROW);
+  const w = GAME_ROW * cell + ICON_GAP, h = bands * 2 * cell + ICON_GAP;
   return (
-    <section>
-      <h2>Games</h2>
-      <figure style={SPAR_FIGURE}>
-        <canvas ref={ref} />
-        <figcaption>Game sprites at 4×: {GAME_SPRITES.join(', ')}. Bottom row: the six Match faces at 2×.</figcaption>
-      </figure>
+    <SoftCanvasStill name="game-sheet" w={w} h={h} alone={alone} caption={`game-sheet: the game sprites (${GAME_SPRITES.join(', ')}) at 8x, ${GAME_ROW} a band: old cells above soft sprites, the soft sprites' boxes outlined.`} draw={(ctx, d) => {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+      GAME_SPRITES.forEach((key, i) => {
+        const x = ICON_GAP + (i % GAME_ROW) * cell, y = ICON_GAP + Math.floor(i / GAME_ROW) * 2 * cell;
+        oldIconAt(ctx, 'games', key, x, y, 16 * s);
+        drawGameSprite(ctx, key, x, y + cell, s);
+        boxLine(ctx, x, y + cell, 16 * s, d);
+      });
+    }} />
+  );
+}
+
+/** The grounds the game sprites show on: cream buttons, the Match card's back and matched cards, the pond, the stove, the sky and Dance Off's stage. */
+const GAME_GROUNDS: readonly [string, string][] = [
+  ['cream', PALETTE[2]!], ['plum', PALETTE[0]!], ['sprout', PALETTE[12]!], ['pond', PALETTE[9]!], ['stove', PALETTE[14]!], ['sky', '#bfe3f2'], ['stage', '#ffdcc8'],
+];
+
+/** Every game sprite at 16, 32 and 48 CSS px (a canvas game shows them at about 44), on each ground. */
+function GameTrue({ alone }: { alone?: boolean }) {
+  const cell = 16 + 4 + 32 + 4 + 48 + 8, band = 4 + 48 + 4;
+  const w = GAME_SPRITES.length * cell + 8, h = GAME_GROUNDS.length * band;
+  return (
+    <SoftCanvasStill name="game-true" w={w} h={h} alone={alone} caption={`game-true: every game sprite at 16, 32 and 48 CSS px on ${GAME_GROUNDS.map(([n]) => n).join(', ')}.`} draw={(ctx) => {
+      GAME_GROUNDS.forEach(([, colour], r) => {
+        const y = r * band;
+        ctx.fillStyle = colour;
+        ctx.fillRect(0, y, w, band);
+        GAME_SPRITES.forEach((key, i) => {
+          const x = 8 + i * cell;
+          drawGameSprite(ctx, key, x, y + 4 + 32, 1);
+          drawGameSprite(ctx, key, x + 20, y + 4 + 16, 2);
+          drawGameSprite(ctx, key, x + 56, y + 4, 3);
+        });
+      });
+    }} />
+  );
+}
+
+/** The four games' own backdrops at 2x (about their size on a phone), each with the shapes the game draws over it. */
+function GameFields({ alone }: { alone?: boolean }) {
+  const z = 2, gap = 12, cw = 120 * z;
+  const rows: readonly (readonly [string, number])[] = [['dance', DANCE_RULES.fieldH], ['visitors', 96], ['stack', STACK_RULES.fieldH], ['copy', 56]];
+  const w = 2 * cw + 3 * gap;
+  const h = gap + Math.max(rows[0]![1], rows[1]![1]) * z + gap + Math.max(rows[2]![1], rows[3]![1]) * z + gap;
+  return (
+    <SoftCanvasStill name="game-fields" w={w} h={h} alone={alone} caption="game-fields: Dance Off's stage (a flash in the middle lane, notes falling, one missed), Visitors' room (a visitor wanting a cake, the bubble, the patience bar at 40%), Rock Stack's sky (hills, ground, a stack, the swinging rock) and Copy Me's room (the gold pad's light), at 2x, reduced motion." draw={(ctx) => {
+      ctx.fillStyle = '#fff4e0';
+      ctx.fillRect(0, 0, w, h);
+      const at = (i: number): [number, number] => [gap + (i % 2) * (cw + gap), gap + Math.floor(i / 2) * (Math.max(rows[0]![1], rows[1]![1]) * z + gap)];
+      const field = (i: number, paint: (fh: number) => void): void => {
+        const [x, y] = at(i);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(z, z);
+        ctx.beginPath();
+        ctx.rect(0, 0, 120, rows[i]![1]); // as the game's canvas edge does
+        ctx.clip();
+        paint(rows[i]![1]);
+        ctx.restore();
+      };
+      field(0, (fh) => {
+        drawGameField(ctx, 'dance', 120, fh, 0, true);
+        drawDanceFlash(ctx, 40, 0, 40, fh, '#f7c84a');
+        drawGameSprite(ctx, 'note', 12, 20, 1);
+        drawGameSprite(ctx, 'note', 52, 50, 1);
+        ctx.globalAlpha = 0.35;
+        drawGameSprite(ctx, 'note', 92, 86, 1);
+        ctx.globalAlpha = 1;
+      });
+      field(1, (fh) => {
+        drawGameField(ctx, 'visitors', 120, fh, 0, true);
+        drawGameSprite(ctx, 'visitor', 12, 46, 2);
+        drawThoughtBubble(ctx, 44, 8, 44, 36, [[42, 42, 4], [41, 48, 3]]);
+        drawGameSprite(ctx, 'cake', 50, 10, 2);
+        drawPatienceBar(ctx, 8, 88, 104, 4, 0.4);
+      });
+      field(2, (fh) => {
+        drawGameField(ctx, 'stack', 120, fh, 0, true);
+        drawStackHills(ctx, 120, fh, 0);
+        drawStackGround(ctx, fh - 2, 120);
+        [[30, 48], [34, 44], [36, 40], [38, 37]].forEach(([x, bw], i) => drawStackRock(ctx, x!, fh - STACK_RULES.rockH * (i + 1), bw!, STACK_RULES.rockH, i % 3));
+        drawStackRock(ctx, 70, fh - STACK_RULES.rockH * 5 - 6, 37, STACK_RULES.rockH, 1);
+      });
+      field(3, (fh) => {
+        drawGameField(ctx, 'copy', 120, fh, 0, true);
+        drawCopyLight(ctx, 54, 4, 12, '#f7c84a');
+      });
+    }} />
+  );
+}
+
+interface GameStillSpec { name: string; render: (alone: boolean) => preact.JSX.Element }
+const GAME_STILLS: readonly GameStillSpec[] = [
+  { name: 'game-sheet', render: (alone) => <GameSheet alone={alone} /> },
+  { name: 'game-true', render: (alone) => <GameTrue alone={alone} /> },
+  { name: 'game-fields', render: (alone) => <GameFields alone={alone} /> },
+];
+
+/** The mini-games' art: old cells above the soft sprites at 8x, the sprites at true size, and the games' own backdrops. */
+function GamesSection() {
+  return (
+    <section data-soft-games>
+      <h2>Soft art: the games</h2>
+      <p>The game sprites, old above soft at 8x and at true size on the grounds they show on, then the backdrops of the games that paint their own. Six Match faces at 2× (their size on a card): {Array.from({ length: 6 }, (_, f) => faceSprite(f)).join(', ')}.</p>
+      {GAME_STILLS.map((s) => <div key={s.name}>{s.render(false)}</div>)}
     </section>
   );
 }
 
 export function SpriteGallery() {
-  // the pixel sheets still in the game: preloadSprites loads the game art, and preloadSparArt the arena props; the pets,
-  // eggs, hats and icons need none
+  // the pixel sheet still in the game: preloadSparArt loads the arena props; the pets, eggs, hats, icons and game art
+  // need none
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([preloadSprites(), preloadSparArt()])
+    preloadSparArt()
       .then(() => setReady(true))
       .catch((e: unknown) => setError(String(e)));
   }, []);
@@ -1858,10 +1955,11 @@ export function SpriteGallery() {
   const eggStill = only === null ? undefined : EGG_STILLS.find((spec) => spec.name === only);
   const hatStill = only === null ? undefined : HAT_STILLS.find((spec) => spec.name === only);
   const iconStill = only === null ? undefined : ICON_STILLS.find((spec) => spec.name === only);
+  const gameStill = only === null ? undefined : GAME_STILLS.find((spec) => spec.name === only);
   if (only !== null) {
     return (
       <main style={{ background: '#fff4e0', color: INK, padding: '0', fontFamily: 'monospace' }}>
-        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name), ...PET_STILLS.map((spec) => spec.name), ...EGG_STILLS.map((spec) => spec.name), ...HAT_STILLS.map((spec) => spec.name), ...ICON_STILLS.map((spec) => spec.name)])}</pre>
+        {only === 'list' ? <pre data-still-list>{JSON.stringify([...STILLS.map(stillName), ...SHEETS.map((spec) => spec.name), ...KEEPER_SHEETS.map((spec) => spec.name), ...KEEPER_YARD_STILLS.map((s) => s.name), ...DECOR_SHEETS.map((spec) => spec.name), ...DECOR_YARD_STILLS.map((spec) => spec.name), ...MOTION_STILLS.map((spec) => spec.name), ...PET_STILLS.map((spec) => spec.name), ...EGG_STILLS.map((spec) => spec.name), ...HAT_STILLS.map((spec) => spec.name), ...ICON_STILLS.map((spec) => spec.name), ...GAME_STILLS.map((spec) => spec.name)])}</pre>
           : one ? ready && <SoftStill spec={one} alone />
             : sheet ? <ThingSheet spec={sheet} alone />
               : keeperSheet ? <KeeperSheet spec={keeperSheet} alone />
@@ -1873,6 +1971,7 @@ export function SpriteGallery() {
                           : eggStill ? ready && eggStill.render(true)
                             : hatStill ? ready && hatStill.render(true)
                               : iconStill ? ready && iconStill.render(true)
+                                : gameStill ? ready && gameStill.render(true)
                                 : <p role="alert">No still named {only}.</p>}
       </main>
     );

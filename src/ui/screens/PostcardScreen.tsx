@@ -11,7 +11,7 @@ import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
 import { diaryLine } from '../diaryText';
 import { canSharePictures, sharePicture } from '../download';
-import { artReady, now } from '../state';
+import { now } from '../state';
 
 const sameBackdrop = (a: Backdrop, b: Backdrop): boolean => a.kind === b.kind && (a.kind === 'yard' || (b.kind === 'spot' && a.placeId === b.placeId));
 const backdropName = (b: Backdrop): string => (b.kind === 'spot' ? getPlace(b.placeId)?.name ?? '' : 'Coop yard');
@@ -84,7 +84,6 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
     return () => { live = false; };
   }, []);
 
-  const art = artReady.value;
   const season = seasonLook(c.settings, now());
   // Only a yard postcard shows the coop's decorations.
   const decor = backdrop.kind === 'yard' ? yardPlacements(c) : [];
@@ -94,7 +93,7 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
     if (ctx) drawPostcard(ctx, { entry: stored, coopName: c.coopName, backdrop, caption: clampCaption(caption), date, ...(season ? { season } : {}), ...(decor.length > 0 ? { decor } : {}) });
   };
   // What the card shows, apart from the pet's needs ticking: a ready PNG is used only while this still matches.
-  const look = JSON.stringify([backdrop, clampCaption(caption), c.coopName, fontsReady, art, pet.name, pet.stage, stored.life.wearing ?? 0, stored.life.hat ?? 0, season ?? 0, decorKey]);
+  const look = JSON.stringify([backdrop, clampCaption(caption), c.coopName, fontsReady, pet.name, pet.stage, stored.life.wearing ?? 0, stored.life.hat ?? 0, season ?? 0, decorKey]);
   // Drawn again on every change, and on each coop tick, so a pet whose art loads late still appears. A PNG of it is
   // made a moment later, so a tap on Share can open the share sheet at once: iOS refuses a share once the tap's
   // activation has lapsed, which awaiting toBlob in the tap can do.
@@ -107,7 +106,7 @@ function PostcardMaker({ c, id, stored, entryIndex }: { c: CoopState; id: string
       void pngOf(canvas).then((blob) => { if (live && blob) ready.current = { look, blob }; });
     }, 250);
     return () => { live = false; clearTimeout(timer); };
-  }, [stored, c.coopName, backdrop, caption, fontsReady, art, decorKey]);
+  }, [stored, c.coopName, backdrop, caption, fontsReady, decorKey]);
 
   const finish = (r: Awaited<ReturnType<typeof sharePicture>>): void => {
     setNote(r === 'saved' ? 'Saved!' : r === 'failed' ? "Couldn't make the picture." : '');

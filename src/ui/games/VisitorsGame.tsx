@@ -5,7 +5,9 @@ import type { Visitor, VisitorsState } from '../../core/games/visitors';
 import { GAME_TUNING, SNACK_FACES, VISITORS_RULES as R } from '../../data';
 import { drawGameSprite, faceSprite } from '../../render/gameArt';
 import { drawPet, drawPetStill, spriteSize } from '../../render/petRenderer';
+import { drawGameField, drawPatienceBar, drawThoughtBubble } from '../../render/soft/softGameArt';
 import { PixelCanvas } from '../components/PixelCanvas';
+import { GameFace } from './GameFace';
 import type { GameViewProps } from './GameShell';
 import { choiceOfKey } from './keys';
 import { useGameKeys, useGameLoop } from './useGameLoop';
@@ -15,6 +17,8 @@ const W = R.fieldW;
 const H = R.fieldH;
 const PET_BASE = 0;
 const BAR = { x: 8, y: 88, w: 104, h: 4 };
+/** The thought bubble's dots, leading down from it to the visitor's ear (clear of it): [x, y, size]. */
+const BUBBLE_DOTS = [[42, 42, 4], [41, 48, 3]] as const;
 /** How fast a visitor given the wrong snack walks off to the left, px/s. */
 const WALK_PX_S = 40;
 const VISITOR_X = 12;
@@ -98,26 +102,17 @@ export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onSc
 
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const s = state.current!;
-    ctx.fillStyle = '#f4e4c8';
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#c9a97a';
-    ctx.fillRect(0, 78, W, H - 78);
+    // the room: a cream wall with a window, the floor from y 78, where the visitor and the pet stand
+    drawGameField(ctx, 'visitors', W, H, s.t, reducedMotion);
     const v = s.visitor;
     if (v) {
       const bob = reducedMotion ? 0 : Math.round(Math.sin(s.t / 250));
       drawGameSprite(ctx, 'visitor', VISITOR_X, 46 + bob, 2);
       // the thought bubble: a rounded box with two dots leading to the visitor
-      ctx.fillStyle = '#fff4e0';
-      ctx.fillRect(46, 8, 40, 36);
-      ctx.fillRect(44, 10, 44, 32);
-      ctx.fillRect(40, 48, 4, 4);
-      ctx.fillRect(36, 54, 3, 3);
+      drawThoughtBubble(ctx, 44, 8, 44, 36, BUBBLE_DOTS);
       drawGameSprite(ctx, faceSprite(v.wanted), 50, 10, 2);
       const left = Math.max(0, 1 - (s.t - v.arrivedAt) / v.patience);
-      ctx.fillStyle = '#2a1d2e';
-      ctx.fillRect(BAR.x - 1, BAR.y - 1, BAR.w + 2, BAR.h + 2);
-      ctx.fillStyle = left > 0.5 ? '#b4d98a' : left > 0.25 ? '#f7c84a' : '#e0604a';
-      ctx.fillRect(BAR.x, BAR.y, Math.round(BAR.w * left), BAR.h);
+      drawPatienceBar(ctx, BAR.x, BAR.y, BAR.w, BAR.h, left);
     }
     const gone = leaving.current;
     if (!v && gone && !reducedMotion) {
@@ -158,7 +153,7 @@ export function VisitorsGame({ entry, seed, giveUp, running, reducedMotion, onSc
               if (!e.repeat) pick(c);
             }}
           >
-            <span class="game-card-face" aria-hidden="true" style={{ '--cell': String(face) }} />
+            <GameFace sprite={faceSprite(face)} hidden />
             <span>{nameOf(face)}</span>
           </button>
         ))}

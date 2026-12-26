@@ -36,36 +36,36 @@ const WORLD = softLook('summer');
 // ---------- the parts ----------
 
 /** How an icon's parts stand out, in its units: the ring all round each part, and the edge to its lower right. */
-interface Weight { ring: number; edge: Pt }
+export interface Weight { ring: number; edge: Pt }
 /** An 8 px icon (an overlay or a spar icon), seen at 16 to 48 device px: thick edges in its units. */
-const BOLD: Weight = { ring: 2.4, edge: [2.2, 3.2] };
+export const BOLD: Weight = { ring: 2.4, edge: [2.2, 3.2] };
 /** A 16 px trip icon: twice the size, so half the units. */
-const FINE: Weight = { ring: 1.3, edge: [1.2, 1.8] };
+export const FINE: Weight = { ring: 1.3, edge: [1.2, 1.8] };
 
 /** A part's colours, and its ring's (by default its edge's). */
-type Ink = Tone & { ring?: string };
+export type Ink = Tone & { ring?: string };
 
-const lit = (x: number, y: number, r: number): Lit => ({ x, y, r });
+export const lit = (x: number, y: number, r: number): Lit => ({ x, y, r });
 
 /**
  * The tone of a pale part (cream, sand): deepened on its shaded side and its edge, so its shape still reads on the
  * cream panels the trip icons sit on (the trip picker, the report card, the note).
  */
-function pale(c: string): Ink {
+export function pale(c: string): Ink {
   return { ...tone(c), shade: mix(c, SAND_DEEP, 0.4), rim: mix(SAND, SAND_DEEP, 0.9), ring: mix(c, SAND_DEEP, 0.7) };
 }
 /** Gold's tone, its shaded side and edge deepened toward amber (gold's own tone goes olive). */
-const gold = (): Ink => ({ base: GOLD, lit: mix(GOLD, '#ffffff', 0.5), shade: mix(GOLD, GOLD_DEEP, 0.55), rim: GOLD_DEEP });
+export const gold = (): Ink => ({ base: GOLD, lit: mix(GOLD, '#ffffff', 0.5), shade: mix(GOLD, GOLD_DEEP, 0.55), rim: GOLD_DEEP });
 /** Leaves, grass and wood in the world's own shades. */
-const leaves = (): Ink => ({ base: WORLD.leaf[1], lit: WORLD.leaf[2], shade: mix(WORLD.leaf[1], WORLD.leaf[0], 0.55), rim: WORLD.leaf[0] });
-const grass = (): Ink => ({ base: WORLD.grass[1], lit: WORLD.grass[0], shade: WORLD.grass[2], rim: shade(WORLD.grass[2], -0.3) });
-const wood = (): Ink => ({ base: WORLD.wood[1], lit: WORLD.wood[2], shade: mix(WORLD.wood[1], WORLD.wood[0], 0.5), rim: WORLD.wood[0] });
+export const leaves = (): Ink => ({ base: WORLD.leaf[1], lit: WORLD.leaf[2], shade: mix(WORLD.leaf[1], WORLD.leaf[0], 0.55), rim: WORLD.leaf[0] });
+export const grass = (): Ink => ({ base: WORLD.grass[1], lit: WORLD.grass[0], shade: WORLD.grass[2], rim: shade(WORLD.grass[2], -0.3) });
+export const wood = (): Ink => ({ base: WORLD.wood[1], lit: WORLD.wood[2], shade: mix(WORLD.wood[1], WORLD.wood[0], 0.5), rim: WORLD.wood[0] });
 
 /** The ring is the part moved this many ways round: enough that a sharp point (a star's, a twinkle's) stays one point. */
 const RING_STEPS = 16;
 
 /** A part standing out from what is behind it: its ring, its edge to the lower right, then itself lit from `l`. */
-function part(g: G, shape: Path, c: Ink, l: Lit, w: Weight): void {
+export function part(g: G, shape: Path, c: Ink, l: Lit, w: Weight): void {
   const ring = c.ring ?? c.rim;
   for (let i = 0; i < RING_STEPS; i++) {
     const a = (i * 2 * Math.PI) / RING_STEPS;
@@ -76,17 +76,17 @@ function part(g: G, shape: Path, c: Ink, l: Lit, w: Weight): void {
 }
 
 /** A marking lying on `inside` (a field, a facet, a snow cap): no ring or edge of its own, lit as what it lies on. */
-function inlay(g: G, inside: Path, shape: Path, c: Tone, l: Lit): void {
+export function inlay(g: G, inside: Path, shape: Path, c: Tone, l: Lit): void {
   clipToBody(g, inside, () => fillPath(g, shape, radial(g, l.x, l.y, 0, l.r, [[0, c.lit], [0.55, c.base], [1, c.shade]])));
 }
 
 /** The one highlight: a soft white oval where the light catches the part, tipped toward the top left; kept to the part. */
-function glint(g: G, inside: Path, x: number, y: number, rx: number, ry: number, a = 0.78, rot = -0.6): void {
+export function glint(g: G, inside: Path, x: number, y: number, rx: number, ry: number, a = 0.78, rot = -0.6): void {
   clipToBody(g, inside, () => fillPath(g, oval(x, y, rx, ry, rot), rgba('#ffffff', a)));
 }
 
 /** A warm glow at the heart of a star or a burst: cream fading out through butter. */
-function glow(g: G, inside: Path, x: number, y: number, r: number): void {
+export function glow(g: G, inside: Path, x: number, y: number, r: number): void {
   clipToBody(g, inside, () => fillPath(g, oval(x, y, r, r), radial(g, x, y, 0, r, [[0, rgba(CREAM, 0.95)], [0.45, rgba(BUTTER, 0.8)], [1, rgba(BUTTER, 0)]])));
 }
 
@@ -120,7 +120,7 @@ function shieldPath(x0: number, x1: number, top: number, bottom: number, r: numb
 }
 
 /** A rounded box from (x, y), `w` × `h`, its corners rounded `r`, turned `a` about its middle. */
-function box(x: number, y: number, w: number, h: number, r: number, a = 0): Path {
+export function box(x: number, y: number, w: number, h: number, r: number, a = 0): Path {
   const o: Pt = [x + w / 2, y + h / 2];
   return rounded(([[x, y], [x + w, y], [x + w, y + h], [x, y + h]] as Pt[]).map((p) => turned(p, o, a)), r);
 }
@@ -135,7 +135,7 @@ function pawPrint(x: number, y: number, s: number): { pad: Path; toes: Path[] } 
 
 // ---------- the overlays: 8 layout px over a pet ----------
 
-const HEART: Path = (g) => {
+export const HEART: Path = (g) => {
   g.moveTo(50, 86);
   g.bezierCurveTo(34, 75, 9, 60, 9, 37);
   g.bezierCurveTo(9, 22, 19, 13, 31, 13);

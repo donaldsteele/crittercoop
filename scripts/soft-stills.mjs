@@ -33,7 +33,11 @@
 // the heart (app-icons-pet-zzz, app-icons-pet-heart, each canvas alone -canvas), the signpost and the note where a pet
 // should be (app-icons-signpost, app-icons-runaway), the note (app-icons-note), the trip picker (app-icons-quest, the
 // first place alone -place), the Journal's trinkets (app-icons-journal) and the spar plan, Pounce, Guard, Trick
-// (app-icons-spar-plan). Name
+// (app-icons-spar-plan). Its game stills (game-*) are the game sprites, old above soft at 8x (game-sheet), at 16, 32
+// and 48 CSS px on the grounds they show on (game-true, also -x4.png), and the four games' own backdrops with what they
+// draw over them (game-fields); then, in the app (app-games-*: a copy of save.m21.json restored, Rowan rested), the Play
+// screen (app-games-play), each of the twelve games a moment into a round (app-games-<game>, a canvas game's canvas
+// alone -canvas) and two two-player games (app-games-duo-match, app-games-duo-bop). Name
 // prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
@@ -98,7 +102,7 @@ try {
   const names = JSON.parse(await page.locator('[data-still-list]').textContent({ timeout: 60_000 }));
   for (const name of names.filter(wanted)) {
     // a contact strip is six phone views wide, and the hat sheets are wide too: give them the room
-    await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : name.startsWith('hat-') ? { width: 3000, height: 1400 } : name.startsWith('icon-') ? { width: 1100, height: 1900 } : { width: 900, height: 900 });
+    await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : name.startsWith('hat-') ? { width: 3000, height: 1400 } : name.startsWith('icon-') ? { width: 1100, height: 1900 } : name.startsWith('game-') ? { width: 3400, height: 1300 } : { width: 900, height: 900 });
     await page.emulateMedia({ reducedMotion: name === 'icon-spar' ? 'reduce' : 'no-preference' });
     await page.goto(`${base}/?still=${name}#/dev/sprites`);
     const still = page.locator(`[data-still="${name}"][data-ready]`);
@@ -119,7 +123,7 @@ try {
       console.log(`hat-room: ${cut} px of paint above the canvas top in ${bandRows} band rows${cut ? ' (CUT OFF)' : ''}`);
       if (cut) process.exitCode = 1;
     }
-    if (name.startsWith('pet-true') || name === 'pet-all' || name === 'egg-true' || name === 'egg-nest' || name === 'hat-true' || name === 'hat-icons' || name === 'icon-true' || name === 'icon-moves') {
+    if (name.startsWith('pet-true') || name === 'pet-all' || name === 'egg-true' || name === 'egg-nest' || name === 'hat-true' || name === 'hat-icons' || name === 'icon-true' || name === 'icon-moves' || name === 'game-true') {
       const big = join(out, `${name}-x4.png`);
       enlarged(path, big, 4);
       saved.push(big);
@@ -409,6 +413,123 @@ try {
       await page.waitForTimeout(800);
       await shot('app-icons-spar-plan');
     });
+    await context.close();
+  }
+  if (wanted('app-games')) {
+    // A copy of save.m21.json (never the fixture), its sitter off, Rowan at home and rested: the Play screen, then each
+    // of the twelve games a moment into a round (the clock runs), and two of the two-player games.
+    const save = JSON.parse(readFileSync('tests/fixtures/save.m21.json', 'utf8'));
+    delete save.coop.sitter;
+    const rowan = save.coop.pets['7f0c7f0c0001'];
+    rowan.life.sleeping = false;
+    for (const k of Object.keys(rowan.life.needs)) rowan.life.needs[k] = 80;
+    const backup = { name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'crittercoop', ...save, schema: 2 })) };
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: dpr, timezoneId: 'UTC' });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => console.error('page error:', e.message));
+    await page.clock.install({ time: save.savedAt + 60_000 });
+    await page.goto(`${base}/`);
+    await page.getByLabel('Name your coop').fill('Stills barn');
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByText('Your first egg is getting cosy.').waitFor();
+    await page.clock.fastForward('11:00');
+    await page.getByText(/^Say hi to/).waitFor();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    const file = page.locator('input[type=file]');
+    for (let i = 0; i < 5 && !(await file.count()); i++) {
+      await page.goto(`${base}/#/settings`);
+      await file.waitFor({ state: 'attached', timeout: 4_000 }).catch(() => {});
+    }
+    await file.setInputFiles(backup);
+    await page.getByRole('alertdialog', { name: 'Confirm restore' }).getByRole('button', { name: 'Continue' }).click();
+    await page.getByText('Backup restored.').waitFor();
+    const hush = '.toast-stack { display: none !important; }';
+    const shot = async (name, what = page, fullPage = false) => {
+      const path = join(out, `${name}.png`);
+      await what.screenshot(fullPage ? { path, fullPage } : { path });
+      saved.push(path);
+    };
+    const open = async (hash) => {
+      // reloaded, so a round left running on the same route starts over at its Ready card
+      await page.goto(`${base}/${hash}`);
+      await page.reload();
+      await page.addStyleTag({ content: hush });
+      await page.waitForTimeout(600);
+    };
+    const step = async (what, run) => {
+      try { await run(); } catch (e) { console.error(`app-games: ${what} failed: ${e.message.split('\n')[0]}`); process.exitCode = 1; }
+    };
+    /** Starts a round (Start on the game's Ready card), lets it run `ms`, runs `during`, and shoots the page and its canvas. */
+    const round = async (name, ms, during) => {
+      await page.getByRole('button', { name: 'Start' }).click();
+      await page.waitForTimeout(ms);
+      if (during) await during();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(name);
+      const canvas = page.locator('canvas.game-canvas').first();
+      if (await canvas.count()) await shot(`${name}-canvas`, canvas);
+    };
+    await step('play screen', async () => {
+      await open('#/play/7f0c7f0c0001');
+      await page.getByRole('button', { name: 'Play Snack Catch' }).waitFor();
+      await page.waitForTimeout(800);
+      await shot('app-games-play', page, true);
+    });
+    const games = [
+      ['snack-catch', 'Snack Catch', 3000], ['hop', 'Hop', 3500], ['dance', 'Dance Off', 3500], ['visitors', 'Visitors', 2500],
+      ['copy', 'Copy Me', 300], ['bop', 'Burrow Bop', 2500], ['stack', 'Rock Stack', 700], ['match', 'Match', 400],
+    ];
+    for (const [key, game, ms] of games) {
+      await step(key, async () => {
+        await open('#/play/7f0c7f0c0001');
+        await page.getByRole('button', { name: `Play ${game}`, exact: true }).click();
+        await round(`app-games-${key}`, ms, async () => {
+          if (key === 'stack') {
+            // two drops (Space), a moment apart, so a stack stands and a rock swings over it (a third tends to miss)
+            for (let i = 0; i < 2; i++) {
+              await page.keyboard.press('Space');
+              await page.waitForTimeout(900);
+            }
+          }
+          if (key === 'copy') await page.locator('.copy-pad.lit').waitFor({ timeout: 8_000 }); // the pet playing a pad
+          if (key === 'match') {
+            const cards = page.getByRole('button', { name: /^Card \d+, / });
+            await cards.nth(0).click();
+            await cards.nth(5).click();
+            await page.waitForTimeout(250);
+          }
+        });
+      });
+    }
+    for (const [key, ms] of [['berry-patch', 3000], ['pond', 1500], ['forage', 2500]]) {
+      await step(key, async () => {
+        await open(`#/kitchen/${key}`);
+        await round(`app-games-${key}`, ms);
+      });
+    }
+    await step('stir', async () => {
+      await open('#/kitchen/cook/1');
+      await round('app-games-stir', 1800);
+    });
+    for (const game of ['match', 'bop']) {
+      await step(`duo ${game}`, async () => {
+        await open(`#/gamenight/play/${game}`);
+        for (let n = 0; n < 2; n++) {
+          await page.locator('button.duo-pick').first().click();
+          await page.waitForTimeout(300);
+        }
+        await page.getByRole('button', { name: 'Start' }).click();
+        await page.waitForTimeout(game === 'bop' ? 2500 : 400);
+        if (game === 'match') {
+          const cards = page.getByRole('group', { name: 'Cards' }).getByRole('button', { name: /^Card \d+, / });
+          await cards.nth(2).click();
+          await cards.nth(7).click();
+          await page.waitForTimeout(250);
+        }
+        await shot(`app-games-duo-${game}`, page, true);
+      });
+    }
     await context.close();
   }
 } finally {

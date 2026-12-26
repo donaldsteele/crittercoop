@@ -166,14 +166,17 @@ describe('PondGame', () => {
     expect(screen.getByTestId('pond-water').className).toContain('still');
   });
 
-  it('the bobber is drawn like the other sprites: a block game-card-face with its cell, sized by the marker', () => {
+  it('the bobber is drawn like the other sprites: a block game-card-face holding its soft canvas, sized by the marker', () => {
+    // (the face held a --cell of the games sheet; since the sheet is gone it holds a soft canvas the bobber is drawn on)
     setup();
     const face = screen.getByTestId('pond-marker').querySelector<HTMLElement>('.game-card-face')!;
     expect(face).toBeTruthy();
-    expect(face.style.getPropertyValue('--cell')).toMatch(/^\d+$/);
+    expect(face.dataset.sprite).toBe('bobber');
+    expect(face.querySelector('canvas.pixel-canvas.soft-canvas')).toBeTruthy();
     // jsdom has no layout, so check the rule that gives the face a box: an inline span ignores aspect-ratio and is 0px tall.
     const css = readFileSync('src/ui/theme.css', 'utf8');
     expect(css).toMatch(/\.pond-marker \.game-card-face \{[^}]*display: block/);
     expect(css).toMatch(/\.pond-marker \{[^}]*width: 32px/);
+    expect(css).toMatch(/\.game-card-face > \.pixel-canvas \{[^}]*display: block[^}]*width: 100%/);
   });
 });

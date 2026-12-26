@@ -6,6 +6,7 @@ import { DANCE_RULES as R, GAME_TUNING } from '../../data';
 import { drawGameSprite } from '../../render/gameArt';
 import { SWAY } from '../../render/habits';
 import { drawPet, drawPetStill, spriteSize } from '../../render/petRenderer';
+import { drawDanceFlash, drawGameField } from '../../render/soft/softGameArt';
 import { PixelButton } from '../components/PixelButton';
 import { PixelCanvas } from '../components/PixelCanvas';
 import { STILL_REACH } from '../layout';
@@ -84,21 +85,10 @@ export function DanceGame({ entry, seed, giveUp, running, reducedMotion, onScore
 
   const draw = (ctx: CanvasRenderingContext2D): void => {
     const s = state.current!;
-    ctx.fillStyle = '#2a1d2e';
-    ctx.fillRect(0, 0, W, H);
-    for (let i = 0; i < 3; i++) {
-      ctx.fillStyle = i % 2 === 0 ? '#3d2b40' : '#33243a';
-      ctx.fillRect(i * LANE_W, 0, LANE_W, H);
-    }
+    // the stage: three lanes down to the hit line (a ring in each where a note lands), lamps over it, boards below
+    drawGameField(ctx, 'dance', W, H, s.t, reducedMotion);
     const f = flash.current;
-    if (f && !reducedMotion && s.t - f.at < FLASH_MS) {
-      ctx.fillStyle = f.type === 'great' ? '#f7c84a' : '#b4d98a';
-      ctx.globalAlpha = 0.4;
-      ctx.fillRect(f.lane * LANE_W, 0, LANE_W, H);
-      ctx.globalAlpha = 1;
-    }
-    ctx.fillStyle = '#fff4e0';
-    ctx.fillRect(0, R.hitY, W, 1);
+    if (f && !reducedMotion && s.t - f.at < FLASH_MS) drawDanceFlash(ctx, f.lane * LANE_W, 0, LANE_W, H, f.type === 'great' ? '#f7c84a' : '#9ccf6e');
     for (let i = 0; i < s.notes.length; i++) {
       const n = s.notes[i]!;
       if (n.at - R.fallMs > s.t) break; // the chart is in time order

@@ -3,12 +3,12 @@
 // Grid format: blocks start with `# frame: <key>`, followed by one line per pixel row. `.` is transparent; `1`-`8` are
 // palette roles, mapped to fixed palette colours per sheet below.
 //
-// - arena.txt and games.txt are written in fixed palette colours (ARENA_COLORS, GAME_COLORS), because the app draws
-//   them straight from the PNG without recolouring.
+// - arena.txt is written in fixed palette colours (ARENA_COLORS), because the app draws it straight from the PNG
+//   without recolouring.
 // - The walkable world (its ground, things and keeper) and the yard's decor have no sheet: since soft art phase 1 they
 //   are drawn in code (src/render/soft/). Since soft art phase 2 the pets, their eggs and their hats are drawn in code
-//   too, and since phase 3 the overlays, the spar icons and the expedition icons: their grids are kept in art/old/ for
-//   the dev gallery's old-beside-new view only, and built into no sheet.
+//   too, and since phase 3 the overlays, the spar icons, the expedition icons and the game sprites: their grids are kept
+//   in art/old/ for the dev gallery's old-beside-new view only, and built into no sheet.
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
 // If a PNG is later edited by hand in a pixel editor, delete its .txt so there is one source.
@@ -23,14 +23,11 @@ const ICONS = new URL('../public/icons/', import.meta.url);
 
 export const SPECIAL = {
   arena: { frames: ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'], size: 32 }, // ArenaProp order
-  games: { frames: ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole', 'bush', 'berryGreen', 'bobber', 'tuft', 'mushroom', 'thorn', 'stirPot', 'stirArrow'], size: 32 }, // GameSprite order (src/render/gameArt.ts)
   icon: { frames: ['icon'], size: 32 },
 };
 
 // Palette index per role char for the arena props (drawn as-is, never recoloured): greys and water.
 const ARENA_COLORS = { 1: 0 /* plum */, 2: 14 /* dusk */, 3: 15 /* frost */, 4: 7 /* gold */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 13 /* lavender */, 8: 4 /* orange */ };
-// Game sprites: snacks, obstacles and the card back in food colours, with dusk for stone.
-const GAME_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 7 /* gold */, 4: 11 /* leaf */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 4 /* orange */, 8: 14 /* dusk */ };
 // Red fox (species.ts fox form 1) palette indices, in ROLE_ORDER.
 const ICON_COLORS = [0, 4, 2, 5, 1, 2, 3, 7];
 const ICON_BG = 2; // cream
@@ -40,7 +37,7 @@ const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 /** Parses a grid file in `dir` into frames of rows, checking frame keys, order and sizes. */
 function parseGrid(dir, name, expectedFrames, size) {
   const url = new URL(`${name}.txt`, dir);
-  const file = url.pathname.replace(/.*\/art\/sprites\//, ''); // games.txt
+  const file = url.pathname.replace(/.*\/art\/sprites\//, ''); // arena.txt
   const text = readFileSync(url, 'utf8');
   const frames = [];
   for (const [n, raw] of text.split('\n').entries()) {
@@ -109,13 +106,12 @@ const fixedSheet = (name, colors) => {
 
 /** Writes every sheet and icon. Runs only when this file is executed, so tests can import the frame lists. */
 function main() {
-  // every grid here is a sheet below or the icon: a pet, egg, hat, overlay, spar or expedition grid belongs in art/old/,
-  // which builds nothing
+  // every grid here is a sheet below or the icon: a pet, egg, hat, overlay, spar, expedition or game grid belongs in
+  // art/old/, which builds nothing
   const names = readdirSync(ART).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4));
   const stray = names.filter((name) => !(name in SPECIAL));
   if (stray.length) throw new Error(`art/sprites/: no sheet is built from ${stray.map((n) => `${n}.txt`).join(', ')}`);
   fixedSheet('arena', ARENA_COLORS);
-  fixedSheet('games', GAME_COLORS);
 
   const [icon] = parseGrid(ART, 'icon', SPECIAL.icon.frames, SPECIAL.icon.size);
   write(ICONS, 'icon-192.png', iconPng(icon, 192, 5));

@@ -11,7 +11,7 @@ import { diaryLine } from '../diaryText';
 import * as postcardArt from '../../render/postcard';
 import { navigate } from '../router';
 import { act } from 'preact/test-utils';
-import { artReady, boot, coop, createCoop, onboarding, resetState, runTick } from '../state';
+import { boot, coop, createCoop, onboarding, resetState, runTick } from '../state';
 
 vi.mock('../../render/postcard', async (orig) => {
   const m = await orig<typeof import('../../render/postcard')>();
@@ -102,14 +102,6 @@ describe('PostcardScreen', () => {
     expect(toBlob).toHaveBeenCalled();
   });
 
-  it('draws again once the sprite art has loaded', async () => {
-    const getContext = HTMLCanvasElement.prototype.getContext as unknown as ReturnType<typeof vi.fn>;
-    await open({}, (i) => `#/pet/${i}/postcard`);
-    await screen.findByText('Postcard of Mochi Bean');
-    const before = getContext.mock.calls.length;
-    act(() => { artReady.value = true; });
-    await waitFor(() => expect(getContext.mock.calls.length).toBeGreaterThan(before));
-  });
   it('says so when the picture cannot be made', async () => {
     HTMLCanvasElement.prototype.toBlob = vi.fn(function (cb: BlobCallback) { cb(null); });
     await open({}, (i) => `#/pet/${i}/postcard`);

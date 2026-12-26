@@ -15,10 +15,16 @@
 // start. Then `tour` visits every screen in a row without a reload and gives the off-screen canvas memory after each,
 // after a GC, in MB, and `pictures` the soft pictures kept after each (pictureCount(), against SOFT_CACHE_MAX), with
 // `picturesCold` the count after each cold open. Usage: npm run perf:pets (BASE_URL, DPR and IDLE_MS as above).
+//
+// `npm run perf:pets -- games` measures instead the first show of every mini-game (soft art, phase 3): the Play screen
+// opened cold, then each of the twelve games' Start tapped cold (the Ready card reached first, not measured), and two
+// of the two-player games, each with the same four numbers over the 1.5 s after the tap. The target: no frame and no
+// long task over 50 ms.
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const base = process.env.BASE_URL ?? 'http://localhost:4173';
+const mode = process.argv[2] === 'games' ? 'games' : 'pets';
 const deviceScaleFactor = Number(process.env.DPR ?? 1);
 const idleMs = Number(process.env.IDLE_MS ?? 1500);
 const viewport = { width: 360, height: 740 };
@@ -175,6 +181,56 @@ const SCREENS = {
     open: async () => { await page.getByRole('button', { name: 'Start' }).click(); await page.locator('canvas.game-canvas').waitFor(); },
   },
 };
+
+/** The mini-games, for the games mode: each reached at its Ready card (`before`), then Start tapped (`open`). */
+const start = (ready) => async () => { await page.getByRole('button', { name: 'Start' }).click(); await page.locator(ready).first().waitFor(); };
+const playReady = (game) => async () => { await go(`#/play/${HUSH}`); await page.getByRole('button', { name: `Play ${game}`, exact: true }).click(); await page.getByRole('button', { name: 'Start' }).waitFor(); };
+const atReady = (hash) => async () => { await go(hash); await page.getByRole('button', { name: 'Start' }).waitFor(); };
+const duoReady = (game) => async () => {
+  await go(`#/gamenight/play/${game}`);
+  for (let n = 0; n < 2; n++) { await page.locator('button.duo-pick').first().click(); await page.waitForTimeout(200); }
+  await page.getByRole('button', { name: 'Start' }).waitFor();
+};
+const GAMES = {
+  playScreen: { open: async () => { await go(`#/play/${HUSH}`); await page.locator('.game-icon canvas').first().waitFor(); } },
+  snackCatch: { before: playReady('Snack Catch'), open: start('canvas.game-canvas') },
+  hop: { before: playReady('Hop'), open: start('canvas.game-canvas') },
+  match: { before: playReady('Match'), open: start('.match-grid .card-art canvas') },
+  dance: { before: playReady('Dance Off'), open: start('canvas.game-canvas') },
+  visitors: { before: playReady('Visitors'), open: start('canvas.game-canvas') },
+  copy: { before: playReady('Copy Me'), open: start('canvas.game-canvas') },
+  bop: { before: playReady('Burrow Bop'), open: start('.bop-grid canvas') },
+  stack: { before: playReady('Rock Stack'), open: start('canvas.game-canvas') },
+  berryPatch: { before: atReady('#/kitchen/berry-patch'), open: start('.berry-grid canvas') },
+  pond: { before: atReady('#/kitchen/pond'), open: start('.pond-marker canvas') },
+  forage: { before: atReady('#/kitchen/forage'), open: start('.forage-grid canvas') },
+  stir: { before: atReady('#/kitchen/cook/1'), open: start('.stir-pot canvas') },
+  duoMatch: { before: duoReady('match'), open: start('.card-art canvas') },
+  duoBop: { before: duoReady('bop'), open: start('.bop-hole canvas') },
+};
+
+if (mode === 'games') {
+  const games = { pets: Object.keys(coop.pets).length, idleMs, dpr: deviceScaleFactor, cold: {}, pictures: {} };
+  for (const [name, s] of Object.entries(GAMES)) {
+    await go('#/');
+    await page.reload();
+    await inYard();
+    await page.waitForTimeout(idleMs);
+    if (s.before) await s.before();
+    await reset();
+    await s.open();
+    await settle();
+    games.cold[name] = await hitch();
+    games.pictures[name] = await pictures();
+  }
+  const worst = Object.values(games.cold).reduce((m, h) => Math.max(m, h.maxMs, h.longMs), 0);
+  games.worstMs = worst;
+  games.under50 = worst <= 50;
+  games.problems = problems;
+  console.log(JSON.stringify(games, null, 2));
+  await browser.close();
+  process.exit(0);
+}
 
 const result = { pets: Object.keys(coop.pets).length, idleMs, cold: {}, deep: {}, tour: {}, picturesCold: {}, pictures: {} };
 for (const [name, s] of Object.entries(SCREENS)) {

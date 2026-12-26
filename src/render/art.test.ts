@@ -15,17 +15,17 @@ function readPng(path: string): PNG {
 }
 
 // Since soft art phase 2 the pets, their eggs and their hats are drawn in code (src/render/soft/), and since phase 3 the
-// overlays, the spar icons and the expedition icons: their sheets are gone, and their text grids are kept in art/old/ for
-// the dev gallery's old-beside-new view only.
-const SHEETS = ['arena', 'games'];
+// overlays, the spar icons, the expedition icons and the game sprites: their sheets are gone, and their text grids are
+// kept in art/old/ for the dev gallery's old-beside-new view only.
+const SHEETS = ['arena'];
 
 describe('sprite sheets', () => {
-  it('public/sprites holds only the sheets still drawn from pixels: arena and games', () => {
+  it('public/sprites holds only the sheet still drawn from pixels: arena', () => {
     const files = readdirSync(new URL('sprites/', root)).sort();
     expect(files).toEqual(SHEETS.map((k) => `${k}.png`));
   });
 
-  it('the pipeline builds only those sheets and the icon, and no pet, egg, hat, overlay, spar or expedition grid is left in art/sprites', async () => {
+  it('the pipeline builds only that sheet and the icon, and no pet, egg, hat, overlay, spar, expedition or game grid is left in art/sprites', async () => {
     const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
     const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Record<string, { frames: string[]; size: number }> };
     expect(Object.keys(SPECIAL).sort()).toEqual([...SHEETS, 'icon'].sort());
@@ -59,7 +59,6 @@ function opaqueInCell(png: PNG, c: number, size: number): number {
 describe('overlays and icons', () => {
   it.each([
     ['sprites/arena.png', 32, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
-    ['sprites/games.png', 32, GAME_SPRITES.length], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor, mole, bee, hole, bush, berryGreen, bobber, tuft, mushroom, thorn, stirPot, stirArrow
   ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
     const png = readPng(path);
     expect([png.width, png.height]).toEqual([size * cells, size]);
@@ -80,27 +79,16 @@ describe('overlays and icons', () => {
 });
 
 describe('game sprites', () => {
-  const cellPixels = (png: PNG, c: number): string => {
-    const rows: string[] = [];
-    for (let y = 0; y < 32; y++) rows.push(png.data.subarray((y * png.width + c * 32) * 4, (y * png.width + c * 32 + 32) * 4).join(','));
-    return rows.join(';');
-  };
-
-  it('--cells in theme.css (the .game-card-face sheet width) equals GAME_SPRITES.length, the one source of the count', () => {
-    const css = readFileSync(new URL('../ui/theme.css', import.meta.url), 'utf8');
-    const found = [...css.matchAll(/--cells:\s*(\d+)\s*;/g)].map((m) => Number(m[1]));
-    expect(found).toEqual([GAME_SPRITES.length]);
-  });
-
+  // (since soft art phase 3 they are drawn in code: "--cells in theme.css equals GAME_SPRITES.length" and "the six face
+  // cells are pairwise different" went with games.png; softGameArt.test.ts checks the six faces differ by outline)
   it('the first six GAME_SPRITES are the snack faces', () => {
     expect(SNACK_FACES.map((_, i) => faceSprite(i))).toEqual(GAME_SPRITES.slice(0, 6));
     expect(() => faceSprite(6)).toThrow(RangeError);
   });
 
-  it('the six face cells are pairwise different', () => {
-    const png = readPng('sprites/games.png');
-    const cells = new Set(SNACK_FACES.map((_, c) => cellPixels(png, c)));
-    expect(cells.size).toBe(6);
+  it('no page rule still reads the games sheet', () => {
+    const css = readFileSync(new URL('../ui/theme.css', import.meta.url), 'utf8');
+    expect(css).not.toMatch(/games\.png|--cells/);
   });
 });
 
@@ -109,11 +97,13 @@ describe('the old icon grids (the dev gallery only)', () => {
   const frames = (name: string): string[] =>
     [...readFileSync(new URL(`../../art/old/${name}.txt`, import.meta.url), 'utf8').matchAll(/^# frame: (\S+)$/gm)].map((m) => m[1]!);
 
-  it('keep the old sheets\' cells in the order the soft icons are listed: the overlays, the spar icons, the trip icons with old-orchard last', () => {
+  it('keep the old sheets\' cells in the order the soft icons are listed: the overlays, the spar icons, the trip icons with old-orchard last, the game sprites', () => {
     expect(frames('overlays')).toEqual([...OVERLAY_ICONS]);
     expect(frames('spar')).toEqual([...SPAR_ICONS]);
     expect(frames('expedition')).toEqual([...EXPEDITION_ICONS]);
     expect(EXPEDITION_ICONS[EXPEDITION_ICONS.length - 1]).toBe('old-orchard');
     expect(TRIP_ICONS).toEqual(EXPEDITION_ICONS.map((k) => `trip:${k}`));
+    // the game sprites' old cells, then the empty heart, which never had one
+    expect([...frames('games'), 'heartEmpty']).toEqual([...GAME_SPRITES]);
   });
 });

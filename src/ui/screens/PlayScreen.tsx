@@ -9,12 +9,12 @@ import { trainingLeft } from '../../core/training';
 import type { CoopState, PetEntry } from '../../core/types';
 import { GAMES, GAME_INFO, PLAY_GAMES, gameKeyOf } from '../../data';
 import type { GameKey } from '../../data';
-import { GAME_SPRITES } from '../../render/gameArt';
 import type { GameSprite } from '../../render/gameArt';
 import { REACTION_SOUNDS } from '../careSounds';
 import { MedalBadge } from '../components/MedalBadge';
 import { NavBar } from '../components/NavBar';
 import { PixelButton } from '../components/PixelButton';
+import { GameFace } from '../games/GameFace';
 import { GameShell } from '../games/GameShell';
 import type { GameViewProps } from '../games/GameShell';
 import { DanceGame } from '../games/DanceGame';
@@ -56,7 +56,7 @@ function GameCard(
   return (
     <section class="panel notch game-pick" aria-labelledby={`game-${info.id}`}>
       <div class="game-pick-head">
-        <span class="game-card-face game-icon" aria-hidden="true" style={{ '--cell': String(GAME_SPRITES.indexOf(ICONS[game])) }} />
+        <GameFace class="game-icon" sprite={ICONS[game]} hidden />
         <div>
           <h3 id={`game-${info.id}`}>{name}</h3>
           <p class="sub">Trains {statName(info.stat)}</p>

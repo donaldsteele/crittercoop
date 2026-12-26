@@ -13,7 +13,6 @@ import { goalToastText } from './goalText';
 import { festivalDoneSince } from '../core/festival';
 import { festivalToastText } from './festivalText';
 import { titleToastFor } from './titleText';
-import { preloadSprites } from '../render/petRenderer';
 import { preloadSparArt } from '../render/sparArt';
 import type { SaveFile } from '../store/save';
 import { loadSave, requestPersistence, writeSave } from '../store/save';
@@ -53,8 +52,6 @@ export function showWelcome(text: string): void {
 const MAX_UNSEEN_EVENTS = 6;
 /** Decided when the save loads (before the first tick can hatch the egg), so a reload mid-egg still greets the pet. */
 export const onboarding = signal(true);
-/** True once the sprite sheets have finished loading (or failed to), so a canvas drawn earlier can draw again. */
-export const artReady = signal(false);
 
 const TICK_MS = 15_000;
 /** A tick with no events is only saved if nothing was saved for this long, so idle tabs don't write and broadcast every tick. */
@@ -302,8 +299,7 @@ export async function boot(bootEnv: Env = browserEnv): Promise<void> {
   onboarding.value = coop.value === null || Object.keys(coop.value.pets).length === 0;
   if (storage.value === 'newer') return;
   void requestPersistence();
-  preloadSprites().catch(() => {}).finally(() => { artReady.value = true; }); // a missing sprite only leaves a blank canvas
-  preloadSparArt().catch(() => {}); // likewise for the arena props
+  preloadSparArt().catch(() => {}); // a missing sheet only leaves the arena props out
   stopLoops = startLoops();
   void runTick();
 }
@@ -326,7 +322,6 @@ export function resetState(): void {
   stopLoops?.();
   stopLoops = undefined;
   coop.value = null;
-  artReady.value = false;
   storage.value = 'ok';
   lastEvents.value = [];
   bondToast.value = null;

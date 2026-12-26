@@ -3,14 +3,13 @@ import { sfx } from '../../audio/sfx';
 import { forageInput, newForage, stepForage } from '../../core/games/forage';
 import type { ForageState, PeekKind } from '../../core/games/forage';
 import { FORAGE_RULES as R, KITCHEN_TUNING } from '../../data';
-import { GAME_SPRITES } from '../../render/gameArt';
+import { GameFace } from './GameFace';
 import type { KitchenViewProps } from './KitchenShell';
 import { tuftOfKey } from './keys';
 import { useGameKeys, useGameLoop } from './useGameLoop';
 
 const DURATION = KITCHEN_TUNING.forage.durationMs;
 const secondsLeft = (s: ForageState): number => Math.max(0, Math.ceil((DURATION - s.t) / 1000));
-const cellOf = (name: 'tuft' | 'mushroom' | 'beetle' | 'thorn'): string => String(GAME_SPRITES.indexOf(name));
 const SAY_GAP_MS = 700;
 const WORD: Record<PeekKind, string> = { mushroom: 'mushroom', beetle: 'beetle', thorn: 'thorns' };
 
@@ -113,14 +112,9 @@ export function ForageGame({ seed, running, reducedMotion, onScore, onEnd }: Kit
                 if (!e.repeat) tap(k);
               }}
             >
-              <span class="game-card-face" aria-hidden="true" style={{ '--cell': cellOf('tuft') }} />
+              <GameFace sprite="tuft" hidden />
               {kind && (
-                <span
-                  key={`${kind}${c}`}
-                  class={`game-card-face forage-peek ${kind}`}
-                  aria-hidden="true"
-                  style={{ '--cell': cellOf(kind) }}
-                />
+                <GameFace key={`${kind}${c}`} class={`forage-peek ${kind}`} sprite={kind} hidden />
               )}
             </button>
           );

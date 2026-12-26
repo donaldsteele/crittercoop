@@ -172,7 +172,8 @@ describe('PondGame', () => {
     const face = screen.getByTestId('pond-marker').querySelector<HTMLElement>('.game-card-face')!;
     expect(face).toBeTruthy();
     expect(face.dataset.sprite).toBe('bobber');
-    expect(face.querySelector('canvas.pixel-canvas.soft-canvas')).toBeTruthy();
+    // (every PixelCanvas is a soft one now, so the class says nothing: the face holds its canvas)
+    expect(face.querySelector(':scope > canvas.pixel-canvas')).toBeTruthy();
     // jsdom has no layout, so check the rule that gives the face a box: an inline span ignores aspect-ratio and is 0px tall.
     const css = readFileSync('src/ui/theme.css', 'utf8');
     expect(css).toMatch(/\.pond-marker \.game-card-face \{[^}]*display: block/);

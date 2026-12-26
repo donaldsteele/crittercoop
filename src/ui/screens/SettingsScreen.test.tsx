@@ -470,7 +470,6 @@ describe('SettingsScreen keeper', () => {
       const section = screen.getByRole('heading', { level: 3, name: 'Your keeper' }).closest('section')!;
       const canvas = section.querySelector<HTMLCanvasElement>('canvas[aria-label="Your keeper"]')!;
       expect([canvas.width, canvas.height]).toEqual([288, 288]);
-      expect(canvas.classList.contains('soft-canvas')).toBe(true);
     } finally {
       vi.unstubAllGlobals();
     }

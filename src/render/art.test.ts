@@ -130,6 +130,28 @@ describe('app icons', () => {
   });
 });
 
+describe('the icons the manifest and the page name', () => {
+  // vite.config.ts's manifest declares each icon's size; a phone trusts it, so it must be the file's own
+  const config = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
+  const declared = [...config.matchAll(/\{ src: '\/(icons\/[^']+\.png)', sizes: '(\d+)x(\d+)'/g)].map((m) => [m[1]!, Number(m[2]), Number(m[3])] as const);
+
+  it('the manifest declares the four icons', () => {
+    expect(declared.map(([path]) => path).sort()).toEqual(['icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png']);
+  });
+
+  it.each(declared)('%s is the %ix%i the manifest says', (path, w, h) => {
+    const png = readPng(path);
+    expect([png.width, png.height]).toEqual([w, h]);
+  });
+
+  it('index.html links icons that are there', () => {
+    const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+    const links = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="\/([^"]+)"/g)].map((m) => m[1]!);
+    expect(links).toEqual(['icons/icon-192.png', 'icons/apple-touch-icon.png']);
+    for (const l of links) expect(existsSync(new URL(l, root)), l).toBe(true);
+  });
+});
+
 describe('game sprites', () => {
   // (since soft art phase 3 they are drawn in code: "--cells in theme.css equals GAME_SPRITES.length" and "the six face
   // cells are pairwise different" went with games.png; softGameArt.test.ts checks the six faces differ by outline)

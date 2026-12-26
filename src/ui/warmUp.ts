@@ -4,6 +4,8 @@
 
 /** When no requestIdleCallback is to be had (Safari), the date is formatted this long after the app starts, in ms. */
 export const WARM_DATES_FALLBACK_MS = 1000;
+/** The latest the idle callback may come, in ms: on a page never idle (a slow phone in the world) it runs anyway. */
+export const WARM_DATES_LATEST_MS = 2000;
 
 /** Formats one date when the browser is next idle, so later dates format at once; the returned function cancels it. */
 export function warmDatesWhenIdle(): () => void {
@@ -11,7 +13,7 @@ export function warmDatesWhenIdle(): () => void {
     new Date(0).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   };
   if (typeof requestIdleCallback === 'function' && typeof cancelIdleCallback === 'function') {
-    const handle = requestIdleCallback(warm);
+    const handle = requestIdleCallback(warm, { timeout: WARM_DATES_LATEST_MS });
     return () => cancelIdleCallback(handle);
   }
   const timer = setTimeout(warm, WARM_DATES_FALLBACK_MS);

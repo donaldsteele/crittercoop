@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WARM_DATES_FALLBACK_MS, warmDatesWhenIdle } from './warmUp';
+import { WARM_DATES_FALLBACK_MS, WARM_DATES_LATEST_MS, warmDatesWhenIdle } from './warmUp';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -21,6 +21,15 @@ describe('warmDatesWhenIdle', () => {
     expect(format).toHaveBeenCalledTimes(1);
     warmDatesWhenIdle()();
     expect(cancel).toHaveBeenCalledWith(2);
+  });
+
+  it('asks for the idle time with a timeout, so a page that is never idle still gets it done', () => {
+    const asked: (IdleRequestOptions | undefined)[] = [];
+    vi.stubGlobal('requestIdleCallback', (_cb: () => void, options?: IdleRequestOptions) => asked.push(options));
+    vi.stubGlobal('cancelIdleCallback', () => {});
+    warmDatesWhenIdle();
+    expect(asked).toEqual([{ timeout: WARM_DATES_LATEST_MS }]);
+    expect(WARM_DATES_LATEST_MS).toBeGreaterThan(WARM_DATES_FALLBACK_MS);
   });
 
   it('without requestIdleCallback, formats it a moment after the start instead', () => {

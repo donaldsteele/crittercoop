@@ -87,7 +87,6 @@ test('the preview is drawn at screen sharpness: 144 CSS px backed by 144 × the 
       const { unmount } = render(<KeeperCreator start={START} onDone={() => undefined} />);
       const canvas = screen.getByRole('img', { name: 'Your keeper' }) as HTMLCanvasElement;
       expect([canvas.width, canvas.height], `dpr ${dpr}`).toEqual([backing, backing]);
-      expect(canvas.classList.contains('soft-canvas')).toBe(true);
       unmount();
     }
   } finally {

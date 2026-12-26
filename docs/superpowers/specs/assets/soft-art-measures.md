@@ -518,6 +518,9 @@ Size after `npm run build` (`npm run size`): **918268 bytes** (gzip 331290, 14 f
 bytes since Task 4's entry). The CSS is 3,693 bytes of it (the shadow lists and corner radii on about a hundred rules,
 two rounded-tile SVGs) and the hearts' picture code the other 443. **11,878 under the 930,146 gate.**
 
+Fix round 1 (`404a87e`): **918976 bytes** (gzip 331428, 14 files), +708 on Task 5's 918,268 (gzip +138), measured on a
+clean worktree build of `7c240c1` plus the fix. **11,170 under the 930,146 gate.**
+
 `npm run perf:pets` (DPR 1): no long task in any cold or deep open (`longMs` 0 throughout, `problems` empty); the pet
 page's longest frame 7.3 ms, the Yard's from a reload 17.8 ms. `npm run perf:world`: no long frame or long task at DPR 1
 or 2; Yard `workMeanMs` 0.998 (DPR 1) and 1.21 (DPR 2), `enterMaxMs` 3.7 at most, off-screen memory 7.5 and 30.0 MB in
@@ -583,3 +586,181 @@ a cream-to-butter gradient about 3,500 more than the flat ground.
 
 Size after `npm run build` (`npm run size`): **920973 bytes** (gzip 337107, 14 files), -576 on 921,549 (the font
 -8,276, the icons +7,700). **9,173 under the 930,146 gate.**
+
+## End of phase 3
+
+The whole soft art overhaul, measured on the build that ships: `art/soft-p3-rest` with Task 7's sweep fixes (three
+CSS rules: the postcard preview's round corners, the games' focus ring, three Journal tiles a row with Big text).
+Machine and method as in the baseline: AMD Ryzen 7 8845HS, headless Chromium, 360x740, 4x CPU throttle. The server is
+`npm run build && npm run preview -- --port 4394 --strictPort --bypass-lock`, because 4173 is held by another
+preview. Every perf script ran alone, one after another.
+
+### Size (`npm run size`)
+
+**921272 bytes** (gzip 337224, 14 files). That is +299 on Task 6's fix (920,973; the three CSS rules), **8,874 under
+the 930,146 gate**.
+
+The whole project, v0.21.0 (pixel art) against now. Every file the service worker precaches, grouped:
+
+| Kind                         | v0.21.0 files | bytes   | gzip    | now files | bytes   | gzip    |
+|------------------------------|---------------|---------|---------|-----------|---------|---------|
+| app code (`index-*.js`)      | 1             | 535,368 | 181,531 | 1         | 757,114 | 266,821 |
+| sprite sheets (`sprites/`)   | 61            | 162,257 | 138,272 | 0         | 0       | 0       |
+| QR scanner                   | 2             | 59,704  | 16,029  | 2         | 59,704  | 16,029  |
+| CSS                          | 1             | 42,095  | 7,949   | 1         | 47,157  | 9,103   |
+| font (Pixelify Sans → Fredoka) | 2           | 15,596  | 15,642  | 2         | 20,756  | 20,802  |
+| app icons                    | 4             | 7,611   | 3,439   | 4         | 18,188  | 17,537  |
+| service worker and runtime   | 2             | 21,612  | 7,769   | 2         | 17,008  | 6,145   |
+| HTML                         | 2             | 1,345   | 786     | 2         | 1,345   | 787     |
+| **all**                      | **75**        | **845,588** | **371,417** | **14** | **921,272** | **337,224** |
+
+Raw is **+75,684 (+8.95%)**, inside the 10% gate. Gzip is **-34,193 (-9.2%)**: what a player downloads is smaller
+than v0.21.0, because the sheets' PNGs hardly compress and the drawing code compresses well. The soft art is code: the
+app bundle grew 221,746 bytes (gzip +85,290) in place of 162,257 bytes of sheets.
+
+### Frame work (`npm run perf:world`)
+
+Five runs at each density, alternating DPR 1 and 2. An unrelated text search ran on the machine during DPR 1 run 2
+and DPR 2 runs 1-2, so runs 4 and 5 were added clean. The overlapped runs are not outliers (the slowest Yard, 1.369 at
+DPR 2, is clean run 3), so all five are kept. Median (spread in brackets, max minus min). Percent is against the
+baseline (workMean / workP95: Yard 1.46 / 2.0, Meadow 1.089 / 1.6, Orchard 1.095 / 1.6), then workMean against the end
+of phase 2 (its Task 9 fix: DPR 1 1.027 / 0.735 / 0.657, DPR 2 1.29 / 0.911 / 0.798).
+
+`BASE_URL=http://localhost:4394 npm run perf:world` (DPR 1):
+
+| What    | maxMs (enterMaxMs) | maxGapMs    | longMs | workMeanMs (spread) | vs base | vs phase 2 | workP95Ms (spread) | vs base | intervalP95Ms (spread) | longFrames | offscreenMB |
+|---------|--------------------|-------------|--------|---------------------|---------|------------|--------------------|---------|------------------------|------------|-------------|
+| open    | 15.1 (6.3)         | 48.9 (21.6) | 0      |                     |         |            |                    |         |                        |            |             |
+| Yard    |                    |             |        | 1.027 (0.019)       | -30%    | 0%         | 1.6 (0.1)          | -20%    | 16.8 (0)               | 0          | 7.5         |
+| Meadow  | 3.9 (0.5)          | 17.4 (0.2)  | 0      | 0.743 (0.082)       | -32%    | +1%        | 1.2 (0.1)          | -25%    | 17.1 (0.1)             | 0          | 7.5         |
+| Orchard | 1.6 (0.4)          | 17.4 (0.2)  | 0      | 0.678 (0.079)       | -38%    | +3%        | 1.1 (0.2)          | -31%    | 17.0 (0.1)             | 0          | 7.5         |
+| season  | 8.5 (1.1)          | 21.8 (1.6)  | 0      |                     |         |            |                    |         |                        |            | 13.6 (end)  |
+
+`DPR=2 BASE_URL=http://localhost:4394 npm run perf:world` (the phone case):
+
+| What    | maxMs (enterMaxMs) | maxGapMs    | longMs | workMeanMs (spread) | vs base | vs phase 2 | workP95Ms (spread) | vs base | intervalP95Ms (spread) | longFrames | offscreenMB |
+|---------|--------------------|-------------|--------|---------------------|---------|------------|--------------------|---------|------------------------|------------|-------------|
+| open    | 14.7 (1.9)         | 45 (8.1)    | 0      |                     |         |            |                    |         |                        |            |             |
+| Yard    |                    |             |        | 1.239 (0.149)       | -15%    | -4%        | 1.8 (0.2)          | -10%    | 16.8 (0)               | 0          | 30.0        |
+| Meadow  | 3.9 (0.3)          | 17.4 (0.2)  | 0      | 0.942 (0.098)       | -13%    | +3%        | 1.3 (0.2)          | -19%    | 17.1 (0.1)             | 0          | 30.0        |
+| Orchard | 1.5 (0.3)          | 17.4 (0.2)  | 0      | 0.828 (0.092)       | -24%    | +4%        | 1.2 (0.2)          | -25%    | 17.0 (0.1)             | 0          | 30.0        |
+| season  | 10.6 (4.4)         | 35.2 (13.6) | 0      |                     |         |            |                    |         |                        |            | 47.1 (end)  |
+
+Each run's numbers:
+- DPR 1 Yard workMean: 1.025, 1.028, 1.026, 1.027, 1.044.
+- DPR 1 Meadow: 0.793, 0.743, 0.797, 0.742, 0.715.
+- DPR 1 Orchard: 0.695, 0.663, 0.742, 0.678, 0.676.
+- DPR 2 Yard: 1.22, 1.234, 1.369, 1.24, 1.239.
+- DPR 2 Meadow: 0.916, 0.899, 0.997, 0.942, 0.955.
+- DPR 2 Orchard: 0.858, 0.8, 0.832, 0.766, 0.828.
+- Yard workP95 is 2.0 in one run (DPR 2 run 3) and 1.6-1.9 in the other nine.
+
+Gate: **PASSES** at both densities.
+- Every area is under the baseline on workMean and workP95 (medians).
+- intervalP95 is at the baseline, within its 0.1 spread.
+- No long frame and no long task in any of the ten runs: not on the open, not on an area's entry, not on the
+  season change.
+- `enterMaxMs` is 4.2 at most.
+
+Frame work is within a few percent of the end of phase 2 either way. Phase 3 changed none of the world's drawing.
+
+### Pets, scenes and games first shown (`npm run perf:pets`, `-- scenes`, `-- games`)
+
+Each screen is opened cold, as in phase 2's Task 9 fix (the twenty-pet save). `maxMs` / `longMs` / `fillMs`, one run
+each.
+
+| Screen (cold)            | DPR 1               | DPR 2               |
+|--------------------------|---------------------|---------------------|
+| Journal, species         | 6.6 / 0 / 147.2     | 5.9 / 0 / 161.6     |
+| Journal, recipes         | 2.5 / 0 / 52.5      | 3.4 / 0 / 64.6      |
+| Journal, family list     | 4.2 / 0 / 116.8     | 5.6 / 0 / 139.6     |
+| Family tree              | 2.5 / 0 / 33.3      | 3.6 / 0 / 54.3      |
+| Combine, pick a partner  | 4.2 / 0 / 117.7     | 3.9 / 0 / 150.4     |
+| Hat picker               | 1.5 / 0 / 75.5      | 1.2 / 0 / 85        |
+| Spar fight               | 2.9 / 0 / 74.9      | 2.2 / 0 / 74.3      |
+| Hop                      | 2.7 / 0 / 38.1      | 4.5 / 0 / 42.6      |
+| Pet page                 | 6.4 / 0 / 73.5      | 8.4 / 0 / 106.3     |
+| Postcard                 | 0.8 / 0 / 0         | 0.8 / 0 / 0         |
+| deep: the Yard           | 17.9 / 0 / 198.8    | 21.1 / 0 / 282.4    |
+| deep: the Journal        | 4.8 / 0 / 220.2     | 4.6 / 0 / 243.8     |
+| deep: Settings (control) | 0.1 / 0 / 63.6      | 0.6 / 0 / 69.5      |
+
+Off-screen canvas memory after every screen above, after a GC: 7.3 → 14.1 MB at DPR 1 and 43.2 MB at DPR 2. The
+postcard adds 4.4 MB at DPR 1; it is a 1200x800 picture.
+
+`npm run perf:pets -- scenes` (it runs itself at DPR 2 and at DPR 3):
+
+| Scene (cold)        | DPR 2               | DPR 3               |
+|---------------------|---------------------|---------------------|
+| Pet page            | 9.6 / 0 / 111.7     | 9.7 / 0 / 112.2     |
+| Spar fight          | 2.8 / 0 / 75.1      | 2.6 / 0 / 73.3      |
+| Postcard            | 0.2 / 0 / 0         | 0.5 / 0 / 0         |
+| Hop                 | 4.3 / 0 / 41.7      | 4.1 / 0 / 40.5      |
+| Snack Catch         | 4.7 / 0 / 42.9      | 4.5 / 0 / 40.6      |
+| the sitter's Coop   | 21.2 / 0 / 59.6     | 21.6 / 0 / 63.4     |
+
+`npm run perf:pets -- games` (the Play screen, then each game's Start tapped cold):
+
+| Game (cold)   | DPR 1              | DPR 2              |
+|---------------|--------------------|--------------------|
+| Play screen   | 2.2 / 0 / 54.3     | 3 / 0 / 41.1       |
+| Snack Catch   | 3.7 / 0 / 38.8     | 4.3 / 0 / 42.9     |
+| Hop           | 2.9 / 0 / 41.1     | 4.4 / 0 / 42.2     |
+| Match         | 0.5 / 0 / 44.8     | 0.6 / 0 / 46       |
+| Dance Off     | 2.7 / 0 / 38.3     | 4.2 / 0 / 43.7     |
+| Visitors      | 10.3 / 0 / 56      | 15.1 / 0 / 65.5    |
+| Copy Me       | 2.7 / 0 / 37       | 4.3 / 0 / 41.5     |
+| Burrow Bop    | 0.6 / 0 / 865.5    | 0.8 / 0 / 865.9    |
+| Rock Stack    | 2.7 / 0 / 37.5     | 4.7 / 0 / 41.6     |
+| Berry Patch   | 0.6 / 0 / 1275.8   | 0.8 / 0 / 1285.5   |
+| Pond          | 0.9 / 0 / 675.2    | 0.7 / 0 / 670.5    |
+| Forage        | 0.9 / 0 / 802.6    | 0.7 / 0 / 794.5    |
+| Stir          | 0.7 / 0 / 59.8     | 0.5 / 0 / 51.2     |
+| duo Match     | 0.6 / 0 / 42.7     | 0.7 / 0 / 54.7     |
+| duo Burrow Bop| 0.8 / 0 / 880.9    | 0.7 / 0 / 894.4    |
+
+Gate (no long task over 50 ms on a first show): **PASSES**. `longMs` is 0 on every screen, scene and game, at every
+density. The longest frame is 21.6 ms (the sitter's Coop at DPR 3), and `problems` is empty in every run. The long
+`fillMs` of Burrow Bop, the Kitchen grids and duo Bop is not a wait: it is when the last canvas first draws, and a mole,
+a berry or a fish first appears some way into the round.
+
+### Picture memory after the tour (`window.__softPictures()`)
+
+A scratch script restores the m21 save with a run-away pet, every hat and rested pets. It then visits 43 addresses in
+one page session (no reload): all 31 of the router's routes, with the Journal's tabs, the Kitchen games, the duo games
+and the old addresses that open the world at a place. Then it visits the Meadow, the Orchard and the Yard. It reads
+`window.__softPictures()` after each step. Peak: **147 pictures, 40.5 MiB at DPR 2** and 148 pictures, 40.8 MiB
+at DPR 3 (the pictures' density stops at 2). Both are reached at the end of the tour and are under `SOFT_CACHE_BYTES`
+(48 MiB), so nothing was evicted. It then opens each mini-game from a reload, and each of those pages holds far less.
+
+### Service worker and the update from v0.21.0 (`node scripts/sw-upgrade.mjs <v0.21.0 dist> dist`)
+
+The v0.21.0 build, made from its tag in a scratch worktree, installed on one origin with a persistent profile. A coop
+is made and its first pet hatched, then the folder is swapped to this build:
+
+- The old worker held 74 files, 63 of them sprite sheets or the pixel font.
+- The update prompt shows; Update hands over to the new worker.
+- Afterwards no cache holds a sprite sheet or the pixel font, the save is the old build's (coop, id, pets), the text
+  is Fredoka, and nothing is drawn pixelated.
+- Offline (the server dropping every socket), a reload asks the network for nothing but the worker's own sw.js
+  update check (2 refused requests). It opens the game with the save, in Fredoka.
+- There were no page errors or console errors.
+
+The new worker's precache, 13 files, 904,748 bytes (the manifest lists 17 entries: the four icons appear both from the
+glob and as the PWA manifest's icons, and are stored once):
+
+| bytes   | file |
+|---------|------|
+| 589     | `404.html` |
+| 10,428  | `assets/fredoka-400-*.woff2` |
+| 10,328  | `assets/fredoka-700-*.woff2` |
+| 47,157  | `assets/index-*.css` |
+| 757,114 | `assets/index-*.js` |
+| 43,951  | `assets/qr-scanner-worker.min-*.js` |
+| 15,753  | `assets/qr-scanner.min-*.js` |
+| 2,085   | `icons/apple-touch-icon.png` |
+| 2,241   | `icons/icon-192.png` |
+| 7,182   | `icons/icon-512.png` |
+| 6,680   | `icons/icon-maskable-512.png` |
+| 756     | `index.html` |
+| 484     | `manifest.webmanifest` |

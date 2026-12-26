@@ -45,7 +45,9 @@
 // the yard in each season and of each trip spot (scene-postcards-yard, scene-postcards-spots); then, in the app
 // (app-scene-*: a copy of save.m21.json restored, its sitter on and four chonky adults at home), the sitter's Coop
 // (app-scene-sitter, the canvas alone -canvas) and, after I'm back, a yard postcard (app-scene-postcard) and the pet
-// page (app-scene-pet, -canvas). Name
+// page (app-scene-pet, -canvas). Last, the tour (tour-*, phase 3's whole-game sweep): every route the router knows and
+// its main states, in the app with a rich save (see the tour's own comment), at 360 px; then key screens with high
+// contrast, Big text at 320 px, reduced motion, seasons off, each season, and at DPR 3. `tour` alone runs just it. Name
 // prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
@@ -625,6 +627,575 @@ try {
       await shot('app-scene-pet-canvas', page.locator('canvas.scene').first());
     });
     await context.close();
+  }
+  if (only.length === 0 || only.some((p) => p.startsWith('tour') || 'tour'.startsWith(p))) {
+    // The whole game, every route and its main states (soft art, phase 3, Task 7): `tour` (or a narrower prefix such as
+    // `tour-games`) shoots each into tour-<name>.png at 360 x 740 and STILLS_DPR (2), then the same key screens with
+    // high contrast, Big text at 320 px, reduced motion, seasons off, each season, and at DPR 3. The save is a copy of
+    // tests/fixtures/save.m21.json (never the fixture), Big text off, every pet fed and rested, with more pets: at home
+    // (the Coop's four places) Rowan back from a trip (his report waiting), Tumble out on a trip, Wisp run away (the
+    // note) and Gale (a griffin three tiers up the League); in the Meadow Hush, Ember (an Emberfox, a hybrid with two
+    // generations behind it), Wyrm (a Wyrmlotl baby) and Pip (a penguin in a crown wearing a trinket); every hat owned,
+    // the garden's beds ripe, dry and empty, and the fixture's festival week.
+    const tourWants = (name) => !only.length || only.some((p) => name.startsWith(p) || p.startsWith(name));
+    const ROWAN = '7f0c7f0c0001', HUSH = '7ea17ea10002', TUMBLE = 'ec3e93937b27', WISP = '7ea17ea10003';
+    const EMBER = 'a0d0a0d00013', WYRM = 'a0d0a0d00014', PIP = 'a0d0a0d00009', GALE = 'a0d0a0d00012';
+    const DAY = 86_400_000;
+    const fixtureCode = (file, kind) => JSON.parse(readFileSync(`tests/fixtures/${file}`, 'utf8')).find((c) => (c.kind ?? c.payload?.kind) === kind).code;
+    /** The tour's save, `shiftDays` on (every time in it moved), in the hemisphere and with the settings asked for. */
+    const tourSave = ({ shiftDays = 0, south = false, seasonsOff = false, sitter = false, comfort = {} } = {}) => {
+      const fixture = JSON.parse(readFileSync('tests/fixtures/save.m21.json', 'utf8'));
+      const shift = shiftDays * DAY, lo = fixture.savedAt - 3 * 365 * DAY, hi = fixture.savedAt + 365 * DAY;
+      const moved = (v) => (Array.isArray(v) ? v.map(moved) : v && typeof v === 'object'
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, moved(x)]))
+        : typeof v === 'number' && v >= lo && v <= hi ? v + shift : v);
+      const save = shift ? moved(fixture) : fixture;
+      const c = save.coop, t = save.savedAt;
+      if (!sitter) delete c.sitter;
+      c.settings.comfort = comfort;
+      c.settings.seasons = { south, off: seasonsOff };
+      c.hats = Array.from({ length: 22 }, (_, i) => i + 1);
+      c.garden = { 0: { planted: t - 3 * DAY, watered: t - 2 * DAY }, 1: { planted: t - 3_600_000 } };
+      const pets = c.pets, rowan = pets[ROWAN];
+      const wisp = JSON.parse(JSON.stringify(pets[HUSH]));
+      Object.assign(wisp.pet, { id: WISP, name: 'Wisp', seed: 7303 });
+      Object.assign(wisp.life, { place: 'coop', ranAwayAt: t - 3_600_000 });
+      delete wisp.life.away;
+      pets[WISP] = wisp;
+      const reg = (shortId, name, speciesId, parents = []) => { c.registry[shortId] = { shortId, name, speciesId, parents }; return { shortId, name, speciesId }; };
+      const gp = [reg('b0000001', 'Gust', 12), reg('b0000002', 'Rusty', 7), reg('b0000003', 'Bounce', 11), reg('b0000004', 'Blaze', 10)];
+      const par = [reg('b0000005', 'Coil', 14, ['b0000001', 'b0000002']), reg('b0000006', 'Rivet', 18, ['b0000003', 'b0000004'])];
+      const add = (id, name, speciesId, life = {}, pet = {}) => {
+        const e = JSON.parse(JSON.stringify(rowan));
+        e.pet = { ...e.pet, id, name, seed: 9000 + speciesId, genes: { ...e.pet.genes, speciesId, formId: 1, patternId: 1 }, lineage: [], ...pet };
+        e.life = { ...e.life, place: 'coop', diary: [], ...life };
+        delete e.life.hat;
+        if (life.hat !== undefined) e.life.hat = life.hat;
+        pets[id] = e;
+        reg(id.slice(0, 8), name, speciesId, (pet.lineage ?? []).map((p) => p.shortId));
+      };
+      add(EMBER, 'Ember', 13, { hat: 9, place: 'meadow' }, { lineage: par, genes: { ...rowan.pet.genes, speciesId: 13, formId: 1, patternId: 2, size: 'chonky' } });
+      add(WYRM, 'Wyrm', 14, { place: 'meadow' }, { stage: 'baby', coopAgeMs: 3_600_000, genes: { ...rowan.pet.genes, speciesId: 14, formId: 1, patternId: 0, size: 'small' } });
+      add(PIP, 'Pip', 9, { hat: 6, wearing: 19, place: 'meadow' });
+      add(GALE, 'Gale', 12, { league: { tier: 3, beaten: [0, 1, 3] }, spar: { w: 9, l: 3, ribbons: 4 } });
+      for (const e of Object.values(pets)) {
+        e.life.sleeping = false;
+        for (const k of Object.keys(e.life.needs)) e.life.needs[k] = 80;
+      }
+      return save;
+    };
+    const asBackup = (save) => ({ name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'crittercoop', ...save, schema: 2 })) });
+
+    /** A phone (360 x 740 at STILLS_DPR unless asked otherwise) on the save's clock, onboarded, with `save` restored. */
+    const tourPhone = async (save, { width = 360, scale = dpr, contrast = false, reducedMotion = false } = {}) => {
+      const context = await browser.newContext({
+        viewport: { width, height: 740 }, deviceScaleFactor: scale, timezoneId: 'UTC',
+        reducedMotion: reducedMotion ? 'reduce' : 'no-preference', ...(contrast ? { contrast: 'more' } : {}),
+      });
+      const page = await context.newPage();
+      page.on('pageerror', (e) => console.error('tour page error:', e.message));
+      await page.clock.install({ time: save.savedAt + 60_000 });
+      await page.goto(`${base}/`);
+      await page.getByLabel('Name your coop').fill('Stills barn');
+      await page.getByRole('button', { name: 'Start' }).click();
+      await page.getByText('Your first egg is getting cosy.').waitFor();
+      await page.clock.fastForward('11:00');
+      await page.getByText(/^Say hi to/).waitFor();
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.getByRole('button', { name: 'Done', exact: true }).click();
+      const file = page.locator('input[type=file]');
+      for (let i = 0; i < 5 && !(await file.count()); i++) {
+        await page.goto(`${base}/#/settings`);
+        await file.waitFor({ state: 'attached', timeout: 4_000 }).catch(() => {});
+      }
+      await file.setInputFiles(asBackup(save));
+      await page.getByRole('alertdialog', { name: 'Confirm restore' }).getByRole('button', { name: 'Continue' }).click();
+      await page.getByText('Backup restored.').waitFor();
+      return { context, page };
+    };
+    const HUSH_TOASTS = '.toast-stack { display: none !important; }';
+    /** Shooters for a phone: `shot` saves the view (or `what`, or the whole page), `go` opens an address and settles. */
+    const shooters = (page) => {
+      const shot = async (name, what = page, fullPage = false) => {
+        if (!tourWants(name)) return;
+        const path = join(out, `${name}.png`);
+        await what.screenshot(fullPage ? { path, fullPage } : { path });
+        saved.push(path);
+      };
+      const go = async (hash, ready, { reload = false, toasts = false } = {}) => {
+        await page.goto(`${base}/${hash}`);
+        if (reload) await page.reload();
+        if (!toasts) await page.addStyleTag({ content: HUSH_TOASTS });
+        if (ready) await page.locator(ready).first().waitFor({ timeout: 15_000 });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(1200);
+      };
+      const step = async (what, run) => {
+        if (!tourWants(what)) return;
+        try { await run(); } catch (e) {
+          console.error(`${what} failed: ${e.message.split('\n')[0]}`);
+          process.exitCode = 1;
+          await page.screenshot({ path: join(out, `failed-${what}.png`) }).catch(() => {});
+        }
+      };
+      const places = async (name) => {
+        await page.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Places', exact: true }).click();
+        await page.getByRole('region', { name: 'Places', exact: true }).getByRole('button', { name, exact: true }).click();
+        await page.waitForTimeout(1200);
+      };
+      const area = async (want) => {
+        const canvas = page.locator('canvas.world-canvas');
+        const now = await canvas.getAttribute('data-area');
+        if (now === want) return;
+        if (now !== 'yard') await places('Go to the Yard');
+        if (want !== 'yard') await places(want === 'meadow' ? 'Go to the Meadow' : 'Go to the Orchard');
+        await page.waitForFunction((a) => document.querySelector('canvas.world-canvas')?.getAttribute('data-area') === a, want);
+        await page.waitForTimeout(1500);
+      };
+      const nice = async () => {
+        const b = page.getByRole('button', { name: 'Nice!' });
+        if (await b.isVisible().catch(() => false)) await b.click();
+        await page.waitForTimeout(600);
+      };
+      return { shot, go, step, places, area, nice };
+    };
+    /** Starts a game's round (Start on its Ready card), lets it run `ms`, runs `during`, and shoots the view. */
+    const playRound = async (page, shot, name, ms, during) => {
+      await page.getByRole('button', { name: 'Start' }).click();
+      await page.waitForTimeout(ms);
+      if (during) await during();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(name);
+    };
+    const GAMES = [
+      ['snack-catch', 'Snack Catch', 3000], ['hop', 'Hop', 2000], ['dance', 'Dance Off', 3500], ['visitors', 'Visitors', 2500],
+      ['copy', 'Copy Me', 300], ['bop', 'Burrow Bop', 2500], ['stack', 'Rock Stack', 700], ['match', 'Match', 400],
+    ];
+    const duringGame = (page, key) => async () => {
+      if (key === 'stack') { await page.keyboard.press('Space'); await page.waitForTimeout(900); }
+      if (key === 'copy') await page.locator('.copy-pad.lit').waitFor({ timeout: 8_000 }).catch(() => {});
+      if (key === 'match') {
+        const cards = page.getByRole('button', { name: /^Card \d+, / });
+        await cards.nth(0).click();
+        await cards.nth(5).click();
+        await page.waitForTimeout(250);
+      }
+    };
+    /** A game of `key` from Rowan's Play screen, a moment into its round. */
+    const playGame = async (page, s, name, key) => {
+      const [, game, ms] = GAMES.find(([k]) => k === key);
+      await s.go(`#/play/${ROWAN}`, null, { reload: true });
+      await page.getByRole('button', { name: `Play ${game}`, exact: true }).click();
+      await playRound(page, s.shot, name, ms, duringGame(page, key));
+    };
+
+    // ---------- first launch ----------
+    if (tourWants('tour-first')) {
+      const context = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: dpr, timezoneId: 'UTC' });
+      const page = await context.newPage();
+      const { shot, step } = shooters(page);
+      await page.clock.install({ time: Date.UTC(2026, 3, 10, 12) });
+      await step('tour-first', async () => {
+        await page.goto(`${base}/`);
+        await page.getByLabel('Name your coop').waitFor();
+        await page.waitForTimeout(800);
+        await shot('tour-first-name');
+        await page.getByLabel('Name your coop').fill('Stills barn');
+        await page.getByRole('button', { name: 'Start' }).click();
+        await page.getByText('Your first egg is getting cosy.').waitFor();
+        await page.waitForTimeout(1200);
+        await shot('tour-first-egg');
+        await page.clock.fastForward('11:00');
+        await page.getByText(/^Say hi to/).waitFor();
+        await page.waitForTimeout(1200);
+        await shot('tour-first-hatched');
+        await page.getByRole('button', { name: 'Continue' }).click();
+        await page.locator('canvas.keeper-preview').waitFor();
+        await page.waitForTimeout(1200);
+        await shot('tour-first-keeper', page, true);
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
+        await page.waitForTimeout(1500);
+        await shot('tour-first-pet');
+      });
+      await context.close();
+    }
+
+    // ---------- the main tour ----------
+    if (tourWants('tour-main') || tourWants('tour-world') || tourWants('tour-pet') || tourWants('tour-games') || tourWants('tour-spar') || tourWants('tour-night') || tourWants('tour-gift') || tourWants('tour-move') || tourWants('tour-app') || tourWants('tour-journal') || tourWants('tour-share')) {
+      const { context, page } = await tourPhone(tourSave());
+      const s = shooters(page);
+      const { shot, go, step, places, area, nice } = s;
+      // the world
+      await step('tour-world', async () => {
+        await go('#/', 'canvas.world-canvas', { toasts: true });
+        await shot('tour-world-yard-toasts');
+        await page.addStyleTag({ content: HUSH_TOASTS });
+        await page.waitForTimeout(300);
+        await shot('tour-world-yard');
+        await page.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Pets', exact: true }).click();
+        await page.waitForTimeout(1000);
+        await shot('tour-world-pets');
+        await page.locator('.pet-chip', { hasText: 'Gale' }).first().click();
+        await page.waitForTimeout(1200);
+        await shot('tour-world-pet-panel');
+        await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+        await area('yard');
+        await page.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Places', exact: true }).click();
+        await page.waitForTimeout(800);
+        await shot('tour-world-places');
+        await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+        for (const [place, name] of [['Nest', 'nest'], ['Noticeboard', 'noticeboard'], ['Garden', 'garden'], ['Pond', 'pond'], ['Bushes', 'bushes'], ['Cooking pot', 'pot'], ['Toy box', 'toybox']]) {
+          await places(place);
+          await shot(`tour-world-${name}`);
+          await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => {});
+          await page.waitForTimeout(400);
+        }
+        await go('#/backpack', 'canvas.world-canvas');
+        await shot('tour-world-backpack');
+        await go('#/decorate', 'canvas.world-canvas');
+        await shot('tour-world-decorate');
+        await page.getByRole('button', { name: /^Yard 3: / }).first().click();
+        await page.waitForTimeout(1200);
+        await shot('tour-world-decor-picker');
+        await go('#/festival', 'canvas.world-canvas');
+        await shot('tour-world-festival');
+        await page.locator('.world-panel').first().screenshot({ path: join(out, 'tour-world-festival-panel.png') }).then(() => saved.push(join(out, 'tour-world-festival-panel.png'))).catch(() => {});
+        await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => {});
+        await area('yard');
+        await shot('tour-world-yard-panels-closed');
+        await area('meadow');
+        await shot('tour-world-meadow');
+        await places('Bushes');
+        await shot('tour-world-meadow-bush');
+        await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => {});
+        await area('orchard');
+        await shot('tour-world-orchard');
+        await places('Fruit trees');
+        await shot('tour-world-orchard-tree');
+        await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => {});
+        await area('yard');
+      });
+      // the pets
+      await step('tour-pet', async () => {
+        await go(`#/pet/${ROWAN}`, '.report-card, canvas.scene');
+        await shot('tour-pet-report');
+        await nice();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(800);
+        await shot('tour-pet-rowan');
+        await shot('tour-pet-rowan-full', page, true);
+        await page.getByRole('button', { name: 'Change hat' }).click();
+        await page.getByRole('group', { name: 'Choose a hat' }).scrollIntoViewIfNeeded();
+        await page.waitForTimeout(1000);
+        await shot('tour-pet-hats');
+        await go(`#/pet/${PIP}`, 'canvas.scene');
+        await shot('tour-pet-pip');
+        const trinket = page.getByRole('button', { name: /^(Choose a trinket|Change)$/ });
+        if (await trinket.count()) {
+          await trinket.click();
+          await page.getByRole('group', { name: 'Choose a trinket' }).scrollIntoViewIfNeeded();
+          await page.waitForTimeout(800);
+          await shot('tour-pet-trinkets');
+        }
+        await go(`#/pet/${WYRM}`, 'canvas.scene');
+        await shot('tour-pet-baby');
+        await go(`#/pet/${EMBER}`, 'canvas.scene');
+        await shot('tour-pet-hybrid');
+        await go(`#/pet/${TUMBLE}`, 'canvas.scene');
+        await shot('tour-pet-away');
+        await shot('tour-pet-away-full', page, true);
+        await go(`#/pet/${WISP}`, 'canvas.scene');
+        await shot('tour-pet-runaway');
+        await go(`#/note/${WISP}`, 'canvas.note-icon');
+        await shot('tour-pet-note', page, true);
+        await go(`#/pet/${HUSH}/diary`, 'main');
+        await shot('tour-pet-diary', page, true);
+        await go(`#/pet/${HUSH}/postcard`, 'canvas', { reload: true });
+        await page.waitForTimeout(800);
+        await shot('tour-pet-postcard', page, true);
+        await go(`#/quest/${ROWAN}`, 'canvas.place-icon');
+        await shot('tour-pet-quest', page, true);
+        await go(`#/combine/${ROWAN}`, 'main');
+        await shot('tour-pet-combine', page, true);
+        const partner = page.getByRole('list', { name: 'Partners' }).getByRole('button', { name: /^Gale/ });
+        if (await partner.count()) {
+          await partner.click();
+          await page.waitForTimeout(1200);
+          await shot('tour-pet-combine-picked', page, true);
+        }
+      });
+      await step('tour-share', async () => {
+        await go(`#/share/${HUSH}`, 'main');
+        await shot('tour-share', page, true);
+        await go('#/adopt', 'main');
+        await shot('tour-share-adopt', page, true);
+        await go(`#/adopt/${fixtureCode('sharecodes.v1.json', 'copy')}`, 'main');
+        await shot('tour-share-adopt-copy', page, true);
+        await go(`#/adopt/${fixtureCode('sharecodes.v1.json', 'egg')}`, 'main');
+        await shot('tour-share-adopt-egg', page, true);
+      });
+      await step('tour-journal', async () => {
+        for (const tab of ['', '/recipes', '/trinkets', '/family', '/titles']) {
+          await go(`#/journal${tab}`, 'main');
+          await page.waitForTimeout(600);
+          await shot(`tour-journal${tab.replace('/', '-') || '-species'}`, page, true);
+        }
+        await go(`#/journal/family/${EMBER.slice(0, 8)}`, 'main');
+        await page.waitForTimeout(600);
+        await shot('tour-journal-tree', page, true);
+      });
+      await step('tour-games', async () => {
+        await go(`#/play/${ROWAN}`, 'main');
+        await shot('tour-games-play', page, true);
+        for (const [key] of GAMES) await playGame(page, s, `tour-games-${key}`, key);
+        for (const [key, ms] of [['berry-patch', 3000], ['pond', 1500], ['forage', 2500]]) {
+          await go(`#/kitchen/${key}`, null, { reload: true });
+          await shot(`tour-games-${key}-ready`);
+          await playRound(page, shot, `tour-games-${key}`, ms);
+        }
+        await go('#/kitchen/cook/1', null, { reload: true });
+        await shot('tour-games-stir-ready');
+        await playRound(page, shot, 'tour-games-stir', 1800);
+      });
+      await step('tour-spar', async () => {
+        await go(`#/spar/pet/${GALE}`, 'main');
+        await shot('tour-spar-modes', page, true);
+        await page.getByRole('button', { name: /^League/ }).click();
+        await page.waitForTimeout(800);
+        await shot('tour-spar-league', page, true);
+        await page.getByRole('button', { name: /^Sparring partner/ }).click();
+        await page.waitForTimeout(500);
+        await page.getByRole('button', { name: 'Start fight' }).click();
+        await page.getByRole('heading', { name: 'Round 1 of 3' }).waitFor();
+        await page.waitForTimeout(800);
+        await shot('tour-spar-live-pick');
+        await page.getByRole('button', { name: 'Pounce', exact: true }).click();
+        await page.waitForTimeout(900);
+        await shot('tour-spar-live-fight');
+        for (let i = 0; i < 12; i++) {
+          if (await page.getByRole('heading', { name: / wins!$/ }).isVisible().catch(() => false)) break;
+          const skip = page.getByRole('button', { name: 'Skip' });
+          if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => {});
+          for (const move of ['Guard', 'Trick']) {
+            const b = page.getByRole('button', { name: move, exact: true });
+            if (await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); break; }
+          }
+          await page.waitForTimeout(400);
+        }
+        await page.waitForTimeout(800);
+        await shot('tour-spar-result', page, true);
+        // a practice spar between two of the coop's pets, played out on the fight canvas
+        await go(`#/spar/pet/${ROWAN}`, 'main');
+        await page.getByRole('button', { name: /^Practice/ }).click();
+        await page.waitForTimeout(600);
+        await page.getByRole('button', { name: /^Gale/ }).click().catch(() => {});
+        await page.waitForTimeout(500);
+        await shot('tour-spar-practice', page, true);
+        const start = page.getByRole('button', { name: 'Start spar' });
+        if (await start.isEnabled().catch(() => false)) {
+          await start.click();
+          await page.waitForTimeout(1500);
+          await shot('tour-spar-fight');
+          await page.waitForTimeout(2500);
+          await shot('tour-spar-fight-later');
+        }
+        await go(`#/spar/${JSON.parse(readFileSync('tests/fixtures/spar.m5.json', 'utf8'))[0].codes[0]}`, 'main');
+        await shot('tour-spar-code', page, true);
+      });
+      await step('tour-night', async () => {
+        await go('#/gamenight', 'main');
+        await shot('tour-night', page, true);
+        await go('#/gamenight/join', 'main');
+        await page.getByRole('region', { name: 'Pick a pet' }).getByRole('button', { name: /Rowan/ }).click();
+        await page.waitForTimeout(1200);
+        await shot('tour-night-join', page, true);
+        await go('#/gamenight/host', 'main');
+        await shot('tour-night-host', page, true);
+        await page.getByLabel('Paste link').fill(`${base}/#/join/${fixtureCode('sharecodes.m12.json', 'entry')}`);
+        await page.getByRole('button', { name: 'Add from link' }).click();
+        const mine = page.getByRole('region', { name: 'Add one of mine' });
+        for (const name of ['Rowan', 'Gale']) {
+          await mine.getByRole('button', { name: new RegExp(name) }).click();
+          await page.waitForTimeout(200);
+        }
+        await page.waitForTimeout(800);
+        await shot('tour-night-bracket', page, true);
+        await page.getByRole('button', { name: 'Start' }).click();
+        await page.waitForTimeout(1000);
+        await shot('tour-night-round', page, true);
+        await page.getByRole('group', { name: 'Your move' }).getByRole('button', { name: 'Pounce' }).click();
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
+        await page.waitForTimeout(600);
+        await shot('tour-night-pass', page, true);
+        await page.getByRole('button', { name: /^I'm .+'s player$/ }).click();
+        await page.getByRole('group', { name: 'Your move' }).getByRole('button', { name: 'Guard' }).click();
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
+        await page.waitForTimeout(1500);
+        await shot('tour-night-fight');
+        await go('#/gamenight/trophy', 'main');
+        await shot('tour-night-trophy', page, true);
+        await go(`#/join/${fixtureCode('sharecodes.m12.json', 'entry')}`, 'main');
+        await shot('tour-night-join-code', page, true);
+        await go(`#/trophy/${fixtureCode('sharecodes.m12.json', 'trophy')}`, 'main');
+        await shot('tour-night-trophy-code', page, true);
+        for (const game of ['match', 'copy', 'bop']) {
+          await go(`#/gamenight/play/${game}`, 'main', { reload: true });
+          await shot(`tour-night-duo-${game}-pick`, page, true);
+          for (let n = 0; n < 2; n++) {
+            await page.locator('button.duo-pick').first().click();
+            await page.waitForTimeout(300);
+          }
+          await page.getByRole('button', { name: 'Start' }).click();
+          await page.waitForTimeout(game === 'bop' ? 2500 : game === 'copy' ? 1200 : 400);
+          if (game === 'match') {
+            const cards = page.getByRole('group', { name: 'Cards' }).getByRole('button', { name: /^Card \d+, / });
+            await cards.nth(2).click();
+            await cards.nth(7).click();
+            await page.waitForTimeout(250);
+          }
+          await shot(`tour-night-duo-${game}`, page, true);
+        }
+      });
+      await step('tour-gift', async () => {
+        await go('#/gift', 'main');
+        await shot('tour-gift', page, true);
+        await page.getByLabel('Glowberry', { exact: true }).check();
+        await page.getByRole('button', { name: 'More Glowberry' }).click();
+        await page.waitForTimeout(400);
+        await shot('tour-gift-picked', page, true);
+        await page.getByRole('button', { name: 'Make gift code' }).click();
+        await page.waitForTimeout(1000);
+        await shot('tour-gift-made', page, true);
+        await go(`#/gift/thanks/${tourSave().coop.reports[0].id}`, 'main');
+        await shot('tour-gift-thanks', page, true);
+        await go(`#/gift/${fixtureCode('sharecodes.m14.json', 'gift')}`, 'main');
+        await shot('tour-gift-code', page, true);
+        await go(`#/team/${fixtureCode('sharecodes.m14.json', 'team')}`, 'main');
+        await shot('tour-gift-team', page, true);
+      });
+      await step('tour-move', async () => {
+        await go('#/settings', 'main');
+        await shot('tour-app-settings', page, true);
+        await page.getByRole('button', { name: 'Move to a new phone' }).click();
+        await page.locator('canvas.qr').waitFor();
+        await page.waitForTimeout(800);
+        await shot('tour-move-send', page, true);
+        await go('#/move/receive', 'main');
+        await shot('tour-move-receive', page, true);
+      });
+      await step('tour-app', async () => {
+        // the update prompt, its other-tab banner, the rescue banner, a crash and the newer-save screen: the app's own
+        // modules, set as each case sets them (the dev server serves each module once, so these are the app's)
+        await go('#/settings', 'main');
+        await page.evaluate(async () => { (await import('/src/platform/sw.ts')).updateReady.value = true; });
+        await page.waitForTimeout(500);
+        await shot('tour-app-update');
+        await go('#/', 'canvas.world-canvas');
+        await page.evaluate(async () => { (await import('/src/platform/sw.ts')).updateReady.value = true; });
+        await page.waitForTimeout(800);
+        await shot('tour-app-update-world');
+        await page.evaluate(async () => { const m = await import('/src/platform/sw.ts'); m.updateReady.value = false; m.updatedElsewhere.value = true; });
+        await page.waitForTimeout(800);
+        await shot('tour-app-outdated');
+        await page.reload();
+        await page.addStyleTag({ content: HUSH_TOASTS });
+        await page.waitForTimeout(1200);
+        await page.evaluate(async () => { (await import('/src/ui/state.ts')).storage.value = 'corrupt'; });
+        await go('#/settings', 'main');
+        await page.evaluate(async () => { (await import('/src/ui/state.ts')).storage.value = 'corrupt'; });
+        await page.waitForTimeout(600);
+        await shot('tour-app-rescue', page, true);
+        await page.evaluate(async () => { (await import('/src/ui/state.ts')).storage.value = 'newer'; });
+        await page.waitForTimeout(600);
+        await shot('tour-app-newer');
+        await page.reload();
+        await page.waitForTimeout(1500);
+        await go(`#/pet/${HUSH}`, 'canvas.scene');
+        await page.evaluate(async () => { const st = await import('/src/ui/state.ts'); st.coop.value = { ...st.coop.peek(), pets: null }; });
+        await page.waitForTimeout(800);
+        await shot('tour-app-crash');
+      });
+      await context.close();
+    }
+
+    // ---------- the sitter ----------
+    if (tourWants('tour-sitter')) {
+      const { context, page } = await tourPhone(tourSave({ sitter: true }));
+      const { shot, go, step } = shooters(page);
+      await step('tour-sitter', async () => {
+        await go('#/', 'canvas.scene');
+        await shot('tour-sitter');
+        await shot('tour-sitter-full', page, true);
+      });
+      await context.close();
+    }
+
+    // ---------- the four seasons, seasons off ----------
+    const seasonal = [
+      ['spring', { shiftDays: 0 }], ['autumn', { shiftDays: 0, south: true }], ['summer', { shiftDays: 92 }],
+      ['winter', { shiftDays: 92, south: true }], ['off', { shiftDays: 0, seasonsOff: true }],
+    ];
+    for (const [key, opts] of seasonal) {
+      if (!tourWants(`tour-season-${key}`)) continue;
+      const { context, page } = await tourPhone(tourSave(opts));
+      const { shot, go, step, area, nice } = shooters(page);
+      await step(`tour-season-${key}`, async () => {
+        await go('#/', 'canvas.world-canvas');
+        await shot(`tour-season-${key}-yard`);
+        await area('meadow');
+        await shot(`tour-season-${key}-meadow`);
+        await area('orchard');
+        await shot(`tour-season-${key}-orchard`);
+        await go(`#/pet/${ROWAN}`, '.report-card, canvas.scene');
+        await nice();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(800);
+        await shot(`tour-season-${key}-pet`);
+      });
+      await context.close();
+    }
+
+    // ---------- high contrast, Big text at 320 px, reduced motion, DPR 3 ----------
+    const variants = [
+      ['contrast', { comfort: { contrast: true } }, { contrast: true }],
+      ['big320', { comfort: { big: true } }, { width: 320 }],
+      ['reduced', {}, { reducedMotion: true }],
+      ['dpr3', {}, { scale: 3 }],
+    ];
+    for (const [key, saveOpts, phoneOpts] of variants) {
+      if (!tourWants(`tour-${key}`)) continue;
+      const { context, page } = await tourPhone(tourSave(saveOpts), phoneOpts);
+      const s = shooters(page);
+      const { shot, go, step, nice } = s;
+      await step(`tour-${key}`, async () => {
+        await go('#/', 'canvas.world-canvas');
+        await shot(`tour-${key}-yard`);
+        if (key === 'big320' || key === 'contrast') {
+          await go('#/backpack', 'canvas.world-canvas');
+          await shot(`tour-${key}-backpack`);
+        }
+        await go(`#/pet/${ROWAN}`, '.report-card, canvas.scene');
+        await nice();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(800);
+        await shot(`tour-${key}-pet`);
+        if (key !== 'reduced' && key !== 'dpr3') {
+          await shot(`tour-${key}-pet-full`, page, true);
+          for (const [hash, name] of [['#/journal', 'journal'], ['#/journal/titles', 'titles'], ['#/settings', 'settings'], [`#/play/${ROWAN}`, 'play'], [`#/spar/pet/${GALE}`, 'spar'], [`#/quest/${ROWAN}`, 'quest'], ['#/gamenight', 'gamenight']]) {
+            await go(hash, 'main');
+            await shot(`tour-${key}-${name}`, page, true);
+          }
+        }
+        await playGame(page, s, `tour-${key}-hop`, 'hop');
+        if (key === 'reduced') {
+          await go(`#/pet/${PIP}`, 'canvas.scene');
+          await shot('tour-reduced-pip-a');
+          await page.waitForTimeout(1500);
+          await shot('tour-reduced-pip-b');
+        }
+      });
+      await context.close();
+    }
   }
 } finally {
   await browser.close();

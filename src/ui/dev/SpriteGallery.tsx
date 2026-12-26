@@ -2146,6 +2146,43 @@ function GamesSection() {
   );
 }
 
+/** The app's four icons (public/icons, scripts/build-icons.mjs) at their true size, the maskable one in a round mask too. */
+function AppIcons() {
+  const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+  return (
+    <div data-app-icons style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
+      {icons.map((file) => (
+        <figure key={file} style={{ margin: 0 }}>
+          <img src={`/icons/${file}`} alt="" style={{ display: 'block', width: '96px', height: '96px' }} />
+          <figcaption>{file}</figcaption>
+        </figure>
+      ))}
+      <figure style={{ margin: 0 }}>
+        <img src="/icons/icon-maskable-512.png" alt="" style={{ display: 'block', width: '96px', height: '96px', borderRadius: '50%' }} />
+        <figcaption>maskable, round</figcaption>
+      </figure>
+    </div>
+  );
+}
+
+/**
+ * Soft art, phase 3, in one place: the app icons; every small icon (overlays, spar icons, trip and place icons) old
+ * above soft; every game sprite old above soft, at true size, and the games' own fields; the side-on scenes in each
+ * season and with each festival, the real Coop, the spar arena with its props old above soft, and the postcards.
+ */
+function Phase3Section() {
+  return (
+    <section data-phase-3>
+      <h2>Phase 3: icons, games, scenes and the app icon</h2>
+      <p>Old cells sit above the soft art wherever the old grid is kept (icon-sheet, game-sheet, scene-arena-props). Each part below is also a still of its own (`?still=list`).</p>
+      <AppIcons />
+      <SoftIconsSection />
+      <GamesSection />
+      <ScenesSection />
+    </section>
+  );
+}
+
 export function SpriteGallery() {
   // nothing is loaded since soft art phase 3 (preloadSparArt resolves at once): kept so a sheet could be again
   const [ready, setReady] = useState(false);
@@ -2204,13 +2241,11 @@ export function SpriteGallery() {
           <SoftPetsSection />
           <SoftEggsSection />
           <SoftHatsSection />
-          <SoftIconsSection />
+          <Phase3Section />
           <SparSection />
           <FestivalSection />
           <SeasonSection />
           <DecorSection />
-          <GamesSection />
-          <ScenesSection />
           {SPECIES.map((s) => (
             <section key={s.key}>
               <h2>{s.name}</h2>

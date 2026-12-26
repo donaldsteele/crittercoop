@@ -61,6 +61,20 @@ describe('BondHearts', () => {
     expect(drawn).toEqual(['heart@3']);
   });
 
+  it('draws its pictures again at the new size when the screen density changes (a window moved to another screen), and keeps both', async () => {
+    const BondHearts = await load();
+    render(<BondHearts value={30} />);
+    expect(drawn).toEqual(['heart@3', 'heartEmpty@3']); // 48 px at DPR 2
+    cleanup();
+    vi.stubGlobal('devicePixelRatio', 3);
+    render(<BondHearts value={30} />);
+    expect(drawn).toEqual(['heart@3', 'heartEmpty@3', 'heart@4.5', 'heartEmpty@4.5']); // 72 px at DPR 3
+    cleanup();
+    vi.stubGlobal('devicePixelRatio', 2);
+    render(<BondHearts value={30} />);
+    expect(drawn).toHaveLength(4); // back on the first screen: its pictures were kept
+  });
+
   it('shows no picture where nothing can be drawn, and does not keep the miss', async () => {
     const BondHearts = await load();
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(() => null);

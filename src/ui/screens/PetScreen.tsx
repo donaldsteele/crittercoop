@@ -164,7 +164,7 @@ function PetView({ c, stored }: { c: CoopState; stored: PetEntry }) {
     if (s === 'ran-away') drawExpeditionIcon(ctx, 'note', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 3 - 16 * BASE, BASE);
     else if (s !== 'home') drawExpeditionIcon(ctx, 'signpost', Math.round((W - 16 * BASE) / 2), GROUND_Y + BASE * 2 - 16 * BASE, BASE);
     else drawPet(ctx, e, Math.round((W - size) / 2), feetY('pet') - size, base, t, reduced, canvasBounds('pet'));
-    // Which art was painted, for tests: an adult whose sheet failed to load is drawn as a baby.
+    // Which art was painted, for tests: an adult of a species the game does not know is drawn as a baby.
     const art = s !== 'home' ? 'none' : drawsAdultArt(e.pet) ? 'adult' : 'baby';
     if (ctx.canvas.dataset.art !== art) ctx.canvas.dataset.art = art;
   };

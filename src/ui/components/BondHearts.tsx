@@ -2,19 +2,21 @@ import { BOND_UNLOCKS, bondStep } from '../../core/bond';
 import { drawGameSprite } from '../../render/gameArt';
 import { BOND_STEP_NAMES, BOND_STEP_ORDER, unlockLabel } from '../bondText';
 
-/** The two hearts as pictures (data URLs), each drawn once and kept: full and empty. */
-const pictures = new Map<boolean, string>();
+/** The hearts as pictures (data URLs), each drawn once and kept: full and empty, at each size in device px drawn. */
+const pictures = new Map<string, string>();
 
 /**
  * The soft heart for a step reached, the empty heart (a ring, so the two differ by shape as well as colour) for one to
  * come, as Hop draws its hearts: drawn once on a canvas that is never shown, big enough for the largest text at the
- * screen's density, and kept as a picture. A picture rather than a canvas on the page, because the game font has no ♥
- * and the pet card's one canvas is its pet. '' where nothing can be drawn (no 2D context), and then not kept.
+ * screen's density, and kept as a picture (one per size, so a window moved to a screen of another density gets its own).
+ * A picture rather than a canvas on the page, because the game font has no ♥ and the pet card's one canvas is its pet.
+ * '' where nothing can be drawn (no 2D context), and then not kept.
  */
 export function heartPicture(on: boolean): string {
-  const kept = pictures.get(on);
-  if (kept !== undefined) return kept;
   const px = Math.max(32, Math.min(96, Math.ceil(24 * (globalThis.devicePixelRatio || 1))));
+  const key = `${on ? 'full' : 'empty'}@${px}`;
+  const kept = pictures.get(key);
+  if (kept !== undefined) return kept;
   const canvas = document.createElement('canvas');
   canvas.width = px;
   canvas.height = px;
@@ -29,7 +31,7 @@ export function heartPicture(on: boolean): string {
     url = '';
   }
   if (typeof url !== 'string' || !url.startsWith('data:image/')) return '';
-  pictures.set(on, url);
+  pictures.set(key, url);
   return url;
 }
 

@@ -299,7 +299,7 @@ export async function boot(bootEnv: Env = browserEnv): Promise<void> {
   onboarding.value = coop.value === null || Object.keys(coop.value.pets).length === 0;
   if (storage.value === 'newer') return;
   void requestPersistence();
-  preloadSparArt().catch(() => {}); // a missing sheet only leaves the arena props out
+  preloadSparArt().catch(() => {}); // resolves at once: the arena is soft art drawn in code, with nothing to load
   stopLoops = startLoops();
   void runTick();
 }

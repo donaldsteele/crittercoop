@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SNACK_FACES } from '../../data';
+import { DANCE_RULES, SNACK_FACES } from '../../data';
 import { fillCtx } from '../../test/fillCtx';
 import { recordingCtx } from '../../test/recordingCtx';
 import { GAME_SPRITES, drawGameSprite, faceSprite, type GameSprite } from '../gameArt';
 import { drawOverlay } from '../overlays';
 import { clearPictures, pictureCount, setCanvasFactory } from './softCache';
 import {
-  GAME_FIELDS, drawCopyLight, drawDanceFlash, drawGameField, drawPatienceBar, drawStackGround, drawStackRock, drawThoughtBubble,
-  paintSoftGameSprite, type GameField,
+  GAME_FIELDS, drawCopyLight, drawDanceFlash, drawDanceTargets, drawGameField, drawPatienceBar, drawStackGround, drawStackHills, drawStackRock,
+  drawThoughtBubble, paintSoftGameSprite, type GameField,
 } from './softGameArt';
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -398,5 +398,73 @@ describe('the shapes the games keep', () => {
     expect(b.x1).toBeLessThanOrEqual(80 + 1e-9);
     expect(b.y0).toBeGreaterThanOrEqual(-1e-9);
     expect(b.y1).toBeLessThanOrEqual(104 + 1e-9);
+  });
+
+  it('Dance Off\'s target rings sit on the hit line, one hollow ring in each lane, in a band along the line', () => {
+    setCanvasFactory(() => undefined);
+    const [w, h] = FIELD_SIZES.dance;
+    const hit = DANCE_RULES.hitY;
+    const f = fillCtx();
+    drawDanceTargets(f.ctx, w, h);
+    for (const cx of [20, 60, 100]) {
+      expect(f.paintedAt(cx, hit), `centre ${cx}`).toBe(false); // hollow: a note shows through
+      expect(f.paintedAt(cx - 7, hit), `left of ${cx}`).toBe(true);
+      expect(f.paintedAt(cx + 7, hit), `right of ${cx}`).toBe(true);
+      expect(f.paintedAt(cx, hit - 7), `top of ${cx}`).toBe(true);
+      expect(f.paintedAt(cx, hit + 7), `bottom of ${cx}`).toBe(true);
+    }
+    expect(f.paintedAt(40, hit)).toBe(false); // between lanes: the field's own bar, not the rings
+    const b = paintedBox((g) => drawDanceTargets(g, w, h))!;
+    expect(b.y0).toBeGreaterThanOrEqual(hit - 10);
+    expect(b.y1).toBeLessThanOrEqual(hit + 10);
+    expect(b.x0).toBeGreaterThanOrEqual(0);
+    expect(b.x1).toBeLessThanOrEqual(w);
+    // the field no longer paints them, so the game can draw them over the pet: no fill in it is the left ring's
+    const leftRing = (fills: typeof f.fills): number => fills.filter((x) => {
+      const r = boxOf(x.polys);
+      return !!r && [r.x0 - 12, r.y0 - (hit - 8), r.x1 - 28, r.y1 - (hit + 8)].every((d) => Math.abs(d) < 1e-6);
+    }).length;
+    expect(leftRing(f.fills)).toBe(1);
+    const field = fillCtx();
+    drawGameField(field.ctx, 'dance', w, h, 0, true);
+    expect(leftRing(field.fills)).toBe(0);
+  });
+
+  it('Dance Off\'s target rings are one picture per field size, blitted unscaled', () => {
+    const made: [number, number][] = [];
+    setCanvasFactory((w, h) => (made.push([w, h]), recordingCanvas(w, h)));
+    const k = 328 / 120 * 2;
+    const rec = canvasCtx(k);
+    for (let t = 0; t < 5; t++) drawDanceTargets(rec.ctx, 120, 104);
+    expect(made).toEqual([[Math.round(120 * k), Math.round(20 * k)]]);
+    const all = blits(rec.ops);
+    expect(all).toHaveLength(5);
+    expect(all[0]![4] * k).toBeCloseTo(Math.round(120 * k), 9);
+  });
+
+  it('Rock Stack\'s far hills paint along the bottom of the field, the same every time, and sink out of it', () => {
+    setCanvasFactory(() => undefined);
+    const run = (sink: number): string => {
+      const rec = recordingCtx();
+      drawStackHills(rec.ctx, 120, 96, sink);
+      return JSON.stringify(rec.ops);
+    };
+    expect(run(0)).toBe(run(0));
+    expect(run(5)).not.toBe(run(0));
+    const flat = paintedBox((g) => drawStackHills(g, 120, 96, 0))!;
+    expect(flat.x0).toBeLessThanOrEqual(0);
+    expect(flat.x1).toBeGreaterThanOrEqual(120);
+    expect(flat.y0).toBeGreaterThanOrEqual(96 - 22);
+    expect(flat.y1).toBeLessThanOrEqual(96 + 1e-9);
+    const f = fillCtx();
+    drawStackHills(f.ctx, 120, 96, 0);
+    expect(f.paintedAt(60, 95)).toBe(true); // the hills reach the bottom edge
+    expect(f.paintedAt(60, 70)).toBe(false); // and leave the sky above them
+    // sunk 5 units, they move down 5 (and are cut off at the field's bottom by the canvas)
+    const sunk = paintedBox((g) => drawStackHills(g, 120, 96, 5))!;
+    expect(sunk.y0).toBeCloseTo(flat.y0 + 5, 9);
+    // sunk their whole height, they are gone
+    expect(run(22)).toBe('[]');
+    expect(run(40)).toBe('[]');
   });
 });

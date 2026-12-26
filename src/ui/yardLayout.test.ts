@@ -8,7 +8,6 @@ import type { Pet } from '../core/types';
 
 vi.mock('../render/overlays', () => ({ preloadOverlays: async () => {}, drawOverlay: () => {} }));
 vi.mock('../render/expeditionArt', () => ({ preloadExpeditionArt: async () => {} }));
-vi.mock('../render/gameArt', () => ({ preloadGameArt: async () => {} }));
 
 const { preloadSprites } = await import('../render/petRenderer');
 const { PET_CANVASES, drawnSize, feetY, sceneLane } = await import('./layout');

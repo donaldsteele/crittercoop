@@ -633,7 +633,10 @@ export function drawStackHills(ctx: G, w: number, h: number, sink: number): void
   }, canvasDensityOf(ctx));
 }
 
-/** Dance Off: a warm evening stage, three lanes of light down to the hit line, a string of lamps, and the boards below. */
+/**
+ * Dance Off: a warm evening stage, three lanes of light down to the hit line, a string of lamps, and the boards below.
+ * The target rings on the hit line are not in it: they are drawn over the pet (drawDanceTargets).
+ */
 function danceField(g: G, w: number, h: number): void {
   const hit = DANCE_RULES.hitY, lane = w / 3;
   g.fillStyle = linear(g, 0, 0, 0, h, [[0, '#ffc9d6'], [0.5, '#ffdcc8'], [1, '#ffeacc']]);
@@ -647,14 +650,29 @@ function danceField(g: G, w: number, h: number): void {
   }
   // the boards below the hit line
   floor(g, w, h, hit + 4, 0xda7c);
-  // the hit line: a soft rose bar, and a ring in each lane where a note lands
+  // the hit line: a soft rose bar
   fillRoundRect(g, 1, hit - 1.2, w - 2, 2.4, 1.2, linear(g, 0, hit - 1.2, 0, hit + 1.2, [[0, mix(ROSE, '#ffffff', 0.35)], [1, shade(ROSE, -0.12)]]));
-  for (let i = 0; i < 3; i++) {
-    const cx = i * lane + lane / 2;
-    const target = ringPath(cx, hit, 8, 8, 2);
-    fillPath(g, moved(target, 0.4, 0.6), rgba(shade(ROSE, -0.3), 0.5));
-    fillPath(g, target, linear(g, cx - 8, hit - 8, cx + 8, hit + 8, [[0, mix(ROSE, '#ffffff', 0.5)], [1, ROSE]]));
-  }
+}
+
+/** How far the band of Dance Off's target rings reaches above and below the hit line (a ring, its edge and its shadow). */
+const TARGET_REACH = 10;
+
+/**
+ * Dance Off's target rings: one in each lane where a note lands, on the hit line of a `w` × `h` field. The game draws
+ * them over the pet, which stands in the right lane's corner, so the right ring is whole whatever the pet's build, and
+ * under the notes. One picture (the band along the hit line) per field size.
+ */
+export function drawDanceTargets(ctx: G, w: number, h: number): void {
+  const hit = DANCE_RULES.hitY * (h / DANCE_RULES.fieldH), lane = w / 3, top = hit - TARGET_REACH;
+  drawRectPicture(ctx, `field:dance-targets:${w}x${h}`, 0, top, w, 2 * TARGET_REACH, (g) => {
+    g.translate(0, -top);
+    for (let i = 0; i < 3; i++) {
+      const cx = i * lane + lane / 2;
+      const target = ringPath(cx, hit, 8, 8, 2);
+      fillPath(g, moved(target, 0.4, 0.6), rgba(shade(ROSE, -0.3), 0.5));
+      fillPath(g, target, linear(g, cx - 8, hit - 8, cx + 8, hit + 8, [[0, mix(ROSE, '#ffffff', 0.5)], [1, ROSE]]));
+    }
+  }, canvasDensityOf(ctx));
 }
 
 const FIELD_PAINTS: Readonly<Record<GameField, (g: G, w: number, h: number) => void>> = {
@@ -775,10 +793,15 @@ export function drawThoughtBubble(ctx: G, x: number, y: number, w: number, h: nu
     );
     part(g, shape, ink, lit(x + w * 0.25, y + h * 0.2, w), weight);
     glint(g, shape, x + w * 0.24, y + 6, w * 0.16, 1.6, 0.7, 0);
+    // the dots: as big as their boxes allow under a finer ring and edge, and a touch of sand, so they read on the
+    // cream wall; their ring and edge are the bubble's own
+    const dotWeight: Weight = { ring: 0.3, edge: [0.3, 0.4] };
+    const sandy = mix(CREAM, SAND, 0.45);
+    const dotInk: Ink = { ...ink, base: sandy, shade: mix(sandy, SAND_DEEP, 0.4) };
     for (const [dx, dy, d] of dots) {
-      const r = d / 2 - ring - 0.35;
-      const dot = oval(dx + d / 2 - edge[0] / 2, dy + d / 2 - edge[1] / 2, r, r);
-      part(g, dot, ink, lit(dx + d * 0.3, dy + d * 0.3, d), weight);
+      const r = d / 2 - 0.5;
+      const dot = oval(dx + d / 2 - dotWeight.edge[0] / 2, dy + d / 2 - dotWeight.edge[1] / 2, r, r);
+      part(g, dot, dotInk, lit(dx + d * 0.3, dy + d * 0.3, d), dotWeight);
     }
   }, canvasDensityOf(ctx));
 }

@@ -1,5 +1,5 @@
 // Game art: the Match snack faces, Snack Catch and Hop sprites and the card back
-// (games.png, 32×32 cells drawn 16 layout px square). Like expedition.png it is a fixed-colour sheet, drawn without recolouring.
+// (games.png, 32×32 cells drawn 16 layout px square): a fixed-colour sheet, drawn without recolouring.
 
 import { ART_SCALE } from './sprites';
 

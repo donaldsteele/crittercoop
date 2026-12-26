@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { PALETTE, SNACK_FACES } from '../data';
 import { EXPEDITION_ICONS } from './expeditionArt';
 import { GAME_SPRITES, faceSprite } from './gameArt';
+import { SPAR_ICONS } from './sparArt';
+import { OVERLAY_ICONS, TRIP_ICONS } from './soft/softIcons';
 
 const root = new URL('../../public/', import.meta.url);
 
@@ -12,17 +14,18 @@ function readPng(path: string): PNG {
   return PNG.sync.read(readFileSync(new URL(path, root)));
 }
 
-// Since soft art phase 2 the pets, their eggs and their hats are drawn in code (src/render/soft/): their sheets are gone,
-// and their text grids are kept in art/old/ for the dev gallery's old-beside-new view only.
-const SHEETS = ['arena', 'expedition', 'games', 'overlays', 'spar'];
+// Since soft art phase 2 the pets, their eggs and their hats are drawn in code (src/render/soft/), and since phase 3 the
+// overlays, the spar icons and the expedition icons: their sheets are gone, and their text grids are kept in art/old/ for
+// the dev gallery's old-beside-new view only.
+const SHEETS = ['arena', 'games'];
 
 describe('sprite sheets', () => {
-  it('public/sprites holds only the sheets still drawn from pixels: arena, expedition, games, overlays and spar', () => {
+  it('public/sprites holds only the sheets still drawn from pixels: arena and games', () => {
     const files = readdirSync(new URL('sprites/', root)).sort();
     expect(files).toEqual(SHEETS.map((k) => `${k}.png`));
   });
 
-  it('the pipeline builds only those sheets and the icon, and no pet, egg or hat grid is left in art/sprites', async () => {
+  it('the pipeline builds only those sheets and the icon, and no pet, egg, hat, overlay, spar or expedition grid is left in art/sprites', async () => {
     const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
     const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Record<string, { frames: string[]; size: number }> };
     expect(Object.keys(SPECIAL).sort()).toEqual([...SHEETS, 'icon'].sort());
@@ -54,16 +57,8 @@ function opaqueInCell(png: PNG, c: number, size: number): number {
 }
 
 describe('overlays and icons', () => {
-  it('the overlay sheet is 64×16 and drawn in palette colours', () => {
-    const png = readPng('sprites/overlays.png');
-    expect([png.width, png.height]).toEqual([64, 16]);
-    expectPaletteOnly(png, 'overlays');
-  });
-
   it.each([
-    ['sprites/spar.png', 16, 8], // pounce, guard, trick, flinch, hit, crit, ribbon, shield
     ['sprites/arena.png', 32, 6], // thunder, the-dark, water, loud-noises, bugs, ghosts
-    ['sprites/expedition.png', 32, 7], // mossy-woods, crystal-caves, cloud-peaks, sunken-shore, note, signpost, old-orchard
     ['sprites/games.png', 32, GAME_SPRITES.length], // berry, fish, honey, beetle, cake, puff, pebble, star, log, rock, card, heart, note, visitor, mole, bee, hole, bush, berryGreen, bobber, tuft, mushroom, thorn, stirPot, stirArrow
   ])('%s is a row of %i px cells (%i of them) in palette colours, none empty', (path, size, cells) => {
     const png = readPng(path);
@@ -109,26 +104,16 @@ describe('game sprites', () => {
   });
 });
 
-describe('expedition icons', () => {
-  it('expedition.png has 7 cells in EXPEDITION_ICONS order, old-orchard last, in fixed expedition colours', async () => {
-    const script = new URL('../../scripts/build-sprites.mjs', import.meta.url).href;
-    const { SPECIAL } = (await import(/* @vite-ignore */ script)) as { SPECIAL: Record<string, { frames: string[]; size: number }> };
-    expect(SPECIAL.expedition).toEqual({ frames: [...EXPEDITION_ICONS], size: 32 });
+describe('the old icon grids (the dev gallery only)', () => {
+  /** The frame keys of a grid file in art/old/, in file order. */
+  const frames = (name: string): string[] =>
+    [...readFileSync(new URL(`../../art/old/${name}.txt`, import.meta.url), 'utf8').matchAll(/^# frame: (\S+)$/gm)].map((m) => m[1]!);
+
+  it('keep the old sheets\' cells in the order the soft icons are listed: the overlays, the spar icons, the trip icons with old-orchard last', () => {
+    expect(frames('overlays')).toEqual([...OVERLAY_ICONS]);
+    expect(frames('spar')).toEqual([...SPAR_ICONS]);
+    expect(frames('expedition')).toEqual([...EXPEDITION_ICONS]);
     expect(EXPEDITION_ICONS[EXPEDITION_ICONS.length - 1]).toBe('old-orchard');
-    const png = readPng('sprites/expedition.png');
-    expect([png.width, png.height]).toEqual([32 * 7, 32]);
-    // The cell is drawn in the same eight colours as the others: leaf, sprout, lavender, teal, cream, gold, dusk and plum.
-    const allowed = new Set([0, 11, 12, 13, 9, 2, 7, 14].map((i) => PALETTE[i]!.slice(1)));
-    const seen = new Set<string>();
-    for (let y = 0; y < 32; y++) for (let x = 6 * 32; x < 7 * 32; x++) {
-      const i = (y * png.width + x) * 4;
-      if (png.data[i + 3] === 0) continue;
-      expect(png.data[i + 3]).toBe(255);
-      const hex = Array.from(png.data.subarray(i, i + 3), (v) => v.toString(16).padStart(2, '0')).join('');
-      expect(allowed.has(hex), hex).toBe(true);
-      seen.add(hex);
-    }
-    // Plum outline, leaf and gold fruit at least.
-    for (const c of [0, 11, 7]) expect(seen.has(PALETTE[c]!.slice(1))).toBe(true);
+    expect(TRIP_ICONS).toEqual(EXPEDITION_ICONS.map((k) => `trip:${k}`));
   });
 });

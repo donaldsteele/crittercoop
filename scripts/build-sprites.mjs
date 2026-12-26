@@ -3,12 +3,12 @@
 // Grid format: blocks start with `# frame: <key>`, followed by one line per pixel row. `.` is transparent; `1`-`8` are
 // palette roles, mapped to fixed palette colours per sheet below.
 //
-// - overlays.txt, spar.txt, arena.txt, expedition.txt and games.txt are written in fixed palette colours (OVERLAY_COLORS,
-//   SPAR_COLORS, ARENA_COLORS, EXPEDITION_COLORS, GAME_COLORS), because the app draws them straight from the PNG
-//   without recolouring.
+// - arena.txt and games.txt are written in fixed palette colours (ARENA_COLORS, GAME_COLORS), because the app draws
+//   them straight from the PNG without recolouring.
 // - The walkable world (its ground, things and keeper) and the yard's decor have no sheet: since soft art phase 1 they
 //   are drawn in code (src/render/soft/). Since soft art phase 2 the pets, their eggs and their hats are drawn in code
-//   too: their grids are kept in art/old/ for the dev gallery's old-beside-new view only, and built into no sheet.
+//   too, and since phase 3 the overlays, the spar icons and the expedition icons: their grids are kept in art/old/ for
+//   the dev gallery's old-beside-new view only, and built into no sheet.
 // - icon.txt is painted with the red fox colours on cream and scaled nearest-neighbour.
 //
 // If a PNG is later edited by hand in a pixel editor, delete its .txt so there is one source.
@@ -22,21 +22,13 @@ const SPRITES = new URL('../public/sprites/', import.meta.url);
 const ICONS = new URL('../public/icons/', import.meta.url);
 
 export const SPECIAL = {
-  overlays: { frames: ['heart', 'zzz', 'sparkle', 'note'], size: 16 }, // order in src/render/overlays.ts
-  spar: { frames: ['pounce', 'guard', 'trick', 'flinch', 'hit', 'crit', 'ribbon', 'shield'], size: 16 }, // SparIcon order (src/render/sparArt.ts)
   arena: { frames: ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'], size: 32 }, // ArenaProp order
-  expedition: { frames: ['mossy-woods', 'crystal-caves', 'cloud-peaks', 'sunken-shore', 'note', 'signpost', 'old-orchard'], size: 32 }, // ExpeditionIcon order (src/render/expeditionArt.ts)
   games: { frames: ['berry', 'fish', 'honey', 'beetle', 'cake', 'puff', 'pebble', 'star', 'log', 'rock', 'card', 'heart', 'note', 'visitor', 'mole', 'bee', 'hole', 'bush', 'berryGreen', 'bobber', 'tuft', 'mushroom', 'thorn', 'stirPot', 'stirArrow'], size: 32 }, // GameSprite order (src/render/gameArt.ts)
   icon: { frames: ['icon'], size: 32 },
 };
 
-// Palette index per role char for overlays (drawn as-is, never recoloured).
-const OVERLAY_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 6 /* pink */, 4: 7 /* gold */, 5: 8 /* butter */, 6: 2 /* cream */, 7: 13 /* lavender */, 8: 9 /* teal */ };
-// Spar icons share the overlay colours. Arena props need greys and water instead.
-const SPAR_COLORS = OVERLAY_COLORS;
+// Palette index per role char for the arena props (drawn as-is, never recoloured): greys and water.
 const ARENA_COLORS = { 1: 0 /* plum */, 2: 14 /* dusk */, 3: 15 /* frost */, 4: 7 /* gold */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 13 /* lavender */, 8: 4 /* orange */ };
-// Expedition icons: place scenery in greens, lavender and teal.
-const EXPEDITION_COLORS = { 1: 0 /* plum */, 2: 11 /* leaf */, 3: 12 /* sprout */, 4: 13 /* lavender */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 7 /* gold */, 8: 14 /* dusk */ };
 // Game sprites: snacks, obstacles and the card back in food colours, with dusk for stone.
 const GAME_COLORS = { 1: 0 /* plum */, 2: 5 /* rose */, 3: 7 /* gold */, 4: 11 /* leaf */, 5: 9 /* teal */, 6: 2 /* cream */, 7: 4 /* orange */, 8: 14 /* dusk */ };
 // Red fox (species.ts fox form 1) palette indices, in ROLE_ORDER.
@@ -117,14 +109,12 @@ const fixedSheet = (name, colors) => {
 
 /** Writes every sheet and icon. Runs only when this file is executed, so tests can import the frame lists. */
 function main() {
-  // every grid here is a sheet below or the icon: a pet, egg or hat grid belongs in art/old/, which builds nothing
+  // every grid here is a sheet below or the icon: a pet, egg, hat, overlay, spar or expedition grid belongs in art/old/,
+  // which builds nothing
   const names = readdirSync(ART).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4));
   const stray = names.filter((name) => !(name in SPECIAL));
   if (stray.length) throw new Error(`art/sprites/: no sheet is built from ${stray.map((n) => `${n}.txt`).join(', ')}`);
-  fixedSheet('overlays', OVERLAY_COLORS);
-  fixedSheet('spar', SPAR_COLORS);
   fixedSheet('arena', ARENA_COLORS);
-  fixedSheet('expedition', EXPEDITION_COLORS);
   fixedSheet('games', GAME_COLORS);
 
   const [icon] = parseGrid(ART, 'icon', SPECIAL.icon.frames, SPECIAL.icon.size);

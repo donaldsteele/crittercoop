@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { drawOverlay, preloadOverlays } from '../../render/overlays';
+import { drawGameSprite, preloadGameArt } from '../../render/gameArt';
 import { canvasDensity } from '../../render/soft/softCache';
 import { FIRST_PAINT_MS, FIRST_PAINT_STALE_MS } from './firstPaint';
 import { CANVAS_DENSITY, PixelCanvas } from './PixelCanvas';
@@ -283,6 +283,14 @@ describe('PixelCanvas soft (screen sharpness)', () => {
     expect(transforms.at(-1)).toEqual([4, 0, 0, 4, 0, 0]); // units stay 128 × 64
   });
 
+  it('a padded canvas (a framed move icon) is backed for its content box, not its padding', () => {
+    dpr(2);
+    cssWidth = 32; // the client width holds the padding
+    render(<PixelCanvas width={8} height={8} label="M" soft draw={() => {}} style={{ padding: '2px' }} />);
+    expect(backing('M')).toEqual([56, 56]); // 28 CSS px of content at 2 device px each
+    expect(transforms.at(-1)).toEqual([7, 0, 0, 7, 0, 0]);
+  });
+
   it('caps the backing width at 2048', () => {
     dpr(2);
     cssWidth = 4000;
@@ -350,8 +358,8 @@ describe('PixelCanvas soft (screen sharpness)', () => {
     const states: boolean[] = [];
     (ctx as { drawImage: unknown }).drawImage = () => states.push(ctx.imageSmoothingEnabled);
     vi.stubGlobal('Image', class { onload?: () => void; set src(_: string) { queueMicrotask(() => this.onload?.()); } });
-    await preloadOverlays();
-    render(<PixelCanvas width={128} height={64} label="K" soft draw={(c) => { c.imageSmoothingEnabled = true; drawOverlay(c, 'sparkle', 0, 0, 1); }} />);
+    await preloadGameArt();
+    render(<PixelCanvas width={128} height={64} label="K" soft draw={(c) => { c.imageSmoothingEnabled = true; drawGameSprite(c, 'berry', 0, 0, 1); }} />);
     expect(states.length).toBeGreaterThan(0);
     expect(states.every((s) => s === false)).toBe(true);
   });

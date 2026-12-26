@@ -303,7 +303,7 @@ export async function boot(bootEnv: Env = browserEnv): Promise<void> {
   if (storage.value === 'newer') return;
   void requestPersistence();
   preloadSprites().catch(() => {}).finally(() => { artReady.value = true; }); // a missing sprite only leaves a blank canvas
-  preloadSparArt().catch(() => {}); // likewise for spar icons and arena props
+  preloadSparArt().catch(() => {}); // likewise for the arena props
   stopLoops = startLoops();
   void runTick();
 }

@@ -25,7 +25,15 @@
 // app (app-hats-*: a copy of tests/fixtures/save.m21.json restored, its fox and owl in hats), the Yard, the pet page and
 // its hat picker (app-hats-yard, app-hats-pet, app-hats-picker and the picker alone, app-hats-picker-icons), the Journal's
 // titles (app-hats-titles, the whole page; the chef's and explorer's rows -chef, -explorer) and the festival stall four
-// weeks on, paying the sun hat (app-hats-festival, its prize alone -prize). Name
+// weeks on, paying the sun hat (app-hats-festival, its prize alone -prize). Its icon stills (icon-*) are the overlays,
+// spar icons and trip icons, old above soft at 8x (icon-sheet), at true size on the grounds they show on (icon-true, also
+// -x4.png), in the Coop's Scene (icon-scene) and in the real SparFight at a spar's beats, shot with reduced motion so
+// each icon holds still (icon-spar), and the real MoveIcon in a plan and in a locked plan's frame (icon-moves); then, in the app (app-icons-*: a copy of save.m21.json restored, Rowan asleep, Hush
+// a hopper and a copy of Hush, Wisp, run away), the report card (app-icons-report), the pet page with the zzz and with
+// the heart (app-icons-pet-zzz, app-icons-pet-heart, each canvas alone -canvas), the signpost and the note where a pet
+// should be (app-icons-signpost, app-icons-runaway), the note (app-icons-note), the trip picker (app-icons-quest, the
+// first place alone -place), the Journal's trinkets (app-icons-journal) and the spar plan, Pounce, Guard, Trick
+// (app-icons-spar-plan). Name
 // prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
@@ -90,7 +98,8 @@ try {
   const names = JSON.parse(await page.locator('[data-still-list]').textContent({ timeout: 60_000 }));
   for (const name of names.filter(wanted)) {
     // a contact strip is six phone views wide, and the hat sheets are wide too: give them the room
-    await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : name.startsWith('hat-') ? { width: 3000, height: 1400 } : { width: 900, height: 900 });
+    await page.setViewportSize(name.startsWith('motion') ? { width: 2240, height: 760 } : name.startsWith('hat-') ? { width: 3000, height: 1400 } : name.startsWith('icon-') ? { width: 1100, height: 1900 } : { width: 900, height: 900 });
+    await page.emulateMedia({ reducedMotion: name === 'icon-spar' ? 'reduce' : 'no-preference' });
     await page.goto(`${base}/?still=${name}#/dev/sprites`);
     const still = page.locator(`[data-still="${name}"][data-ready]`);
     await still.waitFor({ timeout: 60_000 });
@@ -110,7 +119,7 @@ try {
       console.log(`hat-room: ${cut} px of paint above the canvas top in ${bandRows} band rows${cut ? ' (CUT OFF)' : ''}`);
       if (cut) process.exitCode = 1;
     }
-    if (name.startsWith('pet-true') || name === 'pet-all' || name === 'egg-true' || name === 'egg-nest' || name === 'hat-true' || name === 'hat-icons') {
+    if (name.startsWith('pet-true') || name === 'pet-all' || name === 'egg-true' || name === 'egg-nest' || name === 'hat-true' || name === 'hat-icons' || name === 'icon-true' || name === 'icon-moves') {
       const big = join(out, `${name}-x4.png`);
       enlarged(path, big, 4);
       saved.push(big);
@@ -291,6 +300,115 @@ try {
     await page.waitForTimeout(1500);
     await shot('app-hats-festival');
     await shot('app-hats-festival-prize', page.locator('.festival-prize').first());
+    await context.close();
+  }
+  if (wanted('app-icons')) {
+    // A copy of save.m21.json (never the fixture), its sitter off: Rowan asleep (the zzz; he has a report waiting), Hush
+    // home and a hopper (the heart), Tumble out on its trip (the signpost) and Wisp, a copy of Hush, run away (the note).
+    const save = JSON.parse(readFileSync('tests/fixtures/save.m21.json', 'utf8'));
+    delete save.coop.sitter;
+    const pets = save.coop.pets;
+    const rowan = pets['7f0c7f0c0001'], hush = pets['7ea17ea10002'];
+    rowan.life.sleeping = true;
+    rowan.life.needs.energy = 10;
+    hush.life.place = 'coop';
+    hush.pet.genes.habit = 1;
+    const wisp = JSON.parse(JSON.stringify(hush));
+    wisp.pet.id = '7ea17ea10003';
+    wisp.pet.name = 'Wisp';
+    wisp.pet.seed = 7303;
+    wisp.life.ranAwayAt = save.savedAt - 3_600_000;
+    delete wisp.life.away;
+    pets[wisp.pet.id] = wisp;
+    const backup = { name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'crittercoop', ...save, schema: 2 })) };
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: dpr, timezoneId: 'UTC' });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => console.error('page error:', e.message));
+    await page.clock.install({ time: save.savedAt + 60_000 });
+    await page.goto(`${base}/`);
+    await page.getByLabel('Name your coop').fill('Stills barn');
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByText('Your first egg is getting cosy.').waitFor();
+    await page.clock.fastForward('11:00');
+    await page.getByText(/^Say hi to/).waitFor();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    // the app may still be moving to the new pet's page: go to Settings until it shows
+    const file = page.locator('input[type=file]');
+    for (let i = 0; i < 5 && !(await file.count()); i++) {
+      await page.goto(`${base}/#/settings`);
+      await file.waitFor({ state: 'attached', timeout: 4_000 }).catch(() => {});
+    }
+    await file.setInputFiles(backup);
+    await page.getByRole('alertdialog', { name: 'Confirm restore' }).getByRole('button', { name: 'Continue' }).click();
+    await page.getByText('Backup restored.').waitFor();
+    await page.addStyleTag({ content: '.toast-stack { display: none !important; }' });
+    const shot = async (name, what = page, fullPage = false) => {
+      const path = join(out, `${name}.png`);
+      await what.screenshot(fullPage ? { path, fullPage } : { path });
+      saved.push(path);
+    };
+    const open = async (hash, ready) => {
+      await page.goto(`${base}/${hash}`);
+      await page.addStyleTag({ content: '.toast-stack { display: none !important; }' });
+      await page.locator(ready).first().waitFor({ timeout: 15_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(1200);
+    };
+    const step = async (what, run) => {
+      try { await run(); } catch (e) { console.error(`app-icons: ${what} failed: ${e.message.split('\n')[0]}`); process.exitCode = 1; }
+    };
+    await step('report and zzz', async () => {
+      await open('#/pet/7f0c7f0c0001', '.report-card');
+      await shot('app-icons-report', page.locator('.report-card'));
+      await page.getByRole('button', { name: 'Nice!' }).click();
+      await page.locator('canvas.scene').first().waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(1200);
+      await shot('app-icons-pet-zzz');
+      await shot('app-icons-pet-zzz-canvas', page.locator('canvas.scene').first());
+    });
+    await step('heart', async () => {
+      // the hop's heart shows from 300 to 1300 ms of each 2400 ms, the pet's seed shifting it: hold the clock at 700
+      const t = save.savedAt + 2 * 60_000;
+      await page.clock.setFixedTime(t + ((700 - ((t + (hush.pet.seed % 10_000)) % 2400)) + 2400) % 2400);
+      await open('#/pet/7ea17ea10002', 'canvas.scene');
+      const nice = page.getByRole('button', { name: 'Nice!' });
+      if (await nice.isVisible()) await nice.click();
+      await page.waitForTimeout(800);
+      await shot('app-icons-pet-heart');
+      await shot('app-icons-pet-heart-canvas', page.locator('canvas.scene').first());
+    });
+    await step('signpost', async () => {
+      await open('#/pet/ec3e93937b27', 'canvas.scene');
+      await shot('app-icons-signpost', page.locator('canvas.scene').first());
+    });
+    await step('runaway', async () => {
+      await open('#/pet/7ea17ea10003', 'canvas.scene');
+      await shot('app-icons-runaway', page.locator('canvas.scene').first());
+    });
+    await step('note', async () => {
+      await open('#/note/7ea17ea10003', 'canvas.note-icon');
+      await shot('app-icons-note');
+    });
+    await step('quest', async () => {
+      await open('#/quest/7ea17ea10002', 'canvas.place-icon');
+      await shot('app-icons-quest', page, true);
+      await shot('app-icons-quest-place', page.locator('.quest-place').first());
+    });
+    await step('journal', async () => {
+      await open('#/journal/trinkets', 'canvas.journal-icon');
+      await shot('app-icons-journal');
+    });
+    await step('spar plan', async () => {
+      await open('#/spar/pet/7ea17ea10002', 'canvas.move-icon');
+      // Pounce, Guard, Trick: each tap moves a round's move on by one
+      await page.getByRole('button', { name: 'Round 2: Pounce' }).click();
+      await page.getByRole('button', { name: 'Round 3: Pounce' }).click();
+      await page.getByRole('button', { name: 'Round 3: Guard' }).click();
+      await page.waitForTimeout(800);
+      await shot('app-icons-spar-plan');
+    });
     await context.close();
   }
 } finally {

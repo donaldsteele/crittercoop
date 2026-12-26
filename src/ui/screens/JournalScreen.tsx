@@ -151,7 +151,7 @@ function TrinketsTab({ c }: { c: CoopState }) {
       {trinketGroups(c).map(({ place, rows }) => (
         <section key={place.id} class="journal-place notch">
           <h3>
-            <PixelCanvas width={ART} height={ART} label="" class="journal-icon" draw={(ctx) => drawExpeditionIcon(ctx, place.key, 0, 0, 1)} />
+            <PixelCanvas soft width={ART} height={ART} label="" class="journal-icon" draw={(ctx) => drawExpeditionIcon(ctx, place.key, 0, 0, 1)} />
             {place.name}
           </h3>
           <ul class="journal-trinkets">

@@ -4,16 +4,15 @@ import type { Egg, Pet, PetEntry, Size, Stage } from '../core/types';
 import { ADULT_SIZE, BABY_SIZE, EGG_SIZE } from './sprites';
 import type { EggFrameKey, FrameKey } from './sprites';
 import { OVERLAY_HOME, poseFor } from './habits';
-import { drawOverlay, preloadOverlays } from './overlays';
-import { preloadExpeditionArt } from './expeditionArt';
+import { drawOverlay } from './overlays';
 import { preloadGameArt } from './gameArt';
 import { drawHat } from './hats';
 import { petTones, type PetPaint, type PetTones } from './soft/softPet';
 import { drawSoftPet, softPetSilhouette } from './soft/softPetDraw';
 import { drawSoftEgg, softEggSilhouette } from './soft/softEgg';
 
-// Pets, their eggs and their hats are drawn in the soft style (soft art, phase 2: src/render/soft/), from no sheet. The
-// sheets still loaded here are the phase 3 pixel art drawn over and beside them: overlays, expedition icons, game art.
+// Pets, their eggs, their hats (soft art, phase 2) and the overlays over them (phase 3) are drawn in the soft style
+// (src/render/soft/), from no sheet. The one sheet still loaded here is the game art drawn beside them.
 
 /** Adult overlays (hearts, zzz, sparkles) sit this much further out, since the adult art is 24 px, not 16. */
 export const ADULT_OVERLAY_SCALE = 1.5;
@@ -55,9 +54,9 @@ export function sizeScale(size: Size, base: number): number {
   return Math.max(1, s);
 }
 
-/** Loads the pixel sheets drawn with pets: the overlays, the expedition icons and the game art. */
+/** Loads the pixel sheet drawn with pets: the game art. */
 export async function preloadSprites(): Promise<void> {
-  await Promise.all([preloadOverlays(), preloadExpeditionArt(), preloadGameArt()]);
+  await preloadGameArt();
 }
 
 /** Horizontal limits for drawPet, in the context's units: the sprite stays in [left, right], its overlay in [overlayLeft, overlayRight]. */
@@ -86,7 +85,7 @@ export function drawPet(
   const px = bounds ? clampSpan(x + pose.dx * s, stageSide(stage) * s, bounds.left, bounds.right) : x + pose.dx * s;
   const py = y + pose.dy * s;
   const flip = pose.flip !== mirror;
-  // the overlay is pixel art, drawn crisp; a soft picture (the pet or its hat) blits unscaled either way
+  // every picture here (the pet, its hat, its overlay) blits unscaled on a device pixel, so smoothing does not touch it
   ctx.imageSmoothingEnabled = false;
   if (!drawFrame(ctx, species, stage, pose.frame, genes.formId, genes.patternId, px, py, s, flip)) return;
   // the worn hat moves and flips with the sprite, and sits under the overlay

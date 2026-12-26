@@ -1,5 +1,5 @@
 # Expedition icons, 32×32 each, in ExpeditionIcon order (src/render/expeditionArt.ts).
-# Fixed colours (EXPEDITION_COLORS in build-sprites.mjs): 1 plum, 2 leaf, 3 sprout,
+# Fixed colours (OLD_EXPEDITION_COLORS in src/ui/dev/oldArt.ts): 1 plum, 2 leaf, 3 sprout,
 # 4 lavender, 5 teal, 6 cream, 7 gold, 8 dusk.
 
 # frame: mossy-woods

@@ -27,6 +27,14 @@ export function softBackingScale(width: number, cssWidth: number, dpr: number = 
 
 const backingOf = (units: number, k: number): number => Math.max(1, Math.ceil(units * k - 1e-6));
 
+/** A canvas's laid-out content width in CSS px: its client width less its padding (a framed icon's), where its pixels show. */
+function contentWidth(canvas: HTMLCanvasElement): number {
+  const w = canvas.clientWidth;
+  if (!(w > 0)) return w;
+  const s = getComputedStyle(canvas);
+  return w - (parseFloat(s.paddingLeft) || 0) - (parseFloat(s.paddingRight) || 0);
+}
+
 interface Props {
   /** Size in canvas pixels (the backing store is `density` times larger); CSS scales it to fit, crisp unless `smooth`. */
   width: number;
@@ -95,7 +103,7 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth: s
     const canvas = ref.current;
     if (!soft || !canvas) return;
     const measure = (): void => {
-      const next = softBackingScale(width, canvas.clientWidth, dpr);
+      const next = softBackingScale(width, contentWidth(canvas), dpr);
       setK((was) => (was !== undefined && backingOf(width, was) === backingOf(width, next) && backingOf(height, was) === backingOf(height, next) ? was : next));
     };
     measure();
@@ -118,7 +126,7 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth: s
     // Soft and laid out: the first draw is already at the measured backing, not the fallback one.
     let bw = backW, bh = backH;
     if (soft && canvas.clientWidth > 0) {
-      const k = softBackingScale(width, canvas.clientWidth, dpr);
+      const k = softBackingScale(width, contentWidth(canvas), dpr);
       bw = backingOf(width, k);
       bh = backingOf(height, k);
       if (canvas.width !== bw) canvas.width = bw;

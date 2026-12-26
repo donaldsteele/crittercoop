@@ -11,8 +11,8 @@ import { drawClouds, drawGround, drawHills, drawSeasonHills, drawSeasonSky, draw
 import type { SceneColors } from './scenery';
 
 // The postcard (v0.13.0): a 1200 × 800 picture of one pet in the coop yard or a trip spot, in a cream panel border
-// with its caption on a label across the top and a footer underneath. The backdrop is pixel blocks and the place icons
-// pixel art, both scaled by whole numbers; the pet and its hat are soft pictures, made at the size they land.
+// with its caption on a label across the top and a footer underneath. The backdrop is pixel blocks, scaled by whole
+// numbers; the place icons, the pet and its hat are soft pictures, made at the size they land.
 
 export const POSTCARD_W = 1200, POSTCARD_H = 800;
 

@@ -45,7 +45,7 @@ function NoteCard({ entry, ranAwayAt }: { entry: PetEntry; ranAwayAt: number }) 
   };
   return (
     <section class="note-paper notch stack" aria-label={`${pet.name}'s note`}>
-      <PixelCanvas width={64} height={64} label="A folded note" class="note-icon" draw={(ctx) => drawExpeditionIcon(ctx, 'note', 0, 0, 4)} />
+      <PixelCanvas soft width={64} height={64} label="A folded note" class="note-icon" draw={(ctx) => drawExpeditionIcon(ctx, 'note', 0, 0, 4)} />
       <p class="note-text">{note.text}</p>
       <PixelButton disabled={busy} onClick={() => void go()}>
         Go looking in {placeName(note.placeId)}

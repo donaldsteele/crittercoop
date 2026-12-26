@@ -1,20 +1,20 @@
 import { PALETTE } from '../data';
 import { ART_SCALE } from './sprites';
 import { drawClouds, drawGround, drawHills, drawSky } from './scenery';
+import { drawSoftIcon } from './soft/softIcons';
 
-// Spar art: move icons and bursts (spar.png, 16×16 cells), event props (arena.png, 32×32
-// cells) and the arena backdrop, which is drawn in code from palette colours. Both
-// sheets are fixed-colour, like overlays.png, and are drawn without recolouring.
+// Spar art: the move icons and bursts, in the soft style (soft art, phase 3: soft/softIcons.ts; the old pixel cells are
+// kept for the dev gallery only, art/old/spar.txt), the event props (arena.png, 32×32 cells, a fixed-colour sheet drawn
+// without recolouring) and the arena backdrop, which is drawn in code from palette colours.
 
 export type SparIcon = 'pounce' | 'guard' | 'trick' | 'flinch' | 'hit' | 'crit' | 'ribbon' | 'shield';
 export type ArenaProp = 'thunder' | 'the-dark' | 'water' | 'loud-noises' | 'bugs' | 'ghosts';
 
-/** Cell order of spar.png (128×16, each cell drawn 8 layout px square). */
+/** Every spar icon, in the old sheet's order (each drawn 8 layout px square). */
 export const SPAR_ICONS: readonly SparIcon[] = ['pounce', 'guard', 'trick', 'flinch', 'hit', 'crit', 'ribbon', 'shield'];
 /** Cell order of arena.png (192×32, each cell drawn 16 layout px square). */
 export const ARENA_PROPS: readonly ArenaProp[] = ['thunder', 'the-dark', 'water', 'loud-noises', 'bugs', 'ghosts'];
 
-let icons: HTMLImageElement | null = null;
 let props: HTMLImageElement | null = null;
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -26,16 +26,14 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
+/** Loads the arena props' sheet (the spar icons are drawn, not loaded). */
 export async function preloadSparArt(): Promise<void> {
-  [icons, props] = await Promise.all([loadImage('/sprites/spar.png'), loadImage('/sprites/arena.png')]);
+  props = await loadImage('/sprites/arena.png');
 }
 
-/** Draws an icon with its top-left at (x, y), `scale` canvas pixels per art pixel. */
+/** Draws an icon with its top-left at (x, y), 8 layout px square at `scale`: one soft picture made at the size it lands. */
 export function drawSparIcon(ctx: CanvasRenderingContext2D, icon: SparIcon, x: number, y: number, scale: number): void {
-  if (!icons) return;
-  const c = 8 * ART_SCALE;
-  ctx.imageSmoothingEnabled = false; // pixel art stays crisp on a smooth canvas
-  ctx.drawImage(icons, SPAR_ICONS.indexOf(icon) * c, 0, c, c, x, y, 8 * scale, 8 * scale);
+  drawSoftIcon(ctx, icon, x, y, 8 * scale);
 }
 
 const MAT = PALETTE[3]!; // sand

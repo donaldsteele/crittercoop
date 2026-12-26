@@ -4,12 +4,11 @@ import type { Egg, PetEntry, Size, Stage } from '../core/types';
 import { recordingCtx } from '../test/recordingCtx';
 
 // Every species, its egg and its hats are drawn in the soft style (soft art, phase 2), from no sheet: the pet, egg and
-// hat sheets are gone. The soft draw path is real and watched; the overlays, expedition and game art (pixel sheets,
-// phase 3) are stubbed.
+// hat sheets are gone, and since phase 3 so are the overlay and expedition sheets. The soft draw path is real and
+// watched; the overlays (where they go is what is tested here) and the game art (a pixel sheet) are stubbed.
 const drawOverlay = vi.fn();
-let preloads = { overlays: 0, expedition: 0, games: 0 }; // counted by hand: mock call history does not survive beforeAll
-vi.mock('./overlays', () => ({ preloadOverlays: async () => { preloads.overlays++; }, drawOverlay }));
-vi.mock('./expeditionArt', () => ({ preloadExpeditionArt: async () => { preloads.expedition++; } }));
+let preloads = { games: 0 }; // counted by hand: mock call history does not survive beforeAll
+vi.mock('./overlays', () => ({ drawOverlay }));
 vi.mock('./gameArt', () => ({ preloadGameArt: async () => { preloads.games++; } }));
 // Hats keep their real placement; drawHat is spied on (each test that needs the real one says so).
 const drawHat = vi.fn();
@@ -80,7 +79,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('preloadSprites', () => {
-  it('loads the overlays, the expedition icons and the game art, and requests no pet, egg or hat sheet', async () => {
+  it('loads the game art, and requests no pet, egg, hat, overlay or expedition sheet', async () => {
     const srcs: string[] = [];
     vi.stubGlobal('Image', class {
       onload: (() => void) | null = null;
@@ -88,9 +87,9 @@ describe('preloadSprites', () => {
       set src(v: string) { srcs.push(v); queueMicrotask(() => this.onerror?.()); }
       decode(): Promise<void> { return Promise.reject(new Error('no image')); }
     });
-    preloads = { overlays: 0, expedition: 0, games: 0 };
+    preloads = { games: 0 };
     await preloadSprites();
-    expect(preloads).toEqual({ overlays: 1, expedition: 1, games: 1 });
+    expect(preloads).toEqual({ games: 1 });
     expect(srcs).toEqual([]);
   });
 });

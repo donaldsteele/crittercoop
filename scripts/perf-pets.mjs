@@ -26,11 +26,17 @@
 // same way: the pet page, a spar's first frame, a postcard, Hop's and Snack Catch's first frames, and last the sitter's
 // Coop with a full coop (the sitter turned on in Settings, then the Coop opened from there). The same target. Without
 // DPR it runs twice, at DPR 2 and at DPR 3 (the scenes' pictures are as big as the screen is sharp), and gives both.
+//
+// `npm run perf:pets -- memory` measures the soft picture cache over a tour of the whole game in one page session (no
+// reload, so nothing is let go): an address for every route the router knows (the Journal's tabs, the Kitchen games, the
+// duo games and the codes from the frozen fixtures among them; one pal has run away, for the note), then the Meadow, the
+// Orchard and the Yard, then each of the eight pet mini-games a moment into a round. After each step it reads
+// window.__softPictures() (count and bytes), and gives the peak and the end against SOFT_CACHE_BYTES (48 MiB).
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const base = process.env.BASE_URL ?? 'http://localhost:4173';
-const mode = ['games', 'scenes'].includes(process.argv[2]) ? process.argv[2] : 'pets';
+const mode = ['games', 'scenes', 'memory'].includes(process.argv[2]) ? process.argv[2] : 'pets';
 const deviceScaleFactor = Number(process.env.DPR ?? 1);
 const idleMs = Number(process.env.IDLE_MS ?? 1500);
 const viewport = { width: 360, height: 740 };
@@ -85,6 +91,9 @@ const gp = [ancestor('b0000001', 'Gale', 12), ancestor('b0000002', 'Rusty', 7), 
 const par = [ancestor('b0000005', 'Coil', 14, [gp[0].shortId, gp[1].shortId]), ancestor('b0000006', 'Rivet', 18, [gp[2].shortId, gp[3].shortId])];
 coop.pets[petIdOf(13)].pet.lineage = par;
 coop.hats = Array.from({ length: 22 }, (_, i) => i + 1);
+// The memory tour's note: one pal ran away an hour ago (only in that mode, so the other modes' lists are unchanged).
+const runaway = petIdOf(Object.values(coop.pets).map((e) => e.pet.genes.speciesId).find((id) => !have.has(id)));
+if (mode === 'memory') coop.pets[runaway].life.ranAwayAt = now0 - 3_600_000;
 save.savedAt = now0;
 const backup = Buffer.from(JSON.stringify({ app: 'crittercoop', ...save, schema: 2 }));
 
@@ -271,6 +280,68 @@ if (mode === 'scenes') {
   scenes.under50 = worst <= 50;
   scenes.problems = problems;
   console.log(JSON.stringify(scenes, null, 2));
+  await browser.close();
+  process.exit(0);
+}
+
+if (mode === 'memory') {
+  const MiB = (b) => +(b / 1048576).toFixed(1);
+  const code = (file, kind) => JSON.parse(readFileSync(`tests/fixtures/${file}`, 'utf8')).find((c) => (c.kind ?? c.payload?.kind) === kind).code;
+  const sparCode = JSON.parse(readFileSync('tests/fixtures/spar.m5.json', 'utf8'))[0].codes[0];
+  const thanked = (coop.reports ?? []).find((r) => r.friend)?.id ?? coop.reports?.[0]?.id;
+  // every route the router knows (src/ui/router.ts) and the other addresses they take
+  const ADDRESSES = ['#/', '#/backpack', `#/pet/${ROWAN}`, `#/pet/${HUSH}/diary`, `#/pet/${HUSH}/postcard`, '#/adopt',
+    `#/adopt/${code('sharecodes.v1.json', 'copy')}`, `#/share/${HUSH}`, '#/settings', `#/spar/pet/${ROWAN}`, `#/spar/${sparCode}`,
+    `#/quest/${ROWAN}`, `#/note/${runaway}`, `#/play/${ROWAN}`, `#/combine/${ROWAN}`, '#/journal', '#/journal/recipes',
+    '#/journal/trinkets', '#/journal/family', `#/journal/family/${petIdOf(13).slice(0, 8)}`, '#/journal/titles', '#/kitchen/berry-patch',
+    '#/kitchen/pond', '#/kitchen/forage', '#/kitchen/cook/1', '#/move/send', '#/move/receive', '#/gamenight', '#/gamenight/join',
+    '#/gamenight/host', '#/gamenight/trophy', `#/join/${code('sharecodes.m12.json', 'entry')}`, `#/trophy/${code('sharecodes.m12.json', 'trophy')}`,
+    '#/gamenight/play/match', '#/gamenight/play/copy', '#/gamenight/play/bop', '#/gift', `#/gift/thanks/${thanked}`,
+    `#/gift/${code('sharecodes.m14.json', 'gift')}`, `#/team/${code('sharecodes.m14.json', 'team')}`, '#/meadow', '#/kitchen', '#/decorate',
+    '#/festival'];
+  const PET_GAMES = ['Snack Catch', 'Hop', 'Dance Off', 'Visitors', 'Copy Me', 'Burrow Bop', 'Rock Stack', 'Match'];
+  const memory = { pets: Object.keys(coop.pets).length, dpr: deviceScaleFactor, budgetMiB: 48, steps: [], peak: { count: 0, MiB: 0, at: '' } };
+  const note = async (at) => {
+    const p = await page.evaluate(() => window.__softPictures());
+    memory.steps.push({ at, count: p.count, MiB: MiB(p.bytes) });
+    if (p.bytes / 1048576 > memory.peak.MiB) memory.peak = { count: p.count, MiB: MiB(p.bytes), at };
+  };
+  await go('#/');
+  await page.reload();
+  await inYard();
+  await settle();
+  for (const hash of ADDRESSES) {
+    await go(hash);
+    await settle();
+    await note(hash);
+  }
+  for (const [where, key] of [['Go to the Meadow', 'meadow'], ['Go to the Orchard', 'orchard'], ['Go to the Yard', 'yard']]) {
+    await go('#/');
+    await page.waitForTimeout(400);
+    const areaNow = () => page.locator('canvas.world-canvas').getAttribute('data-area');
+    // (the world stays in the area the last address left it in, which has no "Go to" for itself)
+    if ((await areaNow()) !== key) {
+      await page.getByRole('navigation', { name: 'Yard' }).getByRole('button', { name: 'Places', exact: true }).click();
+      await page.getByRole('region', { name: 'Places', exact: true }).getByRole('button', { name: where, exact: true }).click();
+    }
+    await page.waitForFunction((k) => document.querySelector('canvas.world-canvas')?.getAttribute('data-area') === k, key);
+    await settle();
+    await note(where);
+  }
+  for (const game of PET_GAMES) {
+    // by way of the Yard: the game is a step of the Play screen at the same address, so going there again alone stays in it
+    await go('#/');
+    await inYard();
+    await go(`#/play/${HUSH}`);
+    await page.getByRole('button', { name: `Play ${game}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Start' }).click();
+    await settle();
+    await note(game);
+  }
+  memory.end = memory.steps.at(-1);
+  memory.underBudget = memory.peak.MiB <= 48;
+  memory.problems = problems;
+  console.log(JSON.stringify(memory, null, 2));
   await browser.close();
   process.exit(0);
 }

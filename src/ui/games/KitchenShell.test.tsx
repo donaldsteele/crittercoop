@@ -41,6 +41,16 @@ describe('KitchenShell', () => {
     expect(onFinish).not.toHaveBeenCalled();
   });
 
+  it("Start puts focus on the play area, which is out of the Tab order and no control (so it shows no ring)", () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const area = screen.getByRole('group', { name: /^Pond\./ });
+    expect(document.activeElement).toBe(area);
+    expect(area.tabIndex).toBe(-1);
+    expect(area.classList.contains('game-view')).toBe(true);
+    expect(area.matches('button, a, input, select, textarea, [role="button"]')).toBe(false);
+  });
+
   it('pauses and resumes', () => {
     setup();
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));

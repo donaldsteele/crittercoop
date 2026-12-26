@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import type { CoopState } from '../src/core/types';
 import type { Route } from '../src/ui/router';
 import { onboard } from './helpers';
 
 // Soft art, phase 3: nothing a player can reach is drawn as pixel art. Every route in the router (src/ui/router.ts),
-// with a save that has pets at home, out and run away, hats, a festival week and progress, shows no element drawn
-// pixelated (image-rendering: pixelated or crisp-edges; the QR code alone keeps its square modules), sets its text in
-// Fredoka, and never asks for a sprite sheet or the old Pixelify Sans font.
+// with a save that has pets at home, out and run away, hats, a festival week and progress, reaches its own screen (one
+// landmark each, never the crash screen), shows no element drawn pixelated (image-rendering: pixelated or
+// crisp-edges; the QR code alone keeps its square modules), sets its text in Fredoka, and never asks for a sprite sheet
+// or the old Pixelify Sans font.
 
 test.use({ viewport: { width: 360, height: 740 }, timezoneId: 'UTC' });
 
@@ -34,55 +35,67 @@ function seeded(keepSitter = false): Save {
 }
 const asBackup = (save: Save) => ({ name: 'crittercoop-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'crittercoop', ...save, schema: 2 })) });
 
-/** A code of `kind` from a frozen fixture file (only read). */
-const codeOf = (file: string, kind: string): string => {
-  const list = JSON.parse(readFileSync(`tests/fixtures/${file}`, 'utf8')) as { kind?: string; code?: string; codes?: string[]; payload?: { kind?: string } }[];
-  const hit = list.find((c) => (c.kind ?? c.payload?.kind) === kind);
-  return hit!.code!;
-};
+type FixtureCode = { kind?: string; code?: string; payload?: { kind?: string; pet?: { name?: string } } };
+/** The entry of `kind` in a frozen fixture file (only read). */
+const entryOf = (file: string, kind: string): FixtureCode =>
+  (JSON.parse(readFileSync(`tests/fixtures/${file}`, 'utf8')) as FixtureCode[]).find((c) => (c.kind ?? c.payload?.kind) === kind)!;
+const codeOf = (file: string, kind: string): string => entryOf(file, kind).code!;
+const petOf = (file: string, kind: string): string => entryOf(file, kind).payload!.pet!.name!;
 const sparCode = (JSON.parse(readFileSync('tests/fixtures/spar.m5.json', 'utf8')) as { codes: string[] }[])[0]!.codes[0]!;
 
-/** One address for each route the router knows (the dev gallery aside: it is not in a player's build). */
+/** What shows that an address reached its own screen. */
+type Sees = (page: Page) => Locator;
+const h2 = (name: string | RegExp): Sees => (page) => page.getByRole('heading', { level: 2, name, exact: typeof name === 'string' });
+const h3 = (name: string | RegExp): Sees => (page) => page.getByRole('heading', { level: 3, name, exact: typeof name === 'string' });
+const text = (t: string | RegExp): Sees => (page) => page.getByText(t);
+const area = (key: 'yard' | 'meadow'): Sees => (page) => page.locator(`canvas.world-canvas[data-area="${key}"]`);
+const tab = (name: string): Sees => (page) => page.locator('.journal-tabs a[aria-current="page"]', { hasText: name });
+/** A report a friend's pet came back from, so the thank-you screen shows its own heading. */
+const thanked = m21.coop.reports!.find((r) => r.friend)!;
+
+/** One address for each route the router knows (the dev gallery aside: it is not in a player's build), and its landmark. */
 const ROUTES = {
-  home: '#/',
-  backpack: '#/backpack',
-  pet: `#/pet/${ROWAN}`,
-  diary: `#/pet/${HUSH}/diary`,
-  postcard: `#/pet/${HUSH}/postcard`,
-  adopt: '#/adopt',
-  adoptCode: `#/adopt/${codeOf('sharecodes.v1.json', 'copy')}`,
-  share: `#/share/${HUSH}`,
-  settings: '#/settings',
-  spar: `#/spar/pet/${HUSH}`,
-  sparCode: `#/spar/${sparCode}`,
-  quest: `#/quest/${HUSH}`,
-  note: `#/note/${WISP}`,
-  play: `#/play/${HUSH}`,
-  combine: `#/combine/${HUSH}`,
-  journal: '#/journal',
-  kitchenGame: '#/kitchen/berry-patch',
-  cook: '#/kitchen/cook/1',
-  moveSend: '#/move/send',
-  moveReceive: '#/move/receive',
-  gameNight: '#/gamenight',
-  gameNightJoin: '#/gamenight/join',
-  gameNightHost: '#/gamenight/host',
-  gameNightTrophy: '#/gamenight/trophy',
-  joinCode: `#/join/${codeOf('sharecodes.m12.json', 'entry')}`,
-  trophyCode: `#/trophy/${codeOf('sharecodes.m12.json', 'trophy')}`,
-  duoGame: '#/gamenight/play/match',
-  gift: '#/gift',
-  giftThanks: `#/gift/thanks/${m21.coop.reports![0]!.id}`,
-  giftCode: `#/gift/${codeOf('sharecodes.m14.json', 'gift')}`,
-  teamCode: `#/team/${codeOf('sharecodes.m14.json', 'team')}`,
-} satisfies Record<Exclude<Route['name'], 'devSprites'>, string>;
+  home: ['#/', area('yard')],
+  backpack: ['#/backpack', h3('Backpack')],
+  pet: [`#/pet/${ROWAN}`, h2(/^Rowan\b/)],
+  diary: [`#/pet/${HUSH}/diary`, h2("Hush's diary")],
+  postcard: [`#/pet/${HUSH}/postcard`, h2('Postcard of Hush')],
+  adopt: ['#/adopt', h2('Adopt')],
+  adoptCode: [`#/adopt/${codeOf('sharecodes.v1.json', 'copy')}`, h2(petOf('sharecodes.v1.json', 'copy'))],
+  share: [`#/share/${HUSH}`, h2('Share Hush')],
+  settings: ['#/settings', h2('Settings')],
+  spar: [`#/spar/pet/${HUSH}`, h3('Plan')],
+  sparCode: [`#/spar/${sparCode}`, h3(/^Pick a pet to spar with /)],
+  quest: [`#/quest/${HUSH}`, h2('Where should Hush go?')],
+  note: [`#/note/${WISP}`, (page) => page.getByRole('region', { name: "Wisp's note" })],
+  play: [`#/play/${HUSH}`, h2('What should Hush play?')],
+  combine: [`#/combine/${HUSH}`, h2('Combine Hush')],
+  journal: ['#/journal', h3('Critters')],
+  kitchenGame: ['#/kitchen/berry-patch', h2('Berry Patch')],
+  cook: ['#/kitchen/cook/1', h2(/^Stir: /)],
+  moveSend: ['#/move/send', h2('Move to a new phone')],
+  moveReceive: ['#/move/receive', h2('Move a coop here')],
+  gameNight: ['#/gamenight', (page) => page.getByRole('button', { name: /^Host a tournament/ })],
+  gameNightJoin: ['#/gamenight/join', text('Join game night')],
+  gameNightHost: ['#/gamenight/host', h3(/^In the bracket/)],
+  gameNightTrophy: ['#/gamenight/trophy', (page) => page.getByRole('button', { name: 'Open trophy' })],
+  joinCode: [`#/join/${codeOf('sharecodes.m12.json', 'entry')}`, text(/^This is a Game night entry\./)],
+  trophyCode: [`#/trophy/${codeOf('sharecodes.m12.json', 'trophy')}`, text('None of your pets played in this Game night.')],
+  duoGame: ['#/gamenight/play/match', h2('Match')],
+  gift: ['#/gift', h2('Send a gift')],
+  giftThanks: [`#/gift/thanks/${thanked.id}`, h2(/^A thank-you for /)],
+  giftCode: [`#/gift/${codeOf('sharecodes.m14.json', 'gift')}`, h2('Gift')],
+  teamCode: [`#/team/${codeOf('sharecodes.m14.json', 'team')}`, h3(`Who goes with ${petOf('sharecodes.m14.json', 'team')}?`)],
+} satisfies Record<Exclude<Route['name'], 'devSprites'>, [string, Sees]>;
 
 /** The other addresses the routes take: the Journal's tabs, the Kitchen's games, the duo games, a postcard by index and
  * the old screens' addresses that open the world at a place. */
-const MORE = [
-  '#/journal/recipes', '#/journal/trinkets', '#/journal/family', `#/journal/family/${ROWAN.slice(0, 8)}`, '#/journal/titles',
-  '#/kitchen/pond', '#/kitchen/forage', '#/gamenight/play/copy', '#/gamenight/play/bop', `#/pet/${HUSH}/postcard/0`,
-  '#/meadow', '#/kitchen', '#/decorate', '#/festival',
+const MORE: [string, Sees][] = [
+  ['#/journal/recipes', tab('Recipes')], ['#/journal/trinkets', tab('Trinkets')], ['#/journal/family', h3('Your pets')],
+  [`#/journal/family/${ROWAN.slice(0, 8)}`, h3("Rowan's family")], ['#/journal/titles', tab('Titles')],
+  ['#/kitchen/pond', h2('Pond')], ['#/kitchen/forage', h2('Forage')], ['#/gamenight/play/copy', h2('Copy Me')],
+  ['#/gamenight/play/bop', h2('Burrow Bop')], [`#/pet/${HUSH}/postcard/0`, h2('Postcard of Hush')],
+  ['#/meadow', area('meadow')], ['#/kitchen', h3('Cooking pot')], ['#/decorate', h3('Decorate')], ['#/festival', h3(/Festival$/)],
 ];
 
 /** What this page shows now: no element drawn pixelated outside the QR code, and the body's text in Fredoka. */
@@ -92,7 +105,6 @@ async function soft(page: Page, where: string): Promise<void> {
     pixelated: [...document.querySelectorAll('*')]
       .filter((el) => !el.closest('.qr') && ['pixelated', 'crisp-edges'].includes(getComputedStyle(el).imageRendering))
       .map((el) => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`),
-    canvases: document.querySelectorAll('canvas').length,
     font: getComputedStyle(document.body).fontFamily,
     fredoka: [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Fredoka' && f.status === 'loaded'),
   }));
@@ -121,9 +133,11 @@ test('no route shows pixel art, every one is set in Fredoka, and nothing asks fo
   await expect(page.getByText('Backup restored.')).toBeVisible();
 
   const visited: string[] = [];
-  for (const hash of [...Object.values(ROUTES), ...MORE]) {
+  for (const [hash, sees] of [...Object.values(ROUTES), ...MORE]) {
     await page.goto(`/${hash}`);
-    await expect(page.locator('#app > *').first()).toBeAttached();
+    // its own screen, not the Yard an unknown address falls back to, nor the crash screen
+    await expect(sees(page).first(), `${hash}: its own screen`).toBeVisible();
+    await expect(page.getByText('Something went wrong.'), `${hash}: no crash`).toHaveCount(0);
     await page.waitForTimeout(250); // canvases make their first paints over a few frames
     await soft(page, hash);
     visited.push(hash);

@@ -597,8 +597,8 @@ preview. Every perf script ran alone, one after another.
 
 ### Size (`npm run size`)
 
-**921272 bytes** (gzip 337224, 14 files). That is +299 on Task 6's fix (920,973; the three CSS rules), **8,874 under
-the 930,146 gate**.
+**921196 bytes** (gzip 337192, 14 files). That is +223 on Task 6's fix (920,973): the sweep's three CSS rules, the last
+of them the play area's `outline: none` after the polish round. **8,950 under the 930,146 gate**.
 
 The whole project, v0.21.0 (pixel art) against now. Every file the service worker precaches, grouped:
 
@@ -606,15 +606,15 @@ The whole project, v0.21.0 (pixel art) against now. Every file the service worke
 |------------------------------|---------------|---------|---------|-----------|---------|---------|
 | app code (`index-*.js`)      | 1             | 535,368 | 181,531 | 1         | 757,114 | 266,821 |
 | sprite sheets (`sprites/`)   | 61            | 162,257 | 138,272 | 0         | 0       | 0       |
-| QR scanner                   | 2             | 59,704  | 16,029  | 2         | 59,704  | 16,029  |
-| CSS                          | 1             | 42,095  | 7,949   | 1         | 47,157  | 9,103   |
+| QR scanner                   | 2             | 59,704  | 16,029  | 2         | 59,704  | 16,028  |
+| CSS                          | 1             | 42,095  | 7,949   | 1         | 47,081  | 9,082   |
 | font (Pixelify Sans → Fredoka) | 2           | 15,596  | 15,642  | 2         | 20,756  | 20,802  |
 | app icons                    | 4             | 7,611   | 3,439   | 4         | 18,188  | 17,537  |
-| service worker and runtime   | 2             | 21,612  | 7,769   | 2         | 17,008  | 6,145   |
-| HTML                         | 2             | 1,345   | 786     | 2         | 1,345   | 787     |
-| **all**                      | **75**        | **845,588** | **371,417** | **14** | **921,272** | **337,224** |
+| service worker and runtime   | 2             | 21,612  | 7,769   | 2         | 17,008  | 6,140   |
+| HTML                         | 2             | 1,345   | 786     | 2         | 1,345   | 782     |
+| **all**                      | **75**        | **845,588** | **371,417** | **14** | **921,196** | **337,192** |
 
-Raw is **+75,684 (+8.95%)**, inside the 10% gate. Gzip is **-34,193 (-9.2%)**: what a player downloads is smaller
+Raw is **+75,608 (+8.94%)**, inside the 10% gate. Gzip is **-34,225 (-9.2%)**: what a player downloads is smaller
 than v0.21.0, because the sheets' PNGs hardly compress and the drawing code compresses well. The soft art is code: the
 app bundle grew 221,746 bytes (gzip +85,290) in place of 162,257 bytes of sheets.
 
@@ -724,14 +724,25 @@ density. The longest frame is 21.6 ms (the sitter's Coop at DPR 3), and `problem
 `fillMs` of Burrow Bop, the Kitchen grids and duo Bop is not a wait: it is when the last canvas first draws, and a mole,
 a berry or a fish first appears some way into the round.
 
-### Picture memory after the tour (`window.__softPictures()`)
+### Picture memory after the tour (`npm run perf:pets -- memory`)
 
-A scratch script restores the m21 save with a run-away pet, every hat and rested pets. It then visits 43 addresses in
-one page session (no reload): all 31 of the router's routes, with the Journal's tabs, the Kitchen games, the duo games
-and the old addresses that open the world at a place. Then it visits the Meadow, the Orchard and the Yard. It reads
-`window.__softPictures()` after each step. Peak: **147 pictures, 40.5 MiB at DPR 2** and 148 pictures, 40.8 MiB
-at DPR 3 (the pictures' density stops at 2). Both are reached at the end of the tour and are under `SOFT_CACHE_BYTES`
-(48 MiB), so nothing was evicted. It then opens each mini-game from a reload, and each of those pages holds far less.
+`BASE_URL=http://localhost:<port> DPR=2 npm run perf:pets -- memory` (and `DPR=3`) builds perf:pets' twenty-pet save
+(every species, every hat, rested pets), with one pal run away for the note. In one page session, with no reload, it
+visits 44 addresses: an address for each of the router's 31 routes, plus the Journal's tabs, the other Kitchen games,
+the other duo games, a code from the frozen fixtures for each code route, and the old addresses that open the world at
+a place. Then it goes to the Meadow, the Orchard and the Yard (Places, then Go to). Then it plays each of the eight pet
+mini-games 1.5 s into a round, reaching each by way of the Yard. After each step it reads `window.__softPictures()`.
+
+| DPR | peak | at | end (after Match) | problems |
+|---|---|---|---|---|
+| 2 | 207 pictures, 47.3 MiB | Burrow Bop | 211 pictures, 47.0 MiB | none |
+| 3 | 207 pictures, 47.3 MiB | Burrow Bop | 211 pictures, 47.0 MiB | none |
+
+Both runs give the same figures at every step, because the pictures' density stops at 2. The routes and areas hold
+40.1 MiB (182 pictures). The games take the cache up to its `SOFT_CACHE_BYTES` budget (48 MiB). From Burrow Bop to
+Rock Stack the count rises by two while the bytes fall by 0.4 MiB. That is the least recently used pictures being
+dropped, so the budget holds. An earlier scratch run used the m21 save's seven pets and opened each game from a reload,
+which let pictures go; its peak was 147 pictures, 40.5 MiB.
 
 ### Service worker and the update from v0.21.0 (`node scripts/sw-upgrade.mjs <v0.21.0 dist> dist`)
 
@@ -746,7 +757,7 @@ is made and its first pet hatched, then the folder is swapped to this build:
   update check (2 refused requests). It opens the game with the save, in Fredoka.
 - There were no page errors or console errors.
 
-The new worker's precache, 13 files, 904,748 bytes (the manifest lists 17 entries: the four icons appear both from the
+The new worker's precache, 13 files, 904,672 bytes (the manifest lists 17 entries: the four icons appear both from the
 glob and as the PWA manifest's icons, and are stored once):
 
 | bytes   | file |
@@ -754,7 +765,7 @@ glob and as the PWA manifest's icons, and are stored once):
 | 589     | `404.html` |
 | 10,428  | `assets/fredoka-400-*.woff2` |
 | 10,328  | `assets/fredoka-700-*.woff2` |
-| 47,157  | `assets/index-*.css` |
+| 47,081  | `assets/index-*.css` |
 | 757,114 | `assets/index-*.js` |
 | 43,951  | `assets/qr-scanner-worker.min-*.js` |
 | 15,753  | `assets/qr-scanner.min-*.js` |

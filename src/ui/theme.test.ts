@@ -295,11 +295,19 @@ describe('theme.css: the soft menus (soft art phase 3)', () => {
     for (const part of shadow.split(/,(?![^(]*\))/)) expect(part.trim()).toMatch(/^inset\b|^none$/);
   });
 
-  it("a game's play area, focused for its keys, has the game's own rounded ring clear of its tiles, not the browser's", () => {
-    // GameShell and KitchenShell focus .game-view (tabindex -1) when a round starts; a Kitchen game's tiles reach its edges
-    expect(declOf('.game-view:focus-visible', 'outline')).toBe('3px solid var(--deep-plum)');
-    expect(parseFloat(declOf('.game-view:focus-visible', 'outline-offset'))).toBeGreaterThanOrEqual(2);
-    expect(declOf('.game-view:focus-visible', 'border-radius')).not.toBe('');
+  it("only blocks that take focus from script and are no control turn their ring off: the headings, the combine message, a game's play area", () => {
+    // Each is focused by code (tabindex -1) so focus lands somewhere sensible, and none takes a key or a tap itself, so
+    // none needs a ring (a ring there would be a hard dark frame round a heading or a whole game). A game's play area
+    // (.game-view, GameShell and KitchenShell) holds focus through a round while the game listens for its keys on the
+    // whole page; the tiles and buttons inside keep their own rings (.notch:focus-visible, .pixel-btn:focus-visible).
+    const offOnFocus = rules
+      .filter((r) => /:focus(?![-\w])/.test(r.sel) && /(?:^|;)\s*outline:\s*none\s*(;|$)/.test(r.body))
+      .flatMap((r) => r.sel.split(',').map((x) => x.trim()));
+    expect(offOnFocus.sort()).toEqual([
+      '.live-spar h3:focus', '.combine-confirm h3:focus', '.combine-result h3:focus', '.combine-blocked:focus',
+      '.family-tree h3:focus', '.world-panel-head h3:focus', '.keeper-creator h3:focus', '.game-view:focus',
+    ].sort());
+    expect(rules.some((r) => r.sel.includes('.game-view:focus-visible'))).toBe(false);
   });
 
   it('every focus ring is a solid line at least 3 px wide, 3:1 or more against every light surface it can sit on', () => {

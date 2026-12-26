@@ -100,7 +100,22 @@ export function fillCtx(): {
     },
     arc: (x: number, y: number, r: number, a0: number, a1: number, ccw = false) => arcPts(x, y, r, r, 0, a0, a1, ccw),
     ellipse: (x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number, ccw = false) => arcPts(x, y, rx, ry, rot, a0, a1, ccw),
-    arcTo: (x1: number, y1: number) => to(x1, y1),
+    // the canvas way: a line to where a circle of radius r touches both lines (current point to p1, p1 to p2), then
+    // round it; a zero radius, or no corner to round, is a line to p1
+    arcTo: (x1: number, y1: number, x2: number, y2: number, r: number) => {
+      const [x0, y0] = last;
+      const ax = x0 - x1, ay = y0 - y1, bx = x2 - x1, by = y2 - y1;
+      const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      const cross = ax * by - ay * bx;
+      if (!(r > 0) || la === 0 || lb === 0 || Math.abs(cross) < 1e-9 * la * lb) { to(x1, y1); return; }
+      const half = Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) / 2;
+      const d = r / Math.tan(half); // from p1 to where the circle touches each line
+      const [ux, uy, vx, vy] = [ax / la, ay / la, bx / lb, by / lb];
+      const bis = Math.hypot(ux + vx, uy + vy);
+      const cx = x1 + ((ux + vx) / bis) * (r / Math.sin(half)), cy = y1 + ((uy + vy) / bis) * (r / Math.sin(half));
+      to(x1 + ux * d, y1 + uy * d);
+      arcPts(cx, cy, r, r, 0, Math.atan2(y1 + uy * d - cy, x1 + ux * d - cx), Math.atan2(y1 + vy * d - cy, x1 + vx * d - cx), cross > 0);
+    },
     rect: (x: number, y: number, w: number, h: number) => { cur = null; to(x, y); to(x + w, y); to(x + w, y + h); to(x, y + h); cur = null; },
     fill: () => void fills.push({ polys: polys.map((p) => [...p]), clips: [...clips], style: target.fillStyle }),
     clip: () => { clips = [...clips, polys.map((p) => [...p])]; },

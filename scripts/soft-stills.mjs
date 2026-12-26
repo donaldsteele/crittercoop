@@ -14,7 +14,8 @@
 // times (motion-still-yard-a and -b), which the script compares pixel for pixel and reports as the same or not. Its pet
 // stills (pet-*) are, per species with soft art, old beside new for each form (pet-compare-<key>-<form>, 6x), every
 // frame and pattern (pet-sheet-<key>, 3x), true sizes on grass (pet-true-<key>, with an enlarged copy -x4.png so each
-// device pixel shows), pets in the Yard at phone size (pet-yard-<key>) and the pet card (pet-card-<key>). Name
+// device pixel shows), pets in the Yard at phone size (pet-yard-<key>) and the pet card (pet-card-<key>); then the
+// kit's parts (pet-parts) and every soft species together, with their silhouettes (pet-all, also enlarged -x4.png). Name
 // prefixes, when given, keep only the stills whose names start with one of
 // them (`world` keeps the world shots, `world-decor` only the decor picker's). Stills are taken at a device pixel ratio
 // of STILLS_DPR (default 2, a phone's).
@@ -86,7 +87,7 @@ try {
     const path = join(out, `${name}.png`);
     await still.screenshot({ path });
     saved.push(path);
-    if (name.startsWith('pet-true')) {
+    if (name.startsWith('pet-true') || name === 'pet-all') {
       const big = join(out, `${name}-x4.png`);
       enlarged(path, big, 4);
       saved.push(big);

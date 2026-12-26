@@ -6,7 +6,7 @@ import { recordingCtx } from '../../test/recordingCtx';
 import { FRAME_ORDER, type FrameKey } from '../sprites';
 import { rgba } from './softKit';
 import { clearPictures, hasPicture, picture, pictureBytes, pictureCount, SOFT_CACHE_BYTES, setCanvasFactory } from './softCache';
-import { FACES, beak, faceOf, limb, petTones, tone, wing, type PetPaint, type PetTones, type Pt } from './softPet';
+import { FACES, beak, eggPath, faceMask, faceOf, gill, limb, oval, paintFlat, petTones, quillStreaks, spinePath, spines, tailBands, tailPath, toes, tone, wing, type PetPaint, type PetTones, type Pt, type SpineRing } from './softPet';
 import { drawSoftPet, softPetMargin, softPetSilhouette } from './softPetDraw';
 import { SOFT_SPECIES } from './pets';
 
@@ -587,5 +587,244 @@ describe('the face table', () => {
     expect(faceOf('happy', { happy: { mouth: 'smile' } })).toEqual({ eyes: 'happy', mouth: 'smile' });
     expect(faceOf('sad', { happy: { mouth: 'smile' } })).toEqual(FACES.sad);
     expect(faceOf('yawn' as FrameKey)).toEqual(FACES.idle0);
+  });
+});
+
+describe('the soft species', () => {
+  it('are the fox and Task 3\'s owl, axolotl, red panda, hedgehog and penguin (and later batches)', () => {
+    for (const key of ['fox', 'owl', 'axolotl', 'red-panda', 'hedgehog', 'penguin']) expect(SOFT_SPECIES[key], key).toBeDefined();
+  });
+});
+
+/** The fill on top at (x, y) in a flattened paint: its style (a colour, or a gradient stand-in), or null where nothing is painted. */
+function topAt(f: ReturnType<typeof fillCtx>, x: number, y: number, inside: (polys: [number, number][][], x: number, y: number) => boolean): unknown {
+  for (let i = f.fills.length - 1; i >= 0; i--) {
+    const fl = f.fills[i]!;
+    if (inside(fl.polys, x, y) && fl.clips.every((c) => inside(c, x, y))) return fl.style;
+  }
+  return null;
+}
+
+/** Nonzero winding, as fillCtx fills. */
+function within(polys: [number, number][][], x: number, y: number): boolean {
+  let w = 0;
+  for (const p of polys) for (let i = 0; i < p.length; i++) {
+    const [x0, y0] = p[i]!, [x1, y1] = p[(i + 1) % p.length]!;
+    const cross = (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0);
+    if (y0 <= y) { if (y1 > y && cross > 0) w++; } else if (y1 <= y && cross < 0) w--;
+  }
+  return w !== 0;
+}
+
+/** A path filled alone on a flattening context. */
+function flat(path: (g: CanvasRenderingContext2D) => void) {
+  const f = fillCtx();
+  f.ctx.beginPath();
+  path(f.ctx);
+  f.ctx.fill();
+  return f;
+}
+
+/** The lowest painted y in each column x0..x1 (step 0.25), or null where the column is empty. */
+function bottomEdge(f: ReturnType<typeof fillCtx>, x0: number, x1: number, y0: number, y1: number): (number | null)[] {
+  return steps(x0, x1, 0.25).map((x) => {
+    for (let y = y1; y >= y0; y -= 0.1) if (f.paintedAt(x, y)) return y;
+    return null;
+  });
+}
+
+/** How many times a run of numbers turns from rising to falling (its peaks), ignoring wiggles under `eps`. */
+function peaks(v: readonly number[], eps = 0.15): number {
+  let n = 0, dir = 0, ref = v[0]!;
+  for (const x of v.slice(1)) {
+    if (x > ref + eps) { dir = 1; ref = x; } else if (x < ref - eps) { if (dir === 1) n++; dir = -1; ref = x; } else if ((dir === 1 && x > ref) || (dir === -1 && x < ref)) ref = x;
+  }
+  return n;
+}
+
+describe('the spread wing', () => {
+  const at: Pt = [50, 50], len = 30, w = 16;
+  /** How far the wing reaches from the shoulder in each direction, from straight up round to straight down (on its side). */
+  const reach = (side: -1 | 1) => {
+    const f = flat(wing(recordingCtx().ctx, tone(MARKED.main), at, len, w, side, 'spread'));
+    return steps(-90, 90, 1).map((deg) => {
+      const a = (deg * Math.PI) / 180;
+      let r = 0;
+      for (let d = 0; d < 60; d += 0.1) if (f.paintedAt(at[0] + side * Math.cos(a) * d, at[1] + Math.sin(a) * d)) r = d;
+      return r;
+    });
+  };
+
+  it('is a fan of three round feathers from the shoulder, the outermost longest, its notches shallow', () => {
+    const r = reach(1);
+    // three feather tips: the reach peaks three times, from the leading edge round to the trailing edge
+    expect(peaks(r, 0.3)).toBe(3);
+    // the outermost feather is the wing's tip
+    const tips: number[] = [];
+    for (let i = 1; i < r.length - 1; i++) if (r[i]! >= r[i - 1]! && r[i]! > r[i + 1]! && r[i]! > len * 0.5) tips.push(r[i]!);
+    expect(Math.max(...tips)).toBeCloseTo(r.slice(0, 90).reduce((m, v) => Math.max(m, v), 0), 6);
+    // shallow notches: between two tips, the reach dips by less than the wing's width (a scallop, not a tear)
+    let lo = Infinity, deepest = 0, last = 0;
+    for (let i = 1; i < r.length; i++) {
+      if (r[i]! < r[i - 1]!) lo = Math.min(lo, r[i]!);
+      else if (r[i]! > r[i - 1]! && lo < Infinity && last) { deepest = Math.max(deepest, Math.min(last, r[i]!) - lo); }
+      if (r[i]! >= r[i - 1]! && (i === r.length - 1 || r[i]! > r[i + 1]!)) { last = r[i]!; lo = Infinity; }
+    }
+    expect(deepest).toBeGreaterThan(0.5);
+    expect(deepest).toBeLessThan(w * 0.6);
+    // and the same fan, mirrored, on the left
+    expect(reach(-1)).toEqual(r);
+  });
+});
+
+describe('the open beak', () => {
+  it('stands its halves apart: down its middle the upper half, then the inside, then the lower half, the inside at least 0.15 of its length', () => {
+    const f = fillCtx();
+    const x = 50, y = 40, w = 16, h = 14;
+    beak(f.ctx, tone(MARKED.extra), MARKED, x, y, w, h, true);
+    const seq: string[] = [];
+    let insideRun = 0;
+    for (let yy = y + 0.05; yy < y + h + 1; yy += 0.05) {
+      const s = topAt(f, x, yy, within);
+      const kind = s === null ? 'none' : typeof s === 'string' && s !== tone(MARKED.extra).rim ? 'inside' : 'beak';
+      if (kind === 'inside') insideRun += 0.05;
+      if (seq.at(-1) !== kind) seq.push(kind);
+    }
+    expect(seq.filter((k) => k !== 'none')).toEqual(['beak', 'inside', 'beak']);
+    expect(insideRun).toBeGreaterThanOrEqual(h * 0.15);
+    // the inside shows wider than the lower half's top, so it reads as an open mouth, not a seam
+    const insideRow = (yy: number) => steps(x - w, x + w, 0.1).filter((xx) => topAt(f, xx, yy, within) !== null && typeof topAt(f, xx, yy, within) === 'string' && topAt(f, xx, yy, within) !== tone(MARKED.extra).rim).length * 0.1;
+    expect(Math.max(...steps(y, y + h, 0.25).map(insideRow))).toBeGreaterThan(w * 0.35);
+  });
+});
+
+describe('the parts for spines, gills, bird bodies, toes, tail bands and face masks', () => {
+  const ring: SpineRing = { cx: 50, cy: 50, rx: 30, ry: 24, n: 9, len: 10, a0: Math.PI, a1: Math.PI * 2 };
+
+  it('spinePath: n spines standing len out of the oval along a0 to a1, and the rest of the oval smooth', () => {
+    const f = flat(spinePath(ring));
+    const out = (a: number, d: number): Pt => {
+      const nx = ring.ry * Math.cos(a), ny = ring.rx * Math.sin(a), l = Math.hypot(nx, ny);
+      return [ring.cx + ring.rx * Math.cos(a) + (nx / l) * d, ring.cy + ring.ry * Math.sin(a) + (ny / l) * d];
+    };
+    const step = (ring.a1 - ring.a0) / ring.n;
+    for (let i = 0; i < ring.n; i++) {
+      const a = ring.a0 + (i + 0.5) * step;
+      expect(f.paintedAt(...out(a, ring.len * 0.75)), `spine ${i}`).toBe(true); // a spine stands out here
+      expect(f.paintedAt(...out(a, ring.len * 1.05)), `spine ${i} tip`).toBe(false);
+      if (i) expect(f.paintedAt(...out(ring.a0 + i * step, ring.len * 0.5)), `between ${i - 1} and ${i}`).toBe(false); // a gap between spines
+    }
+    // the bottom half is the plain oval
+    expect(f.paintedAt(50, 50 + 24 - 0.5)).toBe(true);
+    expect(f.paintedAt(50, 50 + 24 + 1)).toBe(false);
+    // the tips alone (from 0.6 of each spine) lie inside the spines, past the oval
+    const tips = flat(spinePath(ring, 0.6));
+    for (let i = 0; i < ring.n; i++) {
+      const p = out(ring.a0 + (i + 0.5) * step, ring.len * 0.75);
+      expect(tips.paintedAt(...p), `tip ${i}`).toBe(true);
+    }
+    expect(tips.paintedAt(50, 50)).toBe(false);
+  });
+
+  it('spines: shaded as a body part (own-colour edge), streaks clipped to the spines, never black', () => {
+    const rec = recordingCtx();
+    spines(rec.ctx, tone(MARKED.main), ring, MARKED.accent);
+    const used = coloursUsed(rec.ops);
+    expect(used.has(tone(MARKED.main).rim)).toBe(true);
+    expect(used.has(MARKED.accent)).toBe(true);
+    for (const c of used) expect(isBlack(c), c).toBe(false);
+    let clipped = 0, style: unknown;
+    for (const o of rec.ops) {
+      if (o[0] === 'clip') clipped++;
+      if (o[0] === 'set' && o[1] === 'fillStyle') style = o[2];
+      if (o[0] === 'fill' && style === MARKED.accent) expect(clipped).toBeGreaterThan(0);
+    }
+  });
+
+  it('quillStreaks: a streak in each quill and, inside, a dash between each pair, all kept to the shape; none in silhouette', () => {
+    const f = fillCtx();
+    quillStreaks(f.ctx, ring, MARKED.accent, spinePath(ring), true);
+    const step = (ring.a1 - ring.a0) / ring.n;
+    const at = (a: number, d: number): Pt => {
+      const nx = ring.ry * Math.cos(a), ny = ring.rx * Math.sin(a), l = Math.hypot(nx, ny);
+      return [ring.cx + ring.rx * Math.cos(a) + (nx / l) * d, ring.cy + ring.ry * Math.sin(a) + (ny / l) * d];
+    };
+    for (let i = 0; i < ring.n; i++) {
+      expect(f.paintedAt(...at(ring.a0 + (i + 0.5) * step, ring.len * 0.4)), `streak ${i}`).toBe(true);
+      if (i) expect(f.paintedAt(...at(ring.a0 + i * step, -ring.len * 0.55)), `dash ${i}`).toBe(true);
+    }
+    // only where the shape is: a smaller shape keeps them out of the rest
+    const kept = fillCtx();
+    quillStreaks(kept.ctx, ring, MARKED.accent, oval(50, 50, 10, 10), true);
+    expect(kept.paintedAt(...at(ring.a0 + 4.5 * step, ring.len * 0.4))).toBe(false);
+    const sil = recordingCtx();
+    paintFlat(() => quillStreaks(sil.ctx, ring, MARKED.accent, spinePath(ring), true));
+    expect(sil.ops.some((o) => o[0] === 'fill')).toBe(false);
+  });
+
+  it('gill: a frond from its base to its tip, frilled along its sides, shaded with its own edge', () => {
+    const rec = recordingCtx();
+    const shape = gill(rec.ctx, tone(MARKED.accent), [20, 50], [50, 30], 6);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.accent).rim)).toBe(true);
+    const f = flat(shape);
+    expect(f.paintedAt(20, 50)).toBe(true);
+    expect(f.paintedAt(49, 31)).toBe(true);
+    expect(f.paintedAt(56, 26)).toBe(false);
+    // frilled: somewhere along it, it is wider than its stalk
+    const across = (s: number) => {
+      const cx = 20 + 30 * s, cy = 50 - 20 * s, nx = 20 / Math.hypot(30, 20), ny = 30 / Math.hypot(30, 20);
+      let n = 0;
+      for (let d = -8; d <= 8; d += 0.1) if (f.paintedAt(cx + nx * d, cy + ny * d)) n++;
+      return n * 0.1;
+    };
+    expect(Math.max(...[0.4, 0.5, 0.6, 0.7, 0.8].map(across))).toBeGreaterThan(6 * 1.4);
+  });
+
+  it('eggPath: w across at its widest, from top to bottom, fuller below the middle, symmetric', () => {
+    const f = flat(eggPath(50, 10, 90, 60, 0.2));
+    const row = (y: number) => { const r = f.span(y, 50); return r ? r[1] - r[0] : 0; };
+    const widths = steps(12, 88, 1).map(row);
+    expect(Math.max(...widths)).toBeCloseTo(60, -0.2);
+    expect(steps(12, 88, 1)[widths.indexOf(Math.max(...widths))]).toBeGreaterThan(50);
+    expect(f.paintedAt(50, 10.6)).toBe(true);
+    expect(f.paintedAt(50, 9.4)).toBe(false);
+    expect(f.paintedAt(50, 89.4)).toBe(true);
+    expect(f.paintedAt(50, 90.6)).toBe(false);
+    const r = f.span(60, 50)!;
+    expect(50 - r[0]).toBeCloseTo(r[1] - 50, 0);
+  });
+
+  it('toes: n round toes side by side, w across, resting on y', () => {
+    const rec = recordingCtx();
+    const shape = toes(rec.ctx, tone(MARKED.accent), 50, 90, 15, 5, 3);
+    const f = flat(shape);
+    const r = f.span(87.5, 50)!;
+    expect(r[1] - r[0]).toBeGreaterThan(13);
+    expect(r[1] - r[0]).toBeLessThanOrEqual(15.1);
+    expect(f.paintedAt(50, 90.3)).toBe(false);
+    const lows = bottomEdge(f, 43, 57, 80, 91).filter((y): y is number => y !== null);
+    expect(peaks(lows, 0.1)).toBe(3);
+  });
+
+  it('tailBands: bands across a tail at the given places, each kept to the tail', () => {
+    const rec = recordingCtx();
+    const tailShape = tailPath([30, 90], [80, 90], [70, 40], 10, 20, 14);
+    tailBands(rec.ctx, tone(MARKED.extra), tailShape, [30, 90], [80, 90], [70, 40], [0.3, 0.55, 0.8], 5, { x: 60, y: 50, r: 40 });
+    const fills = rec.ops.filter((o) => o[0] === 'fill').length;
+    expect(fills).toBeGreaterThanOrEqual(1);
+    expect(rec.ops.some((o) => o[0] === 'clip')).toBe(true);
+    expect(coloursUsed(rec.ops).has(tone(MARKED.extra).base)).toBe(true);
+  });
+
+  it('faceMask: two ovals round the eyes run together, a notch between them on top, and a chin below', () => {
+    const f = flat(faceMask(50, 40, 24, 13, 12, 18));
+    expect(f.paintedAt(38, 40)).toBe(true);
+    expect(f.paintedAt(62, 40)).toBe(true);
+    expect(f.paintedAt(50, 40)).toBe(true);
+    // the notch: the top edge over the middle is lower than over the eyes
+    const topAt = (x: number) => { for (let y = 20; y < 60; y += 0.1) if (f.paintedAt(x, y)) return y; return 99; };
+    expect(topAt(50)).toBeGreaterThan(topAt(38) + 2);
+    expect(f.paintedAt(50, 40 + 17)).toBe(true);
+    expect(f.paintedAt(50, 40 + 19)).toBe(false);
   });
 });

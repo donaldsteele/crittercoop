@@ -206,17 +206,17 @@ describe('drawing adults', () => {
 
   it('patternId 0 paints no pattern pixels', () => {
     const { ctx } = fakeCtx();
-    drawPetStill(ctx, entry('owl', 'adult', 'normal', 0), 0, 0, 2);
+    drawPetStill(ctx, entry('bogalotl', 'adult', 'normal', 0), 0, 0, 2);
     expect(paintFrame.mock.calls[0]![3].pixels).toEqual([]);
   });
 
   it('a baby draws its 32 px baby frame in a 16 px layout box, and its pattern comes from the baby mask frame', () => {
     const { ctx, drawn } = fakeCtx();
-    drawPetStill(ctx, entry('owl', 'baby', 'normal', 1), 0, 0, 2);
+    drawPetStill(ctx, entry('bogalotl', 'baby', 'normal', 1), 0, 0, 2);
     expect(drawn[0]!.img.sprite.w).toBe(32);
     expect([drawn[0]!.w, drawn[0]!.h]).toEqual([32, 32]);
     const p = paintFrame.mock.calls[0]![3];
-    expect([p.id, p.key]).toEqual([1, species('owl').patterns[1]!.key]);
+    expect([p.id, p.key]).toEqual([1, species('bogalotl').patterns[1]!.key]);
     expect(p.pixels).toEqual([[1, 1]]); // pattern1's mask on the baby sheet
   });
 
@@ -230,8 +230,8 @@ describe('drawing adults', () => {
 
   it('the paint cache keys on the stage: baby and adult of the same genes paint separately, once each', () => {
     const { ctx } = fakeCtx();
-    const baby = entry('axolotl', 'baby', 'normal', 3);
-    const adult = entry('axolotl', 'adult', 'normal', 3);
+    const baby = entry('bogalotl', 'baby', 'normal', 3);
+    const adult = entry('bogalotl', 'adult', 'normal', 3);
     drawPetStill(ctx, baby, 0, 0, 2);
     drawPetStill(ctx, adult, 0, 0, 2);
     drawPetStill(ctx, baby, 0, 0, 2);
@@ -242,7 +242,7 @@ describe('drawing adults', () => {
 
   it('drawPet uses the adult sheet for the pose frame', () => {
     const { ctx, drawn } = fakeCtx();
-    drawPet(ctx, entry('owl', 'adult', 'normal', 0, { sleeping: true }), 0, 0, 2, 0, true);
+    drawPet(ctx, entry('bogalotl', 'adult', 'normal', 0, { sleeping: true }), 0, 0, 2, 0, true);
     expect(drawn[0]!.img.sprite.w).toBe(48);
     expect(drawn[0]!.img.frame).toBe(3); // sleep
   });
@@ -251,10 +251,10 @@ describe('drawing adults', () => {
     const { ctx, drawn } = fakeCtx();
     // A sleeping adult at x 0, scale 2: the zzz would start at 0 + 14·2 = 28 and run 16 px wide.
     const bounds = { left: 0, right: 48, overlayLeft: 0, overlayRight: 40 };
-    drawPet(ctx, entry('owl', 'adult', 'normal', 0, { sleeping: true }), 0, 100, 2, 0, true, bounds);
+    drawPet(ctx, entry('bogalotl', 'adult', 'normal', 0, { sleeping: true }), 0, 100, 2, 0, true, bounds);
     expect(drawOverlay).toHaveBeenLastCalledWith(ctx, 'zzz', 40 - 16, 100 - 12, 2);
     // A swaying pet (habit 5, sway) drawn flush against both bounds never crosses them.
-    const sway = entry('owl', 'adult', 'normal');
+    const sway = entry('bogalotl', 'adult', 'normal');
     sway.pet.genes.habit = 5;
     for (let t = 0; t < 3000; t += 100) {
       drawPet(ctx, sway, 0, 0, 2, t, false, { left: 0, right: 48, overlayLeft: 0, overlayRight: 48 });
@@ -296,9 +296,9 @@ describe('Journal still art and silhouettes', () => {
 
   it('drawSpeciesStill uses the adult sheet, and falls back when it is missing', () => {
     const { ctx, drawn } = fakeCtx();
-    drawSpeciesStill(ctx, species('owl').id, 'adult', 0, 0, 4);
+    drawSpeciesStill(ctx, species('bogalotl').id, 'adult', 0, 0, 4);
     drawSpeciesStill(ctx, species('dragon').id, 'adult', 0, 0, 4);
-    expect(spriteOf(drawn, 0)).toBe(sheetOf('/sprites/owl-adult.png'));
+    expect(spriteOf(drawn, 0)).toBe(sheetOf('/sprites/bogalotl-adult.png'));
     expect(spriteOf(drawn, 1)).toBe(sheetOf('/sprites/dragon.png'));
   });
 
@@ -341,8 +341,8 @@ describe('Journal still art and silhouettes', () => {
 
   it('silhouettes are cached', () => {
     const { ctx, drawn } = fakeCtx();
-    drawSilhouette(ctx, species('owl').id, 0, 0, 4);
-    drawSilhouette(ctx, species('owl').id, 8, 8, 4);
+    drawSilhouette(ctx, species('thistlehog').id, 0, 0, 4);
+    drawSilhouette(ctx, species('thistlehog').id, 8, 8, 4);
     expect(paintSilhouette).toHaveBeenCalledTimes(1);
     expect(drawn[1]!.img).toBe(drawn[0]!.img);
   });

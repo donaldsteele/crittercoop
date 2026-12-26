@@ -21,8 +21,8 @@ import { drawDecor } from '../../render/decorArt';
 import { KEEPER_BLOCKS, drawKeeper } from '../../render/keeperArt';
 import { ambientSprites } from '../../render/soft/softAmbient';
 import { softDensity } from '../../render/soft/softKit';
-import { beak, body, limb, oval, petTones, tone, wing } from '../../render/soft/softPet';
-import { drawSoftPet } from '../../render/soft/softPetDraw';
+import { beak, body, eggPath, faceMask, gill, limb, oval, patch, petTones, spines, tail, tailBands, tailPath, toes, tone, wing, type Pt } from '../../render/soft/softPet';
+import { drawSoftPet, softPetSilhouette } from '../../render/soft/softPetDraw';
 import { SOFT_SPECIES } from '../../render/soft/pets';
 import { SOFT_THINGS, THING_BOX, drawSoftThing, paintSoftThing } from '../../render/soft/softThings';
 import { decorSprites, drawWorldFrame, thingSprites, type ThingState } from '../../render/worldScene';
@@ -1032,6 +1032,41 @@ function PetTrue({ species, alone }: { species: SpeciesDef; alone?: boolean }) {
   );
 }
 
+/**
+ * Every soft species together on grass, to tell them apart: Baby then Adult at base 2 (32 and 48 px, the world), at
+ * base 0 (16 and 24 px, the mini-games), then their silhouettes at base 0 and base 2.
+ */
+function PetAll({ alone }: { alone?: boolean }) {
+  const name = 'pet-all';
+  const w = Math.max(320, SOFT_KEYS.length * 88 + 12), h = 300;
+  return (
+    <SoftCanvasStill name={name} w={w} h={h} alone={alone} caption={`${name}: every soft species on grass. Rows: base 2; base 0; silhouettes at base 0; silhouettes at base 2.`} draw={(ctx, d) => {
+      ctx.fillStyle = KEEPER_GRASS;
+      ctx.fillRect(0, 0, w, h);
+      ctx.font = '10px monospace';
+      const rows: { label: string; scale: number; sil: boolean; y: number }[] = [
+        { label: 'base 2', scale: 2, sil: false, y: 14 }, { label: 'base 0', scale: 1, sil: false, y: 84 },
+        { label: 'silhouettes, base 0', scale: 1, sil: true, y: 130 }, { label: 'silhouettes, base 2', scale: 2, sil: true, y: 176 },
+      ];
+      for (const r of rows) {
+        ctx.fillStyle = INK;
+        ctx.fillText(r.label, 4, r.y);
+        const base = r.y + 4 + 24 * r.scale;
+        SOFT_KEYS.forEach((key, i) => {
+          const species = SPECIES.find((sp) => sp.key === key)!;
+          let x = 8 + i * 88;
+          for (const stage of ['baby', 'adult'] as const) {
+            const side = (stage === 'adult' ? ADULT_SIZE : 16) * r.scale;
+            if (r.sil) softPetSilhouette(ctx, key, stage, x, base - side, side, INK, d);
+            else softPetAt(ctx, species, stage, 1, 'idle0', 0, x, base - side, r.scale, d);
+            x += side + 4;
+          }
+        });
+      }
+    }} />
+  );
+}
+
 /** Pets in the Yard at phone size, beside the keeper, the house and its things, as the world draws them (base 2). */
 function PetYard({ species, alone }: { species: SpeciesDef; alone?: boolean }) {
   const A = AREAS.yard;
@@ -1085,14 +1120,17 @@ function PetCards({ species, alone }: { species: SpeciesDef; alone?: boolean }) 
   );
 }
 
-/** The kit's shared parts on their own, 2 px per unit: limbs at five angles (tapering), beaks closed and open, wings. */
+/**
+ * The kit's shared parts on their own, 2 px per unit: limbs at five angles (tapering), beaks closed and open, wings
+ * folded and spread; then spines (streaked), gills, an egg body with a face mask, toes and a banded tail.
+ */
 function PetParts({ alone }: { alone?: boolean }) {
   const t = petTones(SPECIES[0]!.forms[0]!);
-  const fur = tone(t.main), bill = tone(t.extra);
+  const fur = tone(t.main), bill = tone(t.extra), pale = tone(t.light), pink = tone(t.accent);
   return (
-    <SoftCanvasStill name="pet-parts" w={600} h={200} alone={alone} caption="Kit parts: limbs (w0 12 to w1 7) at five angles; beak closed and open; wings folded (both sides) and spread" draw={(ctx) => {
+    <SoftCanvasStill name="pet-parts" w={1200} h={200} alone={alone} caption="Kit parts: limbs (w0 12 to w1 7) at five angles; beak closed and open; wings folded (both sides) and spread; spines; gills; egg body with a face mask; toes; a banded tail" draw={(ctx) => {
       ctx.fillStyle = '#7ccf6e';
-      ctx.fillRect(0, 0, 600, 200);
+      ctx.fillRect(0, 0, 1200, 200);
       ctx.save();
       ctx.scale(2, 2);
       for (const [a, b] of [[[14, 12], [14, 70]], [[30, 16], [88, 16]], [[30, 34], [78, 78]], [[92, 36], [52, 86]], [[86, 90], [30, 90]]] as const) limb(ctx, fur, a, b, 12, 7);
@@ -1105,6 +1143,20 @@ function PetParts({ alone }: { alone?: boolean }) {
       wing(ctx, fur, [16, 46], 34, 16, -1, 'folded');
       wing(ctx, fur, [52, 46], 34, 16, 1, 'folded');
       wing(ctx, fur, [62, 50], 34, 16, 1, 'spread');
+      ctx.translate(110, 0);
+      spines(ctx, fur, { cx: 40, cy: 56, rx: 28, ry: 26, n: 11, len: 11, a0: Math.PI * 0.85, a1: Math.PI * 2.15, sweep: 0.15 }, t.dark);
+      ctx.translate(80, 0);
+      for (const [b, e] of [[[30, 40], [6, 20]], [[30, 48], [4, 48]], [[30, 56], [6, 74]]] as const) gill(ctx, pink, b, e, 6);
+      ctx.translate(40, 0);
+      body(ctx, eggPath(40, 20, 92, 56, 0.2), fur, { x: 26, y: 34, r: 60 });
+      patch(ctx, faceMask(40, 44, 20, 12, 11, 22), pale, { x: 32, y: 36, r: 30 });
+      toes(ctx, bill, 30, 96, 13, 5);
+      toes(ctx, bill, 50, 96, 13, 5);
+      ctx.translate(70, 0);
+      const from: Pt = [10, 90], via: Pt = [60, 92], to: Pt = [50, 30];
+      const tailShape = tailPath(from, via, to, 12, 24, 18);
+      tail(ctx, fur, tailShape, { x: 40, y: 40, r: 60 });
+      tailBands(ctx, bill, tailShape, from, via, to, [0.3, 0.5, 0.7, 0.9], 6, { x: 40, y: 40, r: 60 });
       ctx.restore();
     }} />
   );
@@ -1125,7 +1177,10 @@ const PET_STILLS: readonly PetStillSpec[] = SOFT_KEYS.flatMap((key) => {
     { name: `pet-yard-${key}`, render: (alone: boolean) => <PetYard species={species} alone={alone} /> },
     { name: `pet-card-${key}`, render: (alone: boolean) => <PetCards species={species} alone={alone} /> },
   ];
-}).concat([{ name: 'pet-parts', render: (alone: boolean) => <PetParts alone={alone} /> }]);
+}).concat([
+  { name: 'pet-parts', render: (alone: boolean) => <PetParts alone={alone} /> },
+  { name: 'pet-all', render: (alone: boolean) => <PetAll alone={alone} /> },
+]);
 
 function SoftPetsSection({ babies, adults }: { babies: Map<string, IndexedSprite>; adults: Map<string, IndexedSprite> }) {
   return (

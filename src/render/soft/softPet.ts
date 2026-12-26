@@ -30,8 +30,13 @@ export interface PetPaint { stage: Stage; frame: FrameKey; tones: PetTones; patt
 
 export interface SoftSpecies {
   /**
-   * Paints the pet into the unit box (100 × 100, feet on y = 100, centre on x = 50). The head is painted with
-   * `head`, the eyes with `eyes` and the mouth with `mouth` (or `beak`): the shared tests find them by those parts.
+   * Paints the pet into the unit box (100 × 100, feet on y = 100, centre on x = 50). The head must be painted with
+   * `head`, the eyes with `eyes` and the mouth with `mouth` (or `beak`): the shared tests (softPet.test.ts) watch
+   * those three parts to find the head, the face and the mouth, and check the anchors against them. A species that
+   * paints its head another way fails "the head anchor ... on top of the head" (no head under the anchor); one that
+   * paints its eyes another way fails it too (no eyes found); one that paints its mouth another way fails "the neck
+   * anchor ... under the chin and the mouth" (no mouth found). Hats are placed by those anchors (Task 8), so a species
+   * that skipped the parts would also wear its hats wherever its untested anchors say.
    */
   paint(g: G, p: PetPaint): void;
   /**
@@ -311,21 +316,26 @@ export function tail(g: G, c: Tone, shape: Path, lit: Lit, tip?: { colour: strin
 
 /**
  * A wing from its shoulder `at`, `len` long and `w` across, on `side` of the body (-1 its left, 1 its right):
- * folded against the body (a long leaf pointing down, its tip a little out and back), or spread (raised out and up,
- * its trailing edge in three rounded feathers). A body part: its own-colour edge, lit from the top left. Its path.
+ * folded against the body (a long leaf pointing down, its tip a little out and back), or spread (raised out and up: a
+ * fan of three round-ended feathers from the shoulder, the longest outermost, under one smooth covert along its
+ * leading edge, so its trailing edge is three soft scallops). A body part: its own-colour edge, lit from the top left.
+ * Its path.
  */
 export function wing(g: G, c: Tone, at: Pt, len: number, w: number, side: -1 | 1, look: 'folded' | 'spread'): Path {
   const [ax, ay] = at;
   const p = (out: number, down: number): Pt => [ax + side * out, ay + down];
-  const pts: Pt[] = look === 'folded'
-    ? [p(0, -w * 0.12), p(w * 0.56, len * 0.18), p(w * 0.62, len * 0.6), p(w * 0.34, len), p(-w * 0.08, len * 0.74), p(-w * 0.22, len * 0.28)]
-    : [
-      p(-w * 0.1, -w * 0.3), p(len * 0.42, -len * 0.46), p(len * 1.02, -len * 0.38), // the leading edge, out to the tip
-      p(len * 0.98, len * 0.04), p(len * 0.8, -len * 0.08), // the first feather, hanging from the tip, and a notch
-      p(len * 0.7, len * 0.16), p(len * 0.52, len * 0.04), // the second
-      p(len * 0.4, len * 0.24), p(len * 0.2, len * 0.14), p(-w * 0.1, w * 0.36), // the third, back to the shoulder
-    ];
-  const shape = blob(pts);
+  let shape: Path, pts: Pt[];
+  if (look === 'folded') {
+    pts = [p(0, -w * 0.12), p(w * 0.56, len * 0.18), p(w * 0.62, len * 0.6), p(w * 0.34, len), p(-w * 0.08, len * 0.74), p(-w * 0.22, len * 0.28)];
+    shape = blob(pts);
+  } else {
+    const root = p(w * 0.08, w * 0.04);
+    // each feather: its angle (radians, out and up), its length and its width at the tip (of len)
+    const tips = ([[-0.66, 1, 0.42], [-0.28, 0.87, 0.42], [0.12, 0.75, 0.4]] as const).map(([a, l, fw]) => ({ at: p(Math.cos(a) * len * l, Math.sin(a) * len * l), r: (len * fw) / 2 }));
+    const covert: Pt[] = [p(-w * 0.16, -w * 0.28), p(len * 0.26, -len * 0.4), p(len * 0.56, -len * 0.5), p(len * 0.66, -len * 0.12), p(len * 0.4, len * 0.12), p(len * 0.1, w * 0.34)];
+    shape = union(...tips.map((f) => capsule(root, f.at, w * 0.62, f.r * 2)), blob(covert));
+    pts = [...covert, ...tips.flatMap((f) => [[f.at[0] - f.r, f.at[1] - f.r], [f.at[0] + f.r, f.at[1] + f.r]] as Pt[])];
+  }
   const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   body(g, shape, c, { x: x0 + (x1 - x0) * 0.3, y: y0 + (y1 - y0) * 0.25, r: Math.max(x1 - x0, y1 - y0) });
@@ -351,14 +361,147 @@ export function beak(g: G, c: Tone, t: PetTones, x: number, y: number, w: number
     part(shape);
     return shape;
   }
-  // the inside shows between the two halves
-  const upper = blob([[x - w / 2, y], [x + w / 2, y], [x + w * 0.16, y + h * 0.5], [x - w * 0.16, y + h * 0.5]]);
-  const lower = blob([[x - w * 0.3, y + h * 0.64], [x + w * 0.3, y + h * 0.64], [x + w * 0.06, y + h], [x - w * 0.06, y + h]]);
-  fillPath(g, oval(x, y + h * 0.56, w * 0.26, h * 0.2), mouthInside(t));
+  // open: the upper half a short hooked cap, the lower a small cup well below it, the inside showing between them
+  const upper = blob([[x - w / 2, y], [x + w / 2, y], [x + w * 0.3, y + h * 0.36], [x, y + h * 0.5], [x - w * 0.3, y + h * 0.36]]);
+  const lower = blob([[x - w * 0.32, y + h * 0.7], [x + w * 0.32, y + h * 0.7], [x + w * 0.13, y + h * 0.98], [x - w * 0.13, y + h * 0.98]]);
+  fillPath(g, oval(x, y + h * 0.62, w * 0.34, h * 0.2), mouthInside(t));
   part(lower);
   part(upper);
   return union(upper, lower);
 }
+
+// ---------- spines, gills, bird bodies, toes, tail bands, face masks ----------
+
+/** A ring of spines round an oval (cx, cy, rx, ry): `n` spines `len` long along it from angle `a0` to `a1` (radians, clockwise from the right), each leaning `sweep` of a spine's spacing along it. */
+export interface SpineRing { cx: number; cy: number; rx: number; ry: number; n: number; len: number; a0: number; a1: number; sweep?: number }
+
+/** The point at angle `a` on the ring's oval, pushed `out` along the oval's normal. */
+function ringAt(r: SpineRing, a: number, out = 0): Pt {
+  const nx = r.ry * Math.cos(a), ny = r.rx * Math.sin(a), l = Math.hypot(nx, ny) || 1;
+  return [r.cx + r.rx * Math.cos(a) + (nx / l) * out, r.cy + r.ry * Math.sin(a) + (ny / l) * out];
+}
+
+const lerp = (p: Pt, q: Pt, s: number): Pt => [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s];
+
+/**
+ * The oval with its spines (a hedgehog's back, a thistle's): straight-sided spines with soft round points, side by
+ * side along a0 to a1, the rest of the oval smooth. With `from` > 0, only each spine's tip past that fraction of it
+ * (a tipped pattern). Its path.
+ */
+export const spinePath = (r: SpineRing, from = 0): Path => (g) => {
+  const step = (r.a1 - r.a0) / r.n;
+  if (!from) g.moveTo(...ringAt(r, r.a0));
+  for (let i = 0; i < r.n; i++) {
+    const b0 = ringAt(r, r.a0 + i * step), b1 = ringAt(r, r.a0 + (i + 1) * step), tip = ringAt(r, r.a0 + (i + 0.5 + (r.sweep ?? 0)) * step, r.len);
+    if (from) g.moveTo(...lerp(b0, tip, from));
+    g.lineTo(...lerp(b0, tip, 0.74));
+    g.quadraticCurveTo(tip[0], tip[1], ...lerp(b1, tip, 0.74));
+    g.lineTo(...lerp(b1, tip, from));
+    if (from) g.closePath();
+  }
+  if (!from) {
+    g.ellipse(r.cx, r.cy, r.rx, r.ry, 0, r.a1, r.a0 + TAU);
+    g.closePath();
+  }
+};
+
+/**
+ * The dark in a ring's quills (see spinePath): a streak down the middle of each, and with `inner`, a short dash
+ * between each pair a little inside the oval, so the quills read as lying in rows. In `colour`, kept to the quills'
+ * `shape` (the spines, or a head drawn on the ring). Nothing in silhouette.
+ */
+export function quillStreaks(g: G, r: SpineRing, colour: string, shape: Path, inner = false): void {
+  if (flat) return;
+  const step = (r.a1 - r.a0) / r.n;
+  const lines: Path[] = [];
+  for (let i = 0; i < r.n; i++) {
+    const m = lerp(ringAt(r, r.a0 + i * step), ringAt(r, r.a0 + (i + 1) * step), 0.5), tip = ringAt(r, r.a0 + (i + 0.5 + (r.sweep ?? 0)) * step, r.len);
+    const wide = Math.hypot(tip[0] - m[0], tip[1] - m[1]) * 0.26;
+    lines.push(capsule(lerp(m, tip, 0.05), lerp(m, tip, 0.8), wide, wide * 0.4));
+    if (inner && i) {
+      const a = r.a0 + i * step;
+      lines.push(capsule(ringAt(r, a, -r.len * 0.95), ringAt(r, a + (r.sweep ?? 0) * step, -r.len * 0.2), wide * 0.8, wide * 0.4));
+    }
+  }
+  clipToBody(g, shape, () => fillPath(g, union(...lines), colour));
+}
+
+/** Spines (see spinePath) as a body part, lit from the top left, with a `streak` in each when given (see quillStreaks: the dark in a hedgehog's quills). Its path. */
+export function spines(g: G, c: Tone, r: SpineRing, streak?: string): Path {
+  const shape = spinePath(r);
+  body(g, shape, c, { x: r.cx - r.rx * 0.45, y: r.cy - r.ry * 0.6, r: Math.max(r.rx, r.ry) * 1.6 });
+  if (streak) quillStreaks(g, r, streak, shape, true);
+  return shape;
+}
+
+/**
+ * A gill (an axolotl's): a soft frond from `base` to `tip`, `w` thick, with round frills along both its sides
+ * toward its end. A body part: its own-colour edge, lit from the top left. Its path, for a tipped pattern.
+ */
+export function gill(g: G, c: Tone, base: Pt, tip: Pt, w: number): Path {
+  const dx = tip[0] - base[0], dy = tip[1] - base[1], l = Math.hypot(dx, dy) || 1;
+  const nx = -dy / l, ny = dx / l;
+  const parts: Path[] = [capsule(base, tip, w, w * 1.1)];
+  for (const [s, side] of [[0.5, 1], [0.64, -1], [0.78, 1], [0.9, -1]] as const) {
+    const x = base[0] + dx * s + nx * side * w * 0.52, y = base[1] + dy * s + ny * side * w * 0.52;
+    parts.push(oval(x, y, w * 0.5, w * 0.4, Math.atan2(dy, dx)));
+  }
+  const shape = union(...parts);
+  body(g, shape, c, { x: Math.min(base[0], tip[0]) + Math.abs(dx) * 0.3, y: Math.min(base[1], tip[1]), r: l * 1.1 });
+  return shape;
+}
+
+/** An egg-shaped body (a bird's): centred on `cx`, from `top` to `bottom`, `w` across at its widest, which is lower, and fuller, by `fat` (0 an oval). Its path. */
+export function eggPath(cx: number, top: number, bottom: number, w: number, fat = 0.2): Path {
+  const cy = (top + bottom) / 2, ry = (bottom - top) / 2;
+  const raw = Array.from({ length: 20 }, (_, i): Pt => {
+    const a = (i / 20) * TAU;
+    return [Math.cos(a) * (1 + fat * Math.sin(a)), Math.sin(a)];
+  });
+  const most = Math.max(...raw.map((q) => q[0]));
+  // the curve passes inside its points: a little out, so it reaches w and the top and bottom
+  return blob(raw.map(([x, y]) => [cx + (x / most) * (w / 2) * 1.012, cy + y * ry * 1.012]));
+}
+
+/** A bird's foot: `n` round toes side by side, `w` across and `h` tall, their bottoms resting on `y` about `x`, the middle toe a little forward. Its path. */
+export function toes(g: G, c: Tone, x: number, y: number, w: number, h: number, n = 3): Path {
+  const rx = (w / (2 * n)) * 1.15;
+  const parts: Path[] = [];
+  for (let i = 0; i < n; i++) {
+    const tx = x - w / 2 + rx + ((w - 2 * rx) * i) / Math.max(1, n - 1);
+    const mid = i === (n - 1) / 2 ? 0 : h * 0.12;
+    parts.push(oval(tx, y - h / 2 - mid, rx, h / 2 - mid / 2));
+  }
+  const shape = union(...parts);
+  fillPath(g, moved(shape, 0.5, 0.7), c.rim);
+  fillPath(g, shape, radial(g, x - w * 0.25, y - h, 0, w * 0.8, [[0, c.lit], [0.6, c.base], [1, c.shade]]));
+  return shape;
+}
+
+/** Bands across a tail (its curve from, via, to, as tailPath): one at each fraction `at` along it, `w` along the curve and `across` wide (as wide as the tail, or more), square to the curve there, or with `level`, all lying level (rings that stay even, not fanned, round a thick, tightly curled tail that stands up). Their path, to fill kept to the tail. */
+export function bandsPath(from: Pt, via: Pt, to: Pt, at: readonly number[], w: number, across = 36, level = false): Path {
+  return union(...at.map((s): Path => {
+    const u = 1 - s;
+    const x = u * u * from[0] + 2 * u * s * via[0] + s * s * to[0], y = u * u * from[1] + 2 * u * s * via[1] + s * s * to[1];
+    const tx = level ? 0 : 2 * u * (via[0] - from[0]) + 2 * s * (to[0] - via[0]);
+    const ty = level ? -1 : 2 * u * (via[1] - from[1]) + 2 * s * (to[1] - via[1]);
+    const tl = Math.hypot(tx, ty) || 1, ax = (tx / tl) * (w / 2), ay = (ty / tl) * (w / 2);
+    const bx = (-ty / tl) * (across / 2), by = (tx / tl) * (across / 2);
+    const pts = clockwise([[x - ax - bx, y - ay - by], [x + ax - bx, y + ay - by], [x + ax + bx, y + ay + by], [x - ax + bx, y - ay + by]]);
+    return (h) => { h.moveTo(...pts[0]!); for (const q of pts.slice(1)) h.lineTo(...q); h.closePath(); };
+  }));
+}
+
+/** Bands across a tail (rings, as a red panda's; see bandsPath) in `c`, lit as the tail is, kept to the tail's `shape`. */
+export function tailBands(g: G, c: Tone, shape: Path, from: Pt, via: Pt, to: Pt, at: readonly number[], w: number, lit: Lit, across = 36, level = false): void {
+  clipToBody(g, shape, () => patch(g, bandsPath(from, via, to, at, w, across, level), c, lit));
+}
+
+/** A face disc or mask (an owl's, a penguin's): two ovals `rx` by `ry` round the eyes, `gap` apart about (cx, cy), run together, a notch between them on top, and with `chin`, a soft point that far below. Its path. */
+export const faceMask = (cx: number, cy: number, gap: number, rx: number, ry: number, chin = 0): Path => union(
+  oval(cx - gap / 2, cy, rx, ry), oval(cx + gap / 2, cy, rx, ry),
+  ...(chin ? [blob([[cx - gap * 0.5, cy], [cx + gap * 0.5, cy], [cx + gap * 0.1, cy + chin * 0.92], [cx, cy + chin * 1.04], [cx - gap * 0.1, cy + chin * 0.92]])] : []),
+);
 
 // ---------- the face ----------
 

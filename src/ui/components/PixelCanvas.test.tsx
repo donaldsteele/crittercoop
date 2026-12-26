@@ -316,6 +316,33 @@ describe('PixelCanvas soft (screen sharpness)', () => {
     expect(calls).toEqual([['down', 20, 15]]);
   });
 
+  it('the first draw of a laid-out soft canvas already sees the measured backing', () => {
+    dpr(2);
+    cssWidth = 256;
+    const sizes: number[] = [];
+    render(<PixelCanvas width={128} height={64} label="K" soft draw={(c) => sizes.push(c.canvas?.width ?? (screen.getByRole<HTMLCanvasElement>('img', { name: 'K' }).width))} />);
+    expect(sizes[0]).toBe(512);
+  });
+
+  it('re-measures when the pixel ratio changes with no resize, and stops listening on unmount', () => {
+    dpr(2);
+    cssWidth = 256;
+    const mqs: Array<{ media: string; fire: () => void; removed: boolean }> = [];
+    vi.stubGlobal('matchMedia', (media: string) => {
+      const mq = { media, removed: false, fire: () => {} } as { media: string; fire: () => void; removed: boolean };
+      mqs.push(mq);
+      return { media, addEventListener: (_: string, cb: () => void) => { mq.fire = cb; }, removeEventListener: () => { mq.removed = true; }, matches: false };
+    });
+    const { unmount } = render(<PixelCanvas width={128} height={64} label="K" soft draw={() => {}} />);
+    expect(backing('K')).toEqual([512, 256]);
+    dpr(1);
+    act(() => mqs[0]!.fire());
+    expect(backing('K')).toEqual([256, 128]);
+    expect(mqs.length).toBeGreaterThan(1); // armed again
+    act(() => unmount());
+    expect(mqs.every((m) => m.removed)).toBe(true);
+  });
+
   it('pixel art drawn on a soft canvas is drawn with smoothing off', async () => {
     dpr(2);
     cssWidth = 256;

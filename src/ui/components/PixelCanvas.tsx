@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { recordCanvas } from '../../platform/diagnostics';
 import { setCanvasDensity } from '../../render/soft/softCache';
 import { softDensity } from '../../render/soft/softKit';
+import { useSoftDensity } from '../world/useSoftDensity';
 import { ART_SCALE } from '../../render/sprites';
 
 /**
@@ -17,9 +18,9 @@ export const SOFT_BACKING_MAX = 2048;
  * Backing px per canvas px for a soft canvas `width` units wide laid out `cssWidth` CSS px wide: the laid-out scale times
  * the screen's soft density, capped so the backing is at most SOFT_BACKING_MAX wide. CANVAS_DENSITY while not laid out.
  */
-export function softBackingScale(width: number, cssWidth: number): number {
+export function softBackingScale(width: number, cssWidth: number, dpr: number = softDensity()): number {
   if (!(cssWidth > 0) || !(width > 0)) return CANVAS_DENSITY;
-  return Math.min((cssWidth / width) * softDensity(), SOFT_BACKING_MAX / width);
+  return Math.min((cssWidth / width) * dpr, SOFT_BACKING_MAX / width);
 }
 
 const backingOf = (units: number, k: number): number => Math.max(1, Math.ceil(units * k - 1e-6));
@@ -71,6 +72,8 @@ export function prefersReducedMotion(): boolean {
 export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth: smoothProp = false, soft = false, label, class: cls, draw, ready, onTap, onPointer, maxFps, tabIndex, onKeyDown }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const smooth = smoothProp || soft;
+  // the soft density, kept current when the device pixel ratio changes with the CSS size unchanged
+  const dpr = useSoftDensity(soft);
   // soft: the scale the backing store is measured at (undefined until laid out)
   const [k, setK] = useState<number | undefined>(undefined);
   const scale = soft ? k ?? CANVAS_DENSITY : density;
@@ -86,7 +89,7 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth: s
     const canvas = ref.current;
     if (!soft || !canvas) return;
     const measure = (): void => {
-      const next = softBackingScale(width, canvas.clientWidth);
+      const next = softBackingScale(width, canvas.clientWidth, dpr);
       setK((was) => (was !== undefined && backingOf(width, was) === backingOf(width, next) && backingOf(height, was) === backingOf(height, next) ? was : next));
     };
     measure();
@@ -94,7 +97,7 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth: s
     const watch = new ResizeObserver(measure);
     watch.observe(canvas);
     return () => watch.disconnect();
-  }, [soft, width, height]);
+  }, [soft, width, height, dpr]);
 
   useLayoutEffect(() => {
     const canvas = ref.current;
@@ -106,12 +109,21 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth: s
     const restored = (): void => recordCanvas('contextrestored', canvas.className);
     canvas.addEventListener('contextlost', lost);
     canvas.addEventListener('contextrestored', restored);
-    setCanvasDensity(ctx, soft ? backW / width : density);
+    // Soft and laid out: the first draw is already at the measured backing, not the fallback one.
+    let bw = backW, bh = backH;
+    if (soft && canvas.clientWidth > 0) {
+      const k = softBackingScale(width, canvas.clientWidth, dpr);
+      bw = backingOf(width, k);
+      bh = backingOf(height, k);
+      if (canvas.width !== bw) canvas.width = bw;
+      if (canvas.height !== bh) canvas.height = bh;
+    }
+    setCanvasDensity(ctx, soft ? bw / width : density);
     let frame = 0;
     /** Draws a frame, unless the canvas is not ready for one (then false: the last frame stays). */
     const paint = (): boolean => {
       if (readyRef.current && !readyRef.current()) return false;
-      ctx.setTransform(soft ? backW / width : density, 0, 0, soft ? backH / height : density, 0, 0);
+      ctx.setTransform(soft ? bw / width : density, 0, 0, soft ? bh / height : density, 0, 0);
       ctx.imageSmoothingEnabled = smooth;
       ctx.clearRect(0, 0, width, height);
       drawRef.current(ctx);
@@ -159,7 +171,7 @@ export function PixelCanvas({ width, height, density = CANVAS_DENSITY, smooth: s
       canvas.removeEventListener('contextlost', lost);
       canvas.removeEventListener('contextrestored', restored);
     };
-  }, [width, height, maxFps, backW, backH, density, soft, smooth]);
+  }, [width, height, maxFps, backW, backH, density, soft, smooth, dpr]);
 
   /**
    * The event's point in canvas pixels, or null while the canvas has no size. Measured inside the border (a game

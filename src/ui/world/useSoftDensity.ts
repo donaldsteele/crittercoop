@@ -6,10 +6,10 @@ import { softDensity } from '../../render/soft/softKit';
  * moved to another screen, the page zoomed) the component renders again at the new density. It listens with a
  * resolution media query for the ratio it saw, and listens again at the new ratio after each change.
  */
-export function useSoftDensity(): number {
+export function useSoftDensity(enabled = true): number {
   const [density, setDensity] = useState(softDensity);
   useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
+    if (!enabled || typeof matchMedia !== 'function') return;
     let mq: MediaQueryList | undefined;
     const unlisten = (): void => {
       if (!mq) return;
@@ -29,6 +29,6 @@ export function useSoftDensity(): number {
     }
     listen();
     return unlisten;
-  }, []);
+  }, [enabled]);
   return density;
 }

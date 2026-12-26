@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  blob, cheeks, clipToBody, eyes, faceOf, frameOf, gloss, groundShadow, head, jelly, mark, mouth, oval, patch,
-  tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  baseBand, blob, bubble, cheeks, eyes, faceOf, frameOf, gloss, groundShadow, head, jelly, mark, mouth, oval, patch,
+  spiral, squashed, tone, union, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the slime (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/slime.txt and
@@ -64,28 +64,7 @@ const POSES: Record<FrameKey, Pose> = {
 };
 
 /** A point of the jelly as the pose squashes it. */
-const at = (pose: Pose, [x, y]: Pt): Pt => [50 + (x - 50) * pose.sx, BASE - (BASE - y) * pose.sy];
-
-/** A spiral twice round (x, y), `r` out at its end, as a soft band. */
-function spiral(x: number, y: number, r: number): Path {
-  const inner: Pt[] = [], outer: Pt[] = [];
-  for (let i = 0; i <= 28; i++) {
-    const a = 0.9 + i * 0.42, d = (r * a) / 12.66, w = 0.7 + r * 0.07;
-    inner.push([x + Math.cos(a) * (d - w), y + Math.sin(a) * (d - w)]);
-    outer.push([x + Math.cos(a) * (d + w), y + Math.sin(a) * (d + w)]);
-  }
-  return blob([...outer, ...inner.reverse()]);
-}
-
-/** A bubble: a ring, or (with `ring` 0) a dot. */
-const bubble = (x: number, y: number, r: number, ring: number): Path => (g) => {
-  g.moveTo(x + r, y);
-  g.ellipse(x, y, r, r, 0, 0, Math.PI * 2);
-  if (ring) {
-    g.moveTo(x + r * 0.5, y);
-    g.ellipse(x, y, r * 0.5, r * 0.5, 0, Math.PI * 2, 0, true);
-  }
-};
+const at = (pose: Pose, q: Pt): Pt => squashed(q, pose.sx, pose.sy, BASE);
 
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const b = BUILDS[p.stage === 'adult' ? 'adult' : 'baby'];
@@ -105,14 +84,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   jelly(g, whole, t.main, t.shine, lit, P([72, BASE]));
 
   // the light base, its edge curving down toward us
-  const [bs, bm] = b.band;
-  clipToBody(g, whole, () => patch(g, (h) => {
-    h.moveTo(0, bs);
-    h.quadraticCurveTo(50, bm * 2 - bs, 100, bs);
-    h.lineTo(100, 100);
-    h.lineTo(0, 100);
-    h.closePath();
-  }, tone(t.light), { x: 30, y: bs, r: 70 }));
+  baseBand(g, tone(t.light), whole, ...b.band);
 
   // the core (Adult), seen through the jelly
   if (b.core) {

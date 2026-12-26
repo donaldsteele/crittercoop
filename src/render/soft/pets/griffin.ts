@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  beak, blob, body, cheeks, crownAnchors, ear, eggPath, eyes, faceOf, featherWing, frameOf, groundShadow, head, limb, mark,
-  patch, ruffPath, toes, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  beak, blob, body, cheeks, crownAnchors, ear, eggPath, eyes, faceOf, featherAt, featherWing, frameOf, groundShadow, head,
+  limb, mark, patch, ruffPath, toes, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the griffin (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/griffin.txt and
@@ -89,7 +89,7 @@ function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
     const wing = featherWing(g, plume, at, len, ww, side, tilt);
     if (p.pattern === 1) {
       // a bar across the wing, low on it, as featherWing lays it out
-      const P = (u: number, v: number): Pt => [at[0] + side * u * Math.cos(tilt) + side * Math.sin(tilt) * v * len, at[1] + Math.sin(tilt) * u - Math.cos(tilt) * v * len];
+      const P = featherAt(at, len, side, tilt);
       mark(g, t, wing, blob([P(ww * 0.05, 0.5), P(ww * 0.85, 0.5), P(ww * 0.85, 0.6), P(ww * 0.05, 0.6)]));
     }
   }

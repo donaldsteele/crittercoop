@@ -1,8 +1,8 @@
 import type { Stage } from '../../../core/types';
 import type { FrameKey } from '../../sprites';
 import {
-  blob, body, capPath, capsule, cheeks, crownAnchors, eyes, faceOf, frameOf, groundShadow, head, leaf, mark, mouth, oval,
-  tailPath, tone, union, type Path, type PetPaint, type Pt, type SoftSpecies,
+  blob, body, capPath, capsule, cheeks, clover, crownAnchors, eyes, faceOf, frameOf, groundShadow, head, leaf, mark, mouth,
+  oval, tailPath, tone, tuft, union, type Path, type PetPaint, type Pt, type SoftSpecies,
 } from '../softPet';
 
 // Art, not frozen: the mossling (soft art, phase 2), redrawn by hand from the old sheets (art/sprites/mossling.txt and
@@ -64,18 +64,8 @@ const POSES: Record<FrameKey, Pose> = {
   sad: { drop: 3, lean: -0.95 },
 };
 
-/** A four-leaf clover at (x, y). */
-const clover = (x: number, y: number, r: number): Path => union(
-  oval(x - r, y - r * 0.2, r, r), oval(x + r, y - r * 0.2, r, r), oval(x, y - r * 1.2, r, r), oval(x, y + r * 0.8, r, r),
-);
-
 /** A chevron (a fleck of lichen) at (x, y). */
 const chevron = (x: number, y: number, s: number): Path => union(capsule([x - s, y + s * 0.6], [x, y - s * 0.4], 1.6), capsule([x, y - s * 0.4], [x + s, y + s * 0.6], 1.6));
-
-/** A tuft of grass standing up from (x, y). */
-const tuft = (x: number, y: number, h: number): Path => union(
-  capsule([x, y], [x, y - h], 1.9, 0.9), capsule([x - 1.2, y], [x - 3.4, y - h * 0.7], 1.7, 0.8), capsule([x + 1.2, y], [x + 3.4, y - h * 0.7], 1.7, 0.8),
-);
 
 function paint(g: CanvasRenderingContext2D, p: PetPaint): void {
   const b = BUILDS[p.stage === 'adult' ? 'adult' : 'baby'];

@@ -743,6 +743,41 @@ export function gloss(g: G, shine: string, shape: Path, [x, y]: Pt, len: number)
   });
 }
 
+/** A point (x, y) of a jelly squashed across by `sx` about x = 50 and up by `sy` about its base `y = base`: a pose's squash or stretch. */
+export const squashed = ([x, y]: Pt, sx: number, sy: number, base = 97.5): Pt => [50 + (x - 50) * sx, base - (base - y) * sy];
+
+/** The light base of a jelly (a slime's) where it meets the ground: below a curve from `top` at the sides down to `mid` in the middle, toward us; in `c`, kept to `inside`. */
+export function baseBand(g: G, c: Tone, inside: Path, top: number, mid: number): void {
+  clipToBody(g, inside, () => patch(g, (h) => {
+    h.moveTo(0, top);
+    h.quadraticCurveTo(50, mid * 2 - top, 100, top);
+    h.lineTo(100, 100);
+    h.lineTo(0, 100);
+    h.closePath();
+  }, c, { x: 30, y: top, r: 70 }));
+}
+
+/** A bubble at (x, y), `r` across: a ring, or (with `ring` 0) a dot. */
+export const bubble = (x: number, y: number, r: number, ring: number): Path => (g) => {
+  g.moveTo(x + r, y);
+  g.ellipse(x, y, r, r, 0, 0, TAU);
+  if (ring) {
+    g.moveTo(x + r * 0.5, y);
+    g.ellipse(x, y, r * 0.5, r * 0.5, 0, TAU, 0, true);
+  }
+};
+
+/** A spiral twice round (x, y), `r` out at its end, as a soft band (a swirl). */
+export function spiral(x: number, y: number, r: number): Path {
+  const inner: Pt[] = [], outer: Pt[] = [];
+  for (let i = 0; i <= 28; i++) {
+    const a = 0.9 + i * 0.42, d = (r * a) / 12.66, w = 0.7 + r * 0.07;
+    inner.push([x + Math.cos(a) * (d - w), y + Math.sin(a) * (d - w)]);
+    outer.push([x + Math.cos(a) * (d + w), y + Math.sin(a) * (d + w)]);
+  }
+  return blob([...outer, ...inner.reverse()]);
+}
+
 /** A leaf's path from its base to its tip, `w` across at its widest, nearer the base, pointed at both ends, bowed `bend`. */
 export const leafPath = (base: Pt, tip: Pt, w: number, bend = 0): Path => strand(base, bow(base, tip, bend), tip, (s) => w * Math.sin(Math.PI * s ** 0.86) ** 0.8, 12);
 
@@ -766,6 +801,16 @@ export const capPath = (cx: number, top: number, rim: number, w: number, lift = 
   g.closePath();
 };
 
+/** A four-leaf clover at (x, y), each leaf `r` across (a clover pattern). */
+export const clover = (x: number, y: number, r: number): Path => union(
+  oval(x - r, y - r * 0.2, r, r), oval(x + r, y - r * 0.2, r, r), oval(x, y - r * 1.2, r, r), oval(x, y + r * 0.8, r, r),
+);
+
+/** A tuft of grass, three blades `h` tall standing up from (x, y) (a sprouts pattern). */
+export const tuft = (x: number, y: number, h: number): Path => union(
+  capsule([x, y], [x, y - h], 1.9, 0.9), capsule([x - 1.2, y], [x - 3.4, y - h * 0.7], 1.7, 0.8), capsule([x + 1.2, y], [x + 3.4, y - h * 0.7], 1.7, 0.8),
+);
+
 /**
  * Each flight feather of a featherWing, top to bottom: where it leaves the wing (up it, of its length), and where its
  * tip ends (out, of the wing's width; up, of its length). They fan from straight out to down and out, the lowest shortest.
@@ -779,8 +824,7 @@ const FLIGHT: readonly (readonly [number, number, number])[] = [[0.82, 1.06, 0.7
  * over the one below so its own-colour edge parts them. A body part. Its path.
  */
 export function featherWing(g: G, c: Tone, at: Pt, len: number, w: number, side: -1 | 1, tilt: number): Path {
-  const sx = side * Math.sin(tilt), cy = Math.cos(tilt);
-  const P = (u: number, v: number): Pt => [at[0] + side * u * cy + sx * v * len, at[1] + Math.sin(tilt) * u - cy * v * len];
+  const sx = side * Math.sin(tilt), P = featherAt(at, len, side, tilt);
   const covert = blob([P(-w * 0.1, -0.02), P(-w * 0.2, 0.6), P(0, 0.98), P(w * 0.55, 1.04), P(w * 0.8, 0.88), P(w * 0.52, 0.45), P(w * 0.3, -0.04)]);
   const quills = FLIGHT.map(([v, tu, tv]): Path => {
     const root = P(w * 0.2, v), tip = P(w * tu, tv);
@@ -790,6 +834,15 @@ export function featherWing(g: G, c: Tone, at: Pt, len: number, w: number, side:
   for (const q of [...quills].reverse()) body(g, q, c, lit);
   body(g, covert, c, lit);
   return union(covert, ...quills);
+}
+
+/**
+ * Where a point of a featherWing (from the same `at`, `len`, `side` and `tilt`) lies: `u` units out across the wing
+ * and `v` of its length up it. To lay a marking (a bar) across the wing where featherWing lays its feathers.
+ */
+export function featherAt(at: Pt, len: number, side: -1 | 1, tilt: number): (u: number, v: number) => Pt {
+  const sx = side * Math.sin(tilt), cy = Math.cos(tilt);
+  return (u, v) => [at[0] + side * u * cy + sx * v * len, at[1] + Math.sin(tilt) * u - cy * v * len];
 }
 
 /** A ruff (a mane, a collar): a band from `top` down to `y` between x0 and x1, its lower edge `n` round scallops. Its path. */

@@ -1,5 +1,6 @@
 import type { SoftSpecies } from '../softPet';
 import { AXOLOTL } from './axolotl';
+import { BOGALOTL } from './bogalotl';
 import { DRAGON } from './dragon';
 import { EMBERFOX } from './emberfox';
 import { FOX } from './fox';
@@ -11,8 +12,11 @@ import { MOSSLING } from './mossling';
 import { OWL } from './owl';
 import { PENGUIN } from './penguin';
 import { PHOENIX } from './phoenix';
+import { PUDDLEGUIN } from './puddleguin';
 import { RED_PANDA } from './red-panda';
+import { RUSTGRIFF } from './rustgriff';
 import { SLIME } from './slime';
+import { SUNJELLY } from './sunjelly';
 import { THISTLEHOG } from './thistlehog';
 import { WYRMLOTL } from './wyrmlotl';
 
@@ -35,4 +39,8 @@ export const SOFT_SPECIES: Partial<Record<string, SoftSpecies>> = {
   wyrmlotl: WYRMLOTL,
   thistlehog: THISTLEHOG,
   hootalope: HOOTALOPE,
+  puddleguin: PUDDLEGUIN,
+  rustgriff: RUSTGRIFF,
+  sunjelly: SUNJELLY,
+  bogalotl: BOGALOTL,
 };

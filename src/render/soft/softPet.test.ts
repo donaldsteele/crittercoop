@@ -7,8 +7,8 @@ import { FRAME_ORDER, type FrameKey } from '../sprites';
 import { rgba } from './softKit';
 import { clearPictures, hasPicture, picture, pictureBytes, pictureCount, SOFT_CACHE_BYTES, setCanvasFactory } from './softCache';
 import {
-  FACES, antler, antlerEnds, batWing, beak, capPath, crownAnchors, ear, eggPath, eyeRing, faceMask, faceOf, featherWing, fillIn, flame, gill, gillFrills, gloss, horn, jelly, jellyLook, leaf,
-  lerp, limb, mouth, oval, longEar, owlWings, paintFlat, petTones, quillStreaks, ruffPath, scallop, speckles, spikes, spinePath, spines, tailBands, tailPath, toes, tone,
+  FACES, antler, antlerEnds, baseBand, batWing, beak, bubble, capPath, clover, crownAnchors, ear, eggPath, eyeRing, faceMask, faceOf, featherAt, featherWing, fillIn, flame, gill, gillFrills, gloss, horn, jelly, jellyLook, leaf,
+  lerp, limb, mouth, oval, longEar, owlWings, paintFlat, petTones, quillStreaks, ruffPath, scallop, speckles, spikes, spinePath, spines, spiral, squashed, tailBands, tailPath, toes, tone, tuft,
   turned, wing, type PetPaint, type PetTones, type Pt, type SpineRing,
 } from './softPet';
 import { drawSoftPet, softPetMargin, softPetSilhouette } from './softPetDraw';
@@ -646,6 +646,11 @@ describe('the soft species', () => {
 
   it('and Task 5\'s hybrids: emberfox, wyrmlotl, thistlehog and hootalope', () => {
     for (const key of ['emberfox', 'wyrmlotl', 'thistlehog', 'hootalope']) expect(SOFT_SPECIES[key], key).toBeDefined();
+  });
+
+  it('and Task 6\'s hybrids: puddleguin, rustgriff, sunjelly and bogalotl, so every species is soft', () => {
+    for (const key of ['puddleguin', 'rustgriff', 'sunjelly', 'bogalotl']) expect(SOFT_SPECIES[key], key).toBeDefined();
+    expect(SPECIES.filter((s) => !SOFT_SPECIES[s.key]).map((s) => s.key)).toEqual([]);
   });
 });
 
@@ -1293,5 +1298,70 @@ describe('the shared helpers: lerp, turned, fillIn, speckles, scallop, eyeRing, 
     expect(topAt(f, 50, 70, within)).not.toBe('#123456');
     expect(topAt(f, 50, 28, within)).toBeNull();
     expect(topAt(f, 57.5, 36, within)).toBeNull(); // nothing past the outline
+  });
+});
+
+describe('the shared helpers for jellies, mosses and feathered wings: squashed, baseBand, bubble, spiral, clover, tuft and featherAt', () => {
+  it('squashed: a point squashed across about x 50 and up about the base, the base itself staying put', () => {
+    expect(squashed([30, 47.5], 1, 1)).toEqual([30, 47.5]);
+    expect(squashed([30, 47.5], 1.1, 0.8)).toEqual([28, 57.5]); // 50 - 20 × 1.1; 97.5 - 50 × 0.8
+    expect(squashed([70, 97.5], 0.5, 0.5)).toEqual([60, 97.5]);
+    expect(squashed([50, 50], 1, 0.5, 90)).toEqual([50, 70]);
+  });
+
+  it('baseBand: the band in its tone below a curve from top at the sides to mid in the middle, kept to inside', () => {
+    const f = fillCtx();
+    baseBand(f.ctx, tone(MARKED.light), oval(50, 50, 70, 50), 88, 92);
+    expect(f.paintedAt(50, 93)).toBe(true);
+    expect(f.paintedAt(50, 89)).toBe(false); // above the curve's middle (it dips to 92 there)
+    expect(f.paintedAt(10, 90.5)).toBe(true); // near the sides the curve is higher
+    expect(f.paintedAt(50, 99.5)).toBe(true);
+    expect(f.paintedAt(50, 100.5)).toBe(false); // kept to inside
+  });
+
+  it('bubble: a ring with its middle open, or a dot', () => {
+    const ring = flat(bubble(50, 50, 4, 1)), dot = flat(bubble(50, 50, 4, 0));
+    expect(ring.paintedAt(53, 50)).toBe(true);
+    expect(ring.paintedAt(50, 50)).toBe(false);
+    expect(dot.paintedAt(50, 50)).toBe(true);
+    expect(dot.paintedAt(54.5, 50)).toBe(false);
+  });
+
+  it('spiral: a band winding out from (x, y) to r, open between its turns', () => {
+    const f = flat(spiral(50, 50, 10));
+    let on = 0;
+    for (let x = 50; x <= 62; x += 0.25) if (f.paintedAt(x, 50)) on++;
+    expect(on).toBeGreaterThan(0);
+    expect(on).toBeLessThan(48 * 0.7); // gaps between the turns
+    expect(f.paintedAt(62, 50)).toBe(false);
+    expect(f.paintedAt(50, 38)).toBe(false); // nothing past r
+  });
+
+  it('clover: four round leaves about (x, y), the middle filled', () => {
+    const f = flat(clover(50, 50, 2));
+    for (const [x, y] of [[48, 49.6], [52, 49.6], [50, 47.6], [50, 51.6], [50, 50]] as const) expect(f.paintedAt(x, y), `${x} ${y}`).toBe(true);
+    expect(f.paintedAt(47.5, 52.5)).toBe(false); // between two leaves
+  });
+
+  it('tuft: three blades standing up from (x, y), the middle one tallest', () => {
+    const f = flat(tuft(50, 90, 6));
+    expect(f.paintedAt(50, 85)).toBe(true);
+    expect(f.paintedAt(47.2, 87.5)).toBe(true);
+    expect(f.paintedAt(52.8, 87.5)).toBe(true);
+    expect(f.paintedAt(50, 82.5)).toBe(false);
+    expect(f.paintedAt(46, 83)).toBe(false);
+  });
+
+  it('featherAt: the points of a featherWing, up it and out across it, mirrored by side', () => {
+    const up = featherAt([50, 80], 40, 1, 0);
+    expect(up(0, 0)).toEqual([50, 80]);
+    expect(up(10, 0)).toEqual([60, 80]);
+    expect(up(0, 1)).toEqual([50, 40]);
+    const l = featherAt([40, 80], 40, -1, 0.3), r = featherAt([60, 80], 40, 1, 0.3);
+    const [lx, ly] = l(8, 0.6), [rx, ry] = r(8, 0.6);
+    expect(lx + rx).toBeCloseTo(100);
+    expect(ly).toBeCloseTo(ry);
+    // the wing's own feathers lie where it says: its top, up the wing
+    expect(flat(featherWing(recordingCtx().ctx, tone(MARKED.extra), [60, 80], 40, 20, 1, 0.3)).paintedAt(...r(5, 0.9))).toBe(true);
   });
 });

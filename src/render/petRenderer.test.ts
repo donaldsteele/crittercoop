@@ -7,13 +7,16 @@ import { recordingCtx } from '../test/recordingCtx';
 
 // Sheets are hand-built: frame f of every sheet is filled with role 1 (outline), except the mask frames
 // of the baby and adult sheets, which hold one pattern pixel each at (n, n) for pattern n. The Puddleguin has no adult
-// sheet, the Rustgriff no Baby sheet (two of the last batch to get soft art, so both still draw from sheets), and the
-// Wyrmlotl's own egg fails to load. Every species has its art now, so the
+// sheet, the Rustgriff no Baby sheet, and the Wyrmlotl's own egg fails to load. Every species has its art now, so the
 // test injects a pending species (Sunjelly) to prove that pending art is never requested or drawn. A species with soft
 // art (SOFT_SPECIES) draws a soft picture, not its sheets, so the tests that pin sheet calls use SHEET: the first
-// species, in order, still drawn from sheets that all load, found at run time, so each batch of soft art leaves these
-// tests alone. SHEET_2, a second species for the silhouette cache, need only have a Baby sheet that loads (a silhouette
-// is drawn from the Baby sheet alone).
+// species, in order, still drawn from sheets that all load, found at run time. SHEET_2, a second species for the
+// silhouette cache, need only have a Baby sheet that loads (a silhouette is drawn from the Baby sheet alone).
+//
+// Every species has soft art now, but the sheet path stays until it is retired (soft art, Task 9), and these tests pin
+// it. So the test injects four species without soft art (SHEET_PATH): SOFT_SPECIES, as the renderer and these tests
+// see it, leaves them out. They are the last four to get soft art, and real species: each has a Baby and an adult
+// sheet in the game (ADULT_ART), which a made-up key could not have, as ADULT_ART is the renderer's own fixed list.
 const sheet = (size: number, frames: number): IndexedSprite => ({
   w: size, h: size,
   frames: Array.from({ length: frames }, (_, f) => {
@@ -35,6 +38,11 @@ const loadSpriteSheet = vi.fn(async (url: string, w: number, h: number) => {
   return s;
 });
 vi.mock('./artPending', () => ({ ART_PENDING: new Set(['sunjelly']) }));
+vi.mock('./soft/pets', async (importOriginal) => {
+  const SHEET_PATH = ['puddleguin', 'rustgriff', 'sunjelly', 'bogalotl']; // drawn from their sheets here (see above)
+  const { SOFT_SPECIES } = await importOriginal<typeof import('./soft/pets')>();
+  return { SOFT_SPECIES: Object.fromEntries(Object.entries(SOFT_SPECIES).filter(([key]) => !SHEET_PATH.includes(key))) };
+});
 vi.mock('./sprites', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sprites')>()), loadSpriteSheet }));
 
 interface Painted { sprite: IndexedSprite; frame: number; form: unknown; pattern: PatternDef; width: number; height: number }

@@ -352,7 +352,7 @@ describe('a hat worn on a soft pet', () => {
       const need = Math.max(moving[key] ? HOP_RISE + SOFT_HAT_RISE : SOFT_HAT_RISE, stage === 'adult' ? SOFT_HAT_RISE + HOP_RISE : 0);
       if (room < need - 1e-9) short.push(`${stage} ${size} ${key}: ${room.toFixed(2)} of ${need}`);
     }
-    // The spar result's chonky adult fills its canvas to the top (its own art's 2 px over the box is cut there too). Spar
+    // The spar result's chonky adult fills its box to the top (its own art's 2 px over the box have the StillCanvas's room). Spar
     // canvases never show a hat, though: SparFight and SparResultCard draw a displayEntry, whose life has no hat.
     expect(short).toEqual(['adult chonky sparResult: 0.00 of 6']);
   });
@@ -442,7 +442,7 @@ describe('a hat worn on a soft pet', () => {
     expect(pictureCount()).toBe(3);
   });
 
-  it('an unknown hat draws nothing on a soft pet; a species without soft art is left to the pixel hats', () => {
+  it('an unknown hat draws nothing on a soft pet; a species without soft art gets no hat (false, nothing drawn)', () => {
     setCanvasFactory(recordingCanvas);
     for (const id of UNKNOWN) {
       const rec = canvasCtx(2);

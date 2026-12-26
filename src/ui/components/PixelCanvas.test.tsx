@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { drawOverlay, preloadOverlays } from '../../render/overlays';
 import { canvasDensity } from '../../render/soft/softCache';
+import { FIRST_PAINT_MS, FIRST_PAINT_STALE_MS } from './firstPaint';
 import { CANVAS_DENSITY, PixelCanvas } from './PixelCanvas';
 
 type Call = [kind: 'down' | 'move' | 'up', x: number, y: number];
@@ -353,5 +354,83 @@ describe('PixelCanvas soft (screen sharpness)', () => {
     render(<PixelCanvas width={128} height={64} label="K" soft draw={(c) => { c.imageSmoothingEnabled = true; drawOverlay(c, 'sparkle', 0, 0, 1); }} />);
     expect(states.length).toBeGreaterThan(0);
     expect(states.every((s) => s === false)).toBe(true);
+  });
+});
+
+describe('PixelCanvas soft first paints', () => {
+  // a clock the test moves, never back: a draw costs what it adds, and the test moves it a frame on between frames
+  let clock = 0;
+  const frame = (): void => {
+    clock += 16;
+    vi.advanceTimersByTime(16);
+  };
+
+  beforeEach(() => {
+    clock += 10_000; // long after the last test's frames: whatever it spent is stale
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(clock), 16) as unknown as number);
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(
+      (() => ({ setTransform: () => {}, clearRect: () => {}, imageSmoothingEnabled: false })) as never,
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** n soft canvases, each draw costing `cost` ms; how many times each has drawn. */
+  function canvases(n: number, cost: number, soft = true): number[] {
+    const drawn = Array.from({ length: n }, () => 0);
+    render(
+      <>
+        {drawn.map((_, i) => (
+          <PixelCanvas key={i} soft={soft} width={16} height={16} label="" draw={() => { drawn[i]!++; clock += cost; }} />
+        ))}
+      </>,
+    );
+    return drawn;
+  }
+
+  it('share FIRST_PAINT_MS of a frame: past it the rest wait for later frames, in order, and a shown canvas draws every frame', () => {
+    const drawn = canvases(7, FIRST_PAINT_MS * 0.4); // three fit a frame's budget (0, 0.4 and 0.8 of it spent before each)
+    expect(drawn).toEqual([1, 1, 1, 0, 0, 0, 0]);
+    frame();
+    expect(drawn).toEqual([2, 2, 2, 1, 1, 1, 0]);
+    frame();
+    expect(drawn).toEqual([3, 3, 3, 2, 2, 2, 1]);
+    frame();
+    expect(drawn).toEqual([4, 4, 4, 3, 3, 3, 2]);
+  });
+
+  it('a first paint over the whole budget still draws (one a frame), later paints are never held back, and pixel canvases never wait', () => {
+    const big = canvases(3, FIRST_PAINT_MS * 2);
+    expect(big).toEqual([1, 0, 0]);
+    frame();
+    expect(big).toEqual([2, 1, 0]);
+    frame();
+    expect(big).toEqual([3, 2, 1]);
+    cleanup();
+    const pixel = canvases(3, FIRST_PAINT_MS * 2, false);
+    expect(pixel).toEqual([1, 1, 1]);
+  });
+
+  it('the budget is new each animation frame: a canvas mounted a frame later, with none held, paints at once', () => {
+    expect(canvases(2, FIRST_PAINT_MS)).toEqual([1, 0]);
+    cleanup();
+    frame();
+    expect(canvases(1, 1)).toEqual([1]);
+  });
+
+  it('a spent budget no animation frame renews (frames stopped) is renewed after FIRST_PAINT_STALE_MS of the clock', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0); // frames never come
+    expect(canvases(2, FIRST_PAINT_MS)).toEqual([1, 0]);
+    clock += FIRST_PAINT_STALE_MS - FIRST_PAINT_MS - 1;
+    expect(canvases(1, 1)).toEqual([0]);
+    clock += 1;
+    expect(canvases(1, 1)).toEqual([1]);
   });
 });

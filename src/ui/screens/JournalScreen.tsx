@@ -10,6 +10,7 @@ import { FamilyTree, PetStill, speciesNameOf } from '../components/FamilyTree';
 import { TitlesTab } from '../components/TitlesTab';
 import { NavBar } from '../components/NavBar';
 import { PixelCanvas } from '../components/PixelCanvas';
+import { StillCanvas } from '../components/StillCanvas';
 import { recipeCountText } from '../combineText';
 import {
   ALL_TREES, NOT_IN_JOURNAL, NO_PETS, YOUR_PETS, foundOnText, kindText, recipeRowText, speciesCountText, trinketCountText, trinketText,
@@ -26,9 +27,13 @@ const TABS: { tab: JournalTab; label: string; hash: string }[] = [
   { tab: 'titles', label: 'Titles', hash: '#/journal/titles' },
 ];
 
-/** Art is drawn at 1 canvas px per art px; CSS shows it at 3 CSS px per art px (16 → 48, 24 → 72). */
+/**
+ * Art is drawn at 1 canvas px per art px; CSS shows it at 3 CSS px per art px (16 → 48, 24 → 72). A pet or silhouette
+ * is a StillCanvas, with room round its box for the art's reach; an egg paints inside its box, so its canvas is the box.
+ */
 const ART = 16;
 const ADULT_ART = 24;
+const CSS_PX = 3;
 
 function SpeciesDetails({ c, species }: { c: CoopState; species: SpeciesDef }) {
   const recipe = species.kind === 'hybrid' ? RECIPES.find((r) => r.hybrid === species.id) : undefined;
@@ -40,8 +45,8 @@ function SpeciesDetails({ c, species }: { c: CoopState; species: SpeciesDef }) {
       <p>Met so far: {metCount(c, species.id)}</p>
       <div class="journal-stages">
         <PixelCanvas soft width={ART} height={ART} label={`${species.name} egg`} class="journal-art" draw={(ctx) => drawSpeciesEgg(ctx, species.id, 0, 0, 1)} />
-        <PixelCanvas soft width={ART} height={ART} label={`${species.name} baby`} class="journal-art" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'baby', 0, 0, 1)} />
-        <PixelCanvas soft width={ADULT_ART} height={ADULT_ART} label={`${species.name} adult`} class="journal-art adult" draw={(ctx) => drawSpeciesStill(ctx, species.id, 'adult', 0, 0, 1)} />
+        <StillCanvas box={ART} px={1} css={CSS_PX} label={`${species.name} baby`} class="journal-art" draw={(ctx, x, y) => drawSpeciesStill(ctx, species.id, 'baby', x, y, 1)} />
+        <StillCanvas box={ADULT_ART} px={1} css={CSS_PX} label={`${species.name} adult`} class="journal-art" draw={(ctx, x, y) => drawSpeciesStill(ctx, species.id, 'adult', x, y, 1)} />
       </div>
       {recipe && (
         <p>
@@ -67,12 +72,12 @@ function SpeciesGrid({ c, title, list, found, open, onToggle, hint }: {
           <li key={s.id}>
             {found.has(s.id) ? (
               <button type="button" class="journal-tile notch" aria-label={s.name} aria-expanded={open === s.id} onClick={() => onToggle(s.id)}>
-                <PixelCanvas soft width={ART} height={ART} label="" class="journal-art" draw={(ctx) => drawSpeciesStill(ctx, s.id, 'baby', 0, 0, 1)} />
+                <StillCanvas box={ART} px={1} css={CSS_PX} label="" class="journal-art" draw={(ctx, x, y) => drawSpeciesStill(ctx, s.id, 'baby', x, y, 1)} />
                 <span class="journal-tile-name">{s.name}</span>
               </button>
             ) : (
               <div class="journal-tile unknown notch" role="img" aria-label="Undiscovered species">
-                <PixelCanvas soft width={ART} height={ART} label="" class="journal-art" draw={(ctx) => drawSilhouette(ctx, s.id, 0, 0, 1)} />
+                <StillCanvas box={ART} px={1} css={CSS_PX} label="" class="journal-art" draw={(ctx, x, y) => drawSilhouette(ctx, s.id, x, y, 1)} />
                 <span class="journal-tile-name">???</span>
               </div>
             )}
@@ -119,13 +124,13 @@ function RecipesTab({ c }: { c: CoopState }) {
           const { hybrid } = row.recipe;
           return (
             <li key={row.recipe.id} class="journal-recipe notch">
-              <PixelCanvas
-                soft
-                width={ART}
-                height={ART}
+              <StillCanvas
+                box={ART}
+                px={1}
+                css={CSS_PX}
                 label=""
                 class="journal-art"
-                draw={(ctx) => (row.hybridKnown ? drawSpeciesStill(ctx, hybrid, 'baby', 0, 0, 1) : drawSilhouette(ctx, hybrid, 0, 0, 1))}
+                draw={(ctx, x, y) => (row.hybridKnown ? drawSpeciesStill(ctx, hybrid, 'baby', x, y, 1) : drawSilhouette(ctx, hybrid, x, y, 1))}
               />
               <div>
                 <p class="journal-recipe-text">{recipeRowText(row)}</p>

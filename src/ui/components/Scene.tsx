@@ -4,10 +4,10 @@ import type { DecorPlacement } from '../../data';
 import { drawBackDecor, groundDecor } from '../../render/decorArt';
 import { drawExpeditionIcon } from '../../render/expeditionArt';
 import { drawFestivalDeco } from '../../render/festivalArt';
-import { drawEgg, drawPet } from '../../render/petRenderer';
+import { drawEgg, drawPet, sizeScale } from '../../render/petRenderer';
 import { drawClouds, drawGround, drawHills, drawSeasonHills, drawSeasonSky, drawSky, drawSun, yardLook } from '../../render/scenery';
 import type { SeasonKey } from '../../data/seasons';
-import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, tapBox } from '../layout';
+import { PET_CANVASES, drawnSize, feetY, petScale, sceneBounds, sceneLane, sceneWander, tapBox } from '../layout';
 import type { Lane, PetScale } from '../layout';
 import { now } from '../state';
 import { wanderX } from '../wander';
@@ -60,8 +60,10 @@ function place(pets: PetEntry[], tMs: number, reducedMotion: boolean): Placed[] 
     const size = drawnSize(entry.pet, 'scene');
     const still = reducedMotion || entry.life.sleeping;
     const lane = sceneLane(i, pets.length);
-    const x = lane.x + wanderX(entry.pet.seed, still ? 0 : tMs, lane.w, size);
-    return { entry, x, y: feetY('scene', i) - size, size, scale: petScale(entry.pet, 'scene'), lane }; // later pets stand nearer
+    const scale = petScale(entry.pet, 'scene');
+    const range = sceneWander(lane, size, scale.zoom * sizeScale(entry.pet.genes.size, scale.base));
+    const x = range.x + wanderX(entry.pet.seed, still ? 0 : tMs, range.w, size);
+    return { entry, x, y: feetY('scene', i) - size, size, scale, lane }; // later pets stand nearer
   });
 }
 

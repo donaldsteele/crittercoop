@@ -19,12 +19,17 @@ import { SOFT_SPECIES } from './pets';
  * the transform it was drawn under), so a test can paint that one part alone and see where it went. The shared tests
  * find a species' head, face and mouth this way, so every species paints them with these parts.
  */
-const probe = vi.hoisted(() => ({ parts: null as null | { name: string; run: (g: CanvasRenderingContext2D) => void; m: DOMMatrix2DInit }[] }));
+const probe = vi.hoisted(() => ({
+  parts: null as null | { name: string; run: (g: CanvasRenderingContext2D) => void; m: DOMMatrix2DInit }[],
+  /** Parts left unpainted while set (only parts that return nothing): a paint without them, to compare the rest. */
+  skip: null as null | Set<string>,
+}));
 vi.mock('./softPet', async (importOriginal) => {
   const kit = await importOriginal<typeof import('./softPet')>();
   const watch = <A extends unknown[], R>(name: string, fn: (g: CanvasRenderingContext2D, ...a: A) => R) =>
     (g: CanvasRenderingContext2D, ...a: A): R => {
       probe.parts?.push({ name, run: (h) => void fn(h, ...a), m: g.getTransform() });
+      if (probe.skip?.has(name)) return undefined as R;
       return fn(g, ...a);
     };
   return { ...kit, head: watch('head', kit.head), eyes: watch('eyes', kit.eyes), mouth: watch('mouth', kit.mouth), beak: watch('beak', kit.beak) };
@@ -179,6 +184,29 @@ describe.each(KEYS)('soft %s', (key) => {
       // and the frames differ from each other too
       const all = FRAME_ORDER.map((f) => JSON.stringify(painted(key, paintOf(stage, f)).ops));
       expect(new Set(all).size, stage).toBe(FRAME_ORDER.length);
+    }
+  });
+
+  it('idle1 is idle0 with its eyes closed: the eyes differ, and with the eyes left out every op is the same', () => {
+    const eyesOf = (p: PetPaint): string => {
+      probe.parts = [];
+      painted(key, p);
+      const calls = probe.parts.filter((c) => c.name === 'eyes');
+      probe.parts = null;
+      const rec = recordingCtx();
+      for (const c of calls) c.run(rec.ctx);
+      return JSON.stringify(rec.ops);
+    };
+    for (const stage of STAGES) for (const pattern of PATTERNS) {
+      const where = `${stage} ${pattern}`;
+      expect(eyesOf(paintOf(stage, 'idle1', pattern)), where).not.toBe(eyesOf(paintOf(stage, 'idle0', pattern)));
+      probe.skip = new Set(['eyes']);
+      try {
+        const rest0 = JSON.stringify(painted(key, paintOf(stage, 'idle0', pattern)).ops);
+        expect(JSON.stringify(painted(key, paintOf(stage, 'idle1', pattern)).ops), where).toBe(rest0);
+      } finally {
+        probe.skip = null;
+      }
     }
   });
 

@@ -19,8 +19,11 @@ import { SOFT_SPECIES } from './pets';
 type G = CanvasRenderingContext2D;
 type Pt = readonly [number, number];
 
-/** How far a pet's art may reach past its box (top and sides), as a fraction of the box: 2 layout px of the stage's. */
-export const softPetMargin = (stage: Stage): number => 2 / (stage === 'adult' ? ADULT_SIZE : BABY_SIZE);
+/** How far a pet's art may reach past its box, in layout px of the stage: at the top and each side, never below. */
+export const SOFT_PET_REACH = 2;
+
+/** How far a pet's art may reach past its box (top and sides), as a fraction of the box: SOFT_PET_REACH of the stage's. */
+export const softPetMargin = (stage: Stage): number => SOFT_PET_REACH / (stage === 'adult' ? ADULT_SIZE : BABY_SIZE);
 
 /** The most device px a pet's box is painted at; past it the picture is scaled (never at the game's own sizes). */
 const MOST_PX = 1024;

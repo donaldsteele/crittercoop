@@ -418,3 +418,71 @@ request, "Update" hands over, the precache then holds only the five phase 3 shee
 from it. Booting the build and walking the Yard, the Pets list, pet pages, the hat picker, the Journal, the family tree,
 share links, a postcard, a spar and three mini-games at DPR 2 (the Yard, a pet page and the Journal at DPR 3 too): no
 console error or warning, no failed request and no 404.
+
+### Task 9 fix: pet lists first shown (`npm run perf:pets`)
+
+The Task 9 review found the Journal's long task was not alone: every screen that opens with a list of soft stills made
+all their pictures in one task. The first-show measure is now in the repo as `scripts/perf-pets.mjs` (`npm run
+perf:pets`; `BASE_URL`, `DPR`, `IDLE_MS`), and wider than the scratch one: the same twenty-pet save (built in memory from
+`tests/fixtures/save.m21.json`, the file only read) with every hat owned and a five-generation family behind one pet.
+Each screen is opened cold: a reload in the Yard, 1.5 s there, then the screen. `maxMs`, `maxGapMs` and `longMs` are as
+above, measured from the tap over 1.5 s; `fillMs` is when the last soft canvas on the page first drew. `deep` opens
+straight from a reload (no Yard first, no idle time), its numbers including the app's start; `tour` visits every screen
+in a row and gives the off-screen canvas memory after each, after a GC.
+
+The fix (`src/ui/components/firstPaint.ts`): soft canvases' first paints share 10 ms of each animation frame. Past it,
+the rest stay blank and paint in the next frames, in page order; a first paint over the whole budget still goes, alone.
+A canvas once shown is never held again (its later paints are not counted), pixel canvases never wait, and a screen
+opened again, its pictures kept, paints whole at once. Idle pre-paint was not used: it cannot help a deep link or a quick
+tap, and it would need each list's CSS sizes known ahead in code.
+
+Before is HEAD `7f530c2` (two runs, the longest task of each); after is the fix, median of 3 (spread in brackets).
+360x740, 4x CPU throttle, `npm run preview -- --port 4191` (4173 was held by another preview).
+
+| Screen (cold)              | DPR 2 before longMs | DPR 2 after longMs | maxMs       | maxGapMs    | fillMs        | DPR 1 before longMs | DPR 1 after longMs | maxMs      | fillMs        |
+|----------------------------|---------------------|--------------------|-------------|-------------|---------------|---------------------|--------------------|------------|---------------|
+| Journal, species           | **97 / 94**         | 0                  | 7.7 (1.6)   | 25.8 (1.9)  | 160.9 (7.5)   | **84 / 78**         | 0                  | 5.5 (0.6)  | 140.2 (6.8)   |
+| Journal, recipes           | 0 / 0               | 0                  | 3.6 (1.9)   | 17.4 (7.5)  | 65.5 (3.1)    | 0 / 0               | 0                  | 2.7 (0.8)  | 50.8 (20.8)   |
+| Journal, family list       | **83 / 84**         | 0                  | 5.7 (0.5)   | 17.2 (41.2) | 148.8 (16.4)  | **74 / 74**         | 0                  | 3.8 (1)    | 131.3 (23.7)  |
+| Family tree                | 0 / 0               | 0                  | 4.3 (1.8)   | 31.7 (3.5)  | 34 (5)        | 0 / 0               | 0                  | 3.7 (0.5)  | 54 (26.1)     |
+| Combine, pick a partner    | **75 / 74**         | 0                  | 5 (0.9)     | 28.2 (37.6) | 134.6 (24.3)  | **62 / 61**         | 0                  | 3.9 (0.2)  | 110.4 (17.9)  |
+| Hat picker                 | **51 / 53**         | 0                  | 1.9 (0.4)   | 47.2 (3.7)  | 103.5 (12.9)  | 0 / 0               | 0                  | 1.3 (0.1)  | 77.9 (5.4)    |
+| Spar fight (Start spar)    | 0 / 0               | 0                  | 1.4 (0.6)   | 25 (1.2)    | 69.4 (3.9)    | 0 / 0               | 0                  | 1.4 (2)    | 73.4 (2.5)    |
+| Hop (Start)                | 0 / 0               | 0                  | 4.4 (0.3)   | 22.1 (2.2)  | 39.4 (1.8)    | 0 / 0               | 0                  | 3.6 (0.7)  | 39.7 (4.3)    |
+| deep: the Journal          | **85 / 85**         | 0                  | 5.6 (0.3)   | 61.6 (2.5)  | 239.3 (10.9)  | **73 / 75**         | 0                  | 4.4 (0.2)  | 210.2 (10.1)  |
+| deep: the Yard             | 0 (25.0 maxMs)      | 0                  | 24.8 (0.1)  | 53 (8.7)    | 249.1 (12.8)  | 0 (19.0 maxMs)      | 0                  | 18.6 (1.2) | 200.6 (10.3)  |
+| deep: Settings (control)   | 0 / 0               | 0                  | 0.4 (0.5)   | 41.6 (1.3)  | 67.2 (6.1)    | 0 / 0               | 0                  | 0.8 (0.4)  | 64.3 (4.8)    |
+
+Target (no long task over 50 ms on a first open): **MET** on every screen at both densities, cold and from a deep link.
+The deep Yard's before is the scratch measure above (25.0 ms longest frame at DPR 2, 19.0 at DPR 1): the fix adds no pet
+warm-up and the Yard's first open is unchanged at 24.8 ms (18.6 at DPR 1; v0.21.0 4.4). One earlier run of the fix (of
+six) had a 68 ms task during the app's start on the deep Yard, as HEAD has had; the three runs here had none. A frame gap
+of 50-65 ms shows now and then, before the fix as after (HEAD: recipes 58, family tree 61, hats 60), with no long task:
+the screen change's own style and layout split over two tasks, not pictures.
+
+What the eye sees: the list lays out at once (nothing moves as it fills), each still's box shows its tile until its pet
+paints, and the pets appear in page order over the first 2-15 frames at 4x throttle (65-240 ms; unthrottled about a
+quarter of that). No canvas is drawn and then cleared, so nothing flickers, and reduced motion changes nothing (the
+canvases' frame loop runs either way). A Journal opened before any idle time (a deep link or a quick tap) behaves the
+same: no long task, the stills fill within 240 ms at DPR 2.
+
+Memory (`tour`, after a GC): off-screen canvases 29.1 MB after the Yard to 33.6 MB after every screen above at DPR 2
+(7.3 to 8.4 MB at DPR 1), the same as before the fix (33.7 / 8.4), well under `SOFT_CACHE_BYTES` (48 MiB, 50.3 MB).
+
+`npm run perf:world` after the fix, median of 3 (spread), same server, percent against the baseline and the end of
+phase 1 as above:
+
+| What    | DPR 1 maxMs (enterMaxMs) | workMeanMs (spread) | vs base | vs phase 1 | workP95Ms | longFrames | DPR 2 maxMs (enterMaxMs) | workMeanMs (spread) | vs base | vs phase 1 | workP95Ms | longFrames |
+|---------|--------------------------|---------------------|---------|------------|-----------|------------|--------------------------|---------------------|---------|------------|-----------|------------|
+| open    | 14.2 (1.9)               |                     |         |            |           |            | 16.7 (1.9)               |                     |         |            |           |            |
+| Yard    |                          | 1.027 (0.103)       | -30%    | 0%         | 1.7 (0.1) | 0          |                          | 1.29 (0.045)        | -12%    | +5%        | 1.8 (0.1) | 0          |
+| Meadow  | 3.8 (0.5)                | 0.735 (0.025)       | -33%    | -4%        | 1.1 (0.1) | 0          | 3.8 (0.4)                | 0.911 (0.059)       | -16%    | -3%        | 1.4 (0.1) | 0          |
+| Orchard | 1.4 (0.3)                | 0.657 (0.079)       | -40%    | -5%        | 1.1 (0.2) | 0          | 1.6 (0.1)                | 0.798 (0.092)       | -27%    | -7%        | 1.2 (0.1) | 0          |
+| season  | 8.8 (0.9)                |                     |         |            |           |            | 9.1 (1.4)                |                     |         |            |           |            |
+
+Gate: **PASSES** at both densities (under the baseline on workMean and workP95, no long frame or long task in any of the
+six runs, `enterMaxMs` 3.8 at most). Off-screen memory as before: 7.5 MB in the areas at DPR 1, 30.0 at DPR 2, 47.1 after
+the season change.
+
+Size after the fix: **879116 bytes** (gzip 316014, 19 files), +922 on 878,194 (StillCanvas, the first-paint budget and
+the room helpers), **22,909 under the 902,025 cap**.

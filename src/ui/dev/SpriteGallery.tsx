@@ -9,8 +9,8 @@ import { drawHat, drawHatIcon } from '../../render/hats';
 import { drawEgg, drawPet, drawPetStill, drawSilhouette, eggFormOf, preloadSprites, sizeScale, spriteSize } from '../../render/petRenderer';
 import { drawOverlay } from '../../render/overlays';
 import { HOP_RISE, type OverlayKey } from '../../render/habits';
-import { EXPEDITION_ICONS, drawExpeditionIcon, preloadExpeditionArt } from '../../render/expeditionArt';
-import { GAME_SPRITES, drawGameSprite, faceSprite, preloadGameArt } from '../../render/gameArt';
+import { EXPEDITION_ICONS, drawExpeditionIcon } from '../../render/expeditionArt';
+import { GAME_SPRITES, drawGameSprite, faceSprite } from '../../render/gameArt';
 import { ARENA_PROPS, SPAR_ICONS, drawArena, drawSparIcon, preloadSparArt } from '../../render/sparArt';
 import type { ArenaProp } from '../../render/sparArt';
 import { FESTIVAL_LOOKS } from '../../render/festivalArt';
@@ -1719,12 +1719,13 @@ function GamesSection() {
 }
 
 export function SpriteGallery() {
-  // the pixel sheets still in the game (overlays, spar, expedition, games); the pets, eggs and hats need none
+  // the pixel sheets still in the game: preloadSprites loads the overlays, expedition and game art, and the spar art is
+  // its own; the pets, eggs and hats need none
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([preloadSprites(), preloadSparArt(), preloadExpeditionArt(), preloadGameArt()])
+    Promise.all([preloadSprites(), preloadSparArt()])
       .then(() => setReady(true))
       .catch((e: unknown) => setError(String(e)));
   }, []);

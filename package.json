@@ -14,6 +14,7 @@
     "fixtures": "vite-node scripts/make-fixtures.ts",
     "league": "vite-node scripts/make-league.ts",
     "perf:world": "node scripts/perf-world.mjs",
+    "perf:pets": "node scripts/perf-pets.mjs",
     "size": "node scripts/size-report.mjs"
   },
   "dependencies": {
